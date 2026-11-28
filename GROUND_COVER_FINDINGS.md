@@ -153,11 +153,47 @@ How the props differ by ecosystem:
 5. Once the finer tiles about the player are made, it moves to the nearest spot inside closed forest: the texel with the most closed-forest texels within 80 m.
 6. It reads only layers made with their river and lake beds. Until then a lake's bed reads as forest, and one tour stop landed on a dry lake bed this way.
 
+## Middle distance and light (against GrassWorks' forest)
+
+Compared with the GrassWorks forest demo (`grassworks.techredux.co/forest-demo`), our floor fell short in three places:
+
+1. **Continuity.** Their floor is one continuous mass of fine growth into the distance. Ours turned whole plants into single strokes, which read as blobs, and these stood out most for big plants.
+2. **Light.** Dappled sun through their canopy gives their floor its depth. Ours was lit evenly at the canopy's mean transmission, dark and flat.
+3. **The far floor** went to bare litter colour where the plants thinned away.
+
+**Changes:**
+
+- **A level-of-detail chain instead of strokes.**
+  1. A floor plant's leaves now fade by their own size on screen (`floorLeafFade`, from `LEAF_FULL` 2 pixels to `LEAF_GONE` 1), through their rank.
+  2. Each stem (frond, shoot, cane) then becomes one card (`KIND.CARD`): a strip along the stem with the species' frond outline, painted with its leaflets (`floorCardFill`). Cards fade in as the exact complement of the leaves.
+  3. Cards thin away by rank as they fall under about a pixel.
+
+  Big ferns keep their outline into the distance, and nothing pops. The per-plant strokes are gone, along with `FLOOR_STROKE_SCALE`.
+- **Fern and bracken leaflets are pinnae** (`KIND.PINNA`), with their lobes painted on: 15 pairs a frond, narrower. Close up, a frond now reads as a fern rather than a cycad.
+- **Every floor leaf has veins:** a paler midrib and side veins, which fade with blur.
+- **Sun flecks** (`canopyDapple` in `ecologyField.wgsl.js`):
+  - Until the forest provides its near shadows (`nearShadowAt`), the realized canopy's gaps make a dapple of sun.
+  - Its lit share is the gap fraction. The threshold is fitted to a three-octave noise to within 1 %. Crowns pass their own transmission between, so the mean is the broad transmission as before.
+  - The pattern is the canopy seen along the sun, so it moves as the sun does.
+  - Terrain, blades and props all use it. Each blade reads its patch's gap and crown transmission, packed beside the shelter. The terrain fades it by the pixel's ground footprint, because a slope seen at a slant showed the flecks as dashes; blades and props fade it by distance.
+- **The terrain takes the floor plants' colour where they thin away** (`floorPlantsOf`, from `FLOOR_LOOKS`), from 8 to 40 m. Near, the plants stand on it themselves.
+
+Frame time at a 2400 × 1350 lab view is about 17 ms with the forest floor on and off alike (the frame loop's 60 Hz cap).
+
+**Where it stands, honestly:**
+
+- The floor plants hold up close and in the middle distance: ferns, moss, bilberry, anemone carpets, light patches.
+- The whole image is not at GrassWorks' level, and the floor alone cannot get it there:
+  - With no trees, the open bright sky contradicts the canopy's shade on the floor.
+  - There is no haze under a canopy, and no colour grading.
+  - These come with the forest (Codex) and the atmosphere.
+- Tropical aroids still look a little plastic.
+- The mock dapple is noise, not the real crowns' shadows.
+
 ## Not done yet
 
 - Rock formations and outcrops. They are seen from far beyond the ground layer's 240 m, so they belong with geology or the terrain's far tiers, not with these props.
 - Props do not cast shadows, and are not yet in the obstacle table. Trees and logs should not overlap once the forest exists.
 - No per-stand props yet: a whole ecosystem shares one set of densities.
-- Floor-plant strokes at middle distance are still plain round blobs.
 - The leaves do not follow the stems in wind: the leaves are placed on the stems' curves without wind, and each bends by itself.
 - Dropping by rank when a band fills.

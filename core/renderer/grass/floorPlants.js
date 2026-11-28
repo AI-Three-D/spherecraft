@@ -21,6 +21,23 @@ export const FLOOR_TYPES = Object.freeze({
     'palm-seedling': FLOOR.PALMLET,
 });
 
+/**
+ * How each plant looks from above as part of the floor, for the terrain where the plants thin away (forestFloor.js): its
+ * leaves' colour on the whole (linear albedo, as floorForm's) and the share of the ground a stand of it covers.
+ */
+export const FLOOR_LOOKS = Object.freeze({
+    bilberry: { colour: [0.085, 0.18, 0.035], cover: 0.55 },
+    lingonberry: { colour: [0.04, 0.10, 0.025], cover: 0.5 },
+    fern: { colour: [0.065, 0.15, 0.03], cover: 0.45 },
+    bracken: { colour: [0.10, 0.19, 0.035], cover: 0.6 },
+    'wood-anemone': { colour: [0.085, 0.15, 0.06], cover: 0.55 },
+    bramble: { colour: [0.035, 0.09, 0.02], cover: 0.55 },
+    aroid: { colour: [0.025, 0.085, 0.018], cover: 0.6 },
+    'palm-seedling': { colour: [0.045, 0.11, 0.025], cover: 0.45 },
+    'broadleaf-understory': { colour: [0.05, 0.11, 0.03], cover: 0.4 },
+    'forest-grass': { colour: [0.07, 0.09, 0.03], cover: 0.5 },
+});
+
 /** Bytes of the community uniform: a header, the stands, the entries (all vec4). */
 export const FLOOR_COMMUNITY_BYTES = 16 * (1 + FLOOR_STANDS + FLOOR_ENTRIES);
 

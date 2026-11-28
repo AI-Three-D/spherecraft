@@ -122,7 +122,13 @@ Never filter or mip `stand`, nor mip `crownLAI`. The foundation's habitat writer
 
 It is applied where the land light is read (the terrain pass per pixel, grass per patch), not inside `TerrainLightMap`. That is finer (4 m against 6 m), needs no change to the light map's rebuild key, and every reader takes the same function.
 
-`nearShadowAt(rel)` returns 1. The forest's near shadows (sun flecks, trunks) go there, as a correction of mean 1 over each broad texel, so the canopy's mean extinction is applied once.
+Until the forest provides real shadows, the direct sun under the realized canopy is a dapple of sun flecks:
+- `canopyDapple(gap, crownT, dir, radius, sunDir)` gives the flecks. Their lit share is the gap fraction (`canopyGap`), and crowns pass their own transmission between them (`canopyCrownTransmission`). The mean stays `T`.
+- The pattern is noise, seen along the sun.
+- Readers fade it to `T` far off: `canopyDappleFar` fades by distance, `canopyDappleBlur` by the pixel's ground footprint.
+- The terrain uses it per pixel, and the grass and the ground props per blade and per prop.
+
+`nearShadowAt(rel)` returns 1 and multiplies the dapple. The forest's near shadows (crowns' and trunks' real shadows) replace the dapple's pattern there: a correction of mean 1 over each broad texel, so the canopy's mean extinction is applied once.
 
 With realized forest empty, nothing changes in the game.
 

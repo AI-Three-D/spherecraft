@@ -84,8 +84,14 @@ struct Prop {
     code: u32,          // a stone's rock, a log's or stump's bark (+ 8 for a log: it lies along x)
 };
 // Kept if in view and big enough to see: into its mesh's draw at the level of detail its size in pixels asks for.
-fn propEmit(p: Prop, light: vec2<f32>) {
+fn propEmit(p: Prop, patchLight: vec2<f32>, canopy: vec4<f32>) {
     let distance = length(p.rel);
+    var light = patchLight;
+    if (canopy.y < 0.999) {
+        let crownT = canopy.z * canopy.z;
+        let mean = canopy.y + (1.0 - canopy.y) * crownT;
+        light.x = saturate(light.x / max(mean, 1.0e-3) * canopyDappleFar(canopy.y, crownT, normalize(frame.camera.xyz + p.rel), frame.up.w, frame.sunDir.xyz, distance));
+    }
     // Seen to where it is a pixel and a half across, or the patches' reach.
     let end = min(p.size / (1.5 * frame.ambient.w), frame.dist.x);
     if (distance > end) { return; }
@@ -126,6 +132,8 @@ fn propsMain(@builtin(global_invocation_id) id: vec3<u32>) {
     let partScale = 1.0 / f32(1u << ancestor);
     // The sun and sky at the patch, under the canopy (patchesMain), and the ground's slope.
     let light = unpack2x16unorm(more.y);
+    // Its canopy (patchesMain): each prop's sun fleck of it (canopyDapple), about the patch's mean.
+    let canopy = unpack4x8unorm(patches[id.x * 4u + 3u].w);
     let level = clamp(unpack2x16float(patches[id.x * 4u + 3u].z), vec2<f32>(-0.9), vec2<f32>(0.9));
     let metres = F.dv.w;
     let area = F.na.w;
@@ -159,7 +167,7 @@ fn propsMain(@builtin(global_invocation_id) id: vec3<u32>) {
                     let f = clamp(middle + off, f0, f0 + vec2<f32>(0.999));
                     let s = grow * mix(0.55, 1.1, u01(pcg(hm + 1u)));
                     propEmit(Prop(kind, propGround(F, d, P, shift, ancestor, part, layer, lod, f), 0.12 * s, u01(pcg(hm + 2u)) * 6.2831853, 0.0,
-                        vec3<f32>(s), u01(pcg(hm + 3u)), level * 0.25, 0u), light);
+                        vec3<f32>(s), u01(pcg(hm + 3u)), level * 0.25, 0u), light, canopy);
                 }
             }
             // Stones, most of them small; some moss on the larger under a canopy.
@@ -173,7 +181,7 @@ fn propsMain(@builtin(global_invocation_id) id: vec3<u32>) {
                 propEmit(Prop(kind, propGround(F, d, P, shift, ancestor, part, layer, lod, f), size, u01(pcg(hs + 3u)) * 6.2831853,
                     presence * u01(pcg(hs + 4u)) * step3(0.12, 0.3, size),
                     size * vec3<f32>(1.0, mix(0.75, 1.15, u01(pcg(hs + 5u))), mix(0.7, 1.1, u01(pcg(hs + 6u)))), u01(pcg(hs + 7u)), level,
-                    propMineral(rocks, pcg(hs + 8u))), light);
+                    propMineral(rocks, pcg(hs + 8u))), light, canopy);
             }
             // Boulders: seen far, mossy under a canopy.
             if (propCount(dens.a.w * area * presence, u01(ecoDraw(h0, 2u)), 1u) > 0u) {
@@ -184,7 +192,7 @@ fn propsMain(@builtin(global_invocation_id) id: vec3<u32>) {
                 propEmit(Prop(kind, propGround(F, d, P, shift, ancestor, part, layer, lod, f), size, u01(pcg(hb + 3u)) * 6.2831853,
                     presence * mix(0.3, 1.0, u01(pcg(hb + 4u))),
                     size * vec3<f32>(1.0, mix(0.8, 1.1, u01(pcg(hb + 5u))), mix(0.75, 1.05, u01(pcg(hb + 6u)))), u01(pcg(hb + 7u)), level * 0.6,
-                    propMineral(rocks, pcg(hb + 8u))), light);
+                    propMineral(rocks, pcg(hb + 8u))), light, canopy);
             }
             // Fallen logs: hollow or rotten through, of spruce, pine or birch, moss on many.
             if (propCount(dens.b.x * area * presence, u01(ecoDraw(h0, 3u)), 1u) > 0u) {
@@ -195,7 +203,7 @@ fn propsMain(@builtin(global_invocation_id) id: vec3<u32>) {
                 let f = f0 + vec2<f32>(u01(hl), u01(pcg(hl)));
                 propEmit(Prop(select(${mesh('log-rotten')}, ${mesh('log-hollow')}, hollow), propGround(F, d, P, shift, ancestor, part, layer, lod, f),
                     girth * 3.0, u01(pcg(hl + 4u)) * 6.2831853, saturate(mix(0.0, 1.0, u01(pcg(hl + 5u))) + select(0.3, 0.0, hollow)),
-                    vec3<f32>(mix(2.0, 7.0, u01(pcg(hl + 6u))), girth, girth), u01(pcg(hl + 7u)), level, bark + 8u), light);
+                    vec3<f32>(mix(2.0, 7.0, u01(pcg(hl + 6u))), girth, girth), u01(pcg(hl + 7u)), level, bark + 8u), light, canopy);
             }
             // Stumps, old ones mossy.
             if (propCount(dens.b.y * area * presence, u01(ecoDraw(h0, 4u)), 1u) > 0u) {
@@ -205,7 +213,7 @@ fn propsMain(@builtin(global_invocation_id) id: vec3<u32>) {
                 let bark = propPick(dens.kinds.x, u01(pcg(ht + 3u)));
                 let f = f0 + vec2<f32>(u01(ht), u01(pcg(ht)));
                 propEmit(Prop(${mesh('stump')}, propGround(F, d, P, shift, ancestor, part, layer, lod, f), max(girth, tall), u01(pcg(ht + 4u)) * 6.2831853,
-                    u01(pcg(ht + 5u)), vec3<f32>(girth, tall, girth), u01(pcg(ht + 6u)), level * 0.3, bark), light);
+                    u01(pcg(ht + 5u)), vec3<f32>(girth, tall, girth), u01(pcg(ht + 6u)), level * 0.3, bark), light, canopy);
             }
             // Mounds: wood ants' of needles, or termites' clay spires.
             if (propCount(dens.b.z * area * presence, u01(ecoDraw(h0, 5u)), 1u) > 0u) {
@@ -216,11 +224,11 @@ fn propsMain(@builtin(global_invocation_id) id: vec3<u32>) {
                     let wide = mix(0.6, 1.4, u01(pcg(ha + 1u)));
                     let tall = wide * mix(1.1, 2.0, u01(pcg(ha + 3u)));
                     propEmit(Prop(${mesh('termite-mound')}, at, tall, u01(pcg(ha + 2u)) * 6.2831853, 0.0,
-                        vec3<f32>(wide, tall, wide * mix(0.85, 1.1, u01(pcg(ha + 4u)))), u01(pcg(ha + 5u)), vec2<f32>(0.0), 0u), light);
+                        vec3<f32>(wide, tall, wide * mix(0.85, 1.1, u01(pcg(ha + 4u)))), u01(pcg(ha + 5u)), vec2<f32>(0.0), 0u), light, canopy);
                 } else {
                     let wide = mix(0.8, 1.8, u01(pcg(ha + 1u)));
                     propEmit(Prop(${mesh('anthill')}, at, wide, u01(pcg(ha + 2u)) * 6.2831853, 0.0,
-                        vec3<f32>(wide, wide * mix(0.32, 0.5, u01(pcg(ha + 3u))), wide * mix(0.85, 1.1, u01(pcg(ha + 4u)))), u01(pcg(ha + 5u)), level * 0.3, 0u), light);
+                        vec3<f32>(wide, wide * mix(0.32, 0.5, u01(pcg(ha + 3u))), wide * mix(0.85, 1.1, u01(pcg(ha + 4u)))), u01(pcg(ha + 5u)), level * 0.3, 0u), light, canopy);
                 }
             }
         }

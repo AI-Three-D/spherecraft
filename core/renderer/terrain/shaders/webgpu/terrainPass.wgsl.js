@@ -254,6 +254,13 @@ fn floorSurfaceOf(stand: u32) -> vec3<f32> {
         ${floors.map(f => `case ${f.stand >>> 0}u: { return vec3<f32>(${[f.moss, f.litter, f.lichen].map(number).join(', ')}); }`).join('\n        ')}
         default: { return vec3<f32>(0.0); }
     }
+}
+// Its floor plants from above (the grass system draws them near): their colour on the whole, and their cover.
+fn floorPlantsOf(stand: u32) -> vec4<f32> {
+    switch (stand) {
+        ${floors.filter(f => f.plants?.cover > 0).map(f => `case ${f.stand >>> 0}u: { return vec4<f32>(${[...f.plants.colour, f.plants.cover].map(number).join(', ')}); }`).join('\n        ')}
+        default: { return vec4<f32>(0.0); }
+    }
 }` : ''}
 ${portraits !== null ? `@group(1) @binding(${portraits}) var grassPortraits: texture_2d_array<f32>;
 const GRAIN0_TURN: f32 = ${number(Math.atan2(GRAIN_LATTICES[0][1], GRAIN_LATTICES[0][0]))};
@@ -360,7 +367,11 @@ fn main(in: In) -> @location(0) vec4<f32> {
     // the mock forest), and the field's debug views.
     let eco = ecologyAtLayer(layer, in.uv.xy);
     if (frame.pad2 > 0.5) { return vec4<f32>(ecologyDebugColour(eco, u32(frame.pad2 + 0.5)), 1.0); }
-    let canopyLand = canopyLight(eco, dot(up32, frame.sunDir), 0.0) * vec2<f32>(nearShadowAt(in.rel), 1.0);` : `
+    // The sun through it as flecks (canopyDapple, until the forest's own near shadows), the sky by its cover.
+    let sunUpEco = dot(up32, frame.sunDir);
+    let footprint = max(length(dpdx(in.rel)), length(dpdy(in.rel)));
+    let canopyLand = vec2<f32>(canopyDappleBlur(canopyGap(eco), canopyCrownTransmission(eco, sunUpEco), up32, frame.planetRadius, frame.sunDir, footprint)
+        * nearShadowAt(in.rel), canopyLight(eco, sunUpEco, 0.0).y);` : `
     let canopyLand = vec2<f32>(1.0);`}
 
     // The tile's normal, about the planet's: its tangent lies level, across the planet's axis.
@@ -662,6 +673,10 @@ fn main(in: In) -> @location(0) vec4<f32> {
             rough = mix(grain, rough, farShare);
         } ${farTier ? 'else { albedo = h3(0.0); }' : ''}` : 'albedo = h3(0.0);'}
         ${farTier ? `albedo += mix(farColor * tone, ${mean('rock')} * rockTone, farRock) * farShare;` : ''}
+        ${forestFloor ? `
+        // The floor's plants as the ground's colour where they thin away (near, they stand on it themselves).
+        let floorPlants = h4(floorPlantsOf(eco.stand));
+        albedo = mix(albedo, floorPlants.rgb * tone, floorPlants.a * floorShare * (1.0 - saturate(rock)) * h(smoothstep(8.0, 40.0, distance)));` : ''}
         ${biome ? `
         // Glacier ice; firn in the upper accumulation zone lies over the darker ice below.
         if (ice > 0.005) {
