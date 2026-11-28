@@ -79,7 +79,7 @@ export const KIND = Object.freeze({ MEADOW: 0, DRY: 1, WOOD: 2, TUNDRA: 3, REED:
  * The forest floor's plants (core/world/ecology: a stand's ground types under the canopy), as the generator builds them
  * from parts (STEM, LEAF, BERRY): codes of the community table (GrassPass.js floorCommunity).
  */
-export const FLOOR = Object.freeze({ BILBERRY: 16, LINGONBERRY: 17, FERN: 18, UNDERSTORY: 19, FOREST_GRASS: 20, BRACKEN: 21, ANEMONE: 22, BRAMBLE: 23, AROID: 24, PALMLET: 25 });
+export const FLOOR = Object.freeze({ BILBERRY: 16, LINGONBERRY: 17, FERN: 18, UNDERSTORY: 19, FOREST_GRASS: 20, BRACKEN: 21, ANEMONE: 22, BRAMBLE: 23, AROID: 24, PALMLET: 25, BLUEBELL: 26, IVY: 27, SEEDLING: 28 });
 /**
  * A floor plant's leaves go between these sizes in pixels, by their rank, as its cards (KIND.CARD: a strip a stem, painted
  * with its leaves) come in: the same plant, its outline kept, until its cards in turn are under a pixel.
@@ -88,6 +88,8 @@ export const LEAF_FULL = 2.0;
 export const LEAF_GONE = 1.0;
 /** Stands and entries the community table holds (GrassPass.js floorCommunity). */
 export const FLOOR_STANDS = 64;
+/** Most weight a stand's floor plants grow by in all (their sum's cap): a long list is a richer floor, not a denser one. */
+export const FLOOR_MOST = 1.5;
 export const FLOOR_ENTRIES = 256;
 
 const n = x => { const s = Number(x).toPrecision(9); return /[.e]/.test(s) ? s : `${s}.0`; };
@@ -180,10 +182,11 @@ struct FloorForm {
     fruitSize: f32,
     fruitC: vec3<f32>,
     pinnules: u32,         // lobes along each leaflet (a fern's pinna, KIND.PINNA), 0 for a whole leaf
+    fruitKind: u32,        // a flower's kind (fruit 3): a head (KIND.BLOSSOM) or a spike of bells (KIND.SPIKE)
 };
 fn floorForm(code: u32, r: f32) -> FloorForm {
     var f = FloorForm(3u + u32(r * 2.99), 10u, 0u, vec2<f32>(0.15, 0.45), 0.0028, vec2<f32>(0.022, 0.035), 0.58, vec2<f32>(0.55, 0.92), 0.6,
-        0u, 0.42, 0.22, 0.7, vec3<f32>(0.085, 0.18, 0.035), vec3<f32>(0.08, 0.16, 0.035), 0u, 0.0, 0.008, vec3<f32>(0.0), 0u);
+        0u, 0.42, 0.22, 0.7, vec3<f32>(0.085, 0.18, 0.035), vec3<f32>(0.08, 0.16, 0.035), 0u, 0.0, 0.008, vec3<f32>(0.0), 0u, ${KIND.BLOSSOM}u);
     switch (code) {
         case ${FLOOR.BILBERRY}u: {
             // Branching shoots of small leaves, blue-black berries along them.
@@ -232,6 +235,25 @@ fn floorForm(code: u32, r: f32) -> FloorForm {
             f.stems = 4u + u32(r * 3.99); f.perStem = 22u; f.arrange = 1u; f.profile = 0.3; f.lean = vec2<f32>(0.45, 0.8); f.stemWidth = 0.005;
             f.leaf = vec2<f32>(0.32, 0.32); f.leafWidth = 0.1; f.leafLean = vec2<f32>(0.8, 0.95); f.forward = 0.45; f.jitter = 0.15;
             f.leafC = vec3<f32>(0.045, 0.11, 0.025); f.stemC = vec3<f32>(0.07, 0.09, 0.03);
+        }
+        case ${FLOOR.BLUEBELL}u: {
+            // Bluebells: strap leaves from the foot, a stalk of nodding blue bells.
+            f.stems = 1u; f.perStem = 5u; f.arrange = 2u; f.tFrom = 0.02; f.lean = vec2<f32>(0.05, 0.25); f.stemWidth = 0.003;
+            f.leaf = vec2<f32>(0.18, 0.3); f.leafWidth = 0.1; f.leafLean = vec2<f32>(0.55, 0.85); f.forward = 0.0; f.jitter = 0.4;
+            f.leafC = vec3<f32>(0.04, 0.11, 0.03); f.stemC = vec3<f32>(0.06, 0.11, 0.04);
+            f.fruit = 3u; f.fruitChance = 0.85; f.fruitSize = 0.018; f.fruitC = vec3<f32>(0.12, 0.12, 0.42); f.fruitKind = ${KIND.SPIKE}u;
+        }
+        case ${FLOOR.IVY}u: {
+            // Ivy: low runners over the floor, broad dark glossy leaves along them.
+            f.stems = 3u + u32(r * 2.99); f.perStem = 10u; f.tFrom = 0.1; f.lean = vec2<f32>(0.9, 0.98); f.stemWidth = 0.003;
+            f.leaf = vec2<f32>(0.03, 0.05); f.leafWidth = 0.9; f.leafLean = vec2<f32>(0.75, 0.95); f.forward = 0.2; f.jitter = 0.9;
+            f.leafC = vec3<f32>(0.02, 0.06, 0.015); f.stemC = vec3<f32>(0.08, 0.06, 0.04);
+        }
+        case ${FLOOR.SEEDLING}u: {
+            // A beech or oak seedling: one slender stem, a few broad leaves held out level on its upper half.
+            f.stems = 1u; f.perStem = 6u; f.twigs = 2u; f.tFrom = 0.45; f.lean = vec2<f32>(0.05, 0.2); f.stemWidth = 0.004;
+            f.leaf = vec2<f32>(0.05, 0.08); f.leafWidth = 0.6; f.leafLean = vec2<f32>(0.5, 0.8); f.forward = 0.3;
+            f.leafC = vec3<f32>(0.06, 0.14, 0.03); f.stemC = vec3<f32>(0.12, 0.09, 0.06);
         }
         default: {}
     }
@@ -288,7 +310,8 @@ const FLOOR_PLANT_WGSL = /* wgsl */`
             let nearEnough = floorPixels(leafMost, reachD) > ${n(LEAF_GONE)};
             // Its cards (a strip a stem: floorCardWidth) where its leaves can fall under LEAF_FULL pixels in this step (a
             // patch is made again 15 % nearer or farther). A leaf on a stalk alone (an aroid's) is its own card.
-            let cardsWanted = !(form.arrange == 2u && form.perStem == 1u)
+            // (A whorl at its foot, a bluebell's leaves, is drawn as its leaves: no card along its stalk.)
+            let cardsWanted = !(form.arrange == 2u && (form.perStem == 1u || form.tFrom < 0.2))
                 && floorPixels(0.5 * floorCardWidth(form, tall * 0.72), distance * 1.2) < ${n(LEAF_FULL)} * 1.1;
             var leaves = 0u;
             if (nearEnough) {
@@ -379,7 +402,7 @@ const FLOOR_PLANT_WGSL = /* wgsl */`
                     }
                     if (form.fruit == 3u && u01(pcg(hs + 60u)) < form.fruitChance * step3(0.02, 0.2, ecoHere.y)) {
                         // A flower atop the stem (a meadow's flower: its head a disc, thinning far off as they do).
-                        writeRecord(first + k, stemRoot - origin, at, angle, sTall * 1.04, form.fruitSize, sLean * 0.5, 0.5, ${KIND.BLOSSOM}u,
+                        writeRecord(first + k, stemRoot - origin, at, angle, sTall * 1.04, form.fruitSize, sLean * 0.5, 0.5, form.fruitKind,
                             form.fruitC * mix(0.9, 1.1, u01(pcg(hs + 61u))), u01(hs), leafC, 1.0, rank, tuftScale, n2.xy, r2, swayP, clump,
                             u01(pcg(hs + 62u)), 4u);
                         k++;
@@ -1242,7 +1265,7 @@ fn generateMain(@builtin(workgroup_id) group: vec3<u32>, @builtin(local_invocati
         if (thread == 0u) {
             let e = ecologyAtPatch(face, P, vec2<f32>(0.5 * sf));
             blockStand = select(0u, e.stand, e.status != ECO_UNKNOWN && e.cover > 0.0);
-            blockFloor = select(0.0, floorMost(blockStand), blockStand != 0u);
+            blockFloor = select(0.0, min(floorMost(blockStand), ${n(FLOOR_MOST)}), blockStand != 0u);
         }` : `vec4<f32>(0.0, 1.0, 0.0, 0.0));
         if (thread == 0u) { blockStand = 0u; blockFloor = 0.0; }`}
     }
@@ -1320,7 +1343,8 @@ fn generateMain(@builtin(workgroup_id) group: vec3<u32>, @builtin(local_invocati
         // anemones, a stand of bracken), mixed a little at their edges.
         ${ecology ? `let floorU = fract(1.7 * n1.y + 1.3 * n0.x + 0.9 * n0.w + 0.12 * u01(pcg(h3v + 101u)));
         let floorChoice = floorPick(blockStand, ecoHere.y, floorU);` : 'let floorChoice = vec2<f32>(0.0);'}
-        let underTotal = floorHere * floorChoice.x;
+        // The community's weights are shares: however many kinds it lists, the floor grows about as densely (FLOOR_MOST).
+        let underTotal = floorHere * min(floorChoice.x, ${n(FLOOR_MOST)});
         // The landscape's own grass gives way to the stand's floor (a spruce stand's holds next to none of it).
         let openShare = 1.0 - floorHere;
         let total = openTotal * openShare + underTotal;
@@ -1399,6 +1423,9 @@ fn generateMain(@builtin(workgroup_id) group: vec3<u32>, @builtin(local_invocati
             case ${FLOOR.BRAMBLE}u: { tall = mix(0.5, 1.0, lushTall); perTuft = 160.0; spread = 0.1; }
             case ${FLOOR.AROID}u: { tall = mix(0.35, 0.8, lushTall); perTuft = 70.0; spread = 0.06; }
             case ${FLOOR.PALMLET}u: { tall = mix(0.6, 1.4, lushTall); perTuft = 700.0; spread = 0.05; }
+            case ${FLOOR.BLUEBELL}u: { tall = mix(0.25, 0.4, r3); perTuft = 8.0; spread = 0.04; }
+            case ${FLOOR.IVY}u: { tall = mix(0.15, 0.3, r3); perTuft = 36.0; spread = 0.1; }
+            case ${FLOOR.SEEDLING}u: { tall = mix(0.25, 0.6, lushTall); perTuft = 10.0; spread = 0.02; }
             default: {}
         }
         // Low broadleaf plants among the grass of a meadow (plantain, clover, young dock): a rosette of a few wide leaves

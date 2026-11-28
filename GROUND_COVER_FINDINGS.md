@@ -142,6 +142,20 @@ How the props differ by ecosystem:
 
 **Sea level.** The habitat writer did not know of the sea, so drowned land in a forest climate read as forest. Every boreal place found at first lay 2 km under water. The ecology field now takes the sea level each frame (`EcologyField.update`) and grows nothing below it. A change of sea level remakes every layer.
 
+## Temperate to the boreal floor's level
+
+The temperate broadleaf wood (beech and oak) now has the same layers of detail as the boreal floor.
+
+- **A surface of its own:** `leafLitter` (bed 14), for ground type `leaf-litter`.
+  - Fallen leaves in layers: beech's oval and copper, oak's lobed (a new `lobed` piece shape) and brown, some yellow, some dark and decaying.
+  - Beech-mast husks, twigs, a fallen branch, humus, and moss in patches.
+  - The terrain's floor now has four surface shares: moss, needle litter (the old forest layer), lichen and leaf litter.
+- **More species,** on top of wood anemone, fern, bracken, bramble, herbs and forest grass:
+  - Bluebells: strap leaves from the foot, and a stalk of blue bells drawn as a meadow spike (`FloorForm.fruitKind`). They grow in drifts.
+  - Ivy: low runners with broad dark leaves.
+  - Beech and oak seedlings.
+- **The floor's weights are shares.** Plant density used to scale with the sum of a stand's weights, so a long list made a denser floor. The temperate list then overflowed the tuft store (2.28 M records), and whole patches were left bare in strips. The sum is now capped at `FLOOR_MOST` = 1.5: a longer list makes a richer floor, not a denser one. The temperate lab views now keep 0.5 to 0.85 M records.
+
 ## The forest tour
 
 `wizard_game/ui/BiomeTour.js` is in Settings under "Forest floor tour". P goes to the next place of the chosen biome, and Shift+P to the next biome.

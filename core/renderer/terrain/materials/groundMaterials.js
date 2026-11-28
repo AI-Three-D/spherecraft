@@ -3,7 +3,7 @@ import {
     GROUND_KIND, GROUND_MIP_WGSL, buildReliefShader, buildResolveShader, buildStoreShader, buildWideResolveShader, buildWideShader,
 } from './groundMaterialGenerator.wgsl.js';
 
-const SHAPE = Object.freeze({ blade: 0, twig: 1, leaf: 2, stone: 3, clover: 4 });
+const SHAPE = Object.freeze({ blade: 0, twig: 1, leaf: 2, stone: 3, clover: 4, lobed: 5 });
 const cm = x => x / 100;
 
 // One scattered kind of piece. length, width, root, rise in centimetres.
@@ -95,6 +95,17 @@ export const GROUND_LAYERS = Object.freeze([
         piece('blade', 'straw', 5000, { length: [3, 6], width: [0.08, 0.12], root: [-0.3, 1.2], rise: 0.3, curl: 0.5 }),
         piece('blade', 'moss', 22000, { length: [0.5, 1.1], width: [0.18, 0.3], root: [2.0, 4.2], rise: 0.5, curl: 2.2, clumpCells: 10, clump: -0.1 }),
         piece('twig', 'twig', 30, { length: [5, 15], width: [0.2, 0.5], root: [1.0, 3.5], rise: 0.6, curl: 1.0 }),
+    ] },
+    // A beech and oak wood's floor (ecology.json ground type "leaf-litter"): fallen leaves in layers, beech's oval and
+    // copper, oak's lobed and brown, beech-mast husks, twigs and a fallen branch, humus and moss between.
+    { name: 'leafLitter', periodM: 2.4, mean: [0.105, 0.066, 0.036], slope: 2, look: [0, 0.3, 0.4, 12], deepM: 0.03, pieces: [
+        piece('blade', 'moss', 3000, { length: [0.8, 1.6], width: [0.25, 0.4], root: [-0.5, 1.0], rise: 0.4, curl: 1.4, clumpCells: 6, clump: 0.25 }),
+        piece('leaf', 'leaf', 2600, { length: [4, 8], width: [2.4, 4.4], root: [-0.2, 1.6], rise: 0.8, curl: 0.4 }),
+        piece('lobed', 'leaf', 1400, { length: [6, 11], width: [3.5, 6], root: [0.2, 2.2], rise: 1.0, curl: 0.5 }),
+        piece('leaf', 'leaf', 900, { length: [4, 7], width: [2.2, 4], root: [1.4, 2.8], rise: 1.2, curl: 0.4, clump: 0 }),
+        piece('stone', 'twig', 320, { length: [0.8, 1.5], width: [0.8, 1.5], root: [0.6, 2.2], rise: 0, tall: 0.6, curl: 0.5 }),
+        piece('twig', 'twig', 70, { length: [6, 24], width: [0.25, 0.8], root: [1.0, 2.5], rise: 0.8, curl: 1.2 }),
+        piece('twig', 'twig', 6, { length: [40, 80], width: [1.2, 2.2], root: [1.2, 2.0], rise: 1.2, curl: 0.8 }),
     ] },
 ]);
 

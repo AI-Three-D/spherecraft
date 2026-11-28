@@ -7,11 +7,11 @@
 import { FLOOR_LOOKS } from '../../grass/floorPlants.js';
 
 /** Ground type names a registry may use for the floor itself, and the surface each is drawn with. */
-export const FLOOR_SURFACES = Object.freeze({ moss: 'moss', 'leaf-litter': 'litter', 'needle-litter': 'litter', lichen: 'lichen' });
+export const FLOOR_SURFACES = Object.freeze({ moss: 'moss', 'leaf-litter': 'leafLitter', 'needle-litter': 'litter', lichen: 'lichen' });
 
 /**
- * Per stand with any floor surface or plant "under" its canopy: { stand: numeric id, moss, litter, lichen, plants }.
- * moss, litter, lichen: the share of the floor each covers (an entry's `cover`, 1 when not given); litter takes what
+ * Per stand with any floor surface or plant "under" its canopy: { stand: numeric id, moss, litter, lichen, leafLitter,
+ * plants }. moss, litter (needles, the forest layer), lichen, leafLitter (broadleaves): the share of the floor each covers (an entry's `cover`, 1 when not given); litter takes what
  * they leave; stands not listed are all litter. plants: { colour, cover }, its floor plants on the whole from above
  * (FLOOR_LOOKS, by their weights; their cover less where their weights are small).
  */
@@ -19,7 +19,7 @@ export function forestFloorSurfaces(compiled) {
     const out = [];
     for (const eco of compiled?.ecosystems ?? []) {
         for (const stand of eco.stands) {
-            const s = { stand: stand.numericId, moss: 0, litter: 0, lichen: 0, plants: { colour: [0, 0, 0], cover: 0 } };
+            const s = { stand: stand.numericId, moss: 0, litter: 0, lichen: 0, leafLitter: 0, plants: { colour: [0, 0, 0], cover: 0 } };
             let weights = 0;
             const colour = [0, 0, 0];
             let cover = 0;
@@ -37,7 +37,7 @@ export function forestFloorSurfaces(compiled) {
                 }
             }
             if (weights > 0) s.plants = { colour: colour.map(c => c / weights), cover: Math.min(0.8, cover / Math.max(weights, 1)) };
-            if (s.moss + s.litter + s.lichen + s.plants.cover > 0) out.push(s);
+            if (s.moss + s.litter + s.lichen + s.leafLitter + s.plants.cover > 0) out.push(s);
         }
     }
     return out;

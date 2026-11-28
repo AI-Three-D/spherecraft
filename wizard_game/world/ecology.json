@@ -70,6 +70,9 @@
         { "type": "fern", "where": "under", "stands": ["broadleaf", "mixed"], "weight": 0.5, "light": [0.08, 0.6] },
         { "type": "bracken", "where": "under", "stands": ["mixed"], "weight": 0.5, "light": [0.25, 1.0] },
         { "type": "bramble", "where": "under", "weight": 0.35, "light": [0.2, 1.0] },
+        { "type": "bluebell", "where": "under", "stands": ["broadleaf"], "weight": 0.7, "light": [0.03, 0.6] },
+        { "type": "ivy", "where": "under", "weight": 0.5, "light": [-1, 0.6] },
+        { "type": "tree-seedling", "where": "under", "weight": 0.25, "light": [0.05, 1.0] },
         { "type": "broadleaf-understory", "where": "under", "weight": 0.5 },
         { "type": "forest-grass", "where": "under", "weight": 0.15, "light": [0.35, 1.0] },
         { "type": "grass", "where": "open" }

@@ -19,6 +19,9 @@ export const FLOOR_TYPES = Object.freeze({
     bramble: FLOOR.BRAMBLE,
     aroid: FLOOR.AROID,
     'palm-seedling': FLOOR.PALMLET,
+    bluebell: FLOOR.BLUEBELL,
+    ivy: FLOOR.IVY,
+    'tree-seedling': FLOOR.SEEDLING,
 });
 
 /**
@@ -36,6 +39,9 @@ export const FLOOR_LOOKS = Object.freeze({
     'palm-seedling': { colour: [0.045, 0.11, 0.025], cover: 0.45 },
     'broadleaf-understory': { colour: [0.05, 0.11, 0.03], cover: 0.4 },
     'forest-grass': { colour: [0.07, 0.09, 0.03], cover: 0.5 },
+    bluebell: { colour: [0.06, 0.10, 0.12], cover: 0.5 },
+    ivy: { colour: [0.02, 0.06, 0.015], cover: 0.7 },
+    'tree-seedling': { colour: [0.06, 0.14, 0.03], cover: 0.25 },
 });
 
 /** Bytes of the community uniform: a header, the stands, the entries (all vec4). */
