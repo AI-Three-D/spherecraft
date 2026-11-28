@@ -17,6 +17,7 @@ import { Logger } from '../../../shared/Logger.js';
 import { buildEcologyWriterWGSL } from './ecologyWriter.wgsl.js';
 import { ECO_MISSING, ECO_PENDING, ECO_READY } from './ecologyField.wgsl.js';
 import { ECO_TABLE_VEC4S, compileEcologyRegistry } from './ecologyRegistry.js';
+import { faceDirection } from './ecologyLattice.js';
 
 export const ECOLOGY_DEFAULTS = Object.freeze({
     /** Texels per tile edge. */
@@ -132,9 +133,14 @@ export class EcologyField {
         this._dirty = true;
     }
 
-    /** Once a frame, before the terrain and grass read the field: records synced, stale layers made again. */
-    update(encoder) {
+    /**
+     * Once a frame, before the terrain and grass read the field: records synced, stale layers made again. seaLevel (m,
+     * or null without a sea): nothing grows below it; when it changes, every layer is made again.
+     */
+    update(encoder, { seaLevel = null } = {}) {
         if (!this.ready) return;
+        const sea = Number.isFinite(seaLevel) ? seaLevel : -1.0e9;
+        if (sea !== this._seaLevel) { this._seaLevel = sea; this._epoch++; }
         const streamer = this.tileManager.tileStreamer;
         const pool = streamer?.arrayPool;
         if (!pool) return;
@@ -174,7 +180,7 @@ export class EcologyField {
             jobs.forEach((j, i) => d.set([j.layer, j.info.face, j.info.depth, j.beds, j.info.x, j.info.y, 0, 0], i * 8));
             this.device.queue.writeBuffer(this._jobs, 0, d, 0, jobs.length * 8);
             this._frame.set([jobs.length, this.config.resolution, this.config.mockForest ? 1 : 0, this._mockStandId()], 0);
-            this._frameF.set([this.planetConfig.radius, this.planetConfig.heightScale, 0, 0], 4);
+            this._frameF.set([this.planetConfig.radius, this.planetConfig.heightScale, this._seaLevel, 0], 4);
             this.device.queue.writeBuffer(this._frameBuffer, 0, this._frame);
             const pass = encoder.beginComputePass({ label: 'Ecology habitat' });
             pass.setPipeline(this._pipeline);
@@ -196,6 +202,61 @@ export class EcologyField {
             this.device.queue.writeBuffer(this.layers, 0, this._records);
             this._dirty = false;
         }
+    }
+
+    /**
+     * Places whose habitat names one of these stands (numeric ids), read back from the made layers (slow: for tools and
+     * tours, not per frame). Each texel of a layer is a candidate: { dir (unit, from the planet's centre), depth (its
+     * tile's), suitability, cover (realized), hint }. which(info): the tiles to read ({ face, depth, x, y }), at most maxLayers of them.
+     * withBeds: only layers made with their river and lake beds (until then a lake's bed reads as forest).
+     */
+    async findHabitat(stands, { which = () => true, maxLayers = 512, minSuitability = 0.3, withBeds = false } = {}) {
+        const streamer = this.tileManager.tileStreamer;
+        if (!this.ready || !streamer) return [];
+        const res = this.config.resolution;
+        const picked = [];
+        for (const layer of this._owned) {
+            if ((this._records[layer * 4 + 2] & 3) !== ECO_READY) continue;
+            if (withBeds && !this._madeBeds[layer]) continue;
+            const info = streamer._tileInfo.get(this._ownerKey[layer]);
+            if (!info || !which(info)) continue;
+            picked.push({ layer, face: info.face, depth: info.depth, x: info.x, y: info.y });
+            if (picked.length >= maxLayers) break;
+        }
+        if (!picked.length) return [];
+        // Rows of 256 bytes (a copy's row pitch), res rows a layer, the stands' words then the habitat's bytes.
+        const layerBytes = 256 * res;
+        const read = this.device.createBuffer({ label: 'Ecology find', size: 2 * layerBytes * picked.length, usage: GPUBufferUsage.COPY_DST | GPUBufferUsage.MAP_READ });
+        const e = this.device.createCommandEncoder({ label: 'Ecology find' });
+        picked.forEach((p, k) => {
+            for (const [texture, half] of [[this._texB, 0], [this._texA, 1]]) {
+                e.copyTextureToBuffer({ texture, origin: { x: 0, y: 0, z: p.layer } },
+                    { buffer: read, offset: (half * picked.length + k) * layerBytes, bytesPerRow: 256, rowsPerImage: res }, [res, res, 1]);
+            }
+        });
+        this.device.queue.submit([e.finish()]);
+        await read.mapAsync(GPUMapMode.READ);
+        const words = new Uint32Array(read.getMappedRange().slice(0));
+        read.unmap();
+        read.destroy();
+        const bytes = new Uint8Array(words.buffer);
+        const found = [];
+        picked.forEach((p, k) => {
+            const n = 2 ** p.depth;
+            for (let y = 0; y < res; y++) {
+                for (let x = 0; x < res; x++) {
+                    const hint = words[(k * layerBytes + y * 256 + x * 4) / 4] >>> 16;
+                    if (!stands.has(hint)) continue;
+                    const at = (picked.length + k) * layerBytes + y * 256 + x * 4;
+                    const suitability = bytes[at] / 255;
+                    if (suitability < minSuitability) continue;
+                    const d = faceDirection(p.face, (p.x + (x + 0.5) / res) / n, (p.y + (y + 0.5) / res) / n);
+                    const l = Math.hypot(...d);
+                    found.push({ dir: d.map(v => v / l), depth: p.depth, suitability, cover: bytes[at + 1] / 255, hint });
+                }
+            }
+        });
+        return found;
     }
 
     /** Counts of layers by state, for diagnostics and tests. */

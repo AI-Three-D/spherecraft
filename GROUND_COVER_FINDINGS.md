@@ -116,6 +116,43 @@ Mushrooms, stones, boulders, fallen logs, stumps and anthills are drawn by `Grou
 
 **Counts:** in the spruce lab view at the densities in `ecology.json`, the far level holds about 1,000 stones per mesh. That is a quarter of capacity.
 
+## Three biomes
+
+Each ecosystem in `ecology.json` now has a floor of its own:
+
+| Ecosystem | Plants | Surface | Props |
+| --- | --- | --- | --- |
+| Boreal (spruce, pine heath) | bilberry, lingonberry, fern, forest grass | feather moss, lichen, needle litter | spruce, pine and birch logs and stumps; boletes, fly agarics, chanterelles, russulas; anthills |
+| Temperate (beech and oak, mixed) | wood anemone (white flowers), fern, bracken, bramble (blackberries), broadleaf herbs, forest grass | leaf litter, some moss | beech, oak and birch deadwood; boletes, russulas, fly agarics; a few anthills |
+| Tropical (rainforest, palm grove) | aroids (large leaves on long stalks), young palms, ferns, broadleaf herbs | leaf litter | pale smooth-barked logs; chanterelles, russulas; termite mounds |
+
+How the plants are built:
+
+- They are made by one parametric builder (`floorForm` in `grassWgsl.js`). A form gives its stems, leaves alternate, paired or in a whorl, the leaves' sizes and leans, and its berries or flowers.
+- A species is chosen by noise a few metres across, so each grows in patches, as clonal plants do.
+- Records now hold a blade's width as its square root up to 40 cm, as heights already were. This lets a 30 cm aroid leaf and a 2 mm twig both keep their size.
+- Band 1's capacity is 393,216 (it was 262,144), for the richer floors.
+
+How the props differ by ecosystem:
+
+- The registry names each ecosystem's kinds: `deadfall.bark`, `fungi.kinds`, and `fauna.anthills` or `fauna.termiteMounds`. They go to the GPU as bit masks in the props table.
+- The forest understory no longer grows the meadow's dock, seed heads and flowers.
+
+**Temperature bands.** On this planet forests grow thickly only from about 17 °C on the landscape's scale. The old boreal band, 5–13 °C, held only treeline land with forest suitability under 0.2, so there was nothing to visit. The bands are now 5–21 °C boreal, 21–26 °C temperate and 26 °C up tropical. Each has places of closed forest.
+
+**Sea level.** The habitat writer did not know of the sea, so drowned land in a forest climate read as forest. Every boreal place found at first lay 2 km under water. The ecology field now takes the sea level each frame (`EcologyField.update`) and grows nothing below it. A change of sea level remakes every layer.
+
+## The forest tour
+
+`wizard_game/ui/BiomeTour.js` is in Settings under "Forest floor tour". P goes to the next place of the chosen biome, and Shift+P to the next biome.
+
+1. It turns on the mock forest from the habitat's own stands, since there are no trees yet.
+2. It finds places with `EcologyField.findHabitat`. This reads back the field's stand hints, suitability and realized cover from the made layers.
+3. The coarse tiles at depth 2 are resident over the whole planet, at a texel of about 1.6 km. They give distinct regions: the best texels at least 15 km apart, nearest first.
+4. It sets the player down there (`GameEngine.teleportToDirection`, which works in the character, follow and manual camera modes). It holds the time of day with the sun up (`holdDaylightAt`); T resumes the day.
+5. Once the finer tiles about the player are made, it moves to the nearest spot inside closed forest: the texel with the most closed-forest texels within 80 m.
+6. It reads only layers made with their river and lake beds. Until then a lake's bed reads as forest, and one tour stop landed on a dry lake bed this way.
+
 ## Not done yet
 
 - Rock formations and outcrops. They are seen from far beyond the ground layer's 240 m, so they belong with geology or the terrain's far tiers, not with these props.

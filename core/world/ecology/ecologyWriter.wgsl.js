@@ -16,7 +16,7 @@ export function buildEcologyWriterWGSL({ biome }) {
 ${biome ? biomeCoverWGSL(biome) : ''}
 struct WriterFrame {
     counts: vec4<u32>,  // jobs, resolution, mock forest (1), the mock's stand everywhere vegetated (0: by habitat)
-    scale: vec4<f32>,   // planet radius (m), height scale (m), unused, unused
+    scale: vec4<f32>,   // planet radius (m), height scale (m), sea level (m; far below without a sea), unused
 };
 @group(0) @binding(0) var<uniform> wf: WriterFrame;
 // Two per job: (layer, face, depth, beds made), (x, y, unused, unused).
@@ -77,7 +77,9 @@ fn main(@builtin(global_invocation_id) gid: vec3<u32>, @builtin(workgroup_id) wg
     let cover = biomeCover(climate.r, climate.g, sqrt(max(1.0 - level * level, 0.0)), elevation, 0.0);
     var bed = 0.0;
     if (j0.w != 0u) { bed = saturate(textureLoad(tileBeds, src, layer, 0).r); }
-    suitability = saturate(cover.forest * (1.0 - bed) * (1.0 - ice));
+    // Nothing grows under the sea (the landscape's cover does not know of it).
+    let dry = smoothstep(wf.scale.z, wf.scale.z + 2.0, elevation);
+    suitability = saturate(cover.forest * (1.0 - bed) * (1.0 - ice)) * dry;
     // The first ecosystem whose cover class holds here and whose climate band this is; a stand of it by its share,
     // in patches a couple of hundred metres across.
     let ecosystems = u32(registry[0].x);
@@ -105,7 +107,7 @@ fn main(@builtin(global_invocation_id) gid: vec3<u32>, @builtin(workgroup_id) wg
     var stand = ${0}u;
     var mockHint = hint;
     var mockSuit = suitability;
-    ${biome ? `if (wf.counts.w != 0u) { mockHint = wf.counts.w; mockSuit = 0.9 * step3(0.25, 0.5, cover.grass + cover.forest) * (1.0 - ice); }` : ''}
+    ${biome ? `if (wf.counts.w != 0u) { mockHint = wf.counts.w; mockSuit = 0.9 * step3(0.25, 0.5, cover.grass + cover.forest) * (1.0 - ice) * dry; }` : ''}
     if (wf.counts.z == 1u && mockHint != 0u) {
         let hint = mockHint;
         let suitability = mockSuit;

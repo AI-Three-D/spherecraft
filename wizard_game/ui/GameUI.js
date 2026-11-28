@@ -3,6 +3,7 @@ import { MidNearDebugPanel } from '../../tools/MidNearDebugPanel.js';
 import { clamp01 } from '../../shared/math/index.js';
 import { createAdaptiveQualityConfig } from '../../core/AdaptiveQuality.js';
 import { GRASS_THICKNESS_TIERS, grassThicknessIndex, setGrassThickness } from '../../core/renderer/grass/GrassPass.js';
+import { BiomeTour } from './BiomeTour.js';
 
 /**
  * Manages the in-game UI elements including HUD, crash screen, and debug controls.
@@ -165,6 +166,12 @@ export class GameUI {
                 <span id="grass-thickness-status" class="note"></span>
                 <button id="grass-thickness-next" type="button" title="Next thickness (Shift+B)">Next</button>
             </div>
+            <h2>Forest floor tour</h2>
+            <label>Biome <select id="biome-tour-biome" style="width:170px"></select></label>
+            <div class="row">
+                <span id="biome-tour-status" class="note">Places with this forest; the mock forest stands in for trees.</span>
+                <button id="biome-tour-next" type="button" title="Next place (P); next biome (Shift+P)">Next place</button>
+            </div>
             <h2>On-screen display</h2>
             <label>Detail level <input type="checkbox" data-display="detail" checked></label>
             <label>FPS <input type="checkbox" data-display="fps" checked></label>
@@ -290,6 +297,30 @@ export class GameUI {
             this._grassLabel = !config ? '' : `Grass: ${i >= 0 ? `${i} ${GRASS_THICKNESS_TIERS[i].name}` : 'custom'}`;
         };
         this._syncGrassThickness();
+        // The forest tour (BiomeTour.js): an ecosystem chosen here, its places in turn by Next place or P (Shift+P: the next
+        // ecosystem).
+        const tourStatus = settings.querySelector('#biome-tour-status');
+        const tourBiome = settings.querySelector('#biome-tour-biome');
+        this.biomeTour = new BiomeTour(this.engine, text => { tourStatus.textContent = text; });
+        const fillBiomes = () => {
+            const biomes = this.biomeTour.biomes;
+            if (tourBiome.options.length === biomes.length) return;
+            tourBiome.innerHTML = biomes.map((b, i) => `<option value="${i}">${b.id}</option>`).join('');
+        };
+        this._syncBiomeTour = () => {
+            fillBiomes();
+            if (document.activeElement !== tourBiome) tourBiome.value = String(this.biomeTour.biome);
+        };
+        this._syncBiomeTour();
+        tourBiome.addEventListener('change', () => this.biomeTour.choose(Number(tourBiome.value)).then(() => this._syncBiomeTour()));
+        settings.querySelector('#biome-tour-next').addEventListener('click', () => this.stepBiomeTour(false));
+    }
+
+    /** The forest tour's next place, or with nextBiome the next ecosystem's first (BiomeTour.js). */
+    stepBiomeTour(nextBiome = false) {
+        if (!this.biomeTour) return;
+        (nextBiome ? this.biomeTour.nextBiome() : this.biomeTour.next()).then(() => this._syncBiomeTour?.());
+        this._syncBiomeTour?.();
     }
 
     /** The next grass blade thickness (GRASS_THICKNESS_TIERS); returns its index, or -1 without grass. */
@@ -615,6 +646,7 @@ export class GameUI {
         const target = weather?.getWeatherPreview().target;
         this._hudContent.querySelector('[data-hud="weather"]').textContent = weather?.effects[target]?.label ?? target ?? 'Weather unavailable';
         this._syncGrassThickness?.();
+        this._syncBiomeTour?.();
         this._hudContent.querySelector('[data-hud="grass"]').textContent = this._grassLabel ?? '';
     }
 

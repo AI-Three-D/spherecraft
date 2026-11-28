@@ -1,9 +1,9 @@
 {
-  "_comment": "What grows where (core/world/ecology/ecologyRegistry.js; ECOLOGY_FOUNDATION_PLAN.md F8). Tree species are the forest system's ids; until it registers them they are placeholders. Stand fields beyond trees and canopy are optional and passed through. Props (groundProps.wgsl.js) are per square metre of a stand's floor: rocks (stones, boulders), deadfall (logs, stumps), fungi (mushrooms), fauna (anthills). Temperature bands are in the landscape's own scale (biomeLandscapeConfig.js: forest from about 6 C, its treeline at 9 C), not Earth's mean annual temperatures: its coldest forests are the boreal ones.",
+  "_comment": "What grows where (core/world/ecology/ecologyRegistry.js; ECOLOGY_FOUNDATION_PLAN.md F8). Tree species are the forest system's ids; until it registers them they are placeholders. Stand fields beyond trees and canopy are optional and passed through. Props (groundProps.wgsl.js) are per square metre of a stand's floor: rocks (stones, boulders), deadfall (logs, stumps), fungi (mushrooms), fauna (anthills). Temperature bands are in the landscape's own scale (biomeLandscapeConfig.js: forest from about 6 C, its treeline at 9 C), not Earth's mean annual temperatures: its forests grow thickly only from about 17 C, so the bands split them in three: the coolest boreal, then temperate, the warmest tropical (each with places of closed forest: BiomeTour.js finds them). Land below the sea grows nothing.",
   "ecosystems": [
     {
       "id": "boreal",
-      "match": { "cover": "forest", "temperatureC": [5, 13], "humidity": [0.35, 1.0] },
+      "match": { "cover": "forest", "temperatureC": [5, 21], "humidity": [0.35, 1.0] },
       "stands": [
         {
           "id": "spruce",
@@ -35,13 +35,13 @@
         { "type": "grass", "where": "open" }
       ],
       "rocks": { "boulders": 0.008, "stones": 0.2 },
-      "deadfall": { "logs": 0.005, "stumps": 0.008 },
-      "fungi": { "mushrooms": 0.08 },
+      "deadfall": { "logs": 0.005, "stumps": 0.008, "bark": ["spruce", "pine", "birch"] },
+      "fungi": { "mushrooms": 0.08, "kinds": ["bolete", "fly-agaric", "chanterelle", "russula"] },
       "fauna": { "anthills": 0.0015 }
     },
     {
       "id": "temperate",
-      "match": { "cover": "forest", "temperatureC": [13, 21], "humidity": [0.35, 1.0] },
+      "match": { "cover": "forest", "temperatureC": [21, 26], "humidity": [0.35, 1.0] },
       "stands": [
         {
           "id": "broadleaf",
@@ -64,16 +64,24 @@
         { "id": "glade", "share": 0.1, "trees": [] }
       ],
       "ground": [
-        { "type": "leaf-litter", "where": "under", "cover": 0.7 },
-        { "type": "fern", "where": "under", "stands": ["broadleaf", "mixed"], "light": [0.1, 0.6] },
+        { "type": "leaf-litter", "where": "under", "cover": 0.85 },
+        { "type": "moss", "where": "under", "stands": ["mixed"], "cover": 0.25 },
+        { "type": "wood-anemone", "where": "under", "stands": ["broadleaf", "mixed"], "weight": 1.0, "light": [0.03, 0.7] },
+        { "type": "fern", "where": "under", "stands": ["broadleaf", "mixed"], "weight": 0.5, "light": [0.08, 0.6] },
+        { "type": "bracken", "where": "under", "stands": ["mixed"], "weight": 0.5, "light": [0.25, 1.0] },
+        { "type": "bramble", "where": "under", "weight": 0.35, "light": [0.2, 1.0] },
+        { "type": "broadleaf-understory", "where": "under", "weight": 0.5 },
+        { "type": "forest-grass", "where": "under", "weight": 0.15, "light": [0.35, 1.0] },
         { "type": "grass", "where": "open" }
       ],
-      "rocks": { "boulders": 0.01, "stones": 0.2 },
-      "deadfall": { "logs": 0.015, "stumps": 0.02 }
+      "rocks": { "boulders": 0.006, "stones": 0.12 },
+      "deadfall": { "logs": 0.006, "stumps": 0.006, "bark": ["beech", "oak", "birch"] },
+      "fungi": { "mushrooms": 0.05, "kinds": ["bolete", "russula", "fly-agaric"] },
+      "fauna": { "anthills": 0.0006 }
     },
     {
       "id": "tropical",
-      "match": { "cover": "forest", "temperatureC": [21, 40], "humidity": [0.4, 1.0] },
+      "match": { "cover": "forest", "temperatureC": [26, 40], "humidity": [0.4, 1.0] },
       "stands": [
         {
           "id": "rainforest",
@@ -96,12 +104,17 @@
         { "id": "gap", "share": 0.15, "trees": [] }
       ],
       "ground": [
-        { "type": "fern", "where": "under", "stands": ["rainforest"], "light": [0.05, 0.4] },
-        { "type": "broadleaf-understory", "where": "under", "stands": ["rainforest", "palm-grove"], "weight": 0.6 },
+        { "type": "leaf-litter", "where": "under", "cover": 0.95 },
+        { "type": "aroid", "where": "under", "stands": ["rainforest"], "weight": 1.0, "light": [-1, 0.45] },
+        { "type": "palm-seedling", "where": "under", "weight": 0.7 },
+        { "type": "fern", "where": "under", "weight": 0.7, "light": [0.02, 0.5] },
+        { "type": "broadleaf-understory", "where": "under", "weight": 0.6 },
         { "type": "grass", "where": "open" }
       ],
-      "rocks": { "boulders": 0.01, "stones": 0.1 },
-      "deadfall": { "logs": 0.02, "stumps": 0.01 }
+      "rocks": { "boulders": 0.004, "stones": 0.05 },
+      "deadfall": { "logs": 0.008, "stumps": 0.003, "bark": ["tropical"] },
+      "fungi": { "mushrooms": 0.04, "kinds": ["russula", "chanterelle"] },
+      "fauna": { "termiteMounds": 0.002 }
     }
   ]
 }

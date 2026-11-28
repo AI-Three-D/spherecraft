@@ -7,14 +7,24 @@
 import { buildPropMeshes, PROP_LODS, PROP_MESHES, PROP_VERTEX_BYTES } from './propMeshes.js';
 import { buildPropsDrawWGSL, PROP_CAP, PROP_INSTANCE_BYTES, PROP_STANDS } from './groundProps.wgsl.js';
 
-/** Bytes of the props table (a header, two vec4 per stand). */
-export const PROP_TABLE_BYTES = 16 * (1 + 2 * PROP_STANDS);
+/** Bytes of the props table (a header, three vec4 per stand). */
+export const PROP_TABLE_BYTES = 16 * (1 + 3 * PROP_STANDS);
+/** Bark a registry may name (deadfall.bark), as groundProps.wgsl.js barkAlbedo paints them. */
+export const PROP_BARK = Object.freeze({ spruce: 0, pine: 1, birch: 2, beech: 3, oak: 4, tropical: 5 });
+/** Mushrooms a registry may name (fungi.kinds), in propMeshes.js order from the bolete. */
+export const PROP_FUNGI = Object.freeze({ bolete: 0, 'fly-agaric': 1, chanterelle: 2, russula: 3 });
 
 const density = x => (Number.isFinite(x) && x > 0 ? x : 0);
+// The kinds named, as bits of a mask (all of them when none are named).
+const maskOf = (names, table) => {
+    const known = (Array.isArray(names) ? names : []).map(n => table[n]).filter(b => b !== undefined);
+    return (known.length ? known : Object.values(table)).reduce((m, b) => m | (1 << b), 0);
+};
 
 /**
  * The props table from a compiled registry: per stand of an ecosystem with trees, its ecosystem's densities per square
- * metre: mushrooms (fungi.mushrooms), stones and boulders (rocks), logs and stumps (deadfall), anthills (fauna).
+ * metre: mushrooms (fungi.mushrooms), stones and boulders (rocks), logs and stumps (deadfall), mounds (fauna.anthills or
+ * fauna.termiteMounds); and its kinds: deadfall.bark (PROP_BARK names), fungi.kinds (PROP_FUNGI names).
  */
 export function buildPropTable(compiled) {
     const data = new ArrayBuffer(PROP_TABLE_BYTES);
@@ -22,13 +32,17 @@ export function buildPropTable(compiled) {
     let stands = 0;
     for (const eco of compiled?.ecosystems ?? []) {
         const x = eco.extra ?? {};
+        const ants = density(x.fauna?.anthills), termites = density(x.fauna?.termiteMounds);
         const row = [density(x.fungi?.mushrooms), density(eco.rocks?.stones), density(eco.rocks?.boulders),
-            density(eco.deadfall?.logs), density(eco.deadfall?.stumps), density(x.fauna?.anthills)];
+            density(eco.deadfall?.logs), density(eco.deadfall?.stumps), ants + termites];
         if (!row.some(v => v > 0)) continue;
+        const kinds = [maskOf(eco.deadfall?.bark, PROP_BARK), maskOf(x.fungi?.kinds, PROP_FUNGI), termites > ants ? 1 : 0, 0];
         for (const stand of eco.stands) {
             if (stands >= PROP_STANDS) break;
             if (!stand.trees?.length) continue;
-            f.set([stand.numericId, row[0], row[1], row[2], row[3], row[4], row[5], 0], 4 * (1 + 2 * stands));
+            const o = 4 * (1 + 3 * stands);
+            f.set([stand.numericId, row[0], row[1], row[2], row[3], row[4], row[5], 0], o);
+            u.set(kinds, o + 8);
             stands++;
         }
     }

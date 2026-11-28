@@ -11,12 +11,12 @@
 
 export const PROP_LODS = 3;
 /** Surfaces (a vertex's fourth byte): how groundProps.wgsl.js shadeProp paints it. */
-export const PROP_SURFACE = Object.freeze({ plain: 0, spotted: 1, rock: 2, bark: 3, wood: 4, rot: 5, needles: 6 });
+export const PROP_SURFACE = Object.freeze({ plain: 0, spotted: 1, rock: 2, bark: 3, wood: 4, rot: 5, needles: 6, clay: 7 });
 /** The meshes, in the order of their draws (groundProps.wgsl.js PROP_MESH). */
 export const PROP_MESHES = Object.freeze([
     'bolete', 'fly-agaric', 'chanterelle', 'russula',
     'stone-round', 'stone-angular', 'stone-flat', 'boulder-angular', 'boulder-round',
-    'log-hollow', 'log-rotten', 'stump', 'anthill',
+    'log-hollow', 'log-rotten', 'stump', 'anthill', 'termite-mound',
 ]);
 /** Bytes per vertex: position, normal (float32x3 each), colour and surface (unorm8x4). */
 export const PROP_VERTEX_BYTES = 28;
@@ -115,8 +115,8 @@ function rock(part, level, { seed, bumps = 0.12, planes = 0, flat = 0.7, centre 
 
 
 // Tessellation per level of detail: around, along.
-const LOD_AROUND = { mushroom: [14, 8, 5], log: [14, 8, 5], stump: [16, 9, 6], anthill: [18, 10, 6] };
-const LOD_ROWS = { cap: [6, 3, 2], stem: [4, 2, 1], log: [8, 4, 2], stump: [6, 3, 2], anthill: [9, 5, 3] };
+const LOD_AROUND = { mushroom: [14, 8, 5], log: [14, 8, 5], stump: [16, 9, 6], anthill: [18, 10, 6], termite: [16, 9, 6] };
+const LOD_ROWS = { cap: [6, 3, 2], stem: [4, 2, 1], log: [8, 4, 2], stump: [6, 3, 2], anthill: [9, 5, 3], termite: [12, 6, 3] };
 const LOD_SPHERE = [2, 1, 0];
 
 // A mushroom: a stem, a cap (top and underside), sizes in metres.
@@ -196,6 +196,30 @@ function anthillMesh(lod) {
     return [mound];
 }
 
+// A termite mound: a clay spire, fluted and lumpy, a buttress or two at its foot, its top rounded.
+function termiteMesh(lod) {
+    const around = LOD_AROUND.termite[lod], rows = LOD_ROWS.termite[lod];
+    const spire = new Part(PROP_SURFACE.clay), parts = [];
+    // The main spire, lumpy and fluted, and two lower chimneys leaning off its flanks.
+    const spireOf = (part, height, seed) => lathe(part, rows, around, (t, a) => {
+        const flutes = 0.16 * Math.cos(4 * a + 2.5 * t + seed) + 0.1 * Math.cos(7 * a + seed);
+        const lump = noise3(Math.cos(a) * 3, t * 7, Math.sin(a) * 3, 31 + seed) - 0.5;
+        const buttress = 0.5 * Math.exp(-t * 6) * Math.pow(0.5 + 0.5 * Math.cos(3 * a + seed), 3);
+        let r = 0.5 * (Math.pow(1 - t, 0.7) * (1 + flutes * (0.3 + t) + 0.45 * lump) + buttress) + 0.03 * (1 - t);
+        r *= t > 0.96 ? (1 - t) / 0.04 : 1;
+        return [Math.max(r, 0), height * t - 0.03, grey(0.55 + 0.45 * smooth(-0.03, 0.3, height * t))];
+    });
+    spireOf(spire, 1, 0);
+    for (const [dx, dz, h, seed] of [[0.22, 0.1, 0.62, 3], [-0.16, -0.2, 0.45, 7]]) {
+        const chimney = new Part(PROP_SURFACE.clay);
+        spireOf(chimney, h, seed);
+        // Narrower, off the main spire's flank, leaning out a little as it rises.
+        for (const q of chimney.p) { q[0] = q[0] * 0.45 + dx * (1 + 0.6 * q[1]); q[2] = q[2] * 0.45 + dz * (1 + 0.6 * q[1]); }
+        parts.push(chimney);
+    }
+    return [spire, ...parts];
+}
+
 const RED = [0.50, 0.035, 0.022], WHITE = [0.62, 0.60, 0.53];
 /** The parts of one mesh at one level of detail. */
 function meshParts(name, lod) {
@@ -213,6 +237,7 @@ function meshParts(name, lod) {
         case 'log-rotten': return logMesh(lod, false, 22);
         case 'stump': return stumpMesh(lod);
         case 'anthill': return anthillMesh(lod);
+        case 'termite-mound': return termiteMesh(lod);
         default: throw new Error(`no prop mesh ${name}`);
     }
 }

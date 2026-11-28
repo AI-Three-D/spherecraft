@@ -14,6 +14,11 @@ export const FLOOR_TYPES = Object.freeze({
     fern: FLOOR.FERN,
     'broadleaf-understory': FLOOR.UNDERSTORY,
     'forest-grass': FLOOR.FOREST_GRASS,
+    bracken: FLOOR.BRACKEN,
+    'wood-anemone': FLOOR.ANEMONE,
+    bramble: FLOOR.BRAMBLE,
+    aroid: FLOOR.AROID,
+    'palm-seedling': FLOOR.PALMLET,
 });
 
 /** Bytes of the community uniform: a header, the stands, the entries (all vec4). */
