@@ -7,8 +7,9 @@
 import {
     BLADES_PER_INSTANCE, CONTROL_WORDS, CTRL, CTRL_REMAP, FRAME_FLOATS, HASH_CAP, LOD_CAPACITY, LOD_SEGMENTS, MAX_PATCHES,
     PATCH_WORDS, RECORD_WORDS, STORE_CAP, WAVE_PERIOD,
-    buildGrassComputeWGSL, buildGrassDrawWGSL,
+    FRAME_WGSL, buildGrassComputeWGSL, buildGrassDrawWGSL,
 } from './grassWgsl.js';
+import { GroundProps } from './GroundProps.js';
 import { GroundFrame } from '../../world/ecology/GroundFrame.js';
 import { WindField } from '../../world/ecology/WindField.js';
 import { FLOOR_COMMUNITY_BYTES, buildFloorCommunity } from './floorPlants.js';
@@ -159,7 +160,9 @@ export class GrassPass {
         const faceSizeMeters = 2 * this.planetConfig.radius;
         const skip = this.skip ?? {};
         const segments = this.segments ?? LOD_SEGMENTS;
-        const work = device.createShaderModule({ label: 'Grass scatter', code: buildGrassComputeWGSL({ faceSizeMeters, biome: this.biome ?? null, skip, segments, fullSlant: this.config.fullSlant, ecology: !!this.ecology }) });
+        // The ground layer's props (GroundProps.js) are scattered over the same patches, from the same module.
+        const withProps = !!this.ecology && this.config.props !== false;
+        const work = device.createShaderModule({ label: 'Grass scatter', code: buildGrassComputeWGSL({ faceSizeMeters, biome: this.biome ?? null, skip, segments, fullSlant: this.config.fullSlant, ecology: !!this.ecology, props: withProps }) });
         const layout = device.createPipelineLayout({ bindGroupLayouts: [this._layouts.work, this._layouts.ground] });
         const step = entryPoint => device.createComputePipelineAsync({ label: `Grass ${entryPoint}`, layout, compute: { module: work, entryPoint } });
         const blade = (label, perVertex) => {
@@ -203,6 +206,13 @@ export class GrassPass {
             this.floorCommunity = floor;
         }
         this._wind = new WindField(device, { label: 'Grass wind' });
+        if (withProps) {
+            this.props = new GroundProps({ device, backend: this.backend, ecology: this.ecology, frameWGSL: FRAME_WGSL });
+            await this.props.initialize({
+                module: work, groundLayout: this._layouts.ground, frame: this._frameBuffer, patches: this._patches, control: this._control,
+                groundFrame: this._groundFrame.buffer, loaded: quadtree.getLoadedTileTableBuffer(), visible: quadtree._visibleTableBuffer,
+            });
+        }
         const workGroup = args => device.createBindGroup({ layout: this._layouts.work, entries: [
             this._frameBuffer, quadtree.getLoadedTileTableBuffer(), this._patches, this._control, this._store, args, quadtree._visibleTableBuffer,
             this._bandIndex, this._patchHash, this._groundFrame.buffer, this._wind.buffer, ...(this.ecology ? [this.ecology.layers, this._community] : []),
@@ -326,12 +336,15 @@ export class GrassPass {
         } else {
             encoder.clearBuffer(this._patchHash, this._parity * HASH_CAP * 32, HASH_CAP * 32);
         }
+        this.props?.reset();
         // For measuring the steps apart (splitPasses): each its own pass, timed by its label.
         let pass = encoder.beginComputePass({ label: this.splitPasses ? 'Grass patches' : 'Grass scatter' });
         const run = (name, group) => { pass.setPipeline(this._steps[name]); pass.setBindGroup(0, group); pass.setBindGroup(1, this._groundGroup); };
         const split = label => { if (this.splitPasses) { pass.end(); pass = encoder.beginComputePass({ label }); } };
         run('patches', this._dispatchGroup);
         pass.dispatchWorkgroups(Math.ceil((2 * widest) ** 2 / 64), 1, faces);
+        // The props over this frame's patches.
+        this.props?.scatter(pass, this._groundGroup, MAX_PATCHES);
         run('dispatch', this._dispatchGroup);
         pass.dispatchWorkgroups(1);
         split('Grass copy');
@@ -365,7 +378,10 @@ export class GrassPass {
     get drawing() { return this._drawing; }
 
     draw(pass) {
-        if (!this._drawing || !this.drawBlades) return;
+        if (!this._drawing) return;
+        // Opaque meshes first: the blades about them are then hidden where they stand behind.
+        this.props?.draw(pass);
+        if (!this.drawBlades) return;
         pass.setBindGroup(0, this._drawGroup);
         // drawBlades: true, or for measuring a mask of the bands drawn (1 near, 2 middle, 4 far).
         const bands = this.drawBlades === true ? 7 : this.drawBlades;
@@ -390,13 +406,16 @@ export class GrassPass {
         const a = new Uint32Array(read.getMappedRange().slice(0)), k = new Uint32Array(readCounters.getMappedRange().slice(0));
         read.destroy();
         readCounters.destroy();
-        return { patches: k[0], blades: [k[1], k[2], k[3]], drawn: [0, 1, 2].map(b => Math.min(k[1 + b], LOD_CAPACITY[b])), instances: [a[5], a[10], a[15]], vertices: segments.map(r => 2 * r + 1), kept: k[CTRL.STORE], made: k[CTRL.GEN], copied: k[CTRL.COPIED], why: { new: k[CTRL.WHY], nearer: k[CTRL.WHY + 1], farther: k[CTRL.WHY + 2], ground: k[CTRL.WHY + 3] } };
+        const props = await this.props?.counts();
+        return { props, patches: k[0], blades: [k[1], k[2], k[3]], drawn: [0, 1, 2].map(b => Math.min(k[1 + b], LOD_CAPACITY[b])), instances: [a[5], a[10], a[15]], vertices: segments.map(r => 2 * r + 1), kept: k[CTRL.STORE], made: k[CTRL.GEN], copied: k[CTRL.COPIED], why: { new: k[CTRL.WHY], nearer: k[CTRL.WHY + 1], farther: k[CTRL.WHY + 2], ground: k[CTRL.WHY + 3] } };
     }
 
     destroy() {
         this._groundFrame?.destroy();
         this._community?.destroy();
         this._wind?.destroy();
+        this.props?.destroy();
+        this.props = null;
         for (const b of [this._frameBuffer, this._patches, this._control, this._store, this._bandIndex, this._patchHash, this._dispatchArgs, this._args, ...(this._indexBuffers ?? [])]) b?.destroy();
         this._ready = false;
     }

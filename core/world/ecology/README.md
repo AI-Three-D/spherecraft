@@ -137,6 +137,7 @@ With realized forest empty, nothing changes in the game.
 **Ecosystems:**
 - Each matches a landscape cover class (`biomeCover`) within a band of temperature (°C) and humidity.
 - It holds stands (tree species by the forest system's ids, canopy ranges), ground types, rocks and deadfall.
+- The ground layer also reads `fungi.mushrooms` and `fauna.anthills`. These and `rocks`, `deadfall` are counts per square metre of a stand's floor (`core/renderer/grass/GroundProps.js`).
 - The game's file has boreal, temperate and tropical (the test planet's forests are tropical).
 
 **Stand ids:** FNV-1a of `ecosystem/stand` into 1..65534 (0 open, 65535 unknown), so adding stands never changes the others'.
@@ -176,6 +177,6 @@ With realized forest empty, nothing changes in the game.
 
 - **Per-pass timing tool and overlay (plan F9).** New passes are labelled (`Ecology habitat`, `Obstacles finalize`, `Grass scatter`); `tools/perf/grass/grassBench.mjs` remains the timing method.
 - **A producer hook for realized ecology** (see above).
-- **Shared instanced meshes (F10).** These come with the ground layer.
+- **Shared instanced meshes (F10).** Built with the ground layer: `core/renderer/grass/GroundProps.js` (see `GROUND_COVER_FINDINGS.md`).
 - **The old code.** The tile-catalog biomes (`biomes.json`) are still read throughout terrain generation (tile categories, textures). The `assets.json` profiles feed the old streamer and the terrain's tree weights. The old streamer is still made by the frontend, shadows and game. None of them was removed.
 - **`TerrainLightMap.js` `faceDirection`** has faces 2 and 3 with v mirrored against the terrain's `getCubePoint`. That looks like a bug in its tile selection near the poles; it was left alone.

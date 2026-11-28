@@ -1,7 +1,7 @@
 // @ts-nocheck
-// The forest floor's surfaces the terrain draws under a stand's canopy (terrainPass.wgsl.js floorSurfaceOf), by the
-// ground type names an ecosystem lists (core/world/ecology/ecologyRegistry.js; a game's ecology.json). The plants on
-// the floor are the grass system's (core/renderer/grass/floorPlants.js).
+// The forest floor's surfaces the terrain draws under a stand's canopy (terrainPass.wgsl.js floorSurfaceOf: the ground
+// layers moss, forest for litter, lichen), by the ground type names an ecosystem lists (core/world/ecology/
+// ecologyRegistry.js; a game's ecology.json). The plants on the floor are the grass system's (grass/floorPlants.js).
 
 /** Ground type names a registry may use for the floor itself, and the surface each is drawn with. */
 export const FLOOR_SURFACES = Object.freeze({ moss: 'moss', 'leaf-litter': 'litter', 'needle-litter': 'litter', lichen: 'lichen' });

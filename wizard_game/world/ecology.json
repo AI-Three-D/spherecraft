@@ -1,5 +1,5 @@
 {
-  "_comment": "What grows where (core/world/ecology/ecologyRegistry.js; ECOLOGY_FOUNDATION_PLAN.md F8). Tree species are the forest system's ids; until it registers them they are placeholders. Stand fields beyond trees and canopy are optional and passed through. Temperature bands are in the landscape's own scale (biomeLandscapeConfig.js: forest from about 6 C, its treeline at 9 C), not Earth's mean annual temperatures: its coldest forests are the boreal ones.",
+  "_comment": "What grows where (core/world/ecology/ecologyRegistry.js; ECOLOGY_FOUNDATION_PLAN.md F8). Tree species are the forest system's ids; until it registers them they are placeholders. Stand fields beyond trees and canopy are optional and passed through. Props (groundProps.wgsl.js) are per square metre of a stand's floor: rocks (stones, boulders), deadfall (logs, stumps), fungi (mushrooms), fauna (anthills). Temperature bands are in the landscape's own scale (biomeLandscapeConfig.js: forest from about 6 C, its treeline at 9 C), not Earth's mean annual temperatures: its coldest forests are the boreal ones.",
   "ecosystems": [
     {
       "id": "boreal",
@@ -34,8 +34,10 @@
         { "type": "forest-grass", "where": "under", "weight": 0.2, "light": [0.25, 1.0] },
         { "type": "grass", "where": "open" }
       ],
-      "rocks": { "boulders": 0.02, "stones": 0.3 },
-      "deadfall": { "logs": 0.01, "stumps": 0.02 }
+      "rocks": { "boulders": 0.008, "stones": 0.2 },
+      "deadfall": { "logs": 0.005, "stumps": 0.008 },
+      "fungi": { "mushrooms": 0.08 },
+      "fauna": { "anthills": 0.0015 }
     },
     {
       "id": "temperate",

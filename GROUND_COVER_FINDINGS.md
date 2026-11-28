@@ -28,7 +28,7 @@ The moss surface is a new ground layer, `moss` (`groundMaterials.js`, `groundMat
 - spruce needles where the moss is thin, over warm humus;
 - twigs and a few birch leaves.
 
-Lichen uses the tundra layer for now.
+The lichen surface is a ground layer too, `lichen` (bed 13): pale reindeer-lichen cushions with dark humus and long pine needles where they part.
 
 Under a canopy the grass system's blades also bend less: each patch stores a shelter factor (`1 - 0.75 * step3(0.1, 0.7, cover)`) and the blades' bend is multiplied by it.
 
@@ -76,10 +76,51 @@ The mock stand applies wherever the landscape is vegetated, whatever the climate
 
 Set the stand once per page load: changing it between shots did not remake the field before the next shot.
 
+## Props: instanced meshes (F10)
+
+Mushrooms, stones, boulders, fallen logs, stumps and anthills are drawn by `GroundProps.js` as instanced meshes in shared buffers.
+
+**Meshes** (`propMeshes.js`):
+
+- Each mesh is made procedurally in three levels of detail. There are 13 meshes: four mushrooms, three stones, two boulders, a hollow log, a rotten log, a stump and an anthill. Together they are about 7,000 vertices.
+- The fragment shader paints the surfaces (`groundProps.wgsl.js`):
+  - **Rock**, by the local bedrock province (`biomeLithology`), with one stone in eight an erratic from elsewhere:
+    - granite, speckled;
+    - gneiss, banded and tilted per stone;
+    - basalt;
+    - sandstone, layered;
+    - lichen on any of them.
+  - **Bark:** spruce, pine or birch.
+  - **Cut wood**, with year rings.
+  - **Rot.**
+  - **Ant mound:** needles.
+  - **Fly agaric:** warts.
+  - **Moss** on the tops of stones, logs and stumps, by an amount each instance carries.
+- Fine patterns fade to their mean as a pixel spans a cycle, so nothing shimmers far off.
+
+**Scatter** (`propsMain`):
+
+- It is part of the grass's compute module, with its own pipeline layout. The grass's own layout already holds 9 storage buffers, and the device allows 10 per stage.
+- It runs over this frame's patch table, with one thread per patch.
+- Every finest patch holds its own candidates, hashed from its cell on `ECO_LAYERS.GROUND_COVER`. So a prop belongs to one patch, and it is the same however patches are grouped into blocks far off.
+- Densities are per square metre of a stand's floor, from the registry: `rocks.stones`, `rocks.boulders`, `deadfall.logs`, `deadfall.stumps`, `fungi.mushrooms`, `fauna.anthills`. They are scaled by `floorPresence`.
+- Mushrooms grow in clusters of one kind, where a noise of a few metres allows.
+
+**Drawing:**
+
+- A prop is seen to where it is 1.5 pixels across, or to the grass's reach of 240 m. Over the last fifth of that distance it sinks into the ground, so nothing pops.
+- Its level of detail is chosen by its size in pixels: over 60 pixels, over 15, or less.
+- It is written straight into its draw's region: 4,096 instances per mesh and level. The count goes in the indirect args, and anything over capacity is given back with `atomicSub`.
+- There is one `drawIndexedIndirect` per mesh and level: 39 draws.
+- Props are drawn opaque before the blades, lit by the patch's sun and sky under the canopy.
+
+**Counts:** in the spruce lab view at the densities in `ecology.json`, the far level holds about 1,000 stones per mesh. That is a quarter of capacity.
+
 ## Not done yet
 
-- Mushrooms, stones and deadfall. These need the shared instanced-mesh path (F10).
-- A lichen surface of its own (pale reindeer lichen). The tundra layer stands in for it.
+- Rock formations and outcrops. They are seen from far beyond the ground layer's 240 m, so they belong with geology or the terrain's far tiers, not with these props.
+- Props do not cast shadows, and are not yet in the obstacle table. Trees and logs should not overlap once the forest exists.
+- No per-stand props yet: a whole ecosystem shares one set of densities.
 - Floor-plant strokes at middle distance are still plain round blobs.
 - The leaves do not follow the stems in wind: the leaves are placed on the stems' curves without wind, and each bends by itself.
 - Dropping by rank when a band fills.

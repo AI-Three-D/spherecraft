@@ -246,6 +246,18 @@ fn bedOf(layer: Layer, uv: vec2f) -> Bed {
             b.aux = moss * (1.0 - 0.5 * cushion.f1);
             return b;
         }
+        case 13u: { // pine heath: reindeer lichen in cushions, humus and needles where it parts
+            var b = soilBed(uv, P, 0.5, s);
+            let cushion = worley(uv, vec2i(i32(P * 7.0)), 0.9, s + 141u);
+            let branch = worley(uv, vec2i(i32(P * 60.0)), 0.95, s + 142u);
+            let parted = smoothstep(0.1, 0.35, fbm(uv, 6, 4, 0.55, s + 143u) + 0.3 * (cushion.f1 - 0.5));
+            let lichen = 1.0 - 0.85 * parted;
+            b.height = 0.3 * b.height + lichen * (0.03 * (1.0 - cushion.f1 * cushion.f1) + 0.006 * (1.0 - branch.f1));
+            b.tint = mix(b.tint, sat(0.3 + 0.5 * cushion.id.x + 0.3 * (1.0 - branch.f1)), lichen);
+            b.kind = select(0.0, 6.0, lichen > 0.5);
+            b.aux = lichen * (1.0 - branch.f1);
+            return b;
+        }
         default: { // mud: silt, worn smooth
             let w = vec2f(fbm(uv, 4, 4, 0.5, s + 51u), fbm(uv, 4, 4, 0.5, s + 52u));
             let h = 0.028 * w.x + 0.004 * fbm(uv, 40, 3, 0.5, s + 53u);
@@ -480,6 +492,11 @@ fn colorOf(v: vec4f, uv: vec2f, cavity: f32) -> vec4f { // w roughness
                 let c = mix(vec3f(0.126, 0.147, 0.073), vec3f(0.253, 0.245, 0.137), tint);
                 return vec4f(c, 0.92);
             }
+            if (layer.index == 13u) {
+                // Reindeer lichen: pale grey-green, cream at its tips, grey in its hollows.
+                var c = mix(vec3f(0.20, 0.215, 0.17), vec3f(0.48, 0.48, 0.38), tint);
+                return vec4f(c * (0.6 + 0.5 * aux), 0.95);
+            }
             if (layer.index == 12u) {
                 // Feather moss: olive in the shade of its cushions, yellow-green on their tops and its fronds' tips.
                 var c = mix(vec3f(0.032, 0.040, 0.009), vec3f(0.120, 0.135, 0.030), tint);
@@ -532,7 +549,7 @@ fn colorOf(v: vec4f, uv: vec2f, cavity: f32) -> vec4f { // w roughness
             let c = mix(vec3f(0.15, 0.28, 0.37), vec3f(0.55, 0.65, 0.70), tint);
             return vec4f(c * (1.0 - 0.57 * aux), mix(0.34, 0.69, tint));
         }
-        case 12u: { // between the moss: humus under old needles, warm brown with rusty specks
+        case 12u, 13u: { // between the moss or lichen: humus under old needles, warm brown with rusty specks
             let specks = smoothstep(0.1, 0.4, fbm(uv, 260, 2, 0.5, s + 131u));
             var c = mix(vec3f(0.046, 0.036, 0.020), vec3f(0.104, 0.082, 0.046), tint);
             c = mix(c, vec3f(0.160, 0.105, 0.050), specks * 0.6);

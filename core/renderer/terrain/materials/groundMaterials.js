@@ -89,6 +89,13 @@ export const GROUND_LAYERS = Object.freeze([
         piece('twig', 'twig', 40, { length: [5, 18], width: [0.2, 0.6], root: [1.5, 4], rise: 0.6, curl: 1.0 }),
         piece('leaf', 'leaf', 50, { length: [2.5, 4.5], width: [2, 3.4], root: [2.5, 5.5], rise: 0.6, curl: 0.4 }),
     ] },
+    // A pine heath's floor (ecology.json ground type "lichen"): reindeer lichen in pale coral-like cushions, dark humus
+    // and long pine needles between them, a few twigs.
+    { name: 'lichen', periodM: 2.4, mean: [0.205, 0.205, 0.16], slope: 2, look: [0, 0.3, 0.3, 14], deepM: 0.035, pieces: [
+        piece('blade', 'straw', 5000, { length: [3, 6], width: [0.08, 0.12], root: [-0.3, 1.2], rise: 0.3, curl: 0.5 }),
+        piece('blade', 'moss', 22000, { length: [0.5, 1.1], width: [0.18, 0.3], root: [2.0, 4.2], rise: 0.5, curl: 2.2, clumpCells: 10, clump: -0.1 }),
+        piece('twig', 'twig', 30, { length: [5, 15], width: [0.2, 0.5], root: [1.0, 3.5], rise: 0.6, curl: 1.0 }),
+    ] },
 ]);
 
 /** Wide patterns: 0 the mosaic of open ground, 1 the face of a cliff, 2 the fields (period in metres). Variants lie side by side in any order, turned around or not. */

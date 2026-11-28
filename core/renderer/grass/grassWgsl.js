@@ -28,6 +28,7 @@ import { ECOLOGY_LATTICE_WGSL } from '../../world/ecology/ecologyLattice.wgsl.js
 import { GROUND_LEVELS, buildDrawnGroundWGSL } from '../../world/ecology/drawnGround.wgsl.js';
 import { buildWindWGSL } from '../../world/ecology/wind.wgsl.js';
 import { buildEcologyReadWGSL } from '../../world/ecology/ecologyField.wgsl.js';
+import { buildPropsComputeWGSL } from './groundProps.wgsl.js';
 
 /** Patches per tile edge (2^6): a patch is 2 m where tiles are 128 m. Lattice points (tufts) per patch edge. */
 export const PATCH_LEVELS = GROUND_LEVELS;
@@ -89,7 +90,7 @@ const v3 = a => `vec3<f32>(${a.map(n).join(', ')})`;
 const mean = name => v3(GROUND_LAYERS.find(l => l.name === name).mean);
 
 
-const FRAME_WGSL = /* wgsl */`
+export const FRAME_WGSL = /* wgsl */`
 struct Frame {
     clip: mat4x4<f32>,             // of a point about the camera
     planes: array<vec4<f32>, 5>,   // inward, about the camera
@@ -284,7 +285,8 @@ const FLOOR_PLANT_WGSL = /* wgsl */`
  */
 /** fullSlant: the sine of the sight line's elevation at which blades stand at full density (densityAt). */
 /** ecology: the ecology field is bound (light under the canopy: core/world/ecology). */
-export function buildGrassComputeWGSL({ faceSizeMeters, biome, skip = {}, segments = LOD_SEGMENTS, fullSlant = 0.9, ecology = false }) {
+/** props: the ground layer's props scatter too (groundProps.wgsl.js propsMain; needs ecology). */
+export function buildGrassComputeWGSL({ faceSizeMeters, biome, skip = {}, segments = LOD_SEGMENTS, fullSlant = 0.9, ecology = false, props = false }) {
     const L = lattices(faceSizeMeters);
     const W = GROUND_WIDE_LAYERS;
     const [b0, b1, b2] = LOD_CAPACITY;
@@ -1430,6 +1432,7 @@ fn finishMain() {
     // This half's blades, for the next frame to carry over.
     atomicStore(&control[CTRL_PERSIST + frame.cache.x], min(atomicLoad(&control[CTRL_STORE]), STORE_CAP));
 }
+${props && ecology ? buildPropsComputeWGSL({ biome: !!biome }) : ''}
 `;
 }
 

@@ -182,7 +182,7 @@ export function lattices(faceSizeMeters) {
     };
     // Rounded as groundSurface.wgsl.js prints them: over the planet a last digit moves the patterns by metres.
     const turned = (period, degrees) => [Math.cos(degrees * Math.PI / 180), Math.sin(degrees * Math.PI / 180)].map(x => Number((x * wrap / period).toFixed(5)));
-    const turns = [11, 37, 23, 68, 52, 0, 17, 74, 31, 58, 42, 65, 29];
+    const turns = [11, 37, 23, 68, 52, 0, 17, 74, 31, 58, 42, 65, 29, 47];
     const [mosaic, cliff, fields] = GROUND_WIDE;
     const unit = n => n.map(x => x / Math.hypot(...n));
     return {
@@ -223,7 +223,7 @@ export function buildTerrainPassFragmentWGSL({ faceSizeMeters, fine = true, live
     const layerOf = name => GROUND_LAYERS.findIndex(l => l.name === name);
     // The weights of the close surfaces, with their layers.
     const weights = [['wGrass', 'grass'], ['wDry', 'dryGrass'], ['wForest', 'forest'], ['wDirt', 'dirt'], ['wGravel', 'gravel'], ['wRock', 'rock'], ['wSand', 'sand'], ['wSnow', 'snow'], ['wMud', 'mud'],
-        ...(biome ? [['wTundra', 'tundra'], ['wMarsh', 'marsh'], ['wMoss', 'moss']] : [])].map(([w, name]) => [w, layerOf(name)]);
+        ...(biome ? [['wTundra', 'tundra'], ['wMarsh', 'marsh'], ['wMoss', 'moss'], ['wLichen', 'lichen']] : [])].map(([w, name]) => [w, layerOf(name)]);
     // The floor under a forest's canopy (core/world/ecology): only where the landscape's rules draw the ground.
     const forestFloor = !!(biome && ecology);
     return /* wgsl */`${half ? 'enable f16;' : ''}
@@ -458,7 +458,7 @@ fn main(in: In) -> @location(0) vec4<f32> {
                 + cover.marsh * marshColor) / max(1.0 - cover.rock, 0.001);
             // The forest's floor in place of the soft cover under its canopy.
             let softShare = saturate((shortGrass + cover.forest * litter + cover.tundra) / max(1.0 - cover.rock, 0.001));
-            farColor = mix(farColor, floorKinds.x * ${mean('moss')} + floorKinds.y * ${mean('forest')} + floorKinds.z * ${mean('tundra')} * tundraTone,
+            farColor = mix(farColor, floorKinds.x * ${mean('moss')} + floorKinds.y * ${mean('forest')} + floorKinds.z * ${mean('lichen')},
                 floorShare * softShare);
             farRock = cover.rock;
             rock = farRock * farShare;
@@ -524,10 +524,11 @@ fn main(in: In) -> @location(0) vec4<f32> {
             let wRock = cover.rock * exposed;
             let wSand = cover.sand * exposed;
             let wSnow = cover.snow * exposed;
-            let wTundra = tundraGround * keepOpen + floorLand * floorKinds.z;
+            let wTundra = tundraGround * keepOpen;
             let wMarsh = cover.marsh * exposed * (1.0 - peat);
             let wMud = bed + cover.marsh * exposed * peat;
-            let wMoss = floorLand * floorKinds.x;` : `
+            let wMoss = floorLand * floorKinds.x;
+            let wLichen = floorLand * floorKinds.z;` : `
             cold = families.w;
             let lowland = 1.0 - step3(0.02, 0.10, slope);
             let bare = step3(0.66, 0.78, bareness + 0.9 * slope);
