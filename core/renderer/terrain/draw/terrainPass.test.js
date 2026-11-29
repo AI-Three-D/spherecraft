@@ -61,6 +61,11 @@ describe('terrain pass shaders', () => {
         }
         // No stands with a floor of their own: all litter, and still valid.
         valid(buildTerrainPassFragmentWGSL({ ...options, biome, ecology: true, floors: [] }));
+        // Its layers in patches; and no floor terms at all (both for measuring).
+        valid(buildTerrainPassFragmentWGSL({ ...options, biome, ecology: true, floors, floorPatches: true }));
+        const none = buildTerrainPassFragmentWGSL({ ...options, biome, ecology: true, floors: null });
+        valid(none);
+        expect(none).not.toContain('floorSurfaceOf');
     });
     it('validates the rest', () => {
         valid(buildTerrainPassVertexWGSL({ segments: 128 }));

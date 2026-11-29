@@ -236,6 +236,43 @@ How open communities work:
 - The cold desert at its edges reads as grassland with stones.
 - A marsh place borders tropical forest and shows its ferns and termite mounds.
 
+## Cost (2026-11-29)
+
+Measured with `tools/perf/grass/groundCoverBench.mjs` at the first tour place of each ecosystem: high detail, 2592×1350, whole GPU frames, arms interleaved in one session. Times are medians in ms; p90 stayed within 0.3 ms of them.
+
+Each part's cost, from the first run:
+
+| Ecosystem, view | bare frame | terrain floor terms | blades (grass and floor plants) | props |
+| --- | --- | --- | --- | --- |
+| boreal, standing | 10.14 | +1.25 | +3.29 | +0.74 |
+| boreal, follow camera | 10.94 | +1.71 | +2.99 | +0.97 |
+| temperate, follow camera | 11.81 | +1.94 | +2.25 | +0.69 |
+| marsh, follow camera | 11.69 | +1.87 | +2.34 | +0.62 |
+| tropical, follow camera | 11.75 | +1.38 | ~0 | +0.76 |
+| cold desert, follow camera | 12.32 | +4.08 | +0.35 | +0.02 |
+| hot desert, follow camera | 10.03 | +3.81 | +0.25 | +0.32 |
+
+**The terrain's floor terms are the largest part, and it is their content, not their code.** A second run split them. The arm "code" compiles in the floor's lookups (stand switches, shares, open-ground class) with no stand having a floor. It costs −1.0 to +0.3 ms against none at all: nothing measurable. Its static count is +20% instructions (3239 → 3876, registers 92 → 96, no spills), but each pixel runs only one case of each switch. Drawing the floors themselves costs +1.1 to +3.9 ms:
+
+| Ecosystem, view | code over bare | floor over code |
+| --- | --- | --- |
+| boreal, standing / follow | −0.08 / −0.57 | +1.09 / +3.02 |
+| temperate, standing / follow | −0.83 / −1.01 | +2.69 / +3.48 |
+| cold desert, standing / follow | +0.24 / +0.27 | +2.79 / +3.85 |
+| hot desert, standing / follow | +0.18 / +0.26 | +2.33 / +3.50 |
+
+**Why, most likely.** The terrain shades its two largest layers in fine detail within 150 m (`fineAt`), the second one only where it holds more than 13% of the pair. The landscape's own layers come in patches by noise, so one usually stands alone. A stand's floor shares are constant fractions everywhere (pavement 0.45, sand 0.3, gravel 0.2), so nearly every pixel shades two fine layers.
+
+**The fix is written but not measured.** `TerrainPass` `options.floorPatches` lays each floor layer out in patches by a pattern of its own. Each of the 8 layers takes one of the ground's 8 mosaic and field channels; the last four take the first four's patterns turned over. Shares hold on average, and the second fine surface is drawn only where two layers meet. It is off until the bench's `patches` arm is run against `floor`, and until it has been looked at: it also changes the look, from even mixes to patches.
+
+**The rest:**
+
+- **Blades:** the grass's two per-frame steps. "Patches" (which also scatters the props) is 0.42–0.93 ms; "copy" (selection per blade) is 0.05–1.05 ms, following the records kept (17 k in the hot desert, 1.08 M in the boreal wood).
+- **Props:** 2,500–5,400 instances in the deserts cost 0.02–0.32 ms, and 1,300–3,000 in the forests 0.6–1.0 ms. So the forest cost is not the count. Nearly all instances are at the far LOD.
+  - Not split yet between scatter and draw. Suspects: the forest props' fragment shading (moss, bark, the dapple) and the per-cell ecology lookups of a forest's mushroom clusters.
+
+Next, in order: the `patches` A/B, then props scatter against draw (a draw-off switch), then the props fragment shader on forest scenes. Run these with the GPU to itself: other sessions on the GPU make whole-frame times unreliable, though interleaved arms stay fair to each other.
+
 ## Not done yet
 
 - Rock formations and outcrops. They are seen from far beyond the ground layer's 240 m, so they belong with geology or the terrain's far tiers, not with these props.

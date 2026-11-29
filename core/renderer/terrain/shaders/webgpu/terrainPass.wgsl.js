@@ -212,7 +212,7 @@ const table = (name, type, rows) => `const ${name} = array<${type}, ${rows.lengt
  * floors: with biome and ecology, the forest floor under each stand's canopy (forestFloorSurfaces): the shares of moss,
  * litter and lichen; litter takes what they leave, and a stand not listed is all litter.
  */
-export function buildTerrainPassFragmentWGSL({ faceSizeMeters, fine = true, live = true, far = true, water = false, rain = false, half = true, exactAir = false, fineEndMeters = 150, deepEndMeters = 16, biome = null, grain = null, grassLook = true, portraits = null, slices = null, ecology = false, floors = [] }) {
+export function buildTerrainPassFragmentWGSL({ faceSizeMeters, fine = true, live = true, far = true, water = false, rain = false, half = true, exactAir = false, fineEndMeters = 150, deepEndMeters = 16, biome = null, grain = null, grassLook = true, portraits = null, slices = null, ecology = false, floors = [], floorPatches = false }) {
     const L = lattices(faceSizeMeters);
     const W = GROUND_WIDE_LAYERS;
     const deep = fine && deepEndMeters > 0;
@@ -227,7 +227,8 @@ export function buildTerrainPassFragmentWGSL({ faceSizeMeters, fine = true, live
         ...(biome ? [['wTundra', 'tundra'], ['wMarsh', 'marsh'], ['wMoss', 'moss'], ['wLichen', 'lichen'], ['wLeafLitter', 'leafLitter'],
             ['wSphagnum', 'sphagnum'], ['wPavement', 'desertPavement']] : [])].map(([w, name]) => [w, layerOf(name)]);
     // The floor under a forest's canopy (core/world/ecology): only where the landscape's rules draw the ground.
-    const forestFloor = !!(biome && ecology);
+    // floors null: none of a stand's floor terms (for measuring their cost).
+    const forestFloor = !!(biome && ecology && floors);
     return /* wgsl */`${half ? 'enable f16;' : ''}
 alias h = ${half ? 'f16' : 'f32'}; alias h2 = vec2<h>; alias h3 = vec3<h>; alias h4 = vec4<h>;
 ${FRAME_WGSL}${AIR_FRAME_WGSL}
@@ -478,7 +479,12 @@ fn main(in: In) -> @location(0) vec4<f32> {
         }
         let floorShare = select(step3(0.05, 0.3, h(eco.cover)), h(floorFrom(floorOpen, classShare)), floorOpen != 0u);
         let floorTake = floorShare * h(min(fkSum, 1.0));
-        let openGround = select(h(0.0), h(1.0), floorOpen != 0u);` : `
+        let openGround = select(h(0.0), h(1.0), floorOpen != 0u);${floorPatches ? `
+        // Its layers in patches by their shares, each by a pattern of its own (the ground's mosaic and fields), not mixed
+        // evenly everywhere: so one stands alone over most of the ground, as the landscape's own layers do, and the
+        // second fine surface (fineAt) is drawn only where two meet.
+        // (The last four take the first four's patterns turned over: moss and sphagnum share a fen, and take turns.)
+        ${FLOOR_LAYERS.map((_, k) => `fk[${k}] *= f32(2.0 * step3(0.35, 0.65, ${k < 4 ? '' : '1.0 - '}(0.6 * a.${'xyzw'[k % 4]} + 0.4 * b.${'xyzw'[(k + 1) % 4]})));`).join('\n        ')}` : ''}` : `
         var fk = array<f32, ${FLOOR_LAYERS.length}>(${FLOOR_LAYERS.map(() => '0.0').join(', ')});
         var fkSum = 0.0;
         let floorShare: h = 0.0;
