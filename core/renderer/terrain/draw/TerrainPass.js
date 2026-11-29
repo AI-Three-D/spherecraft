@@ -119,6 +119,7 @@ export class TerrainPass {
                 at(4, V, array), at(5, V, { sampler: {} }), at(6, V, uniform), at(7, V, { texture: { sampleType: 'float' } }),
                 // The ecology field (core/world/ecology/ecologyField.wgsl.js): light under the canopy, debug views.
                 ...(this.ecology ? [at(8, F, array), at(9, F, { texture: { sampleType: 'uint', viewDimension: '2d-array' } }), at(10, F, stored)] : []),
+                ...(this.forestShadow ? [at(11,F,uniform),at(12,F,{texture:{sampleType:'depth'}}),at(13,F,{sampler:{type:'comparison'}})] : []),
             ]),
             list: layout([
                 at(0, C, uniform), ...[1, 2, 3, 4].map(i => at(i, C, stored)), ...[5, 6].map(i => at(i, C, { buffer: { type: 'storage' } })),
@@ -163,7 +164,7 @@ export class TerrainPass {
             portraits: this.grain && this.portraits && this.options.grass && this.options.grain && this.options.portraits !== false ? this._grainBinding() + 1 : null,
             // The field past the blades traced through its slices (grassSlices.js, grassMedium.wgsl.js).
             slices: this.grain && this.portraits && this.slices && this.options.grass && this.options.grain && this.options.slices !== false ? this._grainBinding() + 2 : null,
-            ecology: !!this.ecology,
+            ecology: !!this.ecology, forestShadow: !!this.forestShadow, forestSeed: (this.planetConfig.seed ?? 0) >>> 0,
         });
         const made = device.createRenderPipelineAsync({
             label: `Terrain ${key}`, layout: wet ? this._wetLayout : this._dryLayout,
@@ -222,7 +223,7 @@ export class TerrainPass {
         if (!same(this._tilesOf, tiles)) {
             this._tilesOf = tiles;
             this._tilesGroup = device.createBindGroup({ layout: this._layouts.tiles, entries: entries([instances, stitch, this._list, land.frame, land.map, this._sampler, this.air.frame, lut,
-                ...(this.ecology ? this.ecology.resources : [])]) });
+                ...(this.ecology ? this.ecology.resources : []), ...(this.forestShadow ? this.forestShadow.shadowResources : [])]) });
         }
         const coverage = this._covered ? this.coverage.view : this._noCoverage;
         const meta = this.tileManager.getIndirectArgsBuffer(), bounds = this.tileManager.getTileBoundsBuffer();

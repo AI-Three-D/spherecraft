@@ -1,0 +1,325 @@
+// Forest placement and culling, every frame on the GPU (ForestPass.js).
+//  place:   lattice candidates in three nested distance bands -> accepted trees at the density that realizes their
+//           stand's cover -> on the drawn ground -> culled (frustum, Hi-Z of the last frame, shadow cascades) -> a LOD
+//           by projected size -> counted into draw buckets.
+//  prefix:  bucket bases, indirect draw counts, the scatter's dispatch.
+//  scatter: each tree's index into its buckets' lists.
+// Buckets: archetype a: camera LOD0..2 and impostor (4a..4a+3); near cascade LOD1 (4A+a); far cascade LOD2 and
+// impostor (5A+2a, 5A+2a+1).
+import { ECOLOGY_LATTICE_WGSL } from '../../world/ecology/ecologyLattice.wgsl.js';
+import { buildDrawnGroundWGSL } from '../../world/ecology/drawnGround.wgsl.js';
+import { buildEcologyReadWGSL } from '../../world/ecology/ecologyField.wgsl.js';
+import { buildWindWGSL } from '../../world/ecology/wind.wgsl.js';
+import { buildForestFieldWGSL } from '../../world/forest/forestField.wgsl.js';
+import { buildTerrainLightWGSL } from '../terrain/light/terrainLight.wgsl.js';
+import { AIR_FRAME_WGSL, AIR_READ_WGSL } from '../terrain/draw/TerrainAir.js';
+import { buildForestShadowWGSL } from './forestShadow.wgsl.js';
+import { buildHiZWGSL } from './ForestHiZ.js';
+
+export const FOREST_FRAME_FLOATS = 96;
+export const FOREST_MAX_BUCKETS = 256;
+export const TREE_RECORD_BYTES = 80;
+
+export const FOREST_COMMON_WGSL = /* wgsl */`
+struct ForestFrame {
+    clip: mat4x4<f32>,
+    planes: array<vec4<f32>, 6>,
+    prevClip: mat4x4<f32>,
+    prevOffset: vec4<f32>,   // this camera less the Hi-Z's (m), Hi-Z on (w)
+    hizInfo: vec4<f32>,      // Hi-Z mip 0 width, height, mips, unused
+    camPlanet: vec4<f32>,    // the camera from the planet's centre (m), radius
+    sunDir: vec4<f32>, sun: vec4<f32>, ambient: vec4<f32>,
+    lod: vec4<f32>,          // radians a pixel spans, projected-radius pixels for LOD0, LOD1, LOD2 (less: impostor)
+    bands: vec4<f32>,        // trees' reach (m), where they start to dither into the canopy mesh (m), unused, meshes' farthest (m)
+    misc: vec4<f32>,         // sea level (m), density scale, time (s), wind strength
+    counts: vec4<u32>,       // archetypes, variants, tree capacity, bucket count
+};
+struct Tree {
+    p: vec4<f32>,            // from the camera (m), scale
+    q: vec4<f32>,            // yaw, width, fade (1 drawn), gust
+    r: vec4<u32>,            // archetype, (sun vis, sky vis, canopy sky, phase) unorm8, air through rg, (through b, scattered r)
+    s: vec4<u32>,            // air scattered gb, bucket ids (3 x 8 bits, 255 none), unused x2
+    t: vec4<u32>,            // index in each bucket
+};
+struct Counters { trees: atomic<u32>, overflow: atomic<u32>, near: atomic<u32>, pad1: u32, buckets: array<atomic<u32>, ${FOREST_MAX_BUCKETS}> };
+`;
+
+/**
+ * The camera-independent tree decision of a lattice candidate: species from the stand's shares, size class, and
+ * acceptance at the Boolean-model density that realizes the stand's cover with these crowns. Shared by the placement and
+ * the obstacle writer (trunks), so both see the same trees. Needs the ecology read (withPatch), the forest field, and
+ * \`stands\`, \`archetypes\` bound by the includer.
+ */
+export function buildForestTreeWGSL({ speciesUnderstory, variants }) {
+    return /* wgsl */`
+const VARIANTS: u32 = ${variants}u;
+const UNDERSTORY = array<f32, ${speciesUnderstory.length}>(${speciesUnderstory.map(x => x.toFixed(3)).join(', ')});
+fn speciesPick(stand: u32, u: f32) -> u32 {
+    let row = stands[stand * 3u];
+    let x = u32(u * 65535.0);
+    for (var i = 0u; i < 4u; i++) {
+        let e = row[i];
+        if (e == 0xFFFFFFFFu) { break; }
+        if (x < (e & 0xFFFFu) || i == 3u) { return e >> 16u; }
+    }
+    return 0xFFFFu;
+}
+// The ecology field at a point from tiles no deeper than \`maxDepth\` (the finest made at or above it). Trees decide
+// from one depth, so a tile refining near the camera never changes them (ecologyAtPatch takes the finest loaded).
+fn ecologyAtPatchDepth(face: u32, p: vec2<u32>, f: vec2<f32>, maxDepth: u32) -> EcologySample {
+    for (var k = 0u; k < 12u && k <= ground.tables.y; k++) {
+        let depth = ground.tables.y - k;
+        if (depth > maxDepth) { continue; }
+        let shift = GROUND_LEVELS + k;
+        let t = p >> vec2<u32>(shift);
+        let layer = groundLookupLayer(face, depth, t.x, t.y);
+        if (layer < 0) { continue; }
+        let l = layer & 4095;
+        let record = ecologyLayers[l];
+        let key = groundTileKey(face, depth, t.x, t.y);
+        if (record.x != key.x || record.y != key.y || (record.z & 3u) != 2u) { continue; }
+        return ecologyAtLayer(l, groundInTile(p, shift, f));
+    }
+    // That depth not resident here (the quadtree keeps what it draws): the finest there is, rather than no forest.
+    return ecologyAtPatch(face, p, f);
+}
+// Tiles four levels above the deepest (32 m texels at the game's planet): stands are hundreds of metres across.
+const FOREST_ECO_UP: u32 = 4u;
+struct ForestTree { ok: bool, c: ForestCandidate, archetype: u32, species: u32, scale: f32, height: f32, under: bool, cover: f32, eco: EcologySample };
+fn forestTreeAt(face: u32, cell: vec2<u32>, k: u32, patchLevel: u32, radius: f32, density: f32) -> ForestTree {
+    var t: ForestTree;
+    t.ok = false;
+    let c = forestCandidate(face, cell, k, 2u, patchLevel);
+    t.c = c;
+    let eco = ecologyAtPatchDepth(face, c.patchCoord, c.fraction, ground.tables.y - min(FOREST_ECO_UP, ground.tables.y));
+    t.eco = eco;
+    if (eco.status == ECO_UNKNOWN || eco.suitability <= 0.0 || eco.standHint == 0u || eco.standHint >= 65535u) { return t; }
+    let uv = (vec2<f32>(c.patchCoord) + c.fraction) / f32(1u << patchLevel);
+    let dir = normalize(ecoFaceDirection(face, uv));
+    // The stand at the tree's own place (the ecology writer's pick, ecologyWriter.wgsl.js), within the ecosystem the
+    // field names: a tile's texels choose at their middles, so coarse and fine tiles would disagree.
+    var stand = eco.standHint;
+    let others = stands[stand * 3u + 2u];
+    if (others.x != 0xFFFFFFFFu) {
+        let world = dir * radius;
+        let pick = u32(saturate(ecoNoise3(world / 180.0, 71u) * 0.7 + ecoNoise3(world / 60.0, 73u) * 0.3) * 65535.0);
+        for (var i = 0u; i < 4u; i++) {
+            let e = others[i];
+            if (e == 0xFFFFFFFFu) { break; }
+            stand = e >> 16u;
+            if (pick < (e & 0xFFFFu)) { break; }
+        }
+    }
+    let species = speciesPick(stand, u01(ecoDraw(c.hash, 2u)));
+    if (species == 0xFFFFu) { return t; }
+    let canopy = forestCanopy(dir, radius, eco.suitability, bitcast<vec4<f32>>(stands[stand * 3u + 1u]), 0.0);
+    if (canopy.x <= 0.005) { return t; }
+    let archetype = species * VARIANTS + (ecoDraw(c.hash, 3u) % VARIANTS);
+    let A0 = archetypes[archetype * 2u];
+    // Size: most trees reach the canopy; a share of shade-tolerant species stand under it.
+    let us = UNDERSTORY[min(species, ${speciesUnderstory.length - 1}u)];
+    let su = u01(ecoDraw(c.hash, 4u));
+    let under = su < us;
+    let heightFactor = select(mix(0.78, 1.1, u01(ecoDraw(c.hash, 6u))), mix(0.25, 0.55, su / max(us, 1e-4)), under);
+    let height = canopy.y * heightFactor;
+    // Boolean-model density realizing the cover with these crowns: lambda = -ln(1 - cover) / crown area.
+    let crown = A0.y * canopy.y / A0.x;
+    let lambda = -log(1.0 - min(canopy.x, 0.97)) / (3.14159 * crown * crown) / (1.0 - us) * density;
+    let area = forestCellArea(cell, 2u, patchLevel, radius);
+    if (u01(ecoDraw(c.hash, 5u)) >= lambda * area / 2.0) { return t; }
+    t.ok = true; t.archetype = archetype; t.species = species; t.height = height; t.scale = height / A0.x; t.under = under; t.cover = canopy.x;
+    return t;
+}
+`;
+}
+
+/** speciesUnderstory: share of understory trees per species index (shade-tolerant species carry more). */
+export function buildForestPlaceWGSL({ field, speciesUnderstory, variants }) {
+    return /* wgsl */`
+${ECOLOGY_LATTICE_WGSL}
+${buildForestFieldWGSL(field)}
+${buildDrawnGroundWGSL({ frame: [0, 1], loaded: [0, 2], visible: [0, 3], height: [0, 4] })}
+${buildEcologyReadWGSL({ a: [0, 5], b: [0, 6], layers: [0, 7], withPatch: true, nearShadowCode: buildForestShadowWGSL({ frame: [0, 19], map: [0, 20], sampler: [0, 21] }) })}
+${buildWindWGSL({ binding: [0, 10] })}
+${buildTerrainLightWGSL(0, 14, 15)}
+${AIR_FRAME_WGSL}
+@group(0) @binding(16) var<uniform> air: AirFrame;
+@group(0) @binding(17) var airTable: texture_2d_array<f32>;
+@group(0) @binding(18) var clampSampler: sampler;
+${AIR_READ_WGSL}
+${buildHiZWGSL({ frame: [0, 22], map: [0, 13] })}
+${FOREST_COMMON_WGSL}
+@group(0) @binding(0) var<uniform> forest: ForestFrame;
+@group(0) @binding(8) var<storage, read_write> trees: array<Tree>;
+@group(0) @binding(9) var<storage, read_write> counters: Counters;
+// Per stand id: (species << 16 | cumulative share) x4 (0xffffffff: none), its canopy (f32 bits), its ecosystem's stands.
+@group(0) @binding(11) var<storage, read> stands: array<vec4<u32>>;
+// Per archetype: (height, crown radius, sphere centre y, sphere radius), (trunk radius, species, 0, 0).
+@group(0) @binding(12) var<storage, read> archetypes: array<vec4<f32>>;
+
+${buildForestTreeWGSL({ speciesUnderstory, variants })}
+
+fn inFrustum(c: vec3<f32>, r: f32) -> bool {
+    for (var i = 0; i < 6; i++) { if (dot(forest.planes[i].xyz, c) + forest.planes[i].w < -r) { return false; } }
+    return true;
+}
+fn inCascade(clip: mat4x4<f32>, c: vec3<f32>, rClip: f32) -> bool {
+    let q = clip * vec4<f32>(c, 1.0);
+    return all(abs(q.xy) <= vec2<f32>(1.0 + rClip)) && q.z > -rClip && q.z < 1.0 + rClip;
+}
+@compute @workgroup_size(64)
+fn place(@builtin(global_invocation_id) id: vec3<u32>) {
+    let fi = id.z;
+    if (fi >= ground.tables.x) { return; }
+    let F = ground.faces[fi];
+    let face = u32(F.anchor.z);
+    // Every tree to the reach, at full density; past fadeStart they dither out as the canopy mesh dithers in.
+    let outer = forest.bands.x;
+    let half = i32(ceil(outer / (F.dv.w * 2.0))) + 1;
+    let gridWidth = u32(2 * half + 1);
+    if (id.x >= gridWidth * gridWidth) { return; }
+    let block = F.anchor.xy / 2 + vec2<i32>(i32(id.x % gridWidth) - half, i32(id.x / gridWidth) - half);
+    let patchLevel = ground.tables.y + GROUND_LEVELS;
+    let maxBlock = i32((1u << patchLevel) / 2u);
+    if (any(block < vec2<i32>(0)) || any(block >= vec2<i32>(maxBlock))) { return; }
+    let cell = vec2<u32>(block);
+    for (var k = 0u; k < 2u; k++) {
+        let c = forestCandidate(face, cell, k, 2u, patchLevel);
+        let d = vec2<f32>(vec2<i32>(c.patchCoord) - F.anchor.xy) + c.fraction;
+        // Cheap first test, along the ground (the camera may stand hundreds of metres over sea level).
+        let rough = groundPlace(F, d, 0.0);
+        let horizontal = length(rough.rel - ground.up.xyz * dot(rough.rel, ground.up.xyz));
+        if (horizontal >= outer) { continue; }
+        let tree = forestTreeAt(face, cell, k, patchLevel, forest.camPlanet.w, forest.misc.y);
+        if (!tree.ok) { continue; }
+        let eco = tree.eco;
+        let archetype = tree.archetype;
+        let scale = tree.scale;
+        let under = tree.under;
+        let A0 = archetypes[archetype * 2u];
+        let surface = groundDrawnAt(face, c.patchCoord, c.fraction);
+        if (surface.status == GROUND_NONE || surface.height <= forest.misc.x) { continue; }
+        let place = groundPlace(F, d, surface.height);
+        let up = normalize(place.up);
+        // Into the canopy mesh by distance (ForestCanopyLayer dithers in where this dithers out).
+        // Into the canopy mesh tree by tree: a tree goes when the fade passes its rank (the 4 bits the canopy mesh
+        // keeps with its crown, ForestCanopyLayer splat), and the mesh shows that crown from then on. No dither.
+        let fade = 1.0 - smoothstep(forest.bands.y, outer, length(place.rel + up * (0.6 * tree.height)));
+        let rank = (f32(ecoDraw(tree.c.hash, 11u) & 15u) + 0.5) / 16.0;
+        if (rank >= fade) { continue; }
+        // How much forest stands about the camera (its air: ForestAtmosphere.js).
+        if (length(place.rel) < 45.0 && !under) { atomicAdd(&counters.near, 1u); }
+        let width = mix(0.85, 1.15, u01(ecoDraw(c.hash, 7u)));
+        let A1 = archetypes[archetype * 2u + 1u];
+        let radius = A0.w * scale * max(width, 1.0);
+        let center = place.rel + up * (A0.z * scale);
+        let distC = length(center);
+        // Camera: frustum, then the last frame's depth; a LOD by projected size.
+        var mainBucket = 255u;
+        var blendBucket = 255u;
+        // A continuous LOD: thresholds by projected size (the impostor's also by the meshes' reach), a band of 25 % about
+        // each in which the tree is in both buckets and the two draws split its pixels (forestDraw.wgsl.js lodKeep).
+        let px = radius / max(distC * forest.lod.x, 1e-4);
+        let T = vec3<f32>(forest.lod.y, forest.lod.z, max(forest.lod.w, radius / (forest.bands.w * forest.lod.x)));
+        var lodF = 3.0;
+        for (var li = 0; li < 3; li++) {
+            let hiPx = T[li] * 1.25; let loPx = T[li] / 1.25;
+            if (px >= hiPx) { lodF = f32(li); break; }
+            if (px > loPx) { lodF = f32(li) + smoothstep(hiPx, loPx, px); break; }
+        }
+        // Between two LODs a tree takes one of them by its own rank: each tree is drawn once, switching at its own
+        // distance (spread over the band), not dithered.
+        let lod = min(u32(floor(lodF)) + select(0u, 1u, fract(lodF) > u01(ecoDraw(tree.c.hash, 12u))), 3u);
+        if (inFrustum(center, radius) && !hizOccluded(center, radius)) {
+            mainBucket = archetype * 4u + lod;
+        }
+        // Shadow casters.
+        let A = forest.counts.x;
+        var c0 = 255u; var c1 = 255u;
+        if (forestShadowFrame.controls.x > 0.0) {
+            if (inCascade(forestShadowFrame.clip0, center, radius / forestShadowFrame.extra.x) && lodF < 2.5) { c0 = 4u * A + archetype; }
+            if (forestShadowFrame.extra.z > 0.5 && inCascade(forestShadowFrame.clip1, center, radius / forestShadowFrame.extra.y)) { c1 = 5u * A + archetype * 2u + 1u; }
+        }
+        if (mainBucket == 255u && c0 == 255u && c1 == 255u) { continue; }
+        let index = atomicAdd(&counters.trees, 1u);
+        if (index >= forest.counts.z) { atomicAdd(&counters.overflow, 1u); continue; }
+        var local = vec4<u32>(0u);
+        if (mainBucket != 255u) { local.x = atomicAdd(&counters.buckets[mainBucket], 1u); }
+        if (blendBucket != 255u) { local.w = atomicAdd(&counters.buckets[blendBucket], 1u); }
+        if (c0 != 255u) { local.y = atomicAdd(&counters.buckets[c0], 1u); }
+        if (c1 != 255u) { local.z = atomicAdd(&counters.buckets[c1], 1u); }
+        // Light at the tree: the land light (mountains' shade), the realized canopy over it (its lower crown's sky).
+        let land = landLightAt(forest.camPlanet.xyz + place.rel, clampSampler);
+        // Under a closed canopy the sky reaching the lower crowns and trunks is a fifth or so of the open sky's.
+        let canopySky = 1.0 - 0.8 * tree.cover;
+        var through = vec3<f32>(1.0); var scattered = vec3<f32>(0.0);
+        if (mainBucket != 255u) {
+            let altitude = length(forest.camPlanet.xyz + center) - forest.camPlanet.w;
+            let toEye = -center / max(distC, 1e-3);
+            scattered = throughAir(vec3<f32>(0.0), altitude, distC, toEye, forest.sunDir.xyz, forest.sun.rgb);
+            through = throughAir(vec3<f32>(1.0), altitude, distC, toEye, forest.sunDir.xyz, forest.sun.rgb) - scattered;
+        }
+        let yaw = u01(ecoDraw(c.hash, 9u)) * 6.2831853;
+        var t: Tree;
+        t.p = vec4<f32>(place.rel, scale);
+        t.q = vec4<f32>(yaw, width, 1.0, windGust(place.rel));
+        t.r = vec4<u32>(archetype, pack4x8unorm(vec4<f32>(saturate(land.x), saturate(land.y), canopySky, u01(ecoDraw(c.hash, 10u)))),
+            pack2x16float(through.rg), pack2x16float(vec2<f32>(through.b, scattered.r)));
+        t.s = vec4<u32>(pack2x16float(scattered.gb), mainBucket | (c0 << 8u) | (c1 << 16u) | (blendBucket << 24u), bitcast<u32>(lodF), 0u);
+        t.t = local;
+        trees[index] = t;
+    }
+}
+`;
+}
+
+/** Prefix and scatter: their own layout (counters, trees, lists, draws, indirect args, dispatch). */
+export const FOREST_PACK_WGSL = /* wgsl */`
+${FOREST_COMMON_WGSL}
+@group(0) @binding(0) var<uniform> forest: ForestFrame;
+@group(0) @binding(1) var<storage, read_write> counters: Counters;
+@group(0) @binding(2) var<storage, read> trees: array<Tree>;
+@group(0) @binding(3) var<storage, read_write> lists: array<u32>;
+// Per draw (256 bytes apart): (list base, count, archetype, lod), mesh box min, box size (the vertex shader's).
+@group(0) @binding(4) var<storage, read_write> draws: array<vec4<u32>>;
+// Per bucket: indexCount|vertexCount, instanceCount, firstIndex, baseVertex, firstInstance.
+@group(0) @binding(5) var<storage, read_write> args: array<u32>;
+@group(0) @binding(6) var<storage, read_write> dispatch: array<u32>;
+// The forest about the camera, smoothed over frames (0 open .. 1 among trees).
+@group(0) @binding(7) var<storage, read_write> ambience: array<f32>;
+
+@compute @workgroup_size(1)
+fn prefix() {
+    var base = 0u;
+    let n = forest.counts.w;
+    let total = min(atomicLoad(&counters.trees), forest.counts.z);
+    let capacity = arrayLength(&lists);
+    for (var b = 0u; b < n; b++) {
+        let count = atomicLoad(&counters.buckets[b]);
+        let fit = min(count, capacity - min(base, capacity));
+        draws[b * 16u].x = base;
+        draws[b * 16u].y = fit;
+        args[b * 5u + 1u] = fit;
+        base += count;
+    }
+    dispatch[0] = (total + 63u) / 64u; dispatch[1] = 1u; dispatch[2] = 1u;
+    ambience[0] = mix(ambience[0], saturate(f32(atomicLoad(&counters.near)) / 22.0), 0.05);
+}
+
+@compute @workgroup_size(64)
+fn scatter(@builtin(global_invocation_id) id: vec3<u32>) {
+    let total = min(atomicLoad(&counters.trees), forest.counts.z);
+    if (id.x >= total) { return; }
+    let t = trees[id.x];
+    let capacity = arrayLength(&lists);
+    for (var k = 0u; k < 4u; k++) {
+        let b = (t.s.y >> (8u * k)) & 255u;
+        if (b == 255u) { continue; }
+        let base = draws[b * 16u].x;
+        let local = t.t[k];
+        if (local >= draws[b * 16u].y) { continue; }
+        let at = base + local;
+        if (at < capacity) { lists[at] = id.x; }
+    }
+}
+`;

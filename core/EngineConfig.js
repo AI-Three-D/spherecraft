@@ -396,6 +396,7 @@ export class EngineConfig {
       },
       volumetricClouds: createVolumetricCloudsConfig(rendering.volumetricClouds),
       grass: createGrassConfig(rendering.grass),
+      forest: createForestConfig(rendering.forest),
       skyColorContrast: requireNumber(rendering.skyColorContrast ?? 0, 'rendering.skyColorContrast'),
       // Night look in the tonemap (0 = off): at full night colour moves `grade` (0..1) of the way
       // toward blue night vision, and exposure changes by `exposure` (+1 doubles, -0.2 is 20 % darker).
@@ -842,6 +843,28 @@ export class EngineConfig {
     }
     return Math.max(0, arr.length - 1);
   }
+}
+
+/** The forest (core/renderer/forest/ForestPass.js FOREST_DEFAULTS): off unless enabled; unset fields take the defaults. */
+function createForestConfig(raw = {}) {
+  const config = requireObject(raw ?? {}, 'rendering.forest');
+  const out = { enabled: requireBool(config.enabled ?? false, 'rendering.forest.enabled') };
+  const numbers = ['reach', 'fadeStart', 'geometryEnd', 'density', 'treeCapacity', 'standScale', 'standLow', 'standHigh', 'standDetailScale',
+    'standDetailStrength', 'shadowNear', 'shadowFar', 'shadowMapSize', 'shadowDepth', 'shadowBiasNear', 'shadowBiasFar', 'impostorAlpha'];
+  for (const key of numbers) if (config[key] !== undefined) out[key] = requireNumber(config[key], `rendering.forest.${key}`);
+  for (const key of ['lodPixels']) {
+    if (config[key] === undefined) continue;
+    if (!Array.isArray(config[key]) || config[key].length !== 3 || !config[key].every(Number.isFinite)) {
+      throw new Error(`EngineConfig rendering.forest.${key} must be three numbers`);
+    }
+    out[key] = [...config[key]];
+  }
+  if (out.reach !== undefined && out.fadeStart !== undefined && out.fadeStart >= out.reach) throw new Error('EngineConfig rendering.forest.fadeStart must be below reach');
+  if (out.standLow !== undefined && out.standHigh !== undefined && out.standLow >= out.standHigh) {
+    throw new Error('EngineConfig rendering.forest stand thresholds must satisfy standLow < standHigh');
+  }
+  if (config.atmosphere !== undefined) out.atmosphere = requireObject(config.atmosphere, 'rendering.forest.atmosphere');
+  return out;
 }
 
 /**

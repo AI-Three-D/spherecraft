@@ -1,0 +1,609 @@
+{
+  "mode": "all",
+  "url": "http://127.0.0.1:8765/wizard_game/standalone.html?propReview=all",
+  "cases": [
+    {
+      "pose": {
+        "name": "forest-floor",
+        "dir": [
+          -0.47547777,
+          0.08958277,
+          -0.87515474
+        ],
+        "eye": 2,
+        "down": 0.12,
+        "bearing": 5
+      },
+      "scene": {
+        "height": 447.2135009765625,
+        "position": [
+          -62535.41325969133,
+          11782.034610993232,
+          -115101.41332596415
+        ],
+        "target": [
+          -62533.1054111604,
+          11880.178555627725,
+          -115078.90910487699
+        ],
+        "settled": true,
+        "resident": {
+          "hasVisibleReadback": true,
+          "visibleTiles": 107,
+          "residentVisibleTiles": 107,
+          "exactVisibleTiles": 107,
+          "ancestorVisibleTiles": 0,
+          "residentVisibleRatio": 1,
+          "exactVisibleRatio": 1,
+          "loadedTiles": 657,
+          "freeLayers": 1391,
+          "pendingGenerations": 0,
+          "activeGenerations": 0,
+          "pendingCopies": 0,
+          "dirtySlots": 0,
+          "visibleReadbackAgeMs": 107.80000001192093
+        }
+      },
+      "measurement": {
+        "frames": 20,
+        "wallMs": {
+          "median": 35.39999997615814,
+          "p90": 36
+        },
+        "gpuSpanMs": {
+          "median": 32.504046,
+          "p90": 33.042203
+        },
+        "passes": {
+          "median": 48,
+          "p90": 48
+        },
+        "passGpuMs": {
+          "QuadtreeTraversal": {
+            "median": 0.144706,
+            "p90": 0.161998
+          },
+          "QuadtreeInstanceBuilder": {
+            "median": 0.099165,
+            "p90": 0.109789
+          },
+          "terrain light sun": {
+            "median": 0.120831,
+            "p90": 0.123415
+          },
+          "Terrain air": {
+            "median": 0.006583,
+            "p90": 0.007
+          },
+          "Terrain draw list": {
+            "median": 0.062415,
+            "p90": 0.064457
+          },
+          "TrackerDispatchArgs": {
+            "median": 0.005625,
+            "p90": 0.064208
+          },
+          "CloseTreeTracker": {
+            "median": 0.158873,
+            "p90": 0.187372
+          },
+          "CloseTreeDedup": {
+            "median": 24.110173,
+            "p90": 24.128091
+          },
+          "LeafDispatchArgs": {
+            "median": 0.005041,
+            "p90": 0.007583
+          },
+          "MidTrackerDispatchArgs": {
+            "median": 0.005,
+            "p90": 0.007625
+          },
+          "MidTracker": {
+            "median": 0.038666,
+            "p90": 0.039957
+          },
+          "MidIndirect": {
+            "median": 0.005083,
+            "p90": 0.007917
+          },
+          "FarTree-Gather": {
+            "median": 0.030334,
+            "p90": 0.030625
+          },
+          "FarTree-Indirect": {
+            "median": 0.00475,
+            "p90": 0.007458
+          },
+          "BranchSort": {
+            "median": 0.161165,
+            "p90": 0.163747
+          },
+          "LeafBudgetPrepass": {
+            "median": 0.012791,
+            "p90": 0.015459
+          },
+          "LeafScatterDetailed": {
+            "median": 0.16233,
+            "p90": 0.180206
+          },
+          "LeafDrawArgs": {
+            "median": 0.004542,
+            "p90": 0.007375
+          },
+          "ActorResolver": {
+            "median": 0.012958,
+            "p90": 0.015584
+          },
+          "clouds raymarch": {
+            "median": 0.046333,
+            "p90": 0.049459
+          },
+          "clouds ray pairs": {
+            "median": 0.089082,
+            "p90": 0.091624
+          },
+          "clouds raymarch rest": {
+            "median": 0.034666,
+            "p90": 0.036915
+          },
+          "clouds history": {
+            "median": 0.0185,
+            "p90": 0.020832
+          },
+          "clouds local mist": {
+            "median": 0.230246,
+            "p90": 0.235039
+          },
+          "clouds mountain fog": {
+            "median": 0.147581,
+            "p90": 0.149748
+          },
+          "clouds composite": {
+            "median": 5.219838,
+            "p90": 5.608207
+          },
+          "TreeSource-Gather": {
+            "median": 0.035624,
+            "p90": 0.038707
+          },
+          "GroundProp-Gather": {
+            "median": 0.010417,
+            "p90": 0.013625
+          },
+          "AssetIndirectBuilder": {
+            "median": 0.011959,
+            "p90": 0.014958
+          }
+        },
+        "sources": {
+          "trees": {
+            "active": 60,
+            "resident": 60,
+            "pending": 0
+          },
+          "farTrees": {
+            "active": 148,
+            "resident": 148,
+            "pending": 0
+          }
+        }
+      }
+    },
+    {
+      "pose": {
+        "name": "forest-aerial",
+        "dir": [
+          -0.47547777,
+          0.08958277,
+          -0.87515474
+        ],
+        "eye": 500,
+        "down": 0.65,
+        "bearing": 5
+      },
+      "scene": {
+        "height": 447.2135009765625,
+        "position": [
+          -62772.20118898682,
+          11826.646830422236,
+          -115537.24038618137
+        ],
+        "target": [
+          -62744.693018663405,
+          11920.042888250027,
+          -115468.35296390642
+        ],
+        "settled": true,
+        "resident": {
+          "hasVisibleReadback": true,
+          "visibleTiles": 90,
+          "residentVisibleTiles": 90,
+          "exactVisibleTiles": 90,
+          "ancestorVisibleTiles": 0,
+          "residentVisibleRatio": 1,
+          "exactVisibleRatio": 1,
+          "loadedTiles": 687,
+          "freeLayers": 1361,
+          "pendingGenerations": 0,
+          "activeGenerations": 0,
+          "pendingCopies": 0,
+          "dirtySlots": 0,
+          "visibleReadbackAgeMs": 6.899999976158142
+        }
+      },
+      "measurement": {
+        "frames": 20,
+        "wallMs": {
+          "median": 9.600000023841858,
+          "p90": 10.900000035762787
+        },
+        "gpuSpanMs": {
+          "median": 7.173974,
+          "p90": 8.238415
+        },
+        "passes": {
+          "median": 48,
+          "p90": 48
+        },
+        "passGpuMs": {
+          "QuadtreeTraversal": {
+            "median": 0.30962,
+            "p90": 0.430202
+          },
+          "QuadtreeInstanceBuilder": {
+            "median": 0.227247,
+            "p90": 0.458743
+          },
+          "terrain light sun": {
+            "median": 0.262537,
+            "p90": 0.468743
+          },
+          "Terrain air": {
+            "median": 0.014083,
+            "p90": 0.07629
+          },
+          "Terrain draw list": {
+            "median": 0.140081,
+            "p90": 0.193038
+          },
+          "TreeSource-Gather": {
+            "median": 0.099039,
+            "p90": 0.305663
+          },
+          "GroundProp-Gather": {
+            "median": 0.019083,
+            "p90": 0.029374
+          },
+          "AssetIndirectBuilder": {
+            "median": 0.027707,
+            "p90": 0.03275
+          },
+          "TrackerDispatchArgs": {
+            "median": 0.010832,
+            "p90": 0.066999
+          },
+          "CloseTreeTracker": {
+            "median": 0.194164,
+            "p90": 0.368869
+          },
+          "CloseTreeDedup": {
+            "median": 0.012416,
+            "p90": 0.016917
+          },
+          "LeafDispatchArgs": {
+            "median": 0.010834,
+            "p90": 0.015833
+          },
+          "MidTrackerDispatchArgs": {
+            "median": 0.009792,
+            "p90": 0.0155
+          },
+          "MidTracker": {
+            "median": 0.124789,
+            "p90": 0.154163
+          },
+          "MidIndirect": {
+            "median": 0.010958,
+            "p90": 0.0155
+          },
+          "FarTree-Gather": {
+            "median": 0.250663,
+            "p90": 0.531075
+          },
+          "FarTree-Indirect": {
+            "median": 0.009832,
+            "p90": 0.015542
+          },
+          "BranchSort": {
+            "median": 0.019334,
+            "p90": 0.03125
+          },
+          "LeafBudgetPrepass": {
+            "median": 0.016375,
+            "p90": 0.02125
+          },
+          "LeafScatterDetailed": {
+            "median": 0.015583,
+            "p90": 0.0215
+          },
+          "LeafDrawArgs": {
+            "median": 0.012709,
+            "p90": 0.015084
+          },
+          "ActorResolver": {
+            "median": 0.067999,
+            "p90": 0.179622
+          },
+          "clouds raymarch": {
+            "median": 0.114291,
+            "p90": 0.129789
+          },
+          "clouds ray pairs": {
+            "median": 0.272079,
+            "p90": 0.27558
+          },
+          "clouds raymarch rest": {
+            "median": 0.051208,
+            "p90": 0.052249
+          },
+          "clouds history": {
+            "median": 0.043166,
+            "p90": 0.045208
+          },
+          "clouds local mist": {
+            "median": 0.222247,
+            "p90": 0.34812
+          },
+          "clouds mountain fog": {
+            "median": 0.415119,
+            "p90": 0.534616
+          },
+          "clouds composite": {
+            "median": 1.786098,
+            "p90": 2.519211
+          }
+        },
+        "sources": {
+          "trees": {
+            "active": 79,
+            "resident": 79,
+            "pending": 0
+          },
+          "farTrees": {
+            "active": 149,
+            "resident": 149,
+            "pending": 0
+          }
+        }
+      }
+    },
+    {
+      "pose": {
+        "name": "forest-orbit",
+        "dir": [
+          -0.47547777,
+          0.08958277,
+          -0.87515474
+        ],
+        "eye": 30000,
+        "down": 2,
+        "bearing": 5
+      },
+      "scene": {
+        "height": 447.2135009765625,
+        "position": [
+          -76798.79539424175,
+          14469.33854358621,
+          -141354.30519824478
+        ],
+        "target": [
+          -76707.09772501292,
+          14550.640927472403,
+          -141167.27188615192
+        ],
+        "settled": true,
+        "resident": {
+          "hasVisibleReadback": true,
+          "visibleTiles": 27,
+          "residentVisibleTiles": 27,
+          "exactVisibleTiles": 27,
+          "ancestorVisibleTiles": 0,
+          "residentVisibleRatio": 1,
+          "exactVisibleRatio": 1,
+          "loadedTiles": 688,
+          "freeLayers": 1360,
+          "pendingGenerations": 0,
+          "activeGenerations": 0,
+          "pendingCopies": 0,
+          "dirtySlots": 0,
+          "visibleReadbackAgeMs": 58.60000002384186
+        }
+      },
+      "measurement": {
+        "frames": 20,
+        "wallMs": {
+          "median": 8.600000023841858,
+          "p90": 11.800000011920929
+        },
+        "gpuSpanMs": {
+          "median": 6.034116,
+          "p90": 9.27315
+        },
+        "passes": {
+          "median": 47,
+          "p90": 49
+        },
+        "passGpuMs": {
+          "QuadtreeTraversal": {
+            "median": 0.25558,
+            "p90": 0.299453
+          },
+          "QuadtreeInstanceBuilder": {
+            "median": 0.632158,
+            "p90": 0.938611
+          },
+          "terrain light height": {
+            "median": 2.431171,
+            "p90": 2.431171
+          },
+          "terrain light sky": {
+            "median": 1.88743,
+            "p90": 1.88743
+          },
+          "terrain light sun": {
+            "median": 0.476284,
+            "p90": 0.933486
+          },
+          "Terrain air": {
+            "median": 0.034999,
+            "p90": 0.060583
+          },
+          "Terrain draw list": {
+            "median": 0.184248,
+            "p90": 0.423076
+          },
+          "TreeSource-Gather": {
+            "median": 0.01625,
+            "p90": 0.481742
+          },
+          "GroundProp-Gather": {
+            "median": 0.016667,
+            "p90": 0.070331
+          },
+          "AssetIndirectBuilder": {
+            "median": 0.033666,
+            "p90": 0.063333
+          },
+          "TrackerDispatchArgs": {
+            "median": 0.013875,
+            "p90": 0.015875
+          },
+          "CloseTreeTracker": {
+            "median": 0.013667,
+            "p90": 0.014542
+          },
+          "CloseTreeDedup": {
+            "median": 0.031417,
+            "p90": 0.972485
+          },
+          "LeafDispatchArgs": {
+            "median": 0.011457,
+            "p90": 0.030915
+          },
+          "MidTrackerDispatchArgs": {
+            "median": 0.014792,
+            "p90": 0.022625
+          },
+          "MidTracker": {
+            "median": 0.034875,
+            "p90": 0.043541
+          },
+          "MidIndirect": {
+            "median": 0.014292,
+            "p90": 0.022125
+          },
+          "FarTree-Gather": {
+            "median": 0.51591,
+            "p90": 0.567534
+          },
+          "FarTree-Indirect": {
+            "median": 0.011791,
+            "p90": 0.015375
+          },
+          "BranchSort": {
+            "median": 0.019749,
+            "p90": 0.026583
+          },
+          "LeafBudgetPrepass": {
+            "median": 0.019041,
+            "p90": 0.027167
+          },
+          "LeafScatterDetailed": {
+            "median": 0.015958,
+            "p90": 0.023916
+          },
+          "LeafDrawArgs": {
+            "median": 0.012834,
+            "p90": 0.020417
+          },
+          "ActorResolver": {
+            "median": 0.191372,
+            "p90": 0.37987
+          },
+          "clouds raymarch": {
+            "median": 0.114248,
+            "p90": 0.206747
+          },
+          "clouds ray pairs": {
+            "median": 0.254538,
+            "p90": 0.256663
+          },
+          "clouds raymarch rest": {
+            "median": 0.052041,
+            "p90": 0.080664
+          },
+          "clouds history": {
+            "median": 0.044666,
+            "p90": 0.045666
+          },
+          "clouds composite": {
+            "median": 1.718014,
+            "p90": 2.330339
+          },
+          "clouds land map": {
+            "median": 1.499643,
+            "p90": 1.499643
+          },
+          "clouds land filter": {
+            "median": 0.023584,
+            "p90": 0.023584
+          }
+        },
+        "sources": {
+          "trees": {
+            "active": 79,
+            "resident": 79,
+            "pending": 0
+          },
+          "farTrees": {
+            "active": 149,
+            "resident": 149,
+            "pending": 0
+          }
+        }
+      }
+    }
+  ],
+  "errors": [],
+  "startupMs": 21556.073332999997,
+  "setup": {
+    "streamerReady": true,
+    "features": {
+      "shadows": false,
+      "clusteredLighting": false,
+      "treesNear": true,
+      "treesMid": true,
+      "treesFar": true,
+      "streamedAssets": true,
+      "particles": false,
+      "rainParticles": true,
+      "actors": false,
+      "clouds": true,
+      "lowClouds": false,
+      "midClouds": false,
+      "highClouds": true,
+      "volumetricClouds": true,
+      "cloudParticles": false,
+      "fogParticles": false,
+      "skyEffects": true,
+      "lakes": true
+    },
+    "gpu": {
+      "vendor": "apple",
+      "architecture": "metal-3"
+    },
+    "timestamps": true
+  },
+  "gpuErrors": []
+}

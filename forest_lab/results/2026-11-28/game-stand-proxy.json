@@ -1,0 +1,94 @@
+{
+  "url": "http://127.0.0.1:8780/wizard_game/standalone.html?forest=1",
+  "errors": [],
+  "setup": {
+    "loading": {
+      "enabled": true,
+      "active": false,
+      "complete": true,
+      "phase": "ready",
+      "title": "Planetfall ready",
+      "detail": "Initial terrain residency is stable.",
+      "progress": 1,
+      "startedAt": 11448.600000023842,
+      "finishedAt": 22911.199999928474,
+      "stableFrames": 20,
+      "stableFramesRequired": 20,
+      "revealStarted": false,
+      "stats": {
+        "hasVisibleReadback": true,
+        "visibleTiles": 157,
+        "residentVisibleTiles": 157,
+        "exactVisibleTiles": 157,
+        "ancestorVisibleTiles": 0,
+        "residentVisibleRatio": 1,
+        "exactVisibleRatio": 1,
+        "loadedTiles": 404,
+        "freeLayers": 1644,
+        "pendingGenerations": 0,
+        "activeGenerations": 0,
+        "pendingCopies": 0,
+        "dirtySlots": 0,
+        "visibleReadbackAgeMs": 123.5
+      },
+      "waterPending": true
+    },
+    "forest": true
+  },
+  "pose": {
+    "height": 447.2135009765625,
+    "position": [
+      -62535.888737461006,
+      11782.12419376317,
+      -115102.28848070354
+    ],
+    "target": [
+      -62535.48280000876,
+      11880.626469477413,
+      -115083.28487857395
+    ],
+    "settled": true,
+    "resident": {
+      "hasVisibleReadback": true,
+      "visibleTiles": 185,
+      "residentVisibleTiles": 185,
+      "exactVisibleTiles": 185,
+      "ancestorVisibleTiles": 0,
+      "residentVisibleRatio": 1,
+      "exactVisibleRatio": 1,
+      "loadedTiles": 758,
+      "freeLayers": 1290,
+      "pendingGenerations": 0,
+      "activeGenerations": 0,
+      "pendingCopies": 0,
+      "dirtySlots": 0,
+      "visibleReadbackAgeMs": 30.299999952316284
+    }
+  },
+  "frame": {
+    "verticesPerTree": [
+      11460,
+      7458,
+      11916
+    ],
+    "trees": 247,
+    "treeForms": [
+      0,
+      0,
+      247
+    ],
+    "ecology": {
+      "missing": 1290,
+      "pending": 0,
+      "ready": 758,
+      "version": 494,
+      "epoch": 1
+    },
+    "gpuErrors": []
+  },
+  "stability": {
+    "common": 246,
+    "maxHorizontal": 0.00004215027927230863,
+    "maxVertical": 0.000038482320179891635
+  }
+}
