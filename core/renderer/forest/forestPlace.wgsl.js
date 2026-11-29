@@ -19,6 +19,8 @@ import { buildHiZWGSL } from './ForestHiZ.js';
 export const FOREST_FRAME_FLOATS = 96;
 export const FOREST_MAX_BUCKETS = 256;
 export const TREE_RECORD_BYTES = 80;
+/** Counters from here are the enclosure (3 rings x 8 sectors); draw buckets stay below it. */
+export const FOREST_ENCLOSURE_BASE = 224;
 
 export const FOREST_COMMON_WGSL = /* wgsl */`
 struct ForestFrame {
@@ -42,6 +44,8 @@ struct Tree {
     t: vec4<u32>,            // index in each bucket
 };
 struct Counters { trees: atomic<u32>, overflow: atomic<u32>, near: atomic<u32>, pad1: u32, buckets: array<atomic<u32>, ${FOREST_MAX_BUCKETS}> };
+// The last 24 counters (past every draw bucket): trees about the camera by ring and sector (the forest's air).
+const ENCLOSURE_BASE: u32 = ${FOREST_ENCLOSURE_BASE}u;
 `;
 
 /**
@@ -208,7 +212,22 @@ fn place(@builtin(global_invocation_id) id: vec3<u32>) {
         let rank = (f32(ecoDraw(tree.c.hash, 11u) & 15u) + 0.5) / 16.0;
         if (rank >= fade) { continue; }
         // How much forest stands about the camera (its air: ForestAtmosphere.js).
-        if (length(place.rel) < 45.0 && !under) { atomicAdd(&counters.near, 1u); }
+        // The forest about the camera, for its air (ForestAtmosphere.js): trees by direction (8 sectors about the
+        // camera's up) and distance (0-40, 40-100, 100-200 m), while the camera stands among them (not over the canopy).
+        {
+            let cu = normalize(forest.camPlanet.xyz);
+            let vert = dot(place.rel, cu);
+            let hv = place.rel - cu * vert;
+            let hd = length(hv);
+            if (!under && vert > -30.0 && hd < 200.0) {
+                let pole = select(vec3<f32>(0.0, 1.0, 0.0), vec3<f32>(1.0, 0.0, 0.0), abs(cu.y) > 0.9);
+                let ce = normalize(cross(pole, cu));
+                let cn = cross(cu, ce);
+                let sector = u32(floor((atan2(dot(hv, cn), dot(hv, ce)) / 6.2831853 + 0.5) * 8.0)) % 8u;
+                let ring = select(select(2u, 1u, hd < 100.0), 0u, hd < 40.0);
+                atomicAdd(&counters.buckets[ENCLOSURE_BASE + ring * 8u + sector], 1u);
+            }
+        }
         let width = mix(0.85, 1.15, u01(ecoDraw(c.hash, 7u)));
         let A1 = archetypes[archetype * 2u + 1u];
         let radius = A0.w * scale * max(width, 1.0);
@@ -285,8 +304,11 @@ ${FOREST_COMMON_WGSL}
 // Per bucket: indexCount|vertexCount, instanceCount, firstIndex, baseVertex, firstInstance.
 @group(0) @binding(5) var<storage, read_write> args: array<u32>;
 @group(0) @binding(6) var<storage, read_write> dispatch: array<u32>;
-// The forest about the camera, smoothed over frames (0 open .. 1 among trees).
+// The forest about the camera, smoothed over frames: [0] how far the camera stands among trees (0..1), [1..8] how
+// enclosed each direction is (8 sectors about its up, from east toward north).
 @group(0) @binding(7) var<storage, read_write> ambience: array<f32>;
+// A ring of a sector filled as a closed stand fills it (about 0.04 trees per m^2): 0..1.
+fn ringFill(count: u32, area: f32) -> f32 { return smoothstep(0.12 * area * 0.04, 0.55 * area * 0.04, f32(count)); }
 
 @compute @workgroup_size(1)
 fn prefix() {
@@ -303,7 +325,17 @@ fn prefix() {
         base += count;
     }
     dispatch[0] = (total + 63u) / 64u; dispatch[1] = 1u; dispatch[2] = 1u;
-    ambience[0] = mix(ambience[0], saturate(f32(atomicLoad(&counters.near)) / 22.0), 0.05);
+    // A direction is enclosed when trees stand close by in it and go on deep into it; the camera is among trees when
+    // they stand close all about it.
+    var among = 0.0;
+    for (var s = 0u; s < 8u; s++) {
+        let f0 = ringFill(atomicLoad(&counters.buckets[ENCLOSURE_BASE + s]), 628.0);
+        let f1 = ringFill(atomicLoad(&counters.buckets[ENCLOSURE_BASE + 8u + s]), 3299.0);
+        let f2 = ringFill(atomicLoad(&counters.buckets[ENCLOSURE_BASE + 16u + s]), 11781.0);
+        ambience[1u + s] = mix(ambience[1u + s], f0 * (0.35 + 0.65 * (0.45 * f1 + 0.55 * f2)), 0.08);
+        among += f0;
+    }
+    ambience[0] = mix(ambience[0], among / 8.0, 0.08);
 }
 
 @compute @workgroup_size(64)

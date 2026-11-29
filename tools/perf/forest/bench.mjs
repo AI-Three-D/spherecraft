@@ -43,6 +43,9 @@ const POSES = [
     // Low over the meadow toward the stands 300-600 m off (the trees' hand-over to the canopy mesh), and from 20 m.
     { name: 'meadow-far', position: [-122969.8, -18107.5, 43634.5], target: [-122972.1, -18102.0, 43630.6], toSun: 200, sun },
     { name: 'meadow-20m', dirFrom: [-122969.8, -18107.5, 43634.5], eye: 20, down: 0.05, toSun: 60, sun },
+    // On the floor of the large shore forest: deep inside, toward the sun and across it (the forest air's thickness).
+    { name: 'deep-floor', dirFrom: [-128300, -14720, 30260], eye: 1.7, down: -0.08, toSun: 25, sun },
+    { name: 'deep-floor-side', dirFrom: [-128300, -14720, 30260], eye: 1.7, down: -0.08, toSun: 110, sun },
     // A descent over the shore forest, same bearing: every LOD hand-over in one series.
     ...[3000, 1500, 800, 450, 250, 120, 50].map(eye => ({ name: `descent-${eye}`, dirFrom: [-128300, -14720, 30260], eye, down: 0.75, toSun: 150, sun })),
     ...[25000, 35000, 42000, 52000].map(eye => ({ name: `ascent-${eye}`, dirFrom: [-128300, -14720, 30260], eye, down: 1.0, toSun: 150, sun })),
