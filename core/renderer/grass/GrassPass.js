@@ -150,6 +150,7 @@ export class GrassPass {
                 at(6, C, { buffer: { type: 'uniform' } }), at(7, C, array), at(8, C, array), at(9, C, { texture: { sampleType: 'float' } }), at(10, C, array),
                 // The ecology field's textures.
                 ...(this.ecology ? [at(11, C, array), at(12, C, { texture: { sampleType: 'uint', viewDimension: '2d-array' } })] : []),
+                ...(this.forestShadow ? [at(13,C,{buffer:{type:'uniform'}}),at(14,C,{texture:{sampleType:'depth'}}),at(15,C,{sampler:{type:'comparison'}})] : []),
             ] }),
             draw: device.createBindGroupLayout({ entries: [
                 at(0, V | F, { buffer: { type: 'uniform' } }), at(1, V, { buffer: { type: 'read-only-storage' } }),
@@ -158,7 +159,7 @@ export class GrassPass {
         const faceSizeMeters = 2 * this.planetConfig.radius;
         const skip = this.skip ?? {};
         const segments = this.segments ?? LOD_SEGMENTS;
-        const work = device.createShaderModule({ label: 'Grass scatter', code: buildGrassComputeWGSL({ faceSizeMeters, biome: this.biome ?? null, skip, segments, fullSlant: this.config.fullSlant, ecology: !!this.ecology }) });
+        const work = device.createShaderModule({ label: 'Grass scatter', code: buildGrassComputeWGSL({ faceSizeMeters, biome: this.biome ?? null, skip, segments, fullSlant: this.config.fullSlant, ecology: !!this.ecology, forestShadow: !!this.forestShadow }) });
         const layout = device.createPipelineLayout({ bindGroupLayouts: [this._layouts.work, this._layouts.ground] });
         const step = entryPoint => device.createComputePipelineAsync({ label: `Grass ${entryPoint}`, layout, compute: { module: work, entryPoint } });
         const blade = (label, perVertex) => {
@@ -213,7 +214,7 @@ export class GrassPass {
         const land = this.landLight.resources;
         const parts = [view('height'), view('normal'), (this.biome && view('climate')) || view('normal'), this.ground.surfaceView,
             this.ground.wideSampler, this._clamp, land.frame, land.map, view('splatIndex'), this.grain.view, this.portraits.view,
-            ...(this.ecology ? [this.ecology.viewA, this.ecology.viewB] : [])];
+            ...(this.ecology ? [this.ecology.viewA, this.ecology.viewB] : []), ...(this.forestShadow ? this.forestShadow.shadowResources : [])];
         if (parts.some(p => !p)) return false;
         if (this._groundOf && this._groundOf.every((x, i) => x === parts[i])) return true;
         this._groundOf = parts;
@@ -226,7 +227,7 @@ export class GrassPass {
     /**
      * Before the scene pass. u: the terrain's uniforms of this frame. environment: wind. seaLevel: m, or null.
      */
-    compute(encoder, { u, camera, environment, seaLevel = null, deltaTime = 1 / 60, viewportHeight }) {
+    compute(encoder, { u, camera, environment, seaLevel = null, deltaTime = 1 / 60, viewportHeight, windAlreadyUpdated = false }) {
         this._drawing = false;
         if (!this.enabled || !this._ready || !this.landLight?.ready || !this._ensureGroundGroup()) return;
         const dt = Math.min(Math.max(deltaTime || 0, 0), 0.1);
@@ -263,7 +264,7 @@ export class GrassPass {
         const sunColor = u.sunLightColor.value, sunI = u.sunLightIntensity.value;
         const amb = u.ambientLightColor.value, ambI = u.ambientLightIntensity.value;
         // The shared wind (WindField.js): its way, speed and the gusts carried with it, summed frame by frame.
-        const { direction: wind, speed: windSpeed } = this._wind.update({ dt, environment, camRel, up, east });
+        const { direction: wind, speed: windSpeed } = windAlreadyUpdated ? this._wind : this._wind.update({ dt, environment, camRel, up, east });
         const fov = (camera.fov ?? 60) * Math.PI / 180;
         const pixelAngle = 2 * Math.tan(fov / 2) / Math.max(1, viewportHeight || 900);
 

@@ -1,0 +1,388 @@
+{
+  "mode": "off",
+  "url": "http://127.0.0.1:8765/wizard_game/standalone.html",
+  "cases": [
+    {
+      "pose": {
+        "name": "forest-floor",
+        "dir": [
+          -0.47547777,
+          0.08958277,
+          -0.87515474
+        ],
+        "eye": 2,
+        "down": 0.12,
+        "bearing": 5
+      },
+      "scene": {
+        "height": 447.2135009765625,
+        "position": [
+          -62535.41325969133,
+          11782.034610993232,
+          -115101.41332596415
+        ],
+        "target": [
+          -62533.1054111604,
+          11880.178555627725,
+          -115078.90910487699
+        ],
+        "settled": true,
+        "resident": {
+          "hasVisibleReadback": true,
+          "visibleTiles": 107,
+          "residentVisibleTiles": 107,
+          "exactVisibleTiles": 107,
+          "ancestorVisibleTiles": 0,
+          "residentVisibleRatio": 1,
+          "exactVisibleRatio": 1,
+          "loadedTiles": 657,
+          "freeLayers": 1391,
+          "pendingGenerations": 0,
+          "activeGenerations": 0,
+          "pendingCopies": 0,
+          "dirtySlots": 0,
+          "visibleReadbackAgeMs": 3.5
+        }
+      },
+      "measurement": {
+        "frames": 20,
+        "wallMs": {
+          "median": 7.199999988079071,
+          "p90": 8.400000035762787
+        },
+        "gpuSpanMs": {
+          "median": 5.086172,
+          "p90": 6.268487
+        },
+        "passes": {
+          "median": 32,
+          "p90": 32
+        },
+        "passGpuMs": {
+          "QuadtreeTraversal": {
+            "median": 0.239871,
+            "p90": 0.302163
+          },
+          "QuadtreeInstanceBuilder": {
+            "median": 0.252914,
+            "p90": 0.617324
+          },
+          "terrain light sun": {
+            "median": 0.229997,
+            "p90": 0.393827
+          },
+          "Terrain air": {
+            "median": 0.014416,
+            "p90": 0.11954
+          },
+          "Terrain draw list": {
+            "median": 0.129331,
+            "p90": 0.253079
+          },
+          "ActorResolver": {
+            "median": 0.07204,
+            "p90": 0.191997
+          },
+          "clouds raymarch": {
+            "median": 0.073331,
+            "p90": 0.312704
+          },
+          "clouds ray pairs": {
+            "median": 0.383744,
+            "p90": 0.565825
+          },
+          "clouds raymarch rest": {
+            "median": 0.035834,
+            "p90": 0.054165
+          },
+          "clouds history": {
+            "median": 0.027165,
+            "p90": 0.035999
+          },
+          "clouds local mist": {
+            "median": 0.477576,
+            "p90": 0.848987
+          },
+          "clouds mountain fog": {
+            "median": 0.276454,
+            "p90": 0.471077
+          },
+          "clouds composite": {
+            "median": 2.978621,
+            "p90": 3.818192
+          }
+        },
+        "sources": {}
+      }
+    },
+    {
+      "pose": {
+        "name": "forest-aerial",
+        "dir": [
+          -0.47547777,
+          0.08958277,
+          -0.87515474
+        ],
+        "eye": 500,
+        "down": 0.65,
+        "bearing": 5
+      },
+      "scene": {
+        "height": 447.2135009765625,
+        "position": [
+          -62772.20118898682,
+          11826.646830422236,
+          -115537.24038618137
+        ],
+        "target": [
+          -62744.693018663405,
+          11920.042888250027,
+          -115468.35296390642
+        ],
+        "settled": true,
+        "resident": {
+          "hasVisibleReadback": true,
+          "visibleTiles": 90,
+          "residentVisibleTiles": 90,
+          "exactVisibleTiles": 90,
+          "ancestorVisibleTiles": 0,
+          "residentVisibleRatio": 1,
+          "exactVisibleRatio": 1,
+          "loadedTiles": 687,
+          "freeLayers": 1361,
+          "pendingGenerations": 0,
+          "activeGenerations": 0,
+          "pendingCopies": 0,
+          "dirtySlots": 0,
+          "visibleReadbackAgeMs": 2.399999976158142
+        }
+      },
+      "measurement": {
+        "frames": 20,
+        "wallMs": {
+          "median": 8.5,
+          "p90": 8.899999976158142
+        },
+        "gpuSpanMs": {
+          "median": 6.521443,
+          "p90": 6.751106
+        },
+        "passes": {
+          "median": 32,
+          "p90": 33
+        },
+        "passGpuMs": {
+          "QuadtreeTraversal": {
+            "median": 0.377869,
+            "p90": 0.397452
+          },
+          "QuadtreeInstanceBuilder": {
+            "median": 0.494785,
+            "p90": 0.577617
+          },
+          "terrain light sun": {
+            "median": 0.384202,
+            "p90": 0.473159
+          },
+          "Terrain air": {
+            "median": 0.014792,
+            "p90": 0.041832
+          },
+          "Terrain draw list": {
+            "median": 0.169622,
+            "p90": 0.194539
+          },
+          "ActorResolver": {
+            "median": 0.14754,
+            "p90": 0.193247
+          },
+          "clouds raymarch": {
+            "median": 0.12229,
+            "p90": 0.147331
+          },
+          "clouds ray pairs": {
+            "median": 0.422909,
+            "p90": 0.428284
+          },
+          "clouds raymarch rest": {
+            "median": 0.051374,
+            "p90": 0.054957
+          },
+          "clouds history": {
+            "median": 0.044749,
+            "p90": 0.046499
+          },
+          "clouds local mist": {
+            "median": 0.30062,
+            "p90": 0.505826
+          },
+          "clouds mountain fog": {
+            "median": 0.449118,
+            "p90": 0.470909
+          },
+          "clouds composite": {
+            "median": 3.765902,
+            "p90": 3.814483
+          },
+          "clouds land map": {
+            "median": 1.124317,
+            "p90": 1.124317
+          },
+          "clouds land filter": {
+            "median": 0.276621,
+            "p90": 0.276621
+          },
+          "clouds land shade": {
+            "median": 0.053332,
+            "p90": 0.053332
+          }
+        },
+        "sources": {}
+      }
+    },
+    {
+      "pose": {
+        "name": "forest-orbit",
+        "dir": [
+          -0.47547777,
+          0.08958277,
+          -0.87515474
+        ],
+        "eye": 30000,
+        "down": 2,
+        "bearing": 5
+      },
+      "scene": {
+        "height": 447.2135009765625,
+        "position": [
+          -76798.79539424175,
+          14469.33854358621,
+          -141354.30519824478
+        ],
+        "target": [
+          -76707.09772501292,
+          14550.640927472403,
+          -141167.27188615192
+        ],
+        "settled": true,
+        "resident": {
+          "hasVisibleReadback": true,
+          "visibleTiles": 27,
+          "residentVisibleTiles": 27,
+          "exactVisibleTiles": 27,
+          "ancestorVisibleTiles": 0,
+          "residentVisibleRatio": 1,
+          "exactVisibleRatio": 1,
+          "loadedTiles": 688,
+          "freeLayers": 1360,
+          "pendingGenerations": 0,
+          "activeGenerations": 0,
+          "pendingCopies": 0,
+          "dirtySlots": 0,
+          "visibleReadbackAgeMs": 56.799999952316284
+        }
+      },
+      "measurement": {
+        "frames": 20,
+        "wallMs": {
+          "median": 7.300000011920929,
+          "p90": 8.699999988079071
+        },
+        "gpuSpanMs": {
+          "median": 4.879467,
+          "p90": 6.515608
+        },
+        "passes": {
+          "median": 31,
+          "p90": 31
+        },
+        "passGpuMs": {
+          "QuadtreeTraversal": {
+            "median": 0.173165,
+            "p90": 1.436563
+          },
+          "QuadtreeInstanceBuilder": {
+            "median": 0.382119,
+            "p90": 0.894861
+          },
+          "terrain light height": {
+            "median": 1.001984,
+            "p90": 1.001984
+          },
+          "terrain light sky": {
+            "median": 0.861446,
+            "p90": 0.861446
+          },
+          "terrain light sun": {
+            "median": 0.307246,
+            "p90": 0.939652
+          },
+          "Terrain air": {
+            "median": 0.015292,
+            "p90": 0.13704
+          },
+          "Terrain draw list": {
+            "median": 0.104665,
+            "p90": 0.253081
+          },
+          "ActorResolver": {
+            "median": 0.14954,
+            "p90": 1.037734
+          },
+          "clouds raymarch": {
+            "median": 0.10904,
+            "p90": 0.161539
+          },
+          "clouds ray pairs": {
+            "median": 0.239455,
+            "p90": 0.320203
+          },
+          "clouds raymarch rest": {
+            "median": 0.045,
+            "p90": 0.061499
+          },
+          "clouds history": {
+            "median": 0.040416,
+            "p90": 0.054874
+          },
+          "clouds composite": {
+            "median": 2.551669,
+            "p90": 3.141202
+          }
+        },
+        "sources": {}
+      }
+    }
+  ],
+  "errors": [],
+  "startupMs": 13531.479915999998,
+  "setup": {
+    "streamerReady": false,
+    "features": {
+      "shadows": false,
+      "clusteredLighting": false,
+      "treesNear": false,
+      "treesMid": false,
+      "treesFar": false,
+      "streamedAssets": false,
+      "particles": false,
+      "rainParticles": true,
+      "actors": false,
+      "clouds": true,
+      "lowClouds": false,
+      "midClouds": false,
+      "highClouds": true,
+      "volumetricClouds": true,
+      "cloudParticles": false,
+      "fogParticles": false,
+      "skyEffects": true,
+      "lakes": true
+    },
+    "gpu": {
+      "vendor": "apple",
+      "architecture": "metal-3"
+    },
+    "timestamps": true
+  },
+  "gpuErrors": []
+}

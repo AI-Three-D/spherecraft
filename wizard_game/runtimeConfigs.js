@@ -242,6 +242,10 @@ export function createEngineConfig() {
       grass: {
         enabled: true,
       },
+      // The forest (core/renderer/forest/ForestPass.js FOREST_DEFAULTS): ?forest=1 enables it for review.
+      forest: {
+        enabled: false,
+      },
       // The ecology field under trees and ground cover (core/world/ecology/EcologyField.js ECOLOGY_DEFAULTS). The
       // registry comes from world/ecology.json (WorldConfigLoader). mockForest: realized forest from habitat, for labs.
       ecology: {

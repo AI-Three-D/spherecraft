@@ -15,6 +15,8 @@ import { GRASS_CANOPY_WGSL, GRASS_HUE_WGSL } from '../../../grass/grassHue.wgsl.
 import { GRAIN_LATTICES } from '../../../grass/grassGrain.js';
 import { GRASS_PORTRAIT_WGSL } from '../../../grass/grassPortraits.js';
 import { buildEcologyReadWGSL } from '../../../../world/ecology/ecologyField.wgsl.js';
+import { buildForestShadowWGSL } from '../../../forest/forestShadow.wgsl.js';
+import { FOREST_CANOPY_WGSL, buildForestPatchWGSL } from '../../../forest/forestCanopy.wgsl.js';
 import { grassMediumWGSL } from '../../../grass/grassMedium.wgsl.js';
 import { SLICE_PERIOD_M } from '../../../grass/grassSlices.js';
 import { GRASS_FIELD_WGSL } from '../../../grass/grassField.wgsl.js';
@@ -209,7 +211,7 @@ const table = (name, type, rows) => `const ${name} = array<${type}, ${rows.lengt
  * biome: the landscape's rules (biomeLandscapeConfig.js): what the ground is made of follows the tile's climate, not the
  * splat's families (groundSurface.wgsl.js biomeLandscape).
  */
-export function buildTerrainPassFragmentWGSL({ faceSizeMeters, fine = true, live = true, far = true, water = false, rain = false, half = true, exactAir = false, fineEndMeters = 150, deepEndMeters = 16, biome = null, grain = null, grassLook = true, portraits = null, slices = null, ecology = false }) {
+export function buildTerrainPassFragmentWGSL({ faceSizeMeters, fine = true, live = true, far = true, water = false, rain = false, half = true, exactAir = false, fineEndMeters = 150, deepEndMeters = 16, biome = null, grain = null, grassLook = true, portraits = null, slices = null, ecology = false, forestShadow = false, forestSeed = 0 }) {
     const L = lattices(faceSizeMeters);
     const W = GROUND_WIDE_LAYERS;
     const deep = fine && deepEndMeters > 0;
@@ -243,7 +245,8 @@ ${biome ? '@group(1) @binding(13) var climateMap: texture_2d_array<f32>;' : ''}
 ${grain !== null ? `@group(1) @binding(${grain}) var grassGrain: texture_2d<f32>;
 ${GRAIN_LATTICES.map((n, i) => `const GRAIN${i} = ${vector(L.over(n))};`).join('\n')}` : ''}
 ${slices !== null ? `@group(1) @binding(${slices}) var grassSlices: texture_2d_array<f32>;` : ''}
-${ecology ? buildEcologyReadWGSL({ a: [3, 8], b: [3, 9], layers: [3, 10] }) : ''}
+${ecology ? buildEcologyReadWGSL({ a: [3, 8], b: [3, 9], layers: [3, 10], nearShadowCode: forestShadow ? buildForestShadowWGSL({frame:[3,11],map:[3,12],sampler:[3,13]}) : null }) : ''}
+${ecology ? buildForestPatchWGSL(forestSeed) + FOREST_CANOPY_WGSL : ''}
 ${portraits !== null ? `@group(1) @binding(${portraits}) var grassPortraits: texture_2d_array<f32>;
 const GRAIN0_TURN: f32 = ${number(Math.atan2(GRAIN_LATTICES[0][1], GRAIN_LATTICES[0][0]))};
 ${GRASS_PORTRAIT_WGSL}` : ''}
@@ -349,7 +352,19 @@ fn main(in: In) -> @location(0) vec4<f32> {
     // the mock forest), and the field's debug views.
     let eco = ecologyAtLayer(layer, in.uv.xy);
     if (frame.pad2 > 0.5) { return vec4<f32>(ecologyDebugColour(eco, u32(frame.pad2 + 0.5)), 1.0); }
-    let canopyLand = canopyLight(eco, dot(up32, frame.sunDir), 0.0) * vec2<f32>(nearShadowAt(in.rel), 1.0);` : `
+    // The forest's own shadows replace the canopy's broad sun transmission where its cascades hold every tree.
+    // Past the individual crowns (about a kilometre), the canopy's shade only inside the patches the forest's mesh and
+    // baked canopy draw (forestPatchRank): the field's area-average cover would shade the open gaps between them too.
+    var ecoLocal = eco;
+    if (eco.status != ECO_UNKNOWN && eco.cover > 0.001) {
+        let fpx = distance * 0.0018 / max(dot(vec3<f32>(toEye), up32), 0.05);
+        let rk = forestPatchRank(up32 * frame.planetRadius, fpx);
+        let sf = clamp(fpx / 1500.0, 0.03, 0.25);
+        let inPatch = smoothstep(rk - sf, rk + sf, fpExtent(eco.cover, up32 * frame.planetRadius, fpx) * 1.08);
+        ecoLocal.cover = mix(eco.cover, eco.cover * inPatch, smoothstep(900.0, 1800.0, distance));
+    }
+    let canopyBroad = canopyLight(ecoLocal, dot(up32, frame.sunDir), 0.0);
+    let canopyLand = vec2<f32>(mix(canopyBroad.x, nearShadowAt(in.rel), nearShadowCoverage(in.rel)), canopyBroad.y);` : `
     let canopyLand = vec2<f32>(1.0);`}
 
     // The tile's normal, about the planet's: its tangent lies level, across the planet's axis.
@@ -779,6 +794,15 @@ ${grassLook ? `
     let grassThrough = h(${number(GRASS_CANOPY.back)}) * max(-dot(velvet, sunDir), 0.0) + h(${number(GRASS_CANOPY.toward)}) * towardSun2 * towardSun2 * towardSun;
     color += h3(frame.sun) * land.x * grassAlbedo * h3(${GRASS_CANOPY.tint.map(number).join(', ')}) * (h(${number(GRASS_CANOPY.glow)}) * grassThrough * canopySeen);
     ` : ``}
+    ${ecology ? `
+    // The forest past its drawn trees: the realized canopy over the ground (core/renderer/forest/forestCanopy.wgsl.js).
+    {
+        // The point at sea level on the sphere (the mesh's coarse levels sample their patches there).
+        let world = up32 * frame.planetRadius;
+        let footprint = distance * 0.0018 / max(dot(vec3<f32>(toEye), up32), 0.05);
+        color = h3(forestCanopyOver(vec3<f32>(color), eco, distance, vec3<f32>(toEye), up32, frame.sunDir, frame.sun, frame.ambient,
+            vec2<f32>(land), world, footprint, dot(tileNormal32, up32)));
+    }` : ''}
     ${rain ? `
     if (wetness > 0.0) {
         // A film of water over it, a mirror in the puddles.
