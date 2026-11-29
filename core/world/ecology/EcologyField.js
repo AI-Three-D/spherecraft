@@ -89,6 +89,23 @@ export class EcologyField {
         this.ready = true;
     }
 
+    /**
+     * The realized half of the field from a producer's WGSL (the forest: buildForestFieldWGSL), or null for empty/mock.
+     * Every layer is made again.
+     */
+    async setRealizedProducer(code) {
+        if (!this.ready || code === this._producer) return;
+        const module = this.device.createShaderModule({ label: 'Ecology writer', code: buildEcologyWriterWGSL({ biome: this.biome ?? null, realized: code }) });
+        const info = await module.getCompilationInfo();
+        const errors = info.messages.filter(m => m.type === 'error');
+        if (errors.length) throw new Error(errors.map(m => `${m.lineNum}: ${m.message}`).join('\n'));
+        this._pipeline = await this.device.createComputePipelineAsync({
+            label: 'Ecology writer', layout: this.device.createPipelineLayout({ bindGroupLayouts: this._layouts }), compute: { module, entryPoint: 'main' },
+        });
+        this._producer = code;
+        this._epoch++;
+    }
+
     /** Bind-group resources for buildEcologyReadWGSL, in its order: a, b, layers. */
     get resources() { return [this.viewA, this.viewB, { buffer: this.layers }]; }
     /** Raised whenever any layer's field changes: consumers that cache what they read of it rebuild on it. */

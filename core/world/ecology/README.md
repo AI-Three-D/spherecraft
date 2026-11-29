@@ -128,7 +128,11 @@ Until the forest provides real shadows, the direct sun under the realized canopy
 - Readers fade it to `T` far off: `canopyDappleFar` fades by distance, `canopyDappleBlur` by the pixel's ground footprint.
 - The terrain uses it per pixel, and the grass and the ground props per blade and per prop.
 
-`nearShadowAt(rel)` returns 1 and multiplies the dapple. The forest's near shadows (crowns' and trunks' real shadows) replace the dapple's pattern there: a correction of mean 1 over each broad texel, so the canopy's mean extinction is applied once.
+The forest (`core/renderer/forest/forestShadow.wgsl.js`) supplies its real shadows through the same contract:
+- `nearShadowAt(rel)`: the sun's visibility through the drawn trees (cascaded maps, with sun flecks through the crowns).
+- `nearShadowCoverage(rel)`: how much of the point the cascades answer for (0..1).
+- Readers take `mix(dapple, nearShadowAt, nearShadowCoverage)`: where the cascades hold every tree, the real shadows replace the canopy's broad light and its dapple (the grass and the props set their patch's gap and transmission to 1 there, so their dapple goes neutral). Without the forest both stubs return 1 and 0.
+- Past about a kilometre the terrain applies the canopy only inside the patches the forest's canopy mesh and baked canopy draw (`forestPatchRank`, `fpExtent`).
 
 With realized forest empty, nothing changes in the game.
 

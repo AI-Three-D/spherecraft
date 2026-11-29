@@ -4074,6 +4074,16 @@
 
                 // Apply review switches before terrain and water initialize.
                 const placementQueries = new URLSearchParams(location.search);
+                // Experimental near forest; leave the production default off
+                // while its distant canopy and shared shade are unfinished.
+                if (placementQueries.get('forest') === '1') engineConfig.rendering.forest.enabled = true;
+                // Opt-in baseline for the legacy prop streamer. These switches must
+                // be set before quadtree creation so its asset data is resident.
+                if (placementQueries.get('propReview') === 'all') {
+                    Object.assign(engineConfig.features, {
+                        streamedAssets: true, treesNear: true, treesMid: true, treesFar: true,
+                    });
+                }
                 if (placementQueries.has('biome')) {
                     const biome = normalizeBiomeLandscape({ preset: placementQueries.get('biome') });
                     for (const planet of gameDataConfig.planets) if (planet.enabled) planet.terrain.biomeLandscape = biome;

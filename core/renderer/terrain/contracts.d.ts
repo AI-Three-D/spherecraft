@@ -39,6 +39,8 @@ export interface TerrainDraw {
     compute?(frame: RenderFrame, encoder: GPUCommandEncoder): void;
     render(camera: RenderCamera, view: RenderCamera['matrixWorldInverse'], projection: RenderCamera['projectionMatrix']): void;
     /** Once the frame's commands have been submitted. */
+    /** After every opaque draw of the frame, before transparents (the forest's Hi-Z and air). */
+    afterOpaque?(frame?: unknown): void;
     afterSubmit?(): void;
     setWaterData?(data: TerrainWaterData | null): void;
     dispose(): void;

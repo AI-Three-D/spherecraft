@@ -61,6 +61,10 @@ export function buildObstacleFinalizeWGSL() {
 // One order of records: higher priority first, then the record's words (its id first): deterministic whatever order the
 // writers' threads appended them in. An empty slot (all ones) last.
 fn before(a: vec4<u32>, b: vec4<u32>) -> bool {
+    // Empty slots (all ones) last, whatever the others' priority (their priority bits read 15, the highest).
+    let ea = all(a == vec4<u32>(0xFFFFFFFFu));
+    let eb = all(b == vec4<u32>(0xFFFFFFFFu));
+    if (ea != eb) { return eb; }
     let pa = a.w >> 28u;
     let pb = b.w >> 28u;
     if (pa != pb) { return pa > pb; }

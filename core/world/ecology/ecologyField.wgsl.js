@@ -129,18 +129,16 @@ fn ecologyDebugColour(e: EcologySample, mode: u32) -> vec3<f32> {
     }
 }
 
-// Sun flecks and trunk shadows near the camera (the forest's near shadows: a correction of mean 1 over each broad
-// texel, so the canopy's mean extinction is applied once). 1 until the forest provides it.
-fn nearShadowAt(rel: vec3<f32>) -> f32 { return 1.0; }
 `;
 
 /**
  * a, b, layers: [group, binding] of the field's two textures and its layer records. withPatch: also ecologyAtPatch,
  * which needs drawnGround.wgsl.js (groundLookupLayer, groundTileKey, groundInTile, ground).
  */
-export function buildEcologyReadWGSL({ a = [0, 0], b = [0, 1], layers = [0, 2], withPatch = false } = {}) {
+export function buildEcologyReadWGSL({ a = [0, 0], b = [0, 1], layers = [0, 2], withPatch = false, nearShadowCode = null } = {}) {
     const at = ([g, k]) => `@group(${g}) @binding(${k})`;
     return /* wgsl */`${ECOLOGY_SAMPLE_WGSL}
+${nearShadowCode ?? 'fn nearShadowAt(rel: vec3<f32>) -> f32 { return 1.0; }\nfn nearShadowCoverage(rel: vec3<f32>) -> f32 { return 0.0; }'}
 ${at(a)} var ecologyA: texture_2d_array<f32>;
 ${at(b)} var ecologyB: texture_2d_array<u32>;
 // Per pool layer: the owner tile's key (lo, hi), state (0 missing, 1 pending, 2 ready) | version << 2, the pool's

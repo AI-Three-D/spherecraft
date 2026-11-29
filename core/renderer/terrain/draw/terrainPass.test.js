@@ -39,6 +39,9 @@ describe('terrain pass shaders', () => {
         }
     }
     it('validates the exact air', () => valid(buildTerrainPassFragmentWGSL({ ...options, exactAir: true })));
+    it('validates tree shadows with climate and water', () => valid(buildTerrainPassFragmentWGSL({
+        ...options, biome, ecology: true, forestShadow: true, water: true, rain: true, half: false,
+    })));
     it('validates with the ecology field (light under the canopy, debug views)', () => {
         for (const half of [false, true]) {
             const code = buildTerrainPassFragmentWGSL({ ...options, water: true, rain: true, half, ecology: true });

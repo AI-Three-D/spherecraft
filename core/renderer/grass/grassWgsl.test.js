@@ -18,6 +18,9 @@ describe('grass shaders', () => {
         valid(buildGrassComputeWGSL({ faceSizeMeters: 262144, biome: null, ecology: true, props: true }));
     });
     it('validates the ground props drawn', () => valid(buildPropsDrawWGSL({ frameWGSL: FRAME_WGSL })));
+    it('validates forest shadow sampling in grass placement', () => valid(buildGrassComputeWGSL({
+        faceSizeMeters: 262144, biome: normalizeBiomeLandscape({ preset: 'earth' }), ecology: true, forestShadow: true,
+    })));
     it('validates the blades', () => valid(buildGrassDrawWGSL()));
 });
 

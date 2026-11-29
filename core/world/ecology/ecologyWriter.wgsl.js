@@ -11,9 +11,15 @@ import { biomeCoverWGSL, unpackBiomeIceWGSL } from '../../../templates/terrain-s
 import { ECO_LAI_SCALE, ECO_TOP_SCALE } from './ecologyField.wgsl.js';
 import { ECO_MAX_ECOSYSTEMS } from './ecologyRegistry.js';
 
-export function buildEcologyWriterWGSL({ biome }) {
+/**
+ * realized: WGSL of the forest's field (core/world/forest/forestField.wgsl.js, forestCanopy), the realized producer.
+ * With it, realized cover and tops come from the same masks the trees are placed by; without it, empty or the mock.
+ */
+export function buildEcologyWriterWGSL({ biome, realized = null }) {
     return /* wgsl */`${ECOLOGY_LATTICE_WGSL}
 ${biome ? biomeCoverWGSL(biome) : ''}
+${realized ? `${realized}
+const FOREST_PRODUCER: bool = true;` : 'const FOREST_PRODUCER: bool = false;\nfn forestCanopy(d: vec3<f32>, r: f32, s: f32, c: vec4<f32>, f: f32) -> vec2<f32> { return vec2<f32>(0.0); }'}
 struct WriterFrame {
     counts: vec4<u32>,  // jobs, resolution, mock forest (1), the mock's stand everywhere vegetated (0: by habitat)
     scale: vec4<f32>,   // planet radius (m), height scale (m), sea level (m; far below without a sea), unused
@@ -112,7 +118,7 @@ fn main(@builtin(global_invocation_id) gid: vec3<u32>, @builtin(workgroup_id) wg
     var mockHint = hint;
     var mockSuit = suitability;
     ${biome ? `if (wf.counts.w != 0u) { mockHint = wf.counts.w; mockSuit = 0.9 * step3(0.25, 0.5, cover.grass + cover.forest) * (1.0 - ice) * dry; }` : ''}
-    if (wf.counts.z == 1u && mockHint != 0u) {
+    if ((wf.counts.z == 1u || FOREST_PRODUCER) && mockHint != 0u) {
         let hint = mockHint;
         let suitability = mockSuit;
         let standCount = u32(registry[0].y);
@@ -120,7 +126,15 @@ fn main(@builtin(global_invocation_id) gid: vec3<u32>, @builtin(workgroup_id) wg
             let a = registry[STANDS_AT + s * 3u];
             if (u32(a.x) != hint) { continue; }
             let b = registry[STANDS_AT + s * 3u + 1u];
-            if (registry[STANDS_AT + s * 3u + 2u].x > 0.5) {
+            if (FOREST_PRODUCER && registry[STANDS_AT + s * 3u + 2u].x > 0.5) {
+                // The forest's own field: what a texel this size stands for (m) fades masks finer than it.
+                let footprint = 2.0 * wf.scale.x / f32(1u << depth) / f32(res);
+                let canopy = forestCanopy(up, wf.scale.x, suitability, vec4<f32>(a.z, a.w, b.x, b.y), footprint);
+                if (canopy.x > 0.02) {
+                    stand = hint;
+                    realized = vec3<f32>(canopy.x, mix(b.z, b.w, 0.5), canopy.y);
+                }
+            } else if (registry[STANDS_AT + s * 3u + 2u].x > 0.5) {
                 let gaps = smoothstep(0.18, 0.4, ecoNoise3(world / 35.0, 79u));
                 let cover = suitability * mix(a.z, a.w, ecoNoise3(world / 90.0, 83u)) * gaps;
                 if (cover > 0.02) {

@@ -30,6 +30,7 @@ import { GROUND_LEVELS, buildDrawnGroundWGSL } from '../../world/ecology/drawnGr
 import { buildWindWGSL } from '../../world/ecology/wind.wgsl.js';
 import { buildEcologyReadWGSL } from '../../world/ecology/ecologyField.wgsl.js';
 import { buildPropsComputeWGSL } from './groundProps.wgsl.js';
+import { buildForestShadowWGSL } from '../forest/forestShadow.wgsl.js';
 
 /** Patches per tile edge (2^6): a patch is 2 m where tiles are 128 m. Lattice points (tufts) per patch edge. */
 export const PATCH_LEVELS = GROUND_LEVELS;
@@ -498,8 +499,9 @@ const FLOOR_PLANT_WGSL = /* wgsl */`
  */
 /** fullSlant: the sine of the sight line's elevation at which blades stand at full density (densityAt). */
 /** ecology: the ecology field is bound (light under the canopy: core/world/ecology). */
-/** props: the ground layer's props scatter too (groundProps.wgsl.js propsMain; needs ecology). */
-export function buildGrassComputeWGSL({ faceSizeMeters, biome, skip = {}, segments = LOD_SEGMENTS, fullSlant = 0.9, ecology = false, props = false }) {
+/** props: the ground layer's props scatter too (groundProps.wgsl.js propsMain; needs ecology). forestShadow: the forest's
+ * shadows are bound (core/renderer/forest/forestShadow.wgsl.js). */
+export function buildGrassComputeWGSL({ faceSizeMeters, biome, skip = {}, segments = LOD_SEGMENTS, fullSlant = 0.9, ecology = false, props = false, forestShadow = false }) {
     const L = lattices(faceSizeMeters);
     const W = GROUND_WIDE_LAYERS;
     const [b0, b1, b2] = LOD_CAPACITY;
@@ -531,7 +533,7 @@ ${buildTerrainLightWGSL(1, 6, 7)}
 @group(1) @binding(9) var grassGrain: texture_2d<f32>;
 @group(1) @binding(10) var grassPortraits: texture_2d_array<f32>;
 ${ecology ? `// The ecology field (core/world/ecology/ecologyField.wgsl.js): the forest's shade on the blades' light.
-${buildEcologyReadWGSL({ a: [1, 11], b: [1, 12], layers: [0, 11], withPatch: true })}
+${buildEcologyReadWGSL({ a: [1, 11], b: [1, 12], layers: [0, 11], withPatch: true, nearShadowCode: forestShadow ? buildForestShadowWGSL({frame:[1,13],map:[1,14],sampler:[1,15]}) : null })}
 // What grows on a stand's floor under its canopy (ecology.json ground types: GrassPass.js floorCommunity): per stand
 // (its id, first entry, entries), per entry (FLOOR code, weight, light from, light to).
 struct FloorCommunity {
@@ -793,11 +795,17 @@ fn patchesMain(@builtin(global_invocation_id) id: vec3<u32>) {
     ${ecology ? `// Under a forest (none until one is made, or the mock forest): its shade on the patch, at the blades' height, and
     // its shelter from the wind (the air under a closed canopy moves at a fraction of the open wind's speed).
     let patchEco = ecologyAtPatch(face, p, vec2<f32>(0.5 * sf));
-    land *= canopyLight(patchEco, dot(frame.up.xyz, frame.sunDir.xyz), 0.0);
+    let canopyPatch = canopyLight(patchEco, dot(frame.up.xyz, frame.sunDir.xyz), 0.0);
     shelter = 1.0 - 0.75 * step3(0.1, 0.7, patchEco.cover);
     // Its canopy's gap fraction and its crowns' transmission: each blade's sun fleck (canopyDapple, chooseBlade).
     gap = canopyGap(patchEco);
-    crownT = canopyCrownTransmission(patchEco, dot(frame.up.xyz, frame.sunDir.xyz));` : ''}
+    crownT = canopyCrownTransmission(patchEco, dot(frame.up.xyz, frame.sunDir.xyz));
+    // Where the forest's cascades hold every tree (nearShadowCoverage), its own shadows, with their sun flecks, replace
+    // the canopy's broad light, and the blades' and props' dapple goes neutral (gap and transmission 1).
+    let nearCover = nearShadowCoverage(rel);
+    land *= vec2<f32>(mix(canopyPatch.x, nearShadowAt(rel), nearCover), canopyPatch.y);
+    gap = mix(gap, 1.0, nearCover);
+    crownT = mix(crownT, 1.0, nearCover);` : ''}
     let packedD = u32(d.x + 32768) | (u32(d.y + 32768) << 16u);
     let headY = slot | (u32(tile.y) << 4u) | (up << 8u) | (u32(tile.w) << 12u) | (u32(span) << 16u);
     let nearest = max(distance - reach, 0.0);
