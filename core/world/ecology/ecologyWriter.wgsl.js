@@ -64,6 +64,8 @@ fn main(@builtin(global_invocation_id) gid: vec3<u32>, @builtin(workgroup_id) wg
     let world = up * wf.scale.x;
     var suitability = 0.0;
     var hint = ${0}u;
+    // Whether the hint's stand has trees (a heath, a mire, a desert's scrub has none).
+    var hintTrees = 1.0;
     ${biome ? `
     let climate = textureLoad(climateMap, src, layer, 0);
     let ice = ${unpackBiomeIceWGSL};
@@ -86,7 +88,8 @@ fn main(@builtin(global_invocation_id) gid: vec3<u32>, @builtin(workgroup_id) wg
     for (var k = 0u; k < ecosystems; k++) {
         let a = registry[1u + k * 2u];
         let b = registry[2u + k * 2u];
-        if (coverShare(cover, u32(a.x)) < 0.2 || climate.r < a.y || climate.r > a.z || climate.g < a.w || climate.g > b.x) { continue; }
+        // (Not under the sea: the landscape's cover does not know of it. b.w: the least share of its class it takes.)
+        if (dry < 0.5 || coverShare(cover, u32(a.x)) < select(0.2, b.w, b.w > 0.0) || climate.r < a.y || climate.r > a.z || climate.g < a.w || climate.g > b.x) { continue; }
         let first = u32(b.y);
         let count = u32(b.z);
         var total = 0.0;
@@ -96,6 +99,7 @@ fn main(@builtin(global_invocation_id) gid: vec3<u32>, @builtin(workgroup_id) wg
         for (var s = 0u; s < count; s++) {
             let stand = registry[STANDS_AT + (first + s) * 3u];
             hint = u32(stand.x);
+            hintTrees = registry[STANDS_AT + (first + s) * 3u + 2u].x;
             if (pick < stand.y) { break; }
             pick -= stand.y;
         }
@@ -127,6 +131,9 @@ fn main(@builtin(global_invocation_id) gid: vec3<u32>, @builtin(workgroup_id) wg
             break;
         }
     }
+    // An open community (a stand without trees: a heath, a mire, a desert's scrub) is the habitat's own: realized wherever
+    // it is the habitat's choice, with no canopy and no producer needed (not where a lab forces one stand).
+    if (stand == 0u && hint != 0u && hintTrees < 0.5 && wf.counts.w == 0u) { stand = hint; }
     textureStore(outA, gid.xy, layer, vec4<f32>(suitability, realized.x, realized.y / ${ECO_LAI_SCALE}.0, realized.z / ${ECO_TOP_SCALE}.0));
     textureStore(outB, gid.xy, layer, vec4<u32>(stand | (hint << 16u), 0u, 0u, 0u));
 }

@@ -10,7 +10,7 @@
 //
 // Drawn: opaque, the meshes from shared buffers, lit as the grass is (sun and sky at its patch, under the canopy).
 
-import { LOG_AXIS, PROP_LODS, PROP_MESHES, PROP_SURFACE } from './propMeshes.js';
+import { CACTUS_RIBS, LOG_AXIS, PROP_LODS, PROP_MESHES, PROP_SURFACE } from './propMeshes.js';
 
 /** Instances each mesh can draw at each level of detail. */
 export const PROP_CAP = 4096;
@@ -26,8 +26,9 @@ const n = x => (Number.isInteger(x) ? `${x}.0` : `${x}`);
 export function buildPropsComputeWGSL({ biome }) {
     return /* wgsl */`
 // ---- The ground layer's props (groundProps.wgsl.js) ----
-// Per stand (its id, mushrooms, stones, boulders), (logs, stumps, mounds, unused): per square metre of its floor; then
-// its kinds as bits (bitcast): bark (PROP_BARK), mushrooms (PROP_FUNGI), and the mounds' kind (0 anthills, 1 termites).
+// Per stand (its id, mushrooms, stones, boulders), (logs, stumps, mounds, cacti): per square metre of its floor; then
+// its kinds as bits (bitcast): bark (PROP_BARK), mushrooms (PROP_FUNGI), the mounds' kind (0 anthills, 1 termites), and
+// 1 for an open community (no trees: its props wherever it is, not by a canopy's cover).
 struct PropTable { head: vec4<u32>, stands: array<vec4<f32>, ${3 * PROP_STANDS}> };
 @group(0) @binding(13) var<storage, read_write> props: array<vec4<u32>>;
 @group(0) @binding(14) var<storage, read_write> propArgs: array<atomic<u32>>;
@@ -138,15 +139,18 @@ fn propsMain(@builtin(global_invocation_id) id: vec3<u32>) {
     let metres = F.dv.w;
     let area = F.na.w;
     ${biome ? `let climate = textureSampleLevel(climateMap, clampSampler, part + groundInTile(P, shift, vec2<f32>(0.5 * f32(span))) * partScale, layer, 0.0);
-    let rocks = biomeLithology(climate.a);` : 'let rocks = vec3<f32>(0.0, 1.0, 0.0);'}
+    let rocks = biomeLithology(climate.a);
+    // Moss on stones and wood where the air is damp, none in a desert.
+    let damp = step3(0.35, 0.6, climate.g);` : `let rocks = vec3<f32>(0.0, 1.0, 0.0);
+    let damp = 1.0;`}
     for (var j = 0u; j < span; j++) {
         for (var i = 0u; i < span; i++) {
             let q = P + vec2<u32>(i, j);
             let e = ecologyAtPatch(face, q, vec2<f32>(0.5));
-            if (e.status == ECO_UNKNOWN || e.cover <= 0.0) { continue; }
-            let presence = floorPresence(e.cover);
+            if (e.status == ECO_UNKNOWN || e.stand == 0u) { continue; }
             let dens = propDensity(e.stand);
-            if (presence <= 0.0 || dot(dens.a.yzw, vec3<f32>(1.0)) + dot(dens.b.xyz, vec3<f32>(1.0)) <= 0.0) { continue; }
+            let presence = select(floorPresence(e.cover), 1.0, dens.kinds.w != 0u);
+            if (presence <= 0.0 || dot(dens.a.yzw, vec3<f32>(1.0)) + dot(dens.b, vec4<f32>(1.0)) <= 0.0) { continue; }
             let f0 = vec2<f32>(f32(i), f32(j));
             let h0 = ecoCellHash(face, q.x, q.y, 3u, 0u);
             let world = frame.camera.xyz + propGround(F, d, P, shift, ancestor, part, layer, lod, f0 + 0.5);
@@ -179,7 +183,7 @@ fn propsMain(@builtin(global_invocation_id) id: vec3<u32>) {
                 let kind = select(select(${mesh('stone-round')}, ${mesh('stone-angular')}, shapeU > 0.45), ${mesh('stone-flat')}, shapeU > 0.8);
                 let f = f0 + vec2<f32>(u01(hs), u01(pcg(hs)));
                 propEmit(Prop(kind, propGround(F, d, P, shift, ancestor, part, layer, lod, f), size, u01(pcg(hs + 3u)) * 6.2831853,
-                    presence * u01(pcg(hs + 4u)) * step3(0.12, 0.3, size),
+                    presence * damp * u01(pcg(hs + 4u)) * step3(0.12, 0.3, size),
                     size * vec3<f32>(1.0, mix(0.75, 1.15, u01(pcg(hs + 5u))), mix(0.7, 1.1, u01(pcg(hs + 6u)))), u01(pcg(hs + 7u)), level,
                     propMineral(rocks, pcg(hs + 8u))), light, canopy);
             }
@@ -190,7 +194,7 @@ fn propsMain(@builtin(global_invocation_id) id: vec3<u32>) {
                 let kind = select(${mesh('boulder-round')}, ${mesh('boulder-angular')}, u01(pcg(hb + 2u)) < 0.55);
                 let f = f0 + vec2<f32>(u01(hb), u01(pcg(hb)));
                 propEmit(Prop(kind, propGround(F, d, P, shift, ancestor, part, layer, lod, f), size, u01(pcg(hb + 3u)) * 6.2831853,
-                    presence * mix(0.3, 1.0, u01(pcg(hb + 4u))),
+                    presence * damp * mix(0.3, 1.0, u01(pcg(hb + 4u))),
                     size * vec3<f32>(1.0, mix(0.8, 1.1, u01(pcg(hb + 5u))), mix(0.75, 1.05, u01(pcg(hb + 6u)))), u01(pcg(hb + 7u)), level * 0.6,
                     propMineral(rocks, pcg(hb + 8u))), light, canopy);
             }
@@ -202,7 +206,7 @@ fn propsMain(@builtin(global_invocation_id) id: vec3<u32>) {
                 let bark = propPick(dens.kinds.x, u01(pcg(hl + 3u)));
                 let f = f0 + vec2<f32>(u01(hl), u01(pcg(hl)));
                 propEmit(Prop(select(${mesh('log-rotten')}, ${mesh('log-hollow')}, hollow), propGround(F, d, P, shift, ancestor, part, layer, lod, f),
-                    girth * 3.0, u01(pcg(hl + 4u)) * 6.2831853, saturate(mix(0.0, 1.0, u01(pcg(hl + 5u))) + select(0.3, 0.0, hollow)),
+                    girth * 3.0, u01(pcg(hl + 4u)) * 6.2831853, damp * saturate(mix(0.0, 1.0, u01(pcg(hl + 5u))) + select(0.3, 0.0, hollow)),
                     vec3<f32>(mix(2.0, 7.0, u01(pcg(hl + 6u))), girth, girth), u01(pcg(hl + 7u)), level, bark + 8u), light, canopy);
             }
             // Stumps, old ones mossy.
@@ -213,7 +217,29 @@ fn propsMain(@builtin(global_invocation_id) id: vec3<u32>) {
                 let bark = propPick(dens.kinds.x, u01(pcg(ht + 3u)));
                 let f = f0 + vec2<f32>(u01(ht), u01(pcg(ht)));
                 propEmit(Prop(${mesh('stump')}, propGround(F, d, P, shift, ancestor, part, layer, lod, f), max(girth, tall), u01(pcg(ht + 4u)) * 6.2831853,
-                    u01(pcg(ht + 5u)), vec3<f32>(girth, tall, girth), u01(pcg(ht + 6u)), level * 0.3, bark), light, canopy);
+                    damp * u01(pcg(ht + 5u)), vec3<f32>(girth, tall, girth), u01(pcg(ht + 6u)), level * 0.3, bark), light, canopy);
+            }
+            // Cacti: barrels, columns, and saguaros with their arms (scaled evenly).
+            if (propCount(dens.b.w * area * presence, u01(ecoDraw(h0, 6u)), 1u) > 0u) {
+                let hk = ecoDraw(h0, 80u);
+                let kindU = u01(pcg(hk + 1u));
+                let f = f0 + vec2<f32>(u01(hk), u01(pcg(hk)));
+                let at = propGround(F, d, P, shift, ancestor, part, layer, lod, f);
+                let yaw = u01(pcg(hk + 2u)) * 6.2831853;
+                if (kindU < 0.35) {
+                    let wide = mix(0.3, 0.6, u01(pcg(hk + 3u)));
+                    propEmit(Prop(${mesh('cactus-barrel')}, at, wide * 1.4, yaw, 0.0, vec3<f32>(wide, wide * mix(0.9, 1.6, u01(pcg(hk + 4u))), wide),
+                        u01(pcg(hk + 5u)), vec2<f32>(0.0), ${(CACTUS_RIBS['cactus-barrel'] - 2) / 2}u), light, canopy);
+                } else if (kindU < 0.75) {
+                    let tall = mix(1.0, 3.5, pow(u01(pcg(hk + 3u)), 1.5));
+                    let girth = mix(0.22, 0.4, u01(pcg(hk + 4u)));
+                    propEmit(Prop(${mesh('cactus-column')}, at, tall, yaw, 0.0, vec3<f32>(girth, tall, girth), u01(pcg(hk + 5u)), vec2<f32>(0.0),
+                        ${(CACTUS_RIBS['cactus-column'] - 2) / 2}u), light, canopy);
+                } else {
+                    let s = mix(0.7, 1.3, u01(pcg(hk + 3u)));
+                    propEmit(Prop(${mesh('cactus-armed')}, at, 3.4 * s, yaw, 0.0, vec3<f32>(s), u01(pcg(hk + 5u)), vec2<f32>(0.0),
+                        ${(CACTUS_RIBS['cactus-armed'] - 2) / 2}u), light, canopy);
+                }
             }
             // Mounds: wood ants' of needles, or termites' clay spires.
             if (propCount(dens.b.z * area * presence, u01(ecoDraw(h0, 5u)), 1u) > 0u) {
@@ -359,6 +385,11 @@ fn barkAlbedo(kind: u32, p: vec3<f32>, along: f32, pixel: f32) -> vec3<f32> {
             let ridge = fine(smoothstep(0.3, 0.7, vnoise(vec3<f32>(along * 3.0, p.y * 40.0 + p.z * 40.0, p.x * 40.0) + 0.3 * vnoise(p * 12.0))), 0.5, 40.0, pixel);
             return mix(vec3<f32>(0.04, 0.035, 0.03), vec3<f32>(0.16, 0.14, 0.12), ridge);
         }
+        case 6u: {
+            // Deadwood bleached in the sun: silver-grey, split along its grain.
+            let crack = fine(smoothstep(0.62, 0.7, vnoise(vec3<f32>(along * 3.0, p.y * 30.0 + p.z * 30.0, p.x * 30.0))), 0.1, 30.0, pixel);
+            return mix(vec3<f32>(0.30, 0.29, 0.27), vec3<f32>(0.46, 0.44, 0.40), flake) * (1.0 - 0.6 * crack);
+        }
         case 5u: {
             let lichen = smoothstep(0.55, 0.7, vnoise(p * 7.0 + 3.0));
             return mix(vec3<f32>(0.26, 0.24, 0.20), vec3<f32>(0.40, 0.40, 0.34), lichen) * (0.9 + 0.2 * flake);
@@ -423,6 +454,19 @@ fn fsMain(in: Out) -> @location(0) vec4<f32> {
         case ${S.rot}u: {
             albedo = vec3<f32>(0.075, 0.045, 0.025) * (0.75 + 0.5 * fine(vnoise(p * 25.0), 0.5, 25.0, pixel)) * occlusion;
             mossy = 0.5;
+        }
+        case ${S.cactus}u: {
+            // A cactus: green with a waxy bloom, its areoles of pale spines in rows along its ribs; a crown of flowers on
+            // some barrels' tops.
+            let ribs = f32(2u + 2u * (in.code & 7u));
+            let around = atan2(p.z, p.x) * ribs / 6.2831853;
+            let onRib = 1.0 - smoothstep(0.08, 0.2, abs(fract(around) - 0.5) - 0.3);
+            let areole = (1.0 - smoothstep(0.004, 0.008, abs(fract(p.y / 0.03) - 0.5) * 0.03)) * onRib;
+            albedo = mix(vec3<f32>(0.07, 0.12, 0.06), vec3<f32>(0.13, 0.18, 0.10), vnoise(p * 6.0)) * occlusion;
+            albedo = mix(albedo, vec3<f32>(0.45, 0.42, 0.33), fine(areole, 0.1, 33.0, pixel) * 0.8);
+            let crown = smoothstep(0.8, 0.95, dot(N, in.up)) * smoothstep(0.75, 0.95, p.y / max(in.scale.y, 0.01)) * step(seed, 0.5);
+            albedo = mix(albedo, mix(vec3<f32>(0.62, 0.45, 0.03), vec3<f32>(0.55, 0.10, 0.25), step(seed, 0.2)), crown * smoothstep(0.4, 0.6, vnoise(p * 40.0)));
+            gloss = 0.4;
         }
         case ${S.clay}u: {
             // A termite mound's clay: red-brown earth, washed paler in streaks down its sides, grainy.

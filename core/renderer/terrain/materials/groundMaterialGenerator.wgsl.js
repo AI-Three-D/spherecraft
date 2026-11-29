@@ -267,6 +267,19 @@ fn bedOf(layer: Layer, uv: vec2f) -> Bed {
             b.aux = moss;
             return b;
         }
+        case 15u: { // a bog: sphagnum in hummocks, wet peat in the hollows between
+            let hummock = worley(uv, vec2i(i32(P * 2.6)), 0.85, s + 161u);
+            let lumps = fbm(uv, 9, 3, 0.55, s + 162u);
+            let rise = smoothstep(0.25, 0.85, 1.0 - hummock.f1 + 0.4 * lumps);
+            let capitula = worley(uv, vec2i(i32(P * 120.0)), 0.95, s + 163u);
+            let h = 0.07 * rise + 0.004 * (1.0 - capitula.f1) - 0.012 * (1.0 - rise);
+            return Bed(h, rise, sat(0.5 + 0.6 * (hummock.id.x - 0.5) + 0.3 * lumps), select(0.0, 6.0, rise > 0.2));
+        }
+        case 16u: { // a desert's pavement: pale silt and sand under a close cover of pebbles
+            var b = soilBed(uv, P, 0.35, s);
+            b.tint = sat(0.4 + 0.5 * fbm(uv, 5, 3, 0.5, s + 171u));
+            return b;
+        }
         default: { // mud: silt, worn smooth
             let w = vec2f(fbm(uv, 4, 4, 0.5, s + 51u), fbm(uv, 4, 4, 0.5, s + 52u));
             let h = 0.028 * w.x + 0.004 * fbm(uv, 40, 3, 0.5, s + 53u);
@@ -509,6 +522,13 @@ fn colorOf(v: vec4f, uv: vec2f, cavity: f32) -> vec4f { // w roughness
             return vec4f(c * (0.65 + 0.6 * aux), 0.8);
         }
         case 5u: {
+            if (layer.index == 16u) {
+                // Pebbles dark with desert varnish, some rusty, a few of pale quartz.
+                var c = mix(vec3f(0.055, 0.04, 0.03), vec3f(0.13, 0.08, 0.05), fract(tint * 3.7));
+                c = mix(c, vec3f(0.20, 0.10, 0.05), step(0.7, fract(tint * 9.1)));
+                c = mix(c, vec3f(0.42, 0.39, 0.34), step(0.92, fract(tint * 17.3)));
+                return vec4f(c * (0.85 + 0.3 * aux), 0.55);
+            }
             var c = stoneColor(tint, aux, uv);
             let lichen = smoothstep(0.20, 0.34, fbm(uv, 34, 3, 0.6, s + 8u)) * layer.look.y;
             c = mix(c, mix(vec3f(0.20, 0.21, 0.15), vec3f(0.23, 0.17, 0.06), step(0.6, fract(tint * 9.0))), lichen * 0.7);
@@ -523,6 +543,14 @@ fn colorOf(v: vec4f, uv: vec2f, cavity: f32) -> vec4f { // w roughness
                 // Reindeer lichen: pale grey-green, cream at its tips, grey in its hollows.
                 var c = mix(vec3f(0.20, 0.215, 0.17), vec3f(0.48, 0.48, 0.38), tint);
                 return vec4f(c * (0.6 + 0.5 * aux), 0.95);
+            }
+            if (layer.index == 15u) {
+                // Sphagnum: green in the wetter hollows, red and ochre on the hummocks' tops, in patches.
+                let patches = fbm(uv, 6, 3, 0.55, s + 165u);
+                var c = mix(vec3f(0.07, 0.12, 0.03), vec3f(0.13, 0.17, 0.05), tint);
+                c = mix(c, vec3f(0.20, 0.06, 0.05), smoothstep(0.05, 0.3, patches) * aux);
+                c = mix(c, vec3f(0.22, 0.16, 0.06), smoothstep(0.25, 0.45, -patches) * aux);
+                return vec4f(c * (0.75 + 0.35 * aux), 0.9);
             }
             if (layer.index == 12u) {
                 // Feather moss: olive in the shade of its cushions, yellow-green on their tops and its fronds' tips.
@@ -575,6 +603,12 @@ fn colorOf(v: vec4f, uv: vec2f, cavity: f32) -> vec4f { // w roughness
         case 10u: {
             let c = mix(vec3f(0.15, 0.28, 0.37), vec3f(0.55, 0.65, 0.70), tint);
             return vec4f(c * (1.0 - 0.57 * aux), mix(0.34, 0.69, tint));
+        }
+        case 15u: { // a bog's hollows: wet black-brown peat
+            return vec4f(mix(vec3f(0.03, 0.022, 0.015), vec3f(0.06, 0.045, 0.028), tint), 0.35);
+        }
+        case 16u: { // between a desert's pebbles: pale silt and sand
+            return vec4f(mix(vec3f(0.30, 0.24, 0.17), vec3f(0.42, 0.35, 0.26), tint), 0.9);
         }
         case 12u, 13u, 14u: { // between the moss, lichen or leaves: humus, warm brown with rusty specks
             let specks = smoothstep(0.1, 0.4, fbm(uv, 260, 2, 0.5, s + 131u));

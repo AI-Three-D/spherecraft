@@ -50,8 +50,8 @@ describe('terrain pass shaders', () => {
         const compiled = compileEcologyRegistry(JSON.parse(readFileSync(new URL('../../../../wizard_game/world/ecology.json', import.meta.url), 'utf8')));
         const floors = forestFloorSurfaces(compiled);
         const spruce = floors.find(f => f.stand === standNumericId('boreal', 'spruce'));
-        expect(spruce).toMatchObject({ moss: 0.85, litter: 0, lichen: 0 });
-        expect(floors.find(f => f.stand === standNumericId('boreal', 'pine-heath'))).toMatchObject({ moss: 0.45, lichen: 0.35 });
+        expect(spruce.shares).toEqual({ moss: 0.85 });
+        expect(floors.find(f => f.stand === standNumericId('boreal', 'pine-heath')).shares).toEqual({ moss: 0.45, lichen: 0.35 });
         for (const [name, kind] of Object.entries(kinds)) {
             for (const half of [false, true]) {
                 const code = buildTerrainPassFragmentWGSL({ ...options, ...kind, water: true, rain: true, half, biome, ecology: true, floors });

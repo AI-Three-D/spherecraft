@@ -107,6 +107,21 @@ export const GROUND_LAYERS = Object.freeze([
         piece('twig', 'twig', 70, { length: [6, 24], width: [0.25, 0.8], root: [1.0, 2.5], rise: 0.8, curl: 1.2 }),
         piece('twig', 'twig', 6, { length: [40, 80], width: [1.2, 2.2], root: [1.2, 2.0], rise: 1.2, curl: 0.8 }),
     ] },
+    // A bog (ecology.json ground type "sphagnum"): sphagnum hummocks green, red and ochre, its heads in star clusters,
+    // wet peat between, a few sedge blades.
+    { name: 'sphagnum', periodM: 2.8, mean: [0.09, 0.08, 0.035], slope: 2, look: [0, 0, 0, 12], deepM: 0.04, pieces: [
+        piece('clover', 'moss', 9000, { length: [0.5, 1.0], root: [1.0, 6.5], rise: 0.3, clumpCells: 7, clump: -0.05 }),
+        piece('blade', 'blade', 900, { length: [6, 16], width: [0.2, 0.35], root: [0, 3], rise: 3.5, curl: 1.0, clump: 0.15 }),
+        piece('blade', 'straw', 700, { length: [4, 12], width: [0.2, 0.3], root: [-0.5, 2], rise: 1.0, curl: 1.4 }),
+    ] },
+    // A desert's pavement (ecology.json ground type "desert-pavement"): a close cover of pebbles, dark with desert
+    // varnish, on pale silt; a few cobbles and dry twigs.
+    { name: 'desertPavement', periodM: 3.0, mean: [0.15, 0.115, 0.085], slope: 2.5, look: [0, 0.1, 0, 6], deepM: 0.03, pieces: [
+        stones(9000, [0.6, 2.2], [-0.4, 0.3], { angular: 0.55, flat: 0.6 }),
+        stones(900, [2.2, 5], [-0.8, 0.4], { angular: 0.6, flat: 0.65 }),
+        stones(60, [5, 12], [-2, 0], { angular: 0.7, flat: 0.7 }),
+        piece('twig', 'twig', 14, { length: [6, 20], width: [0.3, 0.7], root: [0.2, 1.2], rise: 0.5, curl: 1.2 }),
+    ] },
 ]);
 
 /** Wide patterns: 0 the mosaic of open ground, 1 the face of a cliff, 2 the fields (period in metres). Variants lie side by side in any order, turned around or not. */

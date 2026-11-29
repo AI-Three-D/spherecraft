@@ -48,9 +48,11 @@ export function compileEcologyRegistry(json, { forestSpecies = null } = {}) {
         if (cover < 0) errors.push(`${id}: cover class ${match.cover} is not one of ${ECO_COVER_CLASSES.join(', ')}`);
         const temperatureC = match.temperatureC ?? [-30, 40];
         const humidity = match.humidity ?? [0, 1];
+        // The least share of its cover class an ecosystem takes a place at (a desert only where the land is desert).
+        const minShare = Number.isFinite(match.minShare) ? Math.min(Math.max(match.minShare, 0), 1) : 0.2;
         if (!isRange(temperatureC)) errors.push(`${id}: temperatureC must be [low, high]`);
         if (!isRange(humidity)) errors.push(`${id}: humidity must be [low, high]`);
-        const eco = { id, cover: Math.max(0, cover), temperatureC, humidity, stands: [], ground: raw.ground ?? [], rocks: raw.rocks ?? {}, deadfall: raw.deadfall ?? {}, extra: raw };
+        const eco = { id, cover: Math.max(0, cover), temperatureC, humidity, minShare, stands: [], ground: raw.ground ?? [], rocks: raw.rocks ?? {}, deadfall: raw.deadfall ?? {}, extra: raw };
         const standIds = new Set();
         for (const s of Array.isArray(raw.stands) ? raw.stands : []) {
             const sid = String(s?.id ?? '');
@@ -95,7 +97,7 @@ export function compileEcologyRegistry(json, { forestSpecies = null } = {}) {
     ecosystems.forEach((e, i) => {
         const o = 4 + i * 8;
         table.set([e.cover, normalizedC(e.temperatureC[0]), normalizedC(e.temperatureC[1]), e.humidity[0]], o);
-        table.set([e.humidity[1], firstStand, e.stands.length, 0], o + 4);
+        table.set([e.humidity[1], firstStand, e.stands.length, e.minShare], o + 4);
         firstStand += e.stands.length;
     });
     stands.forEach((s, i) => {

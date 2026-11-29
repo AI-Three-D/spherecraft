@@ -1,6 +1,28 @@
 {
-  "_comment": "What grows where (core/world/ecology/ecologyRegistry.js; ECOLOGY_FOUNDATION_PLAN.md F8). Tree species are the forest system's ids; until it registers them they are placeholders. Stand fields beyond trees and canopy are optional and passed through. Props (groundProps.wgsl.js) are per square metre of a stand's floor: rocks (stones, boulders), deadfall (logs, stumps), fungi (mushrooms), fauna (anthills). Temperature bands are in the landscape's own scale (biomeLandscapeConfig.js: forest from about 6 C, its treeline at 9 C), not Earth's mean annual temperatures: its forests grow thickly only from about 17 C, so the bands split them in three: the coolest boreal, then temperate, the warmest tropical (each with places of closed forest: BiomeTour.js finds them). Land below the sea grows nothing.",
+  "_comment": "What grows where (core/world/ecology/ecologyRegistry.js; ECOLOGY_FOUNDATION_PLAN.md F8). Tree species are the forest system's ids; until it registers them they are placeholders. Stand fields beyond trees and canopy are optional and passed through. An ecosystem without trees (a marsh, a desert) is drawn from its habitat alone, its ground types \"open\": where the landscape holds its cover class, as much as it holds. Props (groundProps.wgsl.js) are per square metre of a stand's floor: rocks (stones, boulders), deadfall (logs, stumps), fungi (mushrooms), fauna (anthills, termiteMounds), succulents (cacti). Floor plant weights are shares of one density (capped in all at 1.5): a desert's are small, its plants sparse. Temperature bands are in the landscape's own scale (biomeLandscapeConfig.js: forest from about 6 C, its treeline at 9 C), not Earth's mean annual temperatures: its forests grow thickly only from about 17 C, so the bands split them in three: the coolest boreal, then temperate, the warmest tropical (each with places of closed forest: BiomeTour.js finds them). Its sand lies between about 12 and 24 C; the deserts split at 18 C, where Koppen splits cold from hot desert. Land below the sea grows nothing.",
   "ecosystems": [
+    {
+      "id": "marsh",
+      "match": { "cover": "marsh", "temperatureC": [-30, 45], "humidity": [0.0, 1.0], "minShare": 0.35 },
+      "stands": [
+        { "id": "reed-bed", "share": 0.35, "trees": [] },
+        { "id": "sedge-fen", "share": 0.4, "trees": [] },
+        { "id": "bog", "share": 0.25, "trees": [] }
+      ],
+      "ground": [
+        { "type": "reed", "where": "open", "stands": ["reed-bed"], "weight": 1.0 },
+        { "type": "cattail", "where": "open", "stands": ["reed-bed", "sedge-fen"], "weight": 0.35 },
+        { "type": "sedge", "where": "open", "stands": ["sedge-fen", "bog"], "weight": 0.9 },
+        { "type": "marsh-marigold", "where": "open", "stands": ["sedge-fen"], "weight": 0.3 },
+        { "type": "cotton-grass", "where": "open", "stands": ["bog", "sedge-fen"], "weight": 0.5 },
+        { "type": "sphagnum", "where": "open", "stands": ["bog"], "cover": 0.85 },
+        { "type": "sphagnum", "where": "open", "stands": ["sedge-fen"], "cover": 0.35 },
+        { "type": "moss", "where": "open", "stands": ["sedge-fen"], "cover": 0.2 }
+      ],
+      "rocks": { "boulders": 0.002, "stones": 0.02 },
+      "deadfall": { "logs": 0.003, "stumps": 0.004, "bark": ["birch", "spruce"] },
+      "fungi": { "mushrooms": 0.01, "kinds": ["russula"] }
+    },
     {
       "id": "boreal",
       "match": { "cover": "forest", "temperatureC": [5, 21], "humidity": [0.35, 1.0] },
@@ -118,6 +140,48 @@
       "deadfall": { "logs": 0.008, "stumps": 0.003, "bark": ["tropical"] },
       "fungi": { "mushrooms": 0.04, "kinds": ["russula", "chanterelle"] },
       "fauna": { "termiteMounds": 0.002 }
+    },
+    {
+      "id": "cold-desert",
+      "match": { "cover": "sand", "temperatureC": [5, 18], "humidity": [0.0, 0.5], "minShare": 0.45 },
+      "stands": [
+        { "id": "sagebrush-steppe", "share": 0.65, "trees": [] },
+        { "id": "rocky-scrub", "share": 0.35, "trees": [] }
+      ],
+      "ground": [
+        { "type": "sagebrush", "where": "open", "weight": 0.05 },
+        { "type": "dune-grass", "where": "open", "stands": ["sagebrush-steppe"], "weight": 0.08 },
+        { "type": "dune-grass", "where": "open", "stands": ["rocky-scrub"], "weight": 0.03 },
+        { "type": "desert-flower", "where": "open", "weight": 0.01 },
+        { "type": "desert-pavement", "where": "open", "stands": ["sagebrush-steppe"], "cover": 0.45 },
+        { "type": "gravel", "where": "open", "stands": ["sagebrush-steppe"], "cover": 0.2 },
+        { "type": "gravel", "where": "open", "stands": ["rocky-scrub"], "cover": 0.55 },
+        { "type": "desert-pavement", "where": "open", "stands": ["rocky-scrub"], "cover": 0.25 }
+      ],
+      "rocks": { "boulders": 0.02, "stones": 0.35 },
+      "deadfall": { "logs": 0.0015, "bark": ["bleached"] }
+    },
+    {
+      "id": "hot-desert",
+      "match": { "cover": "sand", "temperatureC": [18, 50], "humidity": [0.0, 0.5], "minShare": 0.45 },
+      "stands": [
+        { "id": "cactus-scrub", "share": 0.55, "trees": [] },
+        { "id": "dune-field", "share": 0.45, "trees": [] }
+      ],
+      "ground": [
+        { "type": "creosote", "where": "open", "stands": ["cactus-scrub"], "weight": 0.025 },
+        { "type": "agave", "where": "open", "stands": ["cactus-scrub"], "weight": 0.002 },
+        { "type": "desert-flower", "where": "open", "stands": ["cactus-scrub"], "weight": 0.015 },
+        { "type": "dune-grass", "where": "open", "stands": ["dune-field"], "weight": 0.04 },
+        { "type": "creosote", "where": "open", "stands": ["dune-field"], "weight": 0.004 },
+        { "type": "desert-pavement", "where": "open", "stands": ["cactus-scrub"], "cover": 0.55 },
+        { "type": "sand", "where": "open", "stands": ["cactus-scrub"], "cover": 0.3 },
+        { "type": "sand", "where": "open", "stands": ["dune-field"], "cover": 1.0 }
+      ],
+      "rocks": { "boulders": 0.006, "stones": 0.12 },
+      "deadfall": { "logs": 0.001, "bark": ["bleached"] },
+      "succulents": { "cacti": 0.012 }
     }
+
   ]
 }

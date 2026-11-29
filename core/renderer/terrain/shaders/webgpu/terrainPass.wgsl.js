@@ -4,6 +4,7 @@
 // GPU code costs registers and time whether it runs or not.
 
 import { GROUND_LAYERS, GROUND_WIDE, GROUND_WIDE_LAYERS } from '../../materials/groundMaterials.js';
+import { FLOOR_LAYERS, FLOOR_OPEN_WGSL, floorOpenWord } from '../../materials/floorLayers.js';
 import { buildTerrainLightWGSL } from '../../light/terrainLight.wgsl.js';
 import { createWaterWgsl } from '../../../../world/water/waterWgsl.js';
 import { getAerialPerspectiveWGSL } from '../../../atmosphere/shaders/aerialPerspectiveCommon.js';
@@ -182,7 +183,7 @@ export function lattices(faceSizeMeters) {
     };
     // Rounded as groundSurface.wgsl.js prints them: over the planet a last digit moves the patterns by metres.
     const turned = (period, degrees) => [Math.cos(degrees * Math.PI / 180), Math.sin(degrees * Math.PI / 180)].map(x => Number((x * wrap / period).toFixed(5)));
-    const turns = [11, 37, 23, 68, 52, 0, 17, 74, 31, 58, 42, 65, 29, 47, 61];
+    const turns = [11, 37, 23, 68, 52, 0, 17, 74, 31, 58, 42, 65, 29, 47, 61, 13, 79];
     const [mosaic, cliff, fields] = GROUND_WIDE;
     const unit = n => n.map(x => x / Math.hypot(...n));
     return {
@@ -223,7 +224,8 @@ export function buildTerrainPassFragmentWGSL({ faceSizeMeters, fine = true, live
     const layerOf = name => GROUND_LAYERS.findIndex(l => l.name === name);
     // The weights of the close surfaces, with their layers.
     const weights = [['wGrass', 'grass'], ['wDry', 'dryGrass'], ['wForest', 'forest'], ['wDirt', 'dirt'], ['wGravel', 'gravel'], ['wRock', 'rock'], ['wSand', 'sand'], ['wSnow', 'snow'], ['wMud', 'mud'],
-        ...(biome ? [['wTundra', 'tundra'], ['wMarsh', 'marsh'], ['wMoss', 'moss'], ['wLichen', 'lichen'], ['wLeafLitter', 'leafLitter']] : [])].map(([w, name]) => [w, layerOf(name)]);
+        ...(biome ? [['wTundra', 'tundra'], ['wMarsh', 'marsh'], ['wMoss', 'moss'], ['wLichen', 'lichen'], ['wLeafLitter', 'leafLitter'],
+            ['wSphagnum', 'sphagnum'], ['wPavement', 'desertPavement']] : [])].map(([w, name]) => [w, layerOf(name)]);
     // The floor under a forest's canopy (core/world/ecology): only where the landscape's rules draw the ground.
     const forestFloor = !!(biome && ecology);
     return /* wgsl */`${half ? 'enable f16;' : ''}
@@ -249,10 +251,21 @@ ${GRAIN_LATTICES.map((n, i) => `const GRAIN${i} = ${vector(L.over(n))};`).join('
 ${slices !== null ? `@group(1) @binding(${slices}) var grassSlices: texture_2d_array<f32>;` : ''}
 ${ecology ? buildEcologyReadWGSL({ a: [3, 8], b: [3, 9], layers: [3, 10] }) : ''}
 ${forestFloor ? `// The forest floor under a stand's canopy (ecology.json ground types the terrain draws): moss, litter, lichen.
-fn floorSurfaceOf(stand: u32) -> vec4<f32> {
+// Shares of the floor layers (forestFloor.js FLOOR_LAYERS: moss, needle litter, lichen, leaf litter, sphagnum, sand,
+// desert pavement, gravel).
+fn floorSurfaceOf(stand: u32) -> array<f32, ${FLOOR_LAYERS.length}> {
     switch (stand) {
-        ${floors.map(f => `case ${f.stand >>> 0}u: { return vec4<f32>(${[f.moss, f.litter, f.lichen, f.leafLitter ?? 0].map(number).join(', ')}); }`).join('\n        ')}
-        default: { return vec4<f32>(0.0); }
+        ${floors.map(f => `case ${f.stand >>> 0}u: { return array<f32, ${FLOOR_LAYERS.length}>(${FLOOR_LAYERS.map(l => number(f.shares?.[l] ?? 0)).join(', ')}); }`).join('\n        ')}
+        default: { return array<f32, ${FLOOR_LAYERS.length}>(${FLOOR_LAYERS.map(() => '0.0').join(', ')}); }
+    }
+}
+${FLOOR_OPEN_WGSL}
+// An open community's word (no trees: a heath, a mire, a desert's scrub; floorLayers.js floorOpenWord), or 0 for a stand
+// of trees.
+fn floorOpenOf(stand: u32) -> u32 {
+    switch (stand) {
+        ${floors.filter(f => f.open).map(f => `case ${f.stand >>> 0}u: { return ${floorOpenWord({ cover: f.open - 1, minShare: f.from })}u; }`).join('\n        ')}
+        default: { return 0u; }
     }
 }
 // Its floor plants from above (the grass system draws them near): their colour on the whole, and their cover.
@@ -437,15 +450,40 @@ fn main(in: In) -> @location(0) vec4<f32> {
         let peat = 0.75 * step3(0.39, 0.69, 0.64 * a.y + 0.36 * b.x);
         let marshColor = mix(${mean('marsh')}, ${mean('mud')} * h3(0.66, 0.62, 0.53), peat);
         ${forestFloor ? `
-        // Under a forest its own floor in place of the open ground's soft cover: moss, needle litter, lichen and leaf litter
-        // (floorSurfaceOf), litter taking the rest.
-        var floorKinds = h4(floorSurfaceOf(eco.stand));
-        floorKinds.y += max(1.0 - floorKinds.x - floorKinds.y - floorKinds.z - floorKinds.w, 0.0);
-        floorKinds /= max(floorKinds.x + floorKinds.y + floorKinds.z + floorKinds.w, 0.001);
-        // Wherever the stand's trees stand at all (grassWgsl.js floorPresence: an open pine heath's floor is the heath's).
-        let floorShare = step3(0.05, 0.3, h(eco.cover));` : `
-        let floorKinds = h4(0.0, 1.0, 0.0, 0.0);
-        let floorShare: h = 0.0;`}` : `
+        // A stand's own floor in place of the open ground's soft cover, by its layers' shares (floorSurfaceOf). Under trees
+        // it is all floor, needle litter taking the rest, wherever they stand at all (grassWgsl.js floorPresence: an open
+        // pine heath's floor is the heath's); an open community (a mire, a desert's scrub) takes as much of its desert's
+        // sand and its mire's ground too, as the landscape holds of its cover class, and only its shares of it.
+        // The stand from a texel about a texel off, by the ground's own patterns: its edges with the next stand wander
+        // instead of stepping along the field's texels.
+        let ecoTexels = vec2<f32>(textureDimensions(ecologyB));
+        let floorStand = ecologyStandAt(layer, in.uv.xy + ((vec2<f32>(b.xy) - 0.5) * 1.6 + (vec2<f32>(a.xy) - 0.5) * 0.8) / ecoTexels);
+        var fk = floorSurfaceOf(floorStand);
+        let floorOpen = floorOpenOf(floorStand);
+        var fkSum = 0.0;
+        for (var i = 0; i < ${FLOOR_LAYERS.length}; i++) { fkSum += fk[i]; }
+        if (floorOpen == 0u) {
+            fk[1] += max(1.0 - fkSum, 0.0);
+            let total = max(fkSum, 1.0);
+            for (var i = 0; i < ${FLOOR_LAYERS.length}; i++) { fk[i] /= total; }
+            fkSum = 1.0;
+        }
+        var classShare = 0.0;
+        switch (floorOpenClassOf(floorOpen)) {
+            case 1u: { classShare = f32(cover.grass); }
+            case 3u: { classShare = f32(cover.marsh); }
+            case 4u: { classShare = f32(cover.tundra); }
+            case 6u: { classShare = f32(cover.sand); }
+            default: {}
+        }
+        let floorShare = select(step3(0.05, 0.3, h(eco.cover)), h(floorFrom(floorOpen, classShare)), floorOpen != 0u);
+        let floorTake = floorShare * h(min(fkSum, 1.0));
+        let openGround = select(h(0.0), h(1.0), floorOpen != 0u);` : `
+        var fk = array<f32, ${FLOOR_LAYERS.length}>(${FLOOR_LAYERS.map(() => '0.0').join(', ')});
+        var fkSum = 0.0;
+        let floorShare: h = 0.0;
+        let floorTake: h = 0.0;
+        let openGround: h = 0.0;`}` : `
         let steep = step3(0.15, 0.31, slope + 0.16 * edge);
         let shed = step3(0.20, 0.40, slope + 0.18 * edge);
         let ledges = step3(0.35, 0.62, 0.55 * a.x + 0.45 * b.x + slope * 1.2);
@@ -467,10 +505,10 @@ fn main(in: In) -> @location(0) vec4<f32> {
             farColor = (shortGrass * mix(${mean('grass')}, ${mean('dryGrass')}, dryGrass) + cover.forest * litter * ${mean('forest')}
                 + cover.tundra * ${mean('tundra')} * tundraTone + cover.sand * ${mean('sand')} * sandTone + cover.snow * ${mean('snow')}
                 + cover.marsh * marshColor) / max(1.0 - cover.rock, 0.001);
-            // The forest's floor in place of the soft cover under its canopy.
-            let softShare = saturate((shortGrass + cover.forest * litter + cover.tundra) / max(1.0 - cover.rock, 0.001));
-            farColor = mix(farColor, floorKinds.x * ${mean('moss')} + floorKinds.y * ${mean('forest')} + floorKinds.z * ${mean('lichen')} + floorKinds.w * ${mean('leafLitter')},
-                floorShare * softShare);
+            // The stand's floor in place of the soft cover it takes.
+            let softShare = saturate((shortGrass + cover.forest * litter + cover.tundra + openGround * (cover.sand + cover.marsh)) / max(1.0 - cover.rock, 0.001));
+            let floorMean = (${FLOOR_LAYERS.map((l, i) => `h(fk[${i}]) * ${mean(l)}`).join(' + ')}) / h(max(fkSum, 0.001));
+            farColor = mix(farColor, floorMean, floorTake * softShare);
             farRock = cover.rock;
             rock = farRock * farShare;
             leaf = shortGrass * farShare * (1.0 - floorShare);
@@ -521,26 +559,31 @@ fn main(in: In) -> @location(0) vec4<f32> {
             let gravel = step3(0.075, 0.25, slope) * step3(0.36, 0.72, 0.6 * a.z + 0.4 * b.y);
             let meadow = shortGrass * exposed;
             let turf = meadow * (1.0 - bare) * (1.0 - gravel);
-            // Under a canopy the forest's floor takes the soft ground's share (floorKinds): moss, litter, lichen.
-            let keepOpen = 1.0 - floorShare;
+            // A stand's floor takes the soft ground's share (floorTake), by its layers (fk): an open community its sand and
+            // its mire's ground too (openGround).
+            let keepOpen = 1.0 - floorTake;
             let litterGround = cover.forest * litter * exposed;
             let dirtGround = meadow * bare * (1.0 - gravel);
             let tundraGround = cover.tundra * exposed;
-            let floorLand = floorShare * (turf + litterGround + dirtGround + tundraGround);
+            let sandGround = cover.sand * exposed;
+            let marshGround = cover.marsh * exposed * (1.0 - peat);
+            let floorLand = floorShare * (turf + litterGround + dirtGround + tundraGround + openGround * (sandGround + marshGround));
             let wGrass = turf * (1.0 - dryGrass) * keepOpen;
             let wDry = turf * dryGrass * keepOpen;
-            let wForest = litterGround * keepOpen + floorLand * floorKinds.y;
+            let wForest = litterGround * keepOpen + floorLand * h(fk[1]);
             let wDirt = dirtGround * keepOpen;
-            let wGravel = meadow * gravel;
+            let wGravel = meadow * gravel + floorLand * h(fk[7]);
             let wRock = cover.rock * exposed;
-            let wSand = cover.sand * exposed;
+            let wSand = sandGround * (1.0 - openGround * floorTake) + floorLand * h(fk[5]);
             let wSnow = cover.snow * exposed;
             let wTundra = tundraGround * keepOpen;
-            let wMarsh = cover.marsh * exposed * (1.0 - peat);
+            let wMarsh = marshGround * (1.0 - openGround * floorTake);
             let wMud = bed + cover.marsh * exposed * peat;
-            let wMoss = floorLand * floorKinds.x;
-            let wLichen = floorLand * floorKinds.z;
-            let wLeafLitter = floorLand * floorKinds.w;` : `
+            let wMoss = floorLand * h(fk[0]);
+            let wLichen = floorLand * h(fk[2]);
+            let wLeafLitter = floorLand * h(fk[3]);
+            let wSphagnum = floorLand * h(fk[4]);
+            let wPavement = floorLand * h(fk[6]);` : `
             cold = families.w;
             let lowland = 1.0 - step3(0.02, 0.10, slope);
             let bare = step3(0.66, 0.78, bareness + 0.9 * slope);
@@ -676,7 +719,7 @@ fn main(in: In) -> @location(0) vec4<f32> {
         ${farTier ? `albedo += mix(farColor * tone, ${mean('rock')} * rockTone, farRock) * farShare;` : ''}
         ${forestFloor ? `
         // The floor's plants as the ground's colour where they thin away (near, they stand on it themselves).
-        let floorPlants = h4(floorPlantsOf(eco.stand));
+        let floorPlants = h4(floorPlantsOf(floorStand));
         albedo = mix(albedo, floorPlants.rgb * tone, floorPlants.a * floorShare * (1.0 - saturate(rock)) * h(smoothstep(8.0, 40.0, distance)));` : ''}
         ${biome ? `
         // Glacier ice; firn in the upper accumulation zone lies over the darker ice below.

@@ -5,7 +5,7 @@
 // grass) are not here.
 
 import { FLOOR, FLOOR_ENTRIES, FLOOR_STANDS } from './grassWgsl.js';
-import { FLOOR_SURFACES } from '../terrain/materials/forestFloor.js';
+import { FLOOR_SURFACES, floorOpenWord } from '../terrain/materials/floorLayers.js';
 
 /** Ground type names a registry may use, and the plant the grass system builds for each. */
 export const FLOOR_TYPES = Object.freeze({
@@ -22,6 +22,16 @@ export const FLOOR_TYPES = Object.freeze({
     bluebell: FLOOR.BLUEBELL,
     ivy: FLOOR.IVY,
     'tree-seedling': FLOOR.SEEDLING,
+    'cotton-grass': FLOOR.COTTONGRASS,
+    'marsh-marigold': FLOOR.MARIGOLD,
+    cattail: FLOOR.CATTAIL,
+    reed: FLOOR.REED,
+    sedge: FLOOR.SEDGE,
+    sagebrush: FLOOR.SAGEBRUSH,
+    creosote: FLOOR.CREOSOTE,
+    agave: FLOOR.AGAVE,
+    'desert-flower': FLOOR.DESERT_FLOWER,
+    'dune-grass': FLOOR.DUNE_GRASS,
 });
 
 /**
@@ -42,15 +52,27 @@ export const FLOOR_LOOKS = Object.freeze({
     bluebell: { colour: [0.06, 0.10, 0.12], cover: 0.5 },
     ivy: { colour: [0.02, 0.06, 0.015], cover: 0.7 },
     'tree-seedling': { colour: [0.06, 0.14, 0.03], cover: 0.25 },
+    'cotton-grass': { colour: [0.14, 0.16, 0.08], cover: 0.4 },
+    'marsh-marigold': { colour: [0.08, 0.13, 0.03], cover: 0.5 },
+    cattail: { colour: [0.07, 0.12, 0.035], cover: 0.55 },
+    reed: { colour: [0.10, 0.12, 0.05], cover: 0.7 },
+    sedge: { colour: [0.08, 0.11, 0.04], cover: 0.6 },
+    sagebrush: { colour: [0.15, 0.17, 0.13], cover: 0.4 },
+    creosote: { colour: [0.05, 0.08, 0.025], cover: 0.35 },
+    agave: { colour: [0.10, 0.14, 0.11], cover: 0.5 },
+    'desert-flower': { colour: [0.25, 0.22, 0.06], cover: 0.3 },
+    'dune-grass': { colour: [0.20, 0.18, 0.10], cover: 0.35 },
 });
 
 /** Bytes of the community uniform: a header, the stands, the entries (all vec4). */
 export const FLOOR_COMMUNITY_BYTES = 16 * (1 + FLOOR_STANDS + FLOOR_ENTRIES);
 
 /**
- * The community table from a compiled registry: per stand, its floor plants (ground types "under" the canopy, of its
- * ecosystem, for that stand or for all), each (code, weight, light from, light to). Returns { data: ArrayBuffer,
- * stands, entries, unknown: names no plant is built for }.
+ * The community table from a compiled registry: per stand, its floor plants, each (code, weight, light from, light to).
+ * A stand with trees takes its ecosystem's ground types "under" the canopy; an open one (a heath, a mire, a desert's
+ * scrub: no trees) those "open", and holds its ecosystem's cover class + 1 (the landscape's share of it is where it
+ * grows: grassWgsl.js floorOpenShare). Ground types for that stand or for all. Returns { data: ArrayBuffer, stands,
+ * entries, unknown: names no plant or surface is made for }.
  */
 export function buildFloorCommunity(compiled) {
     const data = new ArrayBuffer(FLOOR_COMMUNITY_BYTES);
@@ -61,18 +83,20 @@ export function buildFloorCommunity(compiled) {
         for (const stand of eco.stands) {
             if (stands >= FLOOR_STANDS) break;
             const first = entries;
+            const open = !stand.trees?.length;
             for (const g of eco.ground ?? []) {
-                if (g?.where === 'open') continue;
+                if ((g?.where === 'open') !== open) continue;
                 if (Array.isArray(g?.stands) && !g.stands.includes(stand.id)) continue;
                 const code = FLOOR_TYPES[g?.type];
-                if (code === undefined) { if (!FLOOR_SURFACES[g?.type]) unknown.add(g?.type); continue; }
+                // (The landscape's own grass stays where nothing replaces it.)
+                if (code === undefined) { if (!FLOOR_SURFACES[g?.type] && g?.type !== 'grass') unknown.add(g?.type); continue; }
                 if (entries >= FLOOR_ENTRIES) break;
                 const light = Array.isArray(g.light) && g.light.length === 2 ? g.light : [-1, 2];
                 const o = 4 * (1 + FLOOR_STANDS + entries);
                 f.set([code, Number.isFinite(g.weight) ? g.weight : 1, light[0], light[1]], o);
                 entries++;
             }
-            u.set([stand.numericId, first, entries - first, 0], 4 * (1 + stands));
+            u.set([stand.numericId, first, entries - first, open ? floorOpenWord(eco) : 0], 4 * (1 + stands));
             stands++;
         }
     }

@@ -11,13 +11,16 @@
 
 export const PROP_LODS = 3;
 /** Surfaces (a vertex's fourth byte): how groundProps.wgsl.js shadeProp paints it. */
-export const PROP_SURFACE = Object.freeze({ plain: 0, spotted: 1, rock: 2, bark: 3, wood: 4, rot: 5, needles: 6, clay: 7 });
+export const PROP_SURFACE = Object.freeze({ plain: 0, spotted: 1, rock: 2, bark: 3, wood: 4, rot: 5, needles: 6, clay: 7, cactus: 8 });
 /** The meshes, in the order of their draws (groundProps.wgsl.js PROP_MESH). */
 export const PROP_MESHES = Object.freeze([
     'bolete', 'fly-agaric', 'chanterelle', 'russula',
     'stone-round', 'stone-angular', 'stone-flat', 'boulder-angular', 'boulder-round',
     'log-hollow', 'log-rotten', 'stump', 'anthill', 'termite-mound',
+    'cactus-barrel', 'cactus-column', 'cactus-armed',
 ]);
+/** Ribs of each cactus (groundProps.wgsl.js paints its spines along them: an instance's code is (ribs - 2) / 2). */
+export const CACTUS_RIBS = Object.freeze({ 'cactus-barrel': 16, 'cactus-column': 12, 'cactus-armed': 12 });
 /** Bytes per vertex: position, normal (float32x3 each), colour and surface (unorm8x4). */
 export const PROP_VERTEX_BYTES = 28;
 /** Where a log's axis lies over the ground, in its unit girth (a log lies a little sunk). */
@@ -115,8 +118,8 @@ function rock(part, level, { seed, bumps = 0.12, planes = 0, flat = 0.7, centre 
 
 
 // Tessellation per level of detail: around, along.
-const LOD_AROUND = { mushroom: [14, 8, 5], log: [14, 8, 5], stump: [16, 9, 6], anthill: [18, 10, 6], termite: [16, 9, 6] };
-const LOD_ROWS = { cap: [6, 3, 2], stem: [4, 2, 1], log: [8, 4, 2], stump: [6, 3, 2], anthill: [9, 5, 3], termite: [12, 6, 3] };
+const LOD_AROUND = { mushroom: [14, 8, 5], log: [14, 8, 5], stump: [16, 9, 6], anthill: [18, 10, 6], termite: [16, 9, 6], cactus: [24, 12, 6] };
+const LOD_ROWS = { cap: [6, 3, 2], stem: [4, 2, 1], log: [8, 4, 2], stump: [6, 3, 2], anthill: [9, 5, 3], termite: [12, 6, 3], cactus: [10, 5, 2] };
 const LOD_SPHERE = [2, 1, 0];
 
 // A mushroom: a stem, a cap (top and underside), sizes in metres.
@@ -220,6 +223,65 @@ function termiteMesh(lod) {
     return [spire, ...parts];
 }
 
+// A tube swept along a path of points (m), its radius at each (ribbed: ribs, depth), closed round at its end.
+function sweep(part, path, radius, around, ribs, depth, colour) {
+    const ring = [];
+    for (let i = 0; i < path.length; i++) {
+        const a = path[Math.max(0, i - 1)], b = path[Math.min(path.length - 1, i + 1)];
+        const t = b.map((x, k) => x - a[k]), l = Math.hypot(...t) || 1, T = t.map(x => x / l);
+        const R = Math.abs(T[1]) < 0.9 ? [0, 1, 0] : [1, 0, 0];
+        let U = [T[1] * R[2] - T[2] * R[1], T[2] * R[0] - T[0] * R[2], T[0] * R[1] - T[1] * R[0]];
+        const ul = Math.hypot(...U); U = U.map(x => x / ul);
+        const V = [T[1] * U[2] - T[2] * U[1], T[2] * U[0] - T[0] * U[2], T[0] * U[1] - T[1] * U[0]];
+        ring.push({ p: path[i], U, V, r: radius[i] });
+    }
+    grid(part, ring.length - 1, around, (rt, s, r) => {
+        const g = ring[r], a = s * TAU, rr = g.r * (1 + depth * Math.cos(ribs * a));
+        return [g.p.map((x, k) => x + rr * (Math.cos(a) * g.U[k] + Math.sin(a) * g.V[k])), colour(g.p[1])];
+    });
+}
+// The cacti: a barrel and a column are unit shapes (an instance's width, height); the armed one is in metres (a
+// saguaro some 3 m tall), scaled evenly.
+function cactusMesh(name, lod) {
+    const around = LOD_AROUND.cactus[lod], rows = LOD_ROWS.cactus[lod];
+    const body = new Part(PROP_SURFACE.cactus);
+    const occ = h => y => grey(0.55 + 0.45 * smooth(-0.02, 0.25 * h, y));
+    if (name === 'cactus-barrel') {
+        lathe(body, rows, around, (t, a) => [0.5 * Math.pow(Math.sin(Math.PI * (0.08 + 0.84 * Math.min(t, 0.999))), 0.6) * (1 + 0.07 * Math.cos(16 * a)) * (t >= 1 ? 0 : 1),
+            t - 0.05 + 0.04 * Math.max(0, t - 0.9) * 10 * -1, occ(1)(t)]);
+        return [body];
+    }
+    if (name === 'cactus-column') {
+        lathe(body, rows, around, (t, a) => {
+            const top = t > 0.9 ? Math.sqrt(Math.max(0, 1 - ((t - 0.9) / 0.1) ** 2)) : 1;
+            return [0.5 * (1 + 0.06 * Math.cos(12 * a)) * top, t - 0.03, occ(1)(t)];
+        });
+        return [body];
+    }
+    // The armed one: a trunk with a rounded top, and two arms that leave it sideways and turn up.
+    const steps = Math.max(2, rows);
+    const trunk = [], trunkR = [];
+    for (let i = 0; i <= steps; i++) { const y = -0.1 + 3.3 * i / steps; trunk.push([0, y, 0]); trunkR.push(0.2); }
+    for (let i = 1; i <= 3; i++) { const u = i / 3; trunk.push([0, 3.2 + 0.18 * Math.sin(u * Math.PI / 2), 0]); trunkR.push(0.2 * Math.cos(u * Math.PI / 2 * 0.97)); }
+    sweep(body, trunk, trunkR, around, 12, 0.06, occ(3.2));
+    const arms = [];
+    for (const [side, from, top] of [[1, 1.3, 2.4], [-1, 1.8, 2.75]]) {
+        const arm = new Part(PROP_SURFACE.cactus), path = [], r = [];
+        const elbow = Math.max(3, Math.round(steps / 2));
+        for (let i = 0; i <= elbow; i++) {
+            const u = i / elbow, a = u * Math.PI / 2;
+            path.push([side * (0.05 + 0.35 * (1 - Math.cos(a))), from + 0.35 * Math.sin(a) - 0.05, 0]);
+            r.push(0.13);
+        }
+        const up = Math.max(2, Math.round(steps / 2));
+        for (let i = 1; i <= up; i++) { path.push([side * 0.4, from + 0.3 + (top - from - 0.3) * i / up, 0]); r.push(0.13); }
+        for (let i = 1; i <= 2; i++) { const u = i / 2; path.push([side * 0.4, top + 0.12 * Math.sin(u * Math.PI / 2), 0]); r.push(0.13 * Math.cos(u * Math.PI / 2 * 0.95)); }
+        sweep(arm, path, r, Math.max(5, Math.round(around * 0.7)), 10, 0.06, occ(3.2));
+        arms.push(arm);
+    }
+    return [body, ...arms];
+}
+
 const RED = [0.50, 0.035, 0.022], WHITE = [0.62, 0.60, 0.53];
 /** The parts of one mesh at one level of detail. */
 function meshParts(name, lod) {
@@ -238,6 +300,7 @@ function meshParts(name, lod) {
         case 'stump': return stumpMesh(lod);
         case 'anthill': return anthillMesh(lod);
         case 'termite-mound': return termiteMesh(lod);
+        case 'cactus-barrel': case 'cactus-column': case 'cactus-armed': return cactusMesh(name, lod);
         default: throw new Error(`no prop mesh ${name}`);
     }
 }

@@ -204,6 +204,38 @@ Frame time at a 2400 × 1350 lab view is about 17 ms with the forest floor on an
 - Tropical aroids still look a little plastic.
 - The mock dapple is noise, not the real crowns' shadows.
 
+## Open ground: a marsh and two deserts
+
+Three ecosystems have no trees. Their stands are "open communities", drawn from the habitat alone.
+
+| Ecosystem | Stands | Plants | Surface | Props |
+| --- | --- | --- | --- | --- |
+| Marsh (cover marsh) | reed bed, sedge fen, bog | reed, cattail, sedge, marsh marigold, cotton grass | sphagnum (new layer 15), moss | stones, birch and spruce deadwood, russulas |
+| Cold desert (sand, under 18 °C) | sagebrush steppe, rocky scrub | sagebrush, dune grass, desert flowers | desert pavement (new layer 16), gravel | many stones, boulders, bleached logs |
+| Hot desert (sand, 18 °C up) | cactus scrub, dune field | creosote, agave, desert flowers (two colours), dune grass | desert pavement, sand | cacti (barrel, column, armed: new swept meshes), stones, bleached logs |
+
+How open communities work:
+
+- **The habitat realizes them.** A stand of trees needs the mock forest (or the forest) to stand. An open stand is set wherever its ecosystem matches (`ecologyWriter.wgsl.js`: `hintTrees`).
+- **Their floor follows the landscape.** Plants and surfaces grow as much as the landscape holds of the ecosystem's cover class (marsh, sand), not by canopy cover. `stands[s].w` and `floorOpenOf` carry the class.
+- **They take the open ground's own surface.** Floor shares replace sand and marsh ground under an open stand, not just grass and litter.
+- **`match.minShare`.** The habitat needs at least this share of the class (default 0.2): marsh 0.35, deserts 0.45. Without it the cold desert landed on steppe that was mostly grass.
+  - The floor grows in from that share to full over the next 0.2 (`floorLayers.js floorOpenWord`, `floorFrom`), so it does not end in an edge on the habitat's texels.
+- **Land below the sea grows nothing.** The ecosystem match is gated by `dry`; before that, the marsh and the hot desert were found on the sea floor.
+- **Wet moss only where it is wet.** Moss on stones, logs and stumps scales with humidity (`damp`), so desert boulders are bare.
+
+**Where the sand is.** On this planet sand lies only between about 12 and 24 °C on the landscape's scale. The first hot-desert band, 24 °C up, matched nothing. A probe registry with one ecosystem per 4 °C band counted 75 / 226 / 31 depth-2 texels at 12–16 / 16–20 / 20–24 °C, and none above. The deserts now split at 18 °C, Köppen's line between cold and hot desert.
+
+**The tour finds open ecosystems too.** It ranks them by how much of the ecosystem lies within 5 km, not by suitability (an open stand has no canopy). For the marsh and the cold desert, the refinement to the middle often falls back to "roughly".
+
+**Seen and left for the visual round:**
+
+- Stand edges still follow the ecology field's texels (5–80 m).
+  - The floor's stand lookup is moved by up to a texel by the ground's own patterns, which roughens the staircase a little.
+  - A smoother stand pick or a finer field is the real fix.
+- The cold desert at its edges reads as grassland with stones.
+- A marsh place borders tropical forest and shows its ferns and termite mounds.
+
 ## Not done yet
 
 - Rock formations and outcrops. They are seen from far beyond the ground layer's 240 m, so they belong with geology or the terrain's far tiers, not with these props.

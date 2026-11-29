@@ -1,6 +1,7 @@
-// A tour of the world's forests, one ecosystem at a time (ecology.json): places where its habitat holds, found from
-// the ecology field (EcologyField.findHabitat), the player set down on the ground there in daylight. Until the forest
-// system makes trees, the mock forest stands in for them (and for their floor: plants, surfaces, props).
+// A tour of the world's ecosystems, one at a time (ecology.json): places where its habitat holds, found from the
+// ecology field (EcologyField.findHabitat), the player set down on the ground there in daylight. Until the forest
+// system makes trees, the mock forest stands in for them (and for their floor: plants, surfaces, props); an ecosystem
+// without trees (a marsh, a desert) is drawn from its habitat alone.
 //
 // Places are found in two steps. The coarse tiles over the whole planet (depth 2, a texel some 1.6 km) give regions
 // where the ecosystem's stands are the habitat's choice; once the player is there and the finer tiles about them are
@@ -22,11 +23,15 @@ export class BiomeTour {
 
     get field() { return this.engine?.renderer?.quadtreeTerrainRenderer?._ecology ?? null; }
 
-    /** The registry's ecosystems that have trees: { id, stands (numeric ids of stands with trees) }. */
+    /**
+     * The registry's ecosystems: { id, open (no trees: a marsh, a desert), stands (numeric ids: its stands with trees,
+     * or all of an open one's) }.
+     */
     get biomes() {
-        return (this.field?.compiled?.ecosystems ?? [])
-            .map(e => ({ id: e.id, stands: new Set(e.stands.filter(s => s.trees?.length).map(s => s.numericId)) }))
-            .filter(b => b.stands.size);
+        return (this.field?.compiled?.ecosystems ?? []).map(e => {
+            const open = !e.stands.some(s => s.trees?.length);
+            return { id: e.id, open, stands: new Set(e.stands.filter(s => open || s.trees?.length).map(s => s.numericId)) };
+        }).filter(b => b.stands.size);
     }
 
     /** Chooses an ecosystem (by index into biomes) and goes to its first place. */
@@ -52,18 +57,18 @@ export class BiomeTour {
             field.mockStand = null;
             field.mockForest = true;
             if (!this._places.length) {
-                this.onStatus(`Looking for ${biome.id} forest over the planet…`);
+                this.onStatus(`Looking for ${biome.id} over the planet…`);
                 this._places = await this._findPlaces(biome);
                 this._at = -1;
-                if (!this._places.length) return this.onStatus(`No ${biome.id} forest found on this planet (its climate band may not occur).`);
+                if (!this._places.length) return this.onStatus(`No ${biome.id} found on this planet (its climate band may not occur).`);
             }
             this._at = (this._at + 1) % this._places.length;
             const place = this._places[this._at];
-            const label = `${biome.id} forest, place ${this._at + 1} of ${this._places.length}`;
+            const label = `${biome.id}, place ${this._at + 1} of ${this._places.length}`;
             this.onStatus(`${label}: going there (${place.km.toFixed(0)} km)…`);
             await this._goTo(place.dir);
             // Into the habitat's middle, from the finer tiles about the player once they are made.
-            this.onStatus(`${label}: finding the forest's middle…`);
+            this.onStatus(`${label}: finding its middle…`);
             const inside = await this._refine(biome, place.dir);
             if (inside) await this._goTo(inside.dir);
             this.onStatus(`${label}${inside ? '' : ' (roughly: the finer tiles did not show its middle)'}. Time of day held in daylight (T resumes). P: next place, Shift+P: next biome.`);
@@ -84,10 +89,16 @@ export class BiomeTour {
         return Math.acos(Math.min(1, Math.max(-1, a[0] * b[0] + a[1] * b[1] + a[2] * b[2]))) * this.engine.planetConfig.radius / 1000;
     }
 
-    // Distinct regions: the best texels first, each at least APART_KM from those kept; then the nearest first.
+    // Distinct regions: the best texels first (a forest's by its suitability, an open ecosystem's by how much of it lies
+    // about them), each at least APART_KM from those kept; then the nearest first.
     async _findPlaces(biome) {
-        const found = await this.field.findHabitat(biome.stands, { which: t => t.depth === 2, minSuitability: 0.5, maxLayers: 128 });
-        found.sort((a, b) => b.suitability - a.suitability);
+        const found = await this.field.findHabitat(biome.stands, { which: t => t.depth === 2, minSuitability: biome.open ? 0 : 0.5, maxLayers: 128 });
+        if (biome.open) {
+            for (const f of found) f.around = found.reduce((n, o) => n + (this._km(f.dir, o.dir) < 5 ? 1 : 0), 0);
+            found.sort((a, b) => b.around - a.around);
+        } else {
+            found.sort((a, b) => b.suitability - a.suitability);
+        }
         const kept = [];
         for (const f of found) {
             if (kept.some(k => this._km(k.dir, f.dir) < APART_KM)) continue;
@@ -98,16 +109,16 @@ export class BiomeTour {
         return kept.map(k => ({ ...k, km: this._km(here, k.dir) })).sort((a, b) => a.km - b.km);
     }
 
-    // A texel of the finer tiles about the place (depths 7 to 11, a texel some 5-80 m) inside the forest: its stands the
-    // habitat's choice and their canopy closed there (the realized cover: the mock forest's, or the forest's), with the
+    // A texel of the finer tiles about the place (depths 7 to 11, a texel some 5-80 m) well inside it: its stands the
+    // habitat's choice (a forest's canopy closed there: the realized cover, the mock forest's or the forest's), with the
     // most such texels about it; of those, the nearest. Waits up to 15 s for the tiles to be made.
     async _refine(biome, dir) {
         const end = performance.now() + 15000;
         while (performance.now() < end) {
             await new Promise(r => setTimeout(r, 1000));
             // Only tiles whose river and lake beds are made: before, a lake's bed reads as forest.
-            const near = await this.field.findHabitat(biome.stands, { which: t => t.depth >= 7 && t.depth <= 11, minSuitability: 0.5, maxLayers: 384, withBeds: true });
-            const forest = near.filter(f => f.cover > 0.45 && this._km(f.dir, dir) < 5);
+            const near = await this.field.findHabitat(biome.stands, { which: t => t.depth >= 7 && t.depth <= 11, minSuitability: biome.open ? 0 : 0.5, maxLayers: 384, withBeds: true });
+            const forest = near.filter(f => (biome.open || f.cover > 0.45) && this._km(f.dir, dir) < 5);
             if (forest.length < 8) continue;
             // How much forest lies within 80 m of each (a sample of the rest, for speed).
             const sample = forest.length > 600 ? forest.filter((_, i) => i % Math.ceil(forest.length / 600) === 0) : forest;

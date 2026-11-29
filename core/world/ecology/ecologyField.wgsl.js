@@ -165,6 +165,14 @@ fn ecologyAtLayer(layer: i32, local: vec2<f32>) -> EcologySample {
     let s = textureLoad(ecologyB, nearest, layer, 0).r;
     return EcologySample(ECO_READY, q.x, s >> 16u, q.y, q.z * ${ECO_LAI_SCALE}.0, q.w * ${ECO_TOP_SCALE}.0, s & 0xFFFFu);
 }
+// Only the stand at a point of a pool layer (its nearest texel), 0 when the layer's field is not made: for a lookup moved
+// off the point to break the texels' edges between stands.
+fn ecologyStandAt(layer: i32, local: vec2<f32>) -> u32 {
+    if (!ecologyReadyLayer(layer)) { return 0u; }
+    let size = vec2<i32>(textureDimensions(ecologyB));
+    let nearest = clamp(vec2<i32>(round(clamp(local, vec2<f32>(0.0), vec2<f32>(1.0)) * vec2<f32>(size) - 0.5)), vec2<i32>(0), size - 1);
+    return textureLoad(ecologyB, nearest, layer, 0).r >> 16u;
+}
 ${withPatch ? `
 // The field at a point of patch p (f within it): the finest loaded tile whose field is made for it; an ancestor's when a
 // finer loaded tile's is not made yet (ECO_FALLBACK); else ECO_UNKNOWN. A layer counts only if its record names that

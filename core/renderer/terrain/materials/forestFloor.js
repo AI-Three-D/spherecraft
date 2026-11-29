@@ -1,33 +1,37 @@
 // @ts-nocheck
-// The forest floor's surfaces the terrain draws under a stand's canopy (terrainPass.wgsl.js floorSurfaceOf: the ground
-// layers moss, forest for litter, lichen), by the ground type names an ecosystem lists (core/world/ecology/
-// ecologyRegistry.js; a game's ecology.json). The plants on the floor are the grass system's (grass/floorPlants.js);
-// the terrain takes their colour where they thin away (floorPlantsOf).
+// A stand's floor as the terrain draws it (terrainPass.wgsl.js floorSurfaceOf, floorOpenOf, floorPlantsOf): its ground
+// layers' shares (floorLayers.js), by the ground type names an ecosystem lists (core/world/ecology/ecologyRegistry.js; a
+// game's ecology.json), under trees or on open ground. The plants on it are the grass system's (grass/floorPlants.js);
+// the terrain takes their colour where they thin away.
 
 import { FLOOR_LOOKS } from '../../grass/floorPlants.js';
-
-/** Ground type names a registry may use for the floor itself, and the surface each is drawn with. */
-export const FLOOR_SURFACES = Object.freeze({ moss: 'moss', 'leaf-litter': 'leafLitter', 'needle-litter': 'litter', lichen: 'lichen' });
+import { FLOOR_SURFACES } from './floorLayers.js';
+export { FLOOR_LAYERS, FLOOR_SURFACES } from './floorLayers.js';
 
 /**
- * Per stand with any floor surface or plant "under" its canopy: { stand: numeric id, moss, litter, lichen, leafLitter,
- * plants }. moss, litter (needles, the forest layer), lichen, leafLitter (broadleaves): the share of the floor each covers (an entry's `cover`, 1 when not given); litter takes what
- * they leave; stands not listed are all litter. plants: { colour, cover }, its floor plants on the whole from above
- * (FLOOR_LOOKS, by their weights; their cover less where their weights are small).
+ * Per stand with any floor surface or plant: { stand: numeric id, open, shares, plants }.
+ * - A stand of trees takes its ecosystem's ground types "under" its canopy; an open community (no trees: a mire, a
+ *   desert's scrub) those "open", and open is its ecosystem's cover class + 1 (0 for trees); from, the share of that
+ *   class where its habitat begins (its floor grows in from there: floorLayers.js floorOpenWord).
+ * - shares: per FLOOR_LAYERS name, the share of the floor it covers (an entry's `cover`, 1 when not given). Under trees
+ *   needle litter takes what they leave; stands of trees not listed are all needle litter. An open community takes only
+ *   its shares, the landscape's own ground the rest.
+ * - plants: { colour, cover }, its floor plants on the whole from above (FLOOR_LOOKS, by their weights; their cover less
+ *   where their weights are small).
  */
 export function forestFloorSurfaces(compiled) {
     const out = [];
     for (const eco of compiled?.ecosystems ?? []) {
         for (const stand of eco.stands) {
-            const s = { stand: stand.numericId, moss: 0, litter: 0, lichen: 0, leafLitter: 0, plants: { colour: [0, 0, 0], cover: 0 } };
-            let weights = 0;
+            const open = !stand.trees?.length;
+            const s = { stand: stand.numericId, open: open ? eco.cover + 1 : 0, from: eco.minShare ?? 0.2, shares: {}, plants: { colour: [0, 0, 0], cover: 0 } };
+            let weights = 0, cover = 0, any = false;
             const colour = [0, 0, 0];
-            let cover = 0;
             for (const g of eco.ground ?? []) {
-                if (g?.where === 'open') continue;
+                if ((g?.where === 'open') !== open) continue;
                 if (Array.isArray(g?.stands) && !g.stands.includes(stand.id)) continue;
-                const surface = FLOOR_SURFACES[g?.type];
-                if (surface) s[surface] += Number.isFinite(g.cover) ? Math.max(0, g.cover) : 1;
+                const layer = FLOOR_SURFACES[g?.type];
+                if (layer) { s.shares[layer] = (s.shares[layer] ?? 0) + (Number.isFinite(g.cover) ? Math.max(0, g.cover) : 1); any = true; }
                 const look = FLOOR_LOOKS[g?.type];
                 if (look) {
                     const w = Number.isFinite(g.weight) ? Math.max(0, g.weight) : 1;
@@ -37,7 +41,7 @@ export function forestFloorSurfaces(compiled) {
                 }
             }
             if (weights > 0) s.plants = { colour: colour.map(c => c / weights), cover: Math.min(0.8, cover / Math.max(weights, 1)) };
-            if (s.moss + s.litter + s.lichen + s.leafLitter + s.plants.cover > 0) out.push(s);
+            if (any || s.plants.cover > 0) out.push(s);
         }
     }
     return out;

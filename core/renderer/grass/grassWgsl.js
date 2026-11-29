@@ -17,6 +17,7 @@
 // difference of two directions on the sphere is computed without subtracting large numbers (placeAbout).
 
 import { GROUND_LAYERS, GROUND_WIDE, GROUND_WIDE_LAYERS } from '../terrain/materials/groundMaterials.js';
+import { FLOOR_OPEN_WGSL } from '../terrain/materials/floorLayers.js';
 import { GRASS_CANOPY, GROUND_LIGHT_WGSL, lattices } from '../terrain/shaders/webgpu/terrainPass.wgsl.js';
 import { buildTerrainLightWGSL } from '../terrain/light/terrainLight.wgsl.js';
 import { biomeCoverWGSL, unpackBiomeIceWGSL } from '../../../templates/terrain-shaders/biomeLandscape.wgsl.js';
@@ -79,7 +80,8 @@ export const KIND = Object.freeze({ MEADOW: 0, DRY: 1, WOOD: 2, TUNDRA: 3, REED:
  * The forest floor's plants (core/world/ecology: a stand's ground types under the canopy), as the generator builds them
  * from parts (STEM, LEAF, BERRY): codes of the community table (GrassPass.js floorCommunity).
  */
-export const FLOOR = Object.freeze({ BILBERRY: 16, LINGONBERRY: 17, FERN: 18, UNDERSTORY: 19, FOREST_GRASS: 20, BRACKEN: 21, ANEMONE: 22, BRAMBLE: 23, AROID: 24, PALMLET: 25, BLUEBELL: 26, IVY: 27, SEEDLING: 28 });
+export const FLOOR = Object.freeze({ BILBERRY: 16, LINGONBERRY: 17, FERN: 18, UNDERSTORY: 19, FOREST_GRASS: 20, BRACKEN: 21, ANEMONE: 22, BRAMBLE: 23, AROID: 24, PALMLET: 25, BLUEBELL: 26, IVY: 27, SEEDLING: 28,
+    COTTONGRASS: 29, MARIGOLD: 30, CATTAIL: 31, SAGEBRUSH: 32, CREOSOTE: 33, AGAVE: 34, DESERT_FLOWER: 35, REED: 36, SEDGE: 37, DUNE_GRASS: 38 });
 /**
  * A floor plant's leaves go between these sizes in pixels, by their rank, as its cards (KIND.CARD: a strip a stem, painted
  * with its leaves) come in: the same plant, its outline kept, until its cards in turn are under a pixel.
@@ -182,11 +184,13 @@ struct FloorForm {
     fruitSize: f32,
     fruitC: vec3<f32>,
     pinnules: u32,         // lobes along each leaflet (a fern's pinna, KIND.PINNA), 0 for a whole leaf
-    fruitKind: u32,        // a flower's kind (fruit 3): a head (KIND.BLOSSOM) or a spike of bells (KIND.SPIKE)
+    fruitKind: u32,        // a flower's kind (fruit 3): a head (KIND.BLOSSOM), a spike of bells (KIND.SPIKE), a seed head
+    fruitAlt: vec3<f32>,   // another colour its flowers take on some plants (a desert's bloom)
+    fruitAltShare: f32,
 };
 fn floorForm(code: u32, r: f32) -> FloorForm {
     var f = FloorForm(3u + u32(r * 2.99), 10u, 0u, vec2<f32>(0.15, 0.45), 0.0028, vec2<f32>(0.022, 0.035), 0.58, vec2<f32>(0.55, 0.92), 0.6,
-        0u, 0.42, 0.22, 0.7, vec3<f32>(0.085, 0.18, 0.035), vec3<f32>(0.08, 0.16, 0.035), 0u, 0.0, 0.008, vec3<f32>(0.0), 0u, ${KIND.BLOSSOM}u);
+        0u, 0.42, 0.22, 0.7, vec3<f32>(0.085, 0.18, 0.035), vec3<f32>(0.08, 0.16, 0.035), 0u, 0.0, 0.008, vec3<f32>(0.0), 0u, ${KIND.BLOSSOM}u, vec3<f32>(0.0), 0.0);
     switch (code) {
         case ${FLOOR.BILBERRY}u: {
             // Branching shoots of small leaves, blue-black berries along them.
@@ -254,6 +258,54 @@ fn floorForm(code: u32, r: f32) -> FloorForm {
             f.stems = 1u; f.perStem = 6u; f.twigs = 2u; f.tFrom = 0.45; f.lean = vec2<f32>(0.05, 0.2); f.stemWidth = 0.004;
             f.leaf = vec2<f32>(0.05, 0.08); f.leafWidth = 0.6; f.leafLean = vec2<f32>(0.5, 0.8); f.forward = 0.3;
             f.leafC = vec3<f32>(0.06, 0.14, 0.03); f.stemC = vec3<f32>(0.12, 0.09, 0.06);
+        }
+        case ${FLOOR.COTTONGRASS}u: {
+            // Cotton grass: slender stalks over a few narrow leaves, each with a white tuft of cotton.
+            f.stems = 3u + u32(r * 3.99); f.perStem = 3u; f.tFrom = 0.05; f.lean = vec2<f32>(0.03, 0.2); f.stemWidth = 0.0015;
+            f.leaf = vec2<f32>(0.12, 0.22); f.leafWidth = 0.05; f.leafLean = vec2<f32>(0.3, 0.6); f.forward = 0.6;
+            f.leafC = vec3<f32>(0.07, 0.12, 0.03); f.stemC = vec3<f32>(0.08, 0.12, 0.04);
+            f.fruit = 3u; f.fruitChance = 0.9; f.fruitSize = 0.03; f.fruitC = vec3<f32>(0.75, 0.74, 0.70);
+        }
+        case ${FLOOR.MARIGOLD}u: {
+            // Marsh marigold: round glossy leaves on low stems, bright yellow flowers.
+            f.stems = 2u + u32(r * 3.99); f.perStem = 2u; f.tFrom = 0.5; f.lean = vec2<f32>(0.2, 0.5); f.stemWidth = 0.003;
+            f.leaf = vec2<f32>(0.04, 0.07); f.leafWidth = 0.95; f.leafLean = vec2<f32>(0.5, 0.8); f.forward = 0.5;
+            f.leafC = vec3<f32>(0.04, 0.11, 0.025); f.stemC = vec3<f32>(0.06, 0.10, 0.03);
+            f.fruit = 3u; f.fruitChance = 0.8; f.fruitSize = 0.03; f.fruitC = vec3<f32>(0.62, 0.45, 0.02);
+        }
+        case ${FLOOR.CATTAIL}u: {
+            // Cattail: tall strap leaves from the foot, a stalk with its brown head of seed near the top.
+            f.stems = 1u; f.perStem = 6u; f.arrange = 2u; f.tFrom = 0.02; f.lean = vec2<f32>(0.02, 0.12); f.stemWidth = 0.006;
+            f.leaf = vec2<f32>(0.8, 1.4); f.leafWidth = 0.035; f.leafLean = vec2<f32>(0.12, 0.35); f.forward = 0.0; f.jitter = 0.5;
+            f.leafC = vec3<f32>(0.07, 0.13, 0.035); f.stemC = vec3<f32>(0.08, 0.12, 0.04);
+            f.fruit = 3u; f.fruitChance = 0.85; f.fruitSize = 0.03; f.fruitC = vec3<f32>(0.10, 0.06, 0.035); f.fruitKind = ${KIND.SEED}u;
+        }
+        case ${FLOOR.SAGEBRUSH}u: {
+            // Sagebrush: a grey-silver shrub, many twiggy shoots of small narrow leaves.
+            f.stems = 5u + u32(r * 3.99); f.twigs = 2u; f.perStem = 12u; f.tFrom = 0.35; f.lean = vec2<f32>(0.2, 0.5); f.stemWidth = 0.006;
+            f.leaf = vec2<f32>(0.012, 0.022); f.leafWidth = 0.35; f.leafLean = vec2<f32>(0.3, 0.7); f.forward = 0.7; f.jitter = 0.8;
+            f.leafC = vec3<f32>(0.15, 0.17, 0.13); f.stemC = vec3<f32>(0.12, 0.10, 0.08);
+        }
+        case ${FLOOR.CREOSOTE}u: {
+            // A creosote bush: open, spreading shoots, small dark olive leaves, tiny yellow flowers.
+            f.stems = 4u + u32(r * 3.99); f.twigs = 2u; f.perStem = 10u; f.tFrom = 0.4; f.lean = vec2<f32>(0.3, 0.6); f.stemWidth = 0.007;
+            f.leaf = vec2<f32>(0.008, 0.014); f.leafWidth = 0.6; f.leafLean = vec2<f32>(0.4, 0.8); f.forward = 0.5;
+            f.leafC = vec3<f32>(0.05, 0.08, 0.025); f.stemC = vec3<f32>(0.10, 0.08, 0.07);
+            f.fruit = 1u; f.fruitChance = 0.5; f.fruitSize = 0.008; f.fruitC = vec3<f32>(0.55, 0.45, 0.05);
+        }
+        case ${FLOOR.AGAVE}u: {
+            // An agave: a rosette of thick, pointed blue-grey leaves from the ground.
+            f.stems = 1u; f.perStem = 14u; f.arrange = 2u; f.tFrom = 0.02; f.lean = vec2<f32>(0.0, 0.05); f.stemWidth = 0.001;
+            f.leaf = vec2<f32>(0.35, 0.7); f.leafWidth = 0.16; f.leafLean = vec2<f32>(0.25, 0.65); f.forward = 0.0; f.jitter = 0.3;
+            f.leafC = vec3<f32>(0.10, 0.14, 0.11); f.stemC = vec3<f32>(0.10, 0.14, 0.11);
+        }
+        case ${FLOOR.DESERT_FLOWER}u: {
+            // A desert's annual after rain: a few small leaves, yellow or magenta flowers.
+            f.stems = 1u + u32(r * 3.99); f.perStem = 4u; f.tFrom = 0.2; f.lean = vec2<f32>(0.1, 0.4); f.stemWidth = 0.002;
+            f.leaf = vec2<f32>(0.015, 0.03); f.leafWidth = 0.4; f.leafLean = vec2<f32>(0.4, 0.8);
+            f.leafC = vec3<f32>(0.07, 0.10, 0.04); f.stemC = vec3<f32>(0.08, 0.10, 0.05);
+            f.fruit = 3u; f.fruitChance = 0.9; f.fruitSize = 0.02; f.fruitC = vec3<f32>(0.60, 0.42, 0.04);
+            f.fruitAlt = vec3<f32>(0.45, 0.08, 0.30); f.fruitAltShare = 0.35;
         }
         default: {}
     }
@@ -403,7 +455,7 @@ const FLOOR_PLANT_WGSL = /* wgsl */`
                     if (form.fruit == 3u && u01(pcg(hs + 60u)) < form.fruitChance * step3(0.02, 0.2, ecoHere.y)) {
                         // A flower atop the stem (a meadow's flower: its head a disc, thinning far off as they do).
                         writeRecord(first + k, stemRoot - origin, at, angle, sTall * 1.04, form.fruitSize, sLean * 0.5, 0.5, form.fruitKind,
-                            form.fruitC * mix(0.9, 1.1, u01(pcg(hs + 61u))), u01(hs), leafC, 1.0, rank, tuftScale, n2.xy, r2, swayP, clump,
+                            select(form.fruitC, form.fruitAlt, u01(pcg(h5 + 81u)) < form.fruitAltShare) * mix(0.9, 1.1, u01(pcg(hs + 61u))), u01(hs), leafC, 1.0, rank, tuftScale, n2.xy, r2, swayP, clump,
                             u01(pcg(hs + 62u)), 4u);
                         k++;
                     }
@@ -510,6 +562,27 @@ fn floorPick(stand: u32, light: f32, u: f32) -> vec2<f32> {
     }
     return vec2<f32>(0.0);
 }
+${FLOOR_OPEN_WGSL}
+// An open community's word (floorLayers.js floorOpenWord: its cover class + 1, where its habitat begins), or 0 for a
+// stand of trees.
+fn floorOpenClass(stand: u32) -> u32 {
+    for (var s = 0u; s < community.head.x; s++) {
+        if (community.stands[s].x == stand) { return community.stands[s].w; }
+    }
+    return 0u;
+}
+// The landscape's share of a cover class here (ecologyRegistry.js ECO_COVER_CLASSES: grass, forest, marsh, tundra,
+// snow, sand, rock): where an open community grows, it grows as much as its class holds.
+fn floorClassShare(g: Growth, open: u32) -> f32 {
+    switch (floorOpenClassOf(open)) {
+        case 1u: { return g.grass + g.dry + g.sparse; }
+        case 2u: { return g.forest; }
+        case 3u: { return g.marsh; }
+        case 4u: { return g.tundra; }
+        case 6u: { return g.sand; }
+        default: { return 0.0; }
+    }
+}
 // The most weight the stand's ground plants have in any light (all of them: a bound).
 fn floorMost(stand: u32) -> f32 {
     for (var s = 0u; s < community.head.x; s++) {
@@ -598,7 +671,7 @@ fn vnoise(p: vec2<f32>, seed: u32) -> f32 {
 
 // What the ground is at a place, as the terrain draws it, reduced to what grows there.
 struct Growth {
-    grass: f32, dry: f32, forest: f32, tundra: f32, marsh: f32, sparse: f32,
+    grass: f32, dry: f32, forest: f32, tundra: f32, marsh: f32, sparse: f32, sand: f32,
     lush: f32, lively: f32, tall: f32, temp: f32, wet: f32, slope: f32, dryness: f32,
     tone: vec3<f32>,
 };
@@ -648,7 +721,8 @@ fn growthAt(layer: i32, local: vec2<f32>, q: vec2<f32>, elevation: f32) -> Growt
     g.forest = cover.forest * litter * open;
     g.tundra = cover.tundra * open;
     g.marsh = cover.marsh * (1.0 - peat) * open;
-    g.sparse = shortGrass * (bare + 0.35 * gravel) * open;` : `
+    g.sparse = shortGrass * (bare + 0.35 * gravel) * open;
+    g.sand = cover.sand * open;` : `
     // No landscape rules: grass where the ground is not steep, drier where the fields say so.
     g.temp = 0.55;
     g.wet = 0.5;
@@ -1180,9 +1254,11 @@ var<workgroup> corners: array<Corner, 4>;
 // The stand at the block's middle (categorical: not between corners), and its floor plants' most weight.
 var<workgroup> blockStand: u32;
 var<workgroup> blockFloor: f32;
+// The block's stand's open cover class + 1, or 0 for a stand of trees (floorOpenClass).
+var<workgroup> blockOpen: u32;
 fn mixGrowth(a: Growth, b: Growth, t: f32) -> Growth {
     return Growth(mix(a.grass, b.grass, t), mix(a.dry, b.dry, t), mix(a.forest, b.forest, t), mix(a.tundra, b.tundra, t),
-        mix(a.marsh, b.marsh, t), mix(a.sparse, b.sparse, t), mix(a.lush, b.lush, t), mix(a.lively, b.lively, t),
+        mix(a.marsh, b.marsh, t), mix(a.sparse, b.sparse, t), mix(a.sand, b.sand, t), mix(a.lush, b.lush, t), mix(a.lively, b.lively, t),
         mix(a.tall, b.tall, t), mix(a.temp, b.temp, t), mix(a.wet, b.wet, t), mix(a.slope, b.slope, t), mix(a.dryness, b.dryness, t),
         mix(a.tone, b.tone, t));
 }
@@ -1250,7 +1326,7 @@ fn generateMain(@builtin(workgroup_id) group: vec3<u32>, @builtin(local_invocati
         let localC = part + groundInTile(P, shift, cf) * partScale;
         let hC = groundHeightAt(layer, localC);
         let qC = (vec2<f32>(P) + cf) * metres;
-        corners[thread] = Corner(${skip.growth ? 'Growth(1.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.5, 0.5, 0.3, 0.55, 0.5, 0.05, 0.0, vec3<f32>(1.0))' : 'growthAt(layer, localC, qC, hC)'}, hC,
+        corners[thread] = Corner(${skip.growth ? 'Growth(1.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.5, 0.5, 0.3, 0.55, 0.5, 0.05, 0.0, vec3<f32>(1.0))' : 'growthAt(layer, localC, qC, hC)'}, hC,
             // (Hue, straw and shade patches by the field's noise, as the ground's: grassField.wgsl.js.)
             vec4<f32>(vnoise(qC / 8.5, 51u), fieldNoise(qC / 4.2 + 7.3, 53u), fieldNoise(qC / 6.1 + 3.1, 57u), vnoise(qC / 11.0 + 5.7, 61u)),
             vec4<f32>(vnoise(qC / 7.0, 23u), vnoise(qC / 2.3, 29u), vnoise(qC / 4.5, 59u), fieldNoise(qC / 3.2, 63u)),
@@ -1264,16 +1340,19 @@ fn generateMain(@builtin(workgroup_id) group: vec3<u32>, @builtin(local_invocati
         }
         if (thread == 0u) {
             let e = ecologyAtPatch(face, P, vec2<f32>(0.5 * sf));
-            blockStand = select(0u, e.stand, e.status != ECO_UNKNOWN && e.cover > 0.0);
+            // A stand of trees where its canopy covers; an open community wherever it is realized.
+            blockStand = select(0u, e.stand, e.status != ECO_UNKNOWN && e.stand != 0u);
+            blockOpen = floorOpenClass(blockStand);
+            if (blockOpen == 0u && e.cover <= 0.0) { blockStand = 0u; }
             blockFloor = select(0.0, min(floorMost(blockStand), ${n(FLOOR_MOST)}), blockStand != 0u);
         }` : `vec4<f32>(0.0, 1.0, 0.0, 0.0));
-        if (thread == 0u) { blockStand = 0u; blockFloor = 0.0; }`}
+        if (thread == 0u) { blockStand = 0u; blockFloor = 0.0; blockOpen = 0u; }`}
     }
     workgroupBarrier();
     // Most tufts a lattice point can hold here, over density: the first test, before anything is read for a point.
     // (Under a forest the stand's floor plants too, as much as the canopy covers: the fewest parts a plant has, 2.5.)
     let coverMost = max(max(corners[0].eco.x, corners[1].eco.x), max(corners[2].eco.x, corners[3].eco.x));
-    let bound = max(tuftsBound(), ${ecology ? 'floorPresence(coverMost)' : '0.0'} * blockFloor * 1.6 * 1.9 / 2.5);
+    let bound = max(tuftsBound(), ${ecology ? 'select(floorPresence(coverMost), 1.0, blockOpen != 0u)' : '0.0'} * blockFloor * 1.6 * 1.9 / 2.5);
     // The camera's height over the patch its tufts are made for (the top of a step over it: patchesMain), from the
     // middle of its corners; and the most the ground falls below that across it.
     let madeStep = (more.z >> 8u) & 31u;
@@ -1337,7 +1416,10 @@ fn generateMain(@builtin(workgroup_id) group: vec3<u32>, @builtin(local_invocati
         // Under a forest (the ecology field, realized), the stand's own floor plants (ecology.json ground types) in place
         // of the landscape's grass wherever its trees stand (floorPresence), by the light that reaches the floor.
         let ecoHere = between(corners[0].eco, corners[1].eco, corners[2].eco, corners[3].eco, fc);
-        let floorHere = ${ecology ? 'floorPresence(select(0.0, ecoHere.x, blockStand != 0u))' : '0.0'};
+        // (An open community, a heath or a desert's scrub, as much as the landscape holds of its cover class, where it
+        // lists any plants: an empty one leaves the landscape's own grass.)
+        let floorHere = ${ecology ? `select(floorPresence(select(0.0, ecoHere.x, blockStand != 0u)),
+            floorFrom(blockOpen, floorClassShare(grow, blockOpen)) * select(0.0, 1.0, blockFloor > 0.0), blockOpen != 0u)` : '0.0'};
         let h3v = pcg(h2);
         // Which floor plant: by noise a few metres across, so each grows in patches as clonal plants do (a carpet of
         // anemones, a stand of bracken), mixed a little at their edges.
@@ -1356,7 +1438,11 @@ fn generateMain(@builtin(workgroup_id) group: vec3<u32>, @builtin(local_invocati
         if (pick >= openTotal * openShare) {
             floorCode = u32(floorChoice.y + 0.5);
             kind = 2u;
+            // (Grasses of a community grow as the landscape's kinds: reeds, sedges as tundra grass, dune grass as dry.)
             if (floorCode == ${FLOOR.UNDERSTORY}u) { kind = 0u; }
+            if (floorCode == ${FLOOR.REED}u) { kind = 4u; }
+            if (floorCode == ${FLOOR.SEDGE}u) { kind = 3u; }
+            if (floorCode == ${FLOOR.DUNE_GRASS}u) { kind = 1u; }
         } else {
             pick /= max(openShare, 1.0e-4);
             for (var i = 0u; i < 4u; i++) { if (pick < w[i]) { kind = i; break; } pick -= w[i]; }
@@ -1412,7 +1498,8 @@ fn generateMain(@builtin(workgroup_id) group: vec3<u32>, @builtin(local_invocati
         // spruce, lingonberry low in pine), ferns and bracken, wood anemone and bramble under broadleaves, aroids and young
         // palms in a rainforest. Broadleaf understory grows as forbs, forest grass as woodland grass. perTuft: about the
         // records a plant makes, against blades a tuft has: the plants a square metre holds follow from it.
-        let builtPlant = floorCode >= ${FLOOR.BILBERRY}u && floorCode != ${FLOOR.UNDERSTORY}u && floorCode != ${FLOOR.FOREST_GRASS}u;
+        let builtPlant = floorCode >= ${FLOOR.BILBERRY}u && floorCode != ${FLOOR.UNDERSTORY}u && floorCode != ${FLOOR.FOREST_GRASS}u
+            && floorCode != ${FLOOR.REED}u && floorCode != ${FLOOR.SEDGE}u && floorCode != ${FLOOR.DUNE_GRASS}u;
         let lushTall = 0.5 * lushness + 0.5 * r3;
         switch (floorCode) {
             case ${FLOOR.BILBERRY}u: { tall = mix(0.16, 0.32, lushTall); perTuft = 18.0; spread = 0.07; }
@@ -1426,6 +1513,13 @@ fn generateMain(@builtin(workgroup_id) group: vec3<u32>, @builtin(local_invocati
             case ${FLOOR.BLUEBELL}u: { tall = mix(0.25, 0.4, r3); perTuft = 8.0; spread = 0.04; }
             case ${FLOOR.IVY}u: { tall = mix(0.15, 0.3, r3); perTuft = 36.0; spread = 0.1; }
             case ${FLOOR.SEEDLING}u: { tall = mix(0.25, 0.6, lushTall); perTuft = 10.0; spread = 0.02; }
+            case ${FLOOR.COTTONGRASS}u: { tall = mix(0.3, 0.5, r3); perTuft = 18.0; spread = 0.04; }
+            case ${FLOOR.MARIGOLD}u: { tall = mix(0.15, 0.3, r3); perTuft = 14.0; spread = 0.05; }
+            case ${FLOOR.CATTAIL}u: { tall = mix(1.2, 2.0, lushTall); perTuft = 10.0; spread = 0.06; }
+            case ${FLOOR.SAGEBRUSH}u: { tall = mix(0.4, 1.0, r3); perTuft = 70.0; spread = 0.12; }
+            case ${FLOOR.CREOSOTE}u: { tall = mix(0.6, 1.5, r3); perTuft = 60.0; spread = 0.15; }
+            case ${FLOOR.AGAVE}u: { tall = mix(0.4, 0.9, r3); perTuft = 12.0; spread = 0.02; }
+            case ${FLOOR.DESERT_FLOWER}u: { tall = mix(0.1, 0.3, r3); perTuft = 8.0; spread = 0.03; }
             default: {}
         }
         // Low broadleaf plants among the grass of a meadow (plantain, clover, young dock): a rosette of a few wide leaves
