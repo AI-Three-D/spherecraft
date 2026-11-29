@@ -122,7 +122,17 @@ Never filter or mip `stand`, nor mip `crownLAI`. The foundation's habitat writer
 
 It is applied where the land light is read (the terrain pass per pixel, grass per patch), not inside `TerrainLightMap`. That is finer (4 m against 6 m), needs no change to the light map's rebuild key, and every reader takes the same function.
 
-`nearShadowAt(rel)` returns 1. The forest's near shadows (sun flecks, trunks) go there, as a correction of mean 1 over each broad texel, so the canopy's mean extinction is applied once.
+Until the forest provides real shadows, the direct sun under the realized canopy is a dapple of sun flecks:
+- `canopyDapple(gap, crownT, dir, radius, sunDir)` gives the flecks. Their lit share is the gap fraction (`canopyGap`), and crowns pass their own transmission between them (`canopyCrownTransmission`). The mean stays `T`.
+- The pattern is noise, seen along the sun.
+- Readers fade it to `T` far off: `canopyDappleFar` fades by distance, `canopyDappleBlur` by the pixel's ground footprint.
+- The terrain uses it per pixel, and the grass and the ground props per blade and per prop.
+
+The forest (`core/renderer/forest/forestShadow.wgsl.js`) supplies its real shadows through the same contract:
+- `nearShadowAt(rel)`: the sun's visibility through the drawn trees (cascaded maps, with sun flecks through the crowns).
+- `nearShadowCoverage(rel)`: how much of the point the cascades answer for (0..1).
+- Readers take `mix(dapple, nearShadowAt, nearShadowCoverage)`: where the cascades hold every tree, the real shadows replace the canopy's broad light and its dapple (the grass and the props set their patch's gap and transmission to 1 there, so their dapple goes neutral). Without the forest both stubs return 1 and 0.
+- Past about a kilometre the terrain applies the canopy only inside the patches the forest's canopy mesh and baked canopy draw (`forestPatchRank`, `fpExtent`).
 
 With realized forest empty, nothing changes in the game.
 
@@ -137,6 +147,7 @@ With realized forest empty, nothing changes in the game.
 **Ecosystems:**
 - Each matches a landscape cover class (`biomeCover`) within a band of temperature (°C) and humidity.
 - It holds stands (tree species by the forest system's ids, canopy ranges), ground types, rocks and deadfall.
+- The ground layer also reads `fungi.mushrooms` and `fauna.anthills`. These and `rocks`, `deadfall` are counts per square metre of a stand's floor (`core/renderer/grass/GroundProps.js`).
 - The game's file has boreal, temperate and tropical (the test planet's forests are tropical).
 
 **Stand ids:** FNV-1a of `ecosystem/stand` into 1..65534 (0 open, 65535 unknown), so adding stands never changes the others'.
@@ -176,6 +187,6 @@ With realized forest empty, nothing changes in the game.
 
 - **Per-pass timing tool and overlay (plan F9).** New passes are labelled (`Ecology habitat`, `Obstacles finalize`, `Grass scatter`); `tools/perf/grass/grassBench.mjs` remains the timing method.
 - **A producer hook for realized ecology** (see above).
-- **Shared instanced meshes (F10).** These come with the ground layer.
+- **Shared instanced meshes (F10).** Built with the ground layer: `core/renderer/grass/GroundProps.js` (see `GROUND_COVER_FINDINGS.md`).
 - **The old code.** The tile-catalog biomes (`biomes.json`) are still read throughout terrain generation (tile categories, textures). The `assets.json` profiles feed the old streamer and the terrain's tree weights. The old streamer is still made by the frontend, shadows and game. None of them was removed.
 - **`TerrainLightMap.js` `faceDirection`** has faces 2 and 3 with v mirrored against the terrain's `getCubePoint`. That looks like a bug in its tile selection near the poles; it was left alone.

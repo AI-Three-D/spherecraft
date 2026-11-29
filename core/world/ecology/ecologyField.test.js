@@ -48,9 +48,9 @@ describe('ecosystem registry', () => {
     it('compiles the game\'s ecology.json without errors', () => {
         const r = compileEcologyRegistry(game);
         expect(r.errors).toEqual([]);
-        expect(r.ecosystems.map(e => e.id)).toEqual(['boreal', 'temperate', 'tropical']);
+        expect(r.ecosystems.map(e => e.id)).toEqual(['marsh', 'boreal', 'temperate', 'tropical', 'cold-desert', 'hot-desert']);
         expect(r.table.length).toBe(ECO_TABLE_VEC4S * 4);
-        expect(r.table[0]).toBe(3);
+        expect(r.table[0]).toBe(6);
         expect(r.table[1]).toBe(r.stands.length);
     });
     it('gives stands stable ids, apart from open ground and unknown', () => {
@@ -67,8 +67,9 @@ describe('ecosystem registry', () => {
     });
     it('reports what does not add up', () => {
         const bad = structuredClone(game);
-        bad.ecosystems[0].ground.push({ type: 'fern', stands: ['nowhere'] });
-        bad.ecosystems[0].stands[0].canopy.cover = [0.9, 0.2];
+        const boreal = bad.ecosystems.find(e => e.id === 'boreal');
+        boreal.ground.push({ type: 'fern', stands: ['nowhere'] });
+        boreal.stands[0].canopy.cover = [0.9, 0.2];
         const r = compileEcologyRegistry(bad, { forestSpecies: new Set(['forest:scots-pine']) });
         expect(r.errors.some(e => e.includes('nowhere'))).toBe(true);
         expect(r.errors.some(e => e.includes('canopy.cover'))).toBe(true);

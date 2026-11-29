@@ -6,6 +6,7 @@
 import { buildTerrainPassFragmentWGSL, buildTerrainPassVertexWGSL, TERRAIN_PASS_FLOATS } from '../shaders/webgpu/terrainPass.wgsl.js';
 import { buildTerrainDrawListWGSL, DRAW_BUCKETS, DRAW_LIST_FRAME_FLOATS, drawBucket, frustumPlanes, HORIZON_DIRECTIONS, HORIZON_EPOCHS, HORIZON_RINGS, HORIZON_TILES, SEA_VIEW_WORDS, TILE_KIND, TILE_KINDS } from './terrainDrawList.wgsl.js';
 import { TerrainAir } from './TerrainAir.js';
+import { forestFloorSurfaces } from '../materials/forestFloor.js';
 import { WaterCoverage } from '../../../world/water/WaterCoverage.js';
 import { WATER_BINDINGS, WATER_FIELD_BINDINGS } from '../../../world/water/waterWgsl.js';
 
@@ -150,7 +151,7 @@ export class TerrainPass {
     /** The grass grain's binding in the ground group (grassGrain.js): after the climate, when there is one. */
     _grainBinding() { return this.biome ? 14 : 13; }
 
-    _key(kind, wet, rain) { return `${kind}${wet ? ' wet' : ''}${rain ? ' rain' : ''}${this.options.half ? '' : ' full'}${this.options.exactAir ? ' exact' : ''}${this.options.grass ? '' : ' plain'}${this.options.grain ? '' : ' nograin'}${this.options.portraits === false ? ' noportraits' : ''}${this.options.slices === false ? ' noslices' : ''}`; }
+    _key(kind, wet, rain) { return `${kind}${wet ? ' wet' : ''}${rain ? ' rain' : ''}${this.options.half ? '' : ' full'}${this.options.exactAir ? ' exact' : ''}${this.options.grass ? '' : ' plain'}${this.options.grain ? '' : ' nograin'}${this.options.portraits === false ? ' noportraits' : ''}${this.options.slices === false ? ' noslices' : ''}${this.options.floor === false ? ' nofloor' : this.options.floor === 'empty' ? ' emptyfloor' : ''}${this.options.floorPatches === true ? ' patchfloor' : ''}`; }
 
     _build(kind, wet, rain) {
         const key = this._key(kind, wet, rain);
@@ -165,6 +166,11 @@ export class TerrainPass {
             // The field past the blades traced through its slices (grassSlices.js, grassMedium.wgsl.js).
             slices: this.grain && this.portraits && this.slices && this.options.grass && this.options.grain && this.options.slices !== false ? this._grainBinding() + 2 : null,
             ecology: !!this.ecology, forestShadow: !!this.forestShadow, forestSeed: (this.planetConfig.seed ?? 0) >>> 0,
+            // The floor under each stand's canopy, from the ecology registry (forestFloor.js). For measuring: options.floor
+            // false leaves its terms out, 'empty' keeps them with no stand's floor.
+            floors: this.options.floor === false ? null : this.options.floor === 'empty' || !this.ecology ? [] : forestFloorSurfaces(this.ecology.compiled),
+            // Its layers in patches (options.floorPatches; off until measured: GROUND_COVER_FINDINGS.md "Cost").
+            floorPatches: this.options.floorPatches === true,
         });
         const made = device.createRenderPipelineAsync({
             label: `Terrain ${key}`, layout: wet ? this._wetLayout : this._dryLayout,

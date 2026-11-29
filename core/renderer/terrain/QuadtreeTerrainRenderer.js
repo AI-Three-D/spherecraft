@@ -305,7 +305,8 @@ export class QuadtreeTerrainRenderer {
         this._drawnByPass = this._initialized && this.tileManager?.isReady() && this._passDraws(frame.camera);
         // The ecology field first: the terrain and grass read it in this frame's commands.
         if (this._drawnByPass) {
-            this._ecology?.update(encoder);
+            const water = this._waterData?.value;
+            this._ecology?.update(encoder, { seaLevel: water?.sea?.enabled ? water.sea.levelM : null });
             this._forestTrunks?.refresh();
             this._obstacles?.update(encoder, { camRel: [position.x - origin.x, position.y - origin.y, position.z - origin.z] });
         }

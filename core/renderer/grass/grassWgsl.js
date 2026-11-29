@@ -17,6 +17,7 @@
 // difference of two directions on the sphere is computed without subtracting large numbers (placeAbout).
 
 import { GROUND_LAYERS, GROUND_WIDE, GROUND_WIDE_LAYERS } from '../terrain/materials/groundMaterials.js';
+import { FLOOR_OPEN_WGSL } from '../terrain/materials/floorLayers.js';
 import { GRASS_CANOPY, GROUND_LIGHT_WGSL, lattices } from '../terrain/shaders/webgpu/terrainPass.wgsl.js';
 import { buildTerrainLightWGSL } from '../terrain/light/terrainLight.wgsl.js';
 import { biomeCoverWGSL, unpackBiomeIceWGSL } from '../../../templates/terrain-shaders/biomeLandscape.wgsl.js';
@@ -28,6 +29,7 @@ import { ECOLOGY_LATTICE_WGSL } from '../../world/ecology/ecologyLattice.wgsl.js
 import { GROUND_LEVELS, buildDrawnGroundWGSL } from '../../world/ecology/drawnGround.wgsl.js';
 import { buildWindWGSL } from '../../world/ecology/wind.wgsl.js';
 import { buildEcologyReadWGSL } from '../../world/ecology/ecologyField.wgsl.js';
+import { buildPropsComputeWGSL } from './groundProps.wgsl.js';
 import { buildForestShadowWGSL } from '../forest/forestShadow.wgsl.js';
 
 /** Patches per tile edge (2^6): a patch is 2 m where tiles are 128 m. Lattice points (tufts) per patch edge. */
@@ -41,7 +43,7 @@ export const LOD_SEGMENTS = [7, 4, 2];
  * lanes empty: the far band alone cost 1.9 ms, 0.8 ms with 16 (M1 Pro, GRASS_FINDINGS.md), and fewer rows a blade cost
  * more, not less. Band starts are multiples of it. */
 export const BLADES_PER_INSTANCE = 16;
-export const LOD_CAPACITY = [131072, 262144, 524288];
+export const LOD_CAPACITY = [131072, 393216, 524288];
 /** A tuft's blade as the cache keeps it (3 x vec4<u32>), and a patch's record of this frame (4 x vec4<u32>). */
 export const RECORD_WORDS = 8;
 export const PATCH_WORDS = 16;
@@ -55,7 +57,9 @@ export const CTRL = Object.freeze({ STORE: 4, GEN: 5, COPIED: 6, WHY: 7, SPLIT: 
 export const MAX_PATCHES = 65536;
 /** Tallest blade (m) and widest (m) the packed form holds. */
 export const MAX_HEIGHT = 2.0;
-export const MAX_WIDTH = 0.05;
+export const MAX_WIDTH = 0.4;
+/** Widest a tuft's stroke is drawn (m). */
+export const TUFT_STROKE_MOST = 0.05;
 /**
  * Where a tuft's blades give way to one stroke for the tuft, over frame.dist.w (where a typical blade is thinPixels
  * wide): from 0.6 of it (blades about a pixel wide) to the whole (a stroke about one and a half). TUFT_FILL: the
@@ -63,6 +67,8 @@ export const MAX_WIDTH = 0.05;
  */
 export const STROKE_FROM = 0.6;
 export const STROKE_TO = 1.0;
+/** A floor plant's stems and twigs are made and drawn to this share of the same distance (grassWgsl.js FLOOR). */
+export const STEMS_TO = 0.5;
 export const TUFT_FILL = 0.53;
 export const FRAME_FLOATS = 100;
 export const CONTROL_WORDS = CTRL.GENLIST + 2 * MAX_PATCHES;
@@ -70,7 +76,24 @@ export const CTRL_REMAP = CTRL.GENLIST + MAX_PATCHES;
 /** Every sway's rate is a whole number of turns in this many seconds, so time can wrap at it without a jump. */
 export const WAVE_PERIOD = 3600;
 /** Blade kinds. */
-export const KIND = Object.freeze({ MEADOW: 0, DRY: 1, WOOD: 2, TUNDRA: 3, REED: 4, SEED: 5, BLOSSOM: 6, SPIKE: 7, LEAF: 8 });
+export const KIND = Object.freeze({ MEADOW: 0, DRY: 1, WOOD: 2, TUNDRA: 3, REED: 4, SEED: 5, BLOSSOM: 6, SPIKE: 7, LEAF: 8, STEM: 9, BERRY: 10, CARD: 11, PINNA: 12 });
+/**
+ * The forest floor's plants (core/world/ecology: a stand's ground types under the canopy), as the generator builds them
+ * from parts (STEM, LEAF, BERRY): codes of the community table (GrassPass.js floorCommunity).
+ */
+export const FLOOR = Object.freeze({ BILBERRY: 16, LINGONBERRY: 17, FERN: 18, UNDERSTORY: 19, FOREST_GRASS: 20, BRACKEN: 21, ANEMONE: 22, BRAMBLE: 23, AROID: 24, PALMLET: 25, BLUEBELL: 26, IVY: 27, SEEDLING: 28,
+    COTTONGRASS: 29, MARIGOLD: 30, CATTAIL: 31, SAGEBRUSH: 32, CREOSOTE: 33, AGAVE: 34, DESERT_FLOWER: 35, REED: 36, SEDGE: 37, DUNE_GRASS: 38 });
+/**
+ * A floor plant's leaves go between these sizes in pixels, by their rank, as its cards (KIND.CARD: a strip a stem, painted
+ * with its leaves) come in: the same plant, its outline kept, until its cards in turn are under a pixel.
+ */
+export const LEAF_FULL = 2.0;
+export const LEAF_GONE = 1.0;
+/** Stands and entries the community table holds (GrassPass.js floorCommunity). */
+export const FLOOR_STANDS = 64;
+/** Most weight a stand's floor plants grow by in all (their sum's cap): a long list is a richer floor, not a denser one. */
+export const FLOOR_MOST = 1.5;
+export const FLOOR_ENTRIES = 256;
 
 const n = x => { const s = Number(x).toPrecision(9); return /[.e]/.test(s) ? s : `${s}.0`; };
 const v2 = a => `vec2<f32>(${a.map(n).join(', ')})`;
@@ -78,7 +101,7 @@ const v3 = a => `vec3<f32>(${a.map(n).join(', ')})`;
 const mean = name => v3(GROUND_LAYERS.find(l => l.name === name).mean);
 
 
-const FRAME_WGSL = /* wgsl */`
+export const FRAME_WGSL = /* wgsl */`
 struct Frame {
     clip: mat4x4<f32>,             // of a point about the camera
     planes: array<vec4<f32>, 5>,   // inward, about the camera
@@ -112,6 +135,362 @@ fn wave(t: f32, rate: f32, phase: f32) -> f32 {
 `;
 
 
+// A floor plant built from parts (FLOOR codes, generateMain): a dwarf shrub (bilberry, lingonberry) is a few woody
+// stems with small leaves along them and berries where light reaches; a fern is a crown of arching fronds, each a stalk
+// with pairs of leaflets along it, longest low on the frond. Leaves are placed on their stem's curve as the vertex
+// shader draws it (without wind). Where its leaves fall under a couple of pixels, each stem is one card (KIND.CARD).
+// Parts share the plant's rank, so a plant thins out whole; far off its leaves thin out by their own (rule 3).
+const FLOOR_TWIG_WGSL = /* wgsl */`
+// A stem's curve as vsMain draws a STEM: a quadratic of about its length from its root, leaning toward its facing
+// (without wind).
+struct Twig { root: vec3<f32>, ctrl: vec3<f32>, tip: vec3<f32>, dir: vec3<f32>, angle: f32, tall: f32 };
+fn floorTwig(root: vec3<f32>, up: vec3<f32>, dir: vec3<f32>, angle: f32, tall: f32, lean: f32) -> Twig {
+    let tipV = up * (1.0 - 0.55 * lean * lean) + dir * (lean * 1.05);
+    let ctrlV = up * 0.68 + dir * (lean * 0.22);
+    let size = (2.0 * length(tipV) + length(ctrlV) + length(tipV - ctrlV)) / 3.0;
+    return Twig(root, ctrlV * (tall / size), tipV * (tall / size), dir, angle, tall);
+}
+fn twigAt(t: Twig, s: f32) -> vec3<f32> { return t.root + 2.0 * (1.0 - s) * s * t.ctrl + s * s * t.tip; }
+fn twigTangent(t: Twig, s: f32) -> vec3<f32> { return 2.0 * (1.0 - s) * t.ctrl + 2.0 * s * (t.tip - t.ctrl); }
+// A bilberry shoot's side twig (tw 1 or 2): from the shoot's upper half, out to one side or the other, near level.
+struct SideTwig { twig: Twig, root: vec3<f32>, angle: f32, tall: f32, lean: f32 };
+fn floorSideTwig(stem: Twig, hs: u32, tw: u32, up: vec3<f32>, east: vec3<f32>, north: vec3<f32>) -> SideTwig {
+    let h = pcg(hs + tw * 0x632BE5ABu);
+    let angle = stem.angle + select(-1.0, 1.0, tw == 1u) * mix(0.8, 1.6, u01(h));
+    let dir = cos(angle) * east + sin(angle) * north;
+    let root = twigAt(stem, mix(0.35, 0.65, u01(pcg(h + 1u))));
+    let tall = stem.tall * mix(0.35, 0.55, u01(pcg(h + 2u)));
+    let lean = mix(0.55, 0.8, u01(pcg(h + 3u)));
+    return SideTwig(floorTwig(root, up, dir, angle, tall, lean), root, angle, tall, lean);
+}
+// A floor plant's form (FLOOR_PLANT_WGSL): stems (shoots, fronds, leaf stalks) and the leaves on them.
+struct FloorForm {
+    stems: u32,
+    perStem: u32,          // leaves on each stem
+    twigs: u32,            // side twigs on each shoot (bilberry)
+    lean: vec2<f32>,       // a stem's lean, from..to
+    stemWidth: f32,
+    leaf: vec2<f32>,       // a leaf's length from..to (m); for paired leaflets, the longest's share of the frond
+    leafWidth: f32,        // width over length
+    leafLean: vec2<f32>,
+    forward: f32,          // how far a leaf points along its stem, against out to its side
+    arrange: u32,          // 0 alternate along the stem, 1 in pairs along a frond, 2 a whorl at tFrom
+    tFrom: f32,            // where along the stem leaves begin (or the whorl stands)
+    profile: f32,          // paired: where along the frond the longest pair stands (0.22 a fern, 0.45 bracken: its foot)
+    jitter: f32,           // each leaf's turn at random (rad)
+    leafC: vec3<f32>,
+    stemC: vec3<f32>,
+    fruit: u32,            // 0 none, 1 berries along the stems, 2 berries at their tips, 3 a flower atop each stem
+    fruitChance: f32,      // in full light
+    fruitSize: f32,
+    fruitC: vec3<f32>,
+    pinnules: u32,         // lobes along each leaflet (a fern's pinna, KIND.PINNA), 0 for a whole leaf
+    fruitKind: u32,        // a flower's kind (fruit 3): a head (KIND.BLOSSOM), a spike of bells (KIND.SPIKE), a seed head
+    fruitAlt: vec3<f32>,   // another colour its flowers take on some plants (a desert's bloom)
+    fruitAltShare: f32,
+};
+fn floorForm(code: u32, r: f32) -> FloorForm {
+    var f = FloorForm(3u + u32(r * 2.99), 10u, 0u, vec2<f32>(0.15, 0.45), 0.0028, vec2<f32>(0.022, 0.035), 0.58, vec2<f32>(0.55, 0.92), 0.6,
+        0u, 0.42, 0.22, 0.7, vec3<f32>(0.085, 0.18, 0.035), vec3<f32>(0.08, 0.16, 0.035), 0u, 0.0, 0.008, vec3<f32>(0.0), 0u, ${KIND.BLOSSOM}u, vec3<f32>(0.0), 0.0);
+    switch (code) {
+        case ${FLOOR.BILBERRY}u: {
+            // Branching shoots of small leaves, blue-black berries along them.
+            f.twigs = 2u; f.fruit = 1u; f.fruitChance = 0.4; f.fruitC = vec3<f32>(0.03, 0.035, 0.09);
+        }
+        case ${FLOOR.LINGONBERRY}u: {
+            // Low shoots of small dark glossy leaves, red berries at their tips.
+            f.perStem = 9u; f.leaf = vec2<f32>(0.011, 0.017); f.leafWidth = 0.62;
+            f.leafC = vec3<f32>(0.04, 0.10, 0.025); f.stemC = vec3<f32>(0.12, 0.075, 0.035);
+            f.fruit = 2u; f.fruitChance = 0.55; f.fruitSize = 0.0075; f.fruitC = vec3<f32>(0.40, 0.02, 0.02);
+        }
+        case ${FLOOR.FERN}u: {
+            // A crown of arching fronds, leaflets in pairs, longest a third of the way up.
+            f.stems = 5u + u32(r * 3.99); f.perStem = 30u; f.arrange = 1u; f.lean = vec2<f32>(0.5, 0.82); f.stemWidth = 0.0045;
+            f.leaf = vec2<f32>(0.24, 0.24); f.leafWidth = 0.3; f.leafLean = vec2<f32>(0.93, 0.93); f.forward = 0.35; f.jitter = 0.2;
+            f.leafC = vec3<f32>(0.065, 0.15, 0.03); f.stemC = vec3<f32>(0.09, 0.12, 0.04); f.pinnules = 9u;
+        }
+        case ${FLOOR.BRACKEN}u: {
+            // A few tall fronds held out flat, widest at their foot, yellow-green.
+            f.stems = 1u + u32(r * 2.99); f.perStem = 28u; f.arrange = 1u; f.profile = 0.45; f.lean = vec2<f32>(0.45, 0.7);
+            f.stemWidth = 0.006; f.leaf = vec2<f32>(0.3, 0.3); f.leafWidth = 0.2; f.leafLean = vec2<f32>(0.85, 0.95); f.forward = 0.3;
+            f.jitter = 0.15; f.leafC = vec3<f32>(0.10, 0.19, 0.035); f.stemC = vec3<f32>(0.12, 0.13, 0.05); f.pinnules = 11u;
+        }
+        case ${FLOOR.ANEMONE}u: {
+            // Wood anemone: a slender stem, a whorl of three leaves below a white flower.
+            f.stems = 1u + u32(r * 2.99); f.perStem = 3u; f.arrange = 2u; f.tFrom = 0.78; f.lean = vec2<f32>(0.05, 0.25);
+            f.stemWidth = 0.0016; f.leaf = vec2<f32>(0.03, 0.05); f.leafWidth = 0.6; f.leafLean = vec2<f32>(0.55, 0.8); f.jitter = 0.3;
+            f.leafC = vec3<f32>(0.05, 0.13, 0.03); f.stemC = vec3<f32>(0.10, 0.07, 0.05);
+            f.fruit = 3u; f.fruitChance = 0.5; f.fruitSize = 0.017; f.fruitC = vec3<f32>(0.60, 0.58, 0.57);
+        }
+        case ${FLOOR.BRAMBLE}u: {
+            // Arching canes, dark leaves all along them, blackberries where light reaches.
+            f.stems = 2u + u32(r * 1.99); f.perStem = 14u; f.tFrom = 0.12; f.lean = vec2<f32>(0.75, 0.95); f.stemWidth = 0.004;
+            f.leaf = vec2<f32>(0.04, 0.065); f.leafWidth = 0.62; f.leafLean = vec2<f32>(0.4, 0.8); f.forward = 0.5;
+            f.leafC = vec3<f32>(0.035, 0.09, 0.02); f.stemC = vec3<f32>(0.12, 0.05, 0.05);
+            f.fruit = 1u; f.fruitChance = 0.35; f.fruitSize = 0.012; f.fruitC = vec3<f32>(0.04, 0.012, 0.03);
+        }
+        case ${FLOOR.AROID}u: {
+            // Large leaves held out on long stalks, dark and glossy.
+            f.stems = 3u + u32(r * 3.99); f.perStem = 1u; f.arrange = 2u; f.tFrom = 1.0; f.lean = vec2<f32>(0.35, 0.7); f.stemWidth = 0.006;
+            f.leaf = vec2<f32>(0.22, 0.42); f.leafWidth = 0.62; f.leafLean = vec2<f32>(0.55, 0.8); f.forward = 1.0; f.jitter = 0.3;
+            f.leafC = vec3<f32>(0.025, 0.085, 0.018); f.stemC = vec3<f32>(0.06, 0.12, 0.03);
+        }
+        case ${FLOOR.PALMLET}u: {
+            // A young palm: arching fronds of long narrow leaflets.
+            f.stems = 4u + u32(r * 3.99); f.perStem = 22u; f.arrange = 1u; f.profile = 0.3; f.lean = vec2<f32>(0.45, 0.8); f.stemWidth = 0.005;
+            f.leaf = vec2<f32>(0.32, 0.32); f.leafWidth = 0.1; f.leafLean = vec2<f32>(0.8, 0.95); f.forward = 0.45; f.jitter = 0.15;
+            f.leafC = vec3<f32>(0.045, 0.11, 0.025); f.stemC = vec3<f32>(0.07, 0.09, 0.03);
+        }
+        case ${FLOOR.BLUEBELL}u: {
+            // Bluebells: strap leaves from the foot, a stalk of nodding blue bells.
+            f.stems = 1u; f.perStem = 5u; f.arrange = 2u; f.tFrom = 0.02; f.lean = vec2<f32>(0.05, 0.25); f.stemWidth = 0.003;
+            f.leaf = vec2<f32>(0.18, 0.3); f.leafWidth = 0.1; f.leafLean = vec2<f32>(0.55, 0.85); f.forward = 0.0; f.jitter = 0.4;
+            f.leafC = vec3<f32>(0.04, 0.11, 0.03); f.stemC = vec3<f32>(0.06, 0.11, 0.04);
+            f.fruit = 3u; f.fruitChance = 0.85; f.fruitSize = 0.018; f.fruitC = vec3<f32>(0.12, 0.12, 0.42); f.fruitKind = ${KIND.SPIKE}u;
+        }
+        case ${FLOOR.IVY}u: {
+            // Ivy: low runners over the floor, broad dark glossy leaves along them.
+            f.stems = 3u + u32(r * 2.99); f.perStem = 10u; f.tFrom = 0.1; f.lean = vec2<f32>(0.9, 0.98); f.stemWidth = 0.003;
+            f.leaf = vec2<f32>(0.03, 0.05); f.leafWidth = 0.9; f.leafLean = vec2<f32>(0.75, 0.95); f.forward = 0.2; f.jitter = 0.9;
+            f.leafC = vec3<f32>(0.02, 0.06, 0.015); f.stemC = vec3<f32>(0.08, 0.06, 0.04);
+        }
+        case ${FLOOR.SEEDLING}u: {
+            // A beech or oak seedling: one slender stem, a few broad leaves held out level on its upper half.
+            f.stems = 1u; f.perStem = 6u; f.twigs = 2u; f.tFrom = 0.45; f.lean = vec2<f32>(0.05, 0.2); f.stemWidth = 0.004;
+            f.leaf = vec2<f32>(0.05, 0.08); f.leafWidth = 0.6; f.leafLean = vec2<f32>(0.5, 0.8); f.forward = 0.3;
+            f.leafC = vec3<f32>(0.06, 0.14, 0.03); f.stemC = vec3<f32>(0.12, 0.09, 0.06);
+        }
+        case ${FLOOR.COTTONGRASS}u: {
+            // Cotton grass: slender stalks over a few narrow leaves, each with a white tuft of cotton.
+            f.stems = 3u + u32(r * 3.99); f.perStem = 3u; f.tFrom = 0.05; f.lean = vec2<f32>(0.03, 0.2); f.stemWidth = 0.0015;
+            f.leaf = vec2<f32>(0.12, 0.22); f.leafWidth = 0.05; f.leafLean = vec2<f32>(0.3, 0.6); f.forward = 0.6;
+            f.leafC = vec3<f32>(0.07, 0.12, 0.03); f.stemC = vec3<f32>(0.08, 0.12, 0.04);
+            f.fruit = 3u; f.fruitChance = 0.9; f.fruitSize = 0.03; f.fruitC = vec3<f32>(0.75, 0.74, 0.70);
+        }
+        case ${FLOOR.MARIGOLD}u: {
+            // Marsh marigold: round glossy leaves on low stems, bright yellow flowers.
+            f.stems = 2u + u32(r * 3.99); f.perStem = 2u; f.tFrom = 0.5; f.lean = vec2<f32>(0.2, 0.5); f.stemWidth = 0.003;
+            f.leaf = vec2<f32>(0.04, 0.07); f.leafWidth = 0.95; f.leafLean = vec2<f32>(0.5, 0.8); f.forward = 0.5;
+            f.leafC = vec3<f32>(0.04, 0.11, 0.025); f.stemC = vec3<f32>(0.06, 0.10, 0.03);
+            f.fruit = 3u; f.fruitChance = 0.8; f.fruitSize = 0.03; f.fruitC = vec3<f32>(0.62, 0.45, 0.02);
+        }
+        case ${FLOOR.CATTAIL}u: {
+            // Cattail: tall strap leaves from the foot, a stalk with its brown head of seed near the top.
+            f.stems = 1u; f.perStem = 6u; f.arrange = 2u; f.tFrom = 0.02; f.lean = vec2<f32>(0.02, 0.12); f.stemWidth = 0.006;
+            f.leaf = vec2<f32>(0.8, 1.4); f.leafWidth = 0.035; f.leafLean = vec2<f32>(0.12, 0.35); f.forward = 0.0; f.jitter = 0.5;
+            f.leafC = vec3<f32>(0.07, 0.13, 0.035); f.stemC = vec3<f32>(0.08, 0.12, 0.04);
+            f.fruit = 3u; f.fruitChance = 0.85; f.fruitSize = 0.03; f.fruitC = vec3<f32>(0.10, 0.06, 0.035); f.fruitKind = ${KIND.SEED}u;
+        }
+        case ${FLOOR.SAGEBRUSH}u: {
+            // Sagebrush: a grey-silver shrub, many twiggy shoots of small narrow leaves.
+            f.stems = 5u + u32(r * 3.99); f.twigs = 2u; f.perStem = 12u; f.tFrom = 0.35; f.lean = vec2<f32>(0.2, 0.5); f.stemWidth = 0.006;
+            f.leaf = vec2<f32>(0.012, 0.022); f.leafWidth = 0.35; f.leafLean = vec2<f32>(0.3, 0.7); f.forward = 0.7; f.jitter = 0.8;
+            f.leafC = vec3<f32>(0.15, 0.17, 0.13); f.stemC = vec3<f32>(0.12, 0.10, 0.08);
+        }
+        case ${FLOOR.CREOSOTE}u: {
+            // A creosote bush: open, spreading shoots, small dark olive leaves, tiny yellow flowers.
+            f.stems = 4u + u32(r * 3.99); f.twigs = 2u; f.perStem = 10u; f.tFrom = 0.4; f.lean = vec2<f32>(0.3, 0.6); f.stemWidth = 0.007;
+            f.leaf = vec2<f32>(0.008, 0.014); f.leafWidth = 0.6; f.leafLean = vec2<f32>(0.4, 0.8); f.forward = 0.5;
+            f.leafC = vec3<f32>(0.05, 0.08, 0.025); f.stemC = vec3<f32>(0.10, 0.08, 0.07);
+            f.fruit = 1u; f.fruitChance = 0.5; f.fruitSize = 0.008; f.fruitC = vec3<f32>(0.55, 0.45, 0.05);
+        }
+        case ${FLOOR.AGAVE}u: {
+            // An agave: a rosette of thick, pointed blue-grey leaves from the ground.
+            f.stems = 1u; f.perStem = 14u; f.arrange = 2u; f.tFrom = 0.02; f.lean = vec2<f32>(0.0, 0.05); f.stemWidth = 0.001;
+            f.leaf = vec2<f32>(0.35, 0.7); f.leafWidth = 0.16; f.leafLean = vec2<f32>(0.25, 0.65); f.forward = 0.0; f.jitter = 0.3;
+            f.leafC = vec3<f32>(0.10, 0.14, 0.11); f.stemC = vec3<f32>(0.10, 0.14, 0.11);
+        }
+        case ${FLOOR.DESERT_FLOWER}u: {
+            // A desert's annual after rain: a few small leaves, yellow or magenta flowers.
+            f.stems = 1u + u32(r * 3.99); f.perStem = 4u; f.tFrom = 0.2; f.lean = vec2<f32>(0.1, 0.4); f.stemWidth = 0.002;
+            f.leaf = vec2<f32>(0.015, 0.03); f.leafWidth = 0.4; f.leafLean = vec2<f32>(0.4, 0.8);
+            f.leafC = vec3<f32>(0.07, 0.10, 0.04); f.stemC = vec3<f32>(0.08, 0.10, 0.05);
+            f.fruit = 3u; f.fruitChance = 0.9; f.fruitSize = 0.02; f.fruitC = vec3<f32>(0.60, 0.42, 0.04);
+            f.fruitAlt = vec3<f32>(0.45, 0.08, 0.30); f.fruitAltShare = 0.35;
+        }
+        default: {}
+    }
+    return f;
+}
+// A floor plant's stem st (a shoot, frond, cane or leaf stalk) whose hash is hs: where it stands and how it leans.
+struct FloorStem { angle: f32, dir: vec3<f32>, lean: f32, tall: f32, root: vec3<f32> };
+fn floorStem(form: FloorForm, hs: u32, st: u32, turn: f32, tall: f32, spread: f32, at: vec3<f32>, east: vec3<f32>, north: vec3<f32>) -> FloorStem {
+    let angle = turn + f32(st) * GOLDEN + (u01(hs) - 0.5) * 0.9;
+    let dir = cos(angle) * east + sin(angle) * north;
+    let lean = mix(form.lean.x, form.lean.y, u01(pcg(hs + 1u)));
+    let sTall = tall * mix(0.72, 1.1, u01(pcg(hs + 2u)));
+    return FloorStem(angle, dir, lean, sTall, at + dir * (spread * 0.4 * u01(pcg(hs + 3u))));
+}
+// A stem's card (KIND.CARD): one strip along it, as wide as its leaves spread, painted with them (shadeBlade
+// floorCardFill). Its width (m), and its outline and leaf pairs as a byte (crowd: pairs, outline << 5; vsMain
+// floorCardProfile: 0 a fern's, 1 bracken's, 2 a shoot's or cane's, 3 a palm's).
+fn floorCardWidth(f: FloorForm, sTall: f32) -> f32 {
+    if (f.arrange == 1u) { return 1.7 * sTall * f.leaf.x; }
+    return 2.0 * f.leaf.y + select(0.0, 0.35 * sTall, f.twigs > 0u);
+}
+fn floorCardCode(f: FloorForm) -> f32 {
+    var outline = 2u;
+    if (f.arrange == 1u) { outline = select(select(0u, 3u, f.profile >= 0.28), 1u, f.profile >= 0.4); }
+    let pairs = select(max(f.perStem / 2u, 2u), max(f.perStem * (1u + f.twigs) / 2u, 2u), f.arrange == 0u);
+    return f32(min(pairs, 31u) | (outline << 5u)) / 255.0;
+}
+// A floor plant's leaf j of the shoot whose hash is hs: its hash, and its own rank (chooseBlade, rule 3); a fern's
+// leaflets ranked in pairs.
+fn floorLeafHash(hs: u32, j: u32) -> u32 { return pcg(hs + (j + 5u) * 0x85EBCA77u); }
+fn floorLeafRank(hs: u32, j: u32, paired: bool) -> f32 {
+    return select(u01(pcg(floorLeafHash(hs, j) + 4u)), u01(pcg(hs + (j / 2u + 40u) * 0x27D4EB2Du)), paired);
+}
+`;
+const FLOOR_PLANT_WGSL = /* wgsl */`
+        if (builtPlant) {
+            let form = floorForm(floorCode, r2);
+            let stems = form.stems;
+            let perStem = form.perStem;
+            let twigs = form.twigs;
+            let paired = form.arrange == 1u;
+            let light = step3(0.08, 0.35, ecoHere.y);
+            // Berries where light reaches the floor (along the stems, or at their tips); a flower atop each stem.
+            let hb = pcg(h5 + 51u);
+            var fruits = 0u;
+            if (form.fruit == 1u || form.fruit == 2u) {
+                fruits = select(0u, select(1u + u32(u01(hb) * 2.99), 2u + u32(u01(hb) * 3.99), form.fruit == 2u), u01(pcg(hb)) < form.fruitChance * light);
+            }
+            // Leaves made: those it can show while its patch keeps its distance step (reachD), by its largest leaf;
+            // chooseBlade thins them further by their rank as they come under a few pixels (rule 3), and they go under
+            // LEAF_FULL pixels as its cards come.
+            let leafMost = select(form.leaf.y, tall * 1.25 * form.leaf.x, paired) * 1.2;
+            let leavesShare = floorLeafShare(leafMost, reachD);
+            let nearEnough = floorPixels(leafMost, reachD) > ${n(LEAF_GONE)};
+            // Its cards (a strip a stem: floorCardWidth) where its leaves can fall under LEAF_FULL pixels in this step (a
+            // patch is made again 15 % nearer or farther). A leaf on a stalk alone (an aroid's) is its own card.
+            // (A whorl at its foot, a bluebell's leaves, is drawn as its leaves: no card along its stalk.)
+            let cardsWanted = !(form.arrange == 2u && (form.perStem == 1u || form.tFrom < 0.2))
+                && floorPixels(0.5 * floorCardWidth(form, tall * 0.72), distance * 1.2) < ${n(LEAF_FULL)} * 1.1;
+            var leaves = 0u;
+            if (nearEnough) {
+                for (var st = 0u; st < stems; st++) {
+                    let hs = pcg(h5 + (st + 1u) * 0x9E3779B9u);
+                    for (var j = 0u; j < perStem; j++) { leaves += select(0u, 1u, floorLeafRank(hs, j, paired) < leavesShare); }
+                    if (form.fruit == 3u && u01(pcg(hs + 60u)) < form.fruitChance * step3(0.02, 0.2, ecoHere.y)) { fruits++; }
+                }
+            }
+            // Its stems and twigs (a few millimetres thick) while it can come within half the distance where a blade is under
+            // a pixel; past it its leaves alone (chooseBlade narrows the stems out before).
+            let withStems = reachD < ${n(STEMS_TO)} * frame.dist.w;
+            let parts = select(0u, stems * (1u + twigs), withStems) + leaves + fruits;
+            let plantRecords = select(0u, parts, nearEnough) + select(0u, stems, cardsWanted);
+            if (plantRecords == 0u) { continue; }
+            let first = atomicAdd(&control[CTRL_STORE], plantRecords);
+            if (first + plantRecords > STORE_CAP) { incomplete(at); continue; }
+            let shade = mix(0.85, 1.15, r) * grow.tone;
+            let leafC = form.leafC * shade;
+            let stemC = form.stemC;
+            let swayP = fract(n1.z + r * 1.2 / 6.2831853);
+            var k = 0u;
+            var tipOf = place.rel;
+            if (nearEnough) {
+                for (var st = 0u; st < stems; st++) {
+                    let hs = pcg(h5 + (st + 1u) * 0x9E3779B9u);
+                    let fs = floorStem(form, hs, st, clumpTurn, tall, spread, place.rel, east, north);
+                    let angle = fs.angle;
+                    let sLean = fs.lean;
+                    let sTall = fs.tall;
+                    let stemRoot = fs.root;
+                    let stem = floorTwig(stemRoot, up, fs.dir, angle, sTall, sLean);
+                    if (st == 0u) { tipOf = twigAt(stem, 1.0); }
+                    if (withStems) {
+                        writeRecord(first + k, stemRoot - origin, at, angle, sTall, form.stemWidth, sLean, 0.5, ${KIND.STEM}u,
+                            stemC, u01(hs), leafC, 1.0, rank, tuftScale, n2.xy, r2, swayP, clump, 0.0, 0u);
+                        k++;
+                        // A bilberry shoot branches: two twigs out from its upper half to either side, held out level.
+                        for (var tw = 1u; tw <= twigs; tw++) {
+                            let tg = floorSideTwig(stem, hs, tw, up, east, north);
+                            writeRecord(first + k, tg.root - origin, at, tg.angle, tg.tall, 0.0018, tg.lean, 0.5, ${KIND.STEM}u,
+                                stemC, u01(pcg(hs + tw)), leafC, 1.0, rank, tuftScale, n2.xy, r2, swayP, clump, 0.0, 0u);
+                            k++;
+                        }
+                    }
+                    for (var j = 0u; j < perStem; j++) {
+                        let leafRank = floorLeafRank(hs, j, paired);
+                        if (leafRank >= leavesShare) { continue; }
+                        let hj = floorLeafHash(hs, j);
+                        var side = select(-1.0, 1.0, (j & 1u) == 0u);
+                        // Which of the shoot's twigs the leaf is on (0: the shoot itself), and where along it.
+                        let tw = j % (1u + twigs);
+                        let onTwig = f32(j / (1u + twigs));
+                        let ofTwig = f32((perStem + twigs - tw) / (1u + twigs));
+                        var t = select(0.25, form.tFrom, tw == 0u) + select(0.73, 0.98 - form.tFrom, tw == 0u) * (onTwig + 0.5) / max(ofTwig, 1.0);
+                        var len = mix(form.leaf.x, form.leaf.y, u01(hj));
+                        if (paired) {
+                            // Leaflets in pairs along the frond, by its profile: longest a third of the way up (a fern) or
+                            // at its foot (bracken).
+                            let pair = (f32(j / 2u) + 0.5) / f32(perStem / 2u);
+                            t = 0.2 + 0.77 * pair;
+                            len = sTall * form.leaf.x * sin(3.14159 * (form.profile + (0.96 - form.profile) * pair)) * mix(0.85, 1.1, u01(hj));
+                        }
+                        if (form.arrange == 2u) { t = form.tFrom; }
+                        let wid = len * form.leafWidth;
+                        let lLean = mix(form.leafLean.x, form.leafLean.y, u01(pcg(hj + 1u)));
+                        var on = stem;
+                        if (tw != 0u) { on = floorSideTwig(stem, hs, tw, up, east, north).twig; }
+                        let pt = twigAt(on, t);
+                        let tangent = twigTangent(on, t);
+                        let flat = tangent - up * dot(tangent, up);
+                        let along = select(on.dir, normalize(flat), length(flat) > 1.0e-3);
+                        var out = normalize(cross(up, along) * side + along * form.forward);
+                        if (form.arrange == 2u) {
+                            // A whorl at the stem's top: leaves all round it, or one held out along a leaf stalk.
+                            let a = angle + (f32(j) + 0.5) * 6.2831853 / f32(perStem);
+                            out = select(cos(a) * east + sin(a) * north, along, perStem == 1u);
+                        }
+                        let leafAngle = atan2(dot(out, north), dot(out, east)) + (u01(pcg(hj + 2u)) - 0.5) * form.jitter;
+                        // Leaves thin out far off by their own rank (chooseBlade, rule 3); paired leaflets together.
+                        // A fern's leaflet is a pinna, its lobes painted on it (KIND.PINNA: shadeBlade floorCardFill).
+                        let pinna = form.pinnules > 0u;
+                        writeRecord(first + k, pt - origin, at, leafAngle, len, wid, lLean,
+                            select(0.5, f32(min(form.pinnules, 31u) | (2u << 5u)) / 255.0, pinna), select(${KIND.LEAF}u, ${KIND.PINNA}u, pinna),
+                            leafC * mix(0.88, 1.12, u01(pcg(hj + 3u))), u01(hj), leafC, 1.0, rank, tuftScale, n2.xy, r2, swayP, clump,
+                            leafRank, 6u);
+                        k++;
+                    }
+                    if (form.fruit == 3u && u01(pcg(hs + 60u)) < form.fruitChance * step3(0.02, 0.2, ecoHere.y)) {
+                        // A flower atop the stem (a meadow's flower: its head a disc, thinning far off as they do).
+                        writeRecord(first + k, stemRoot - origin, at, angle, sTall * 1.04, form.fruitSize, sLean * 0.5, 0.5, form.fruitKind,
+                            select(form.fruitC, form.fruitAlt, u01(pcg(h5 + 81u)) < form.fruitAltShare) * mix(0.9, 1.1, u01(pcg(hs + 61u))), u01(hs), leafC, 1.0, rank, tuftScale, n2.xy, r2, swayP, clump,
+                            u01(pcg(hs + 62u)), 4u);
+                        k++;
+                    }
+                }
+                if (form.fruit == 1u || form.fruit == 2u) {
+                    for (var b = 0u; b < fruits; b++) {
+                        let hbb = pcg(hb + (b + 7u) * 0x9E3779B9u);
+                        let atTips = form.fruit == 2u;
+                        let jitter = (vec3<f32>(u01(hbb), u01(pcg(hbb)), u01(pcg(hbb + 1u))) - 0.5) * select(0.06, 0.02, atTips);
+                        let pt = select(mix(place.rel, tipOf, mix(0.45, 0.85, u01(pcg(hbb + 2u)))), tipOf, atTips) + jitter;
+                        // Some still unripe (red), most ripe.
+                        let ripe = select(vec3<f32>(0.30, 0.03, 0.025), form.fruitC, u01(pcg(hbb + 4u)) < 0.8 || atTips);
+                        writeRecord(first + k, pt - origin, at, u01(hbb) * 6.2831853, 0.004, form.fruitSize, 0.0, 0.5, ${KIND.BERRY}u,
+                            ripe * mix(0.85, 1.15, u01(pcg(hbb + 3u))), u01(hbb), leafC, 1.0, rank, tuftScale, n2.xy, r2, swayP, clump, 0.0, 0u);
+                        k++;
+                    }
+                }
+            }
+            if (cardsWanted) {
+                // Each stem as one card along it, as wide as its leaves spread, painted with them (KIND.CARD): the plant
+                // keeps its outline of fronds, shoots or canes where its leaves are too small to draw one by one.
+                let code = floorCardCode(form);
+                for (var st = 0u; st < stems; st++) {
+                    let hs = pcg(h5 + (st + 1u) * 0x9E3779B9u);
+                    let fs = floorStem(form, hs, st, clumpTurn, tall, spread, place.rel, east, north);
+                    writeRecord(first + k, fs.root - origin, at, fs.angle, fs.tall, floorCardWidth(form, fs.tall), fs.lean, code, ${KIND.CARD}u,
+                        leafC, u01(hs), leafC, 1.0, rank, tuftScale, n2.xy, r2, swayP, clump, u01(pcg(hs + 70u)), 0u);
+                    k++;
+                }
+            }
+            continue;
+        }
+`;
+
 /** Compute: patches about the camera, then tufts in them. */
 /**
  * skip: for measuring only, parts left out (tools/perf/grass/scatterParts.mjs): tuft (all after the rank test), height
@@ -120,7 +499,9 @@ fn wave(t: f32, rate: f32, phase: f32) -> f32 {
  */
 /** fullSlant: the sine of the sight line's elevation at which blades stand at full density (densityAt). */
 /** ecology: the ecology field is bound (light under the canopy: core/world/ecology). */
-export function buildGrassComputeWGSL({ faceSizeMeters, biome, skip = {}, segments = LOD_SEGMENTS, fullSlant = 0.9, ecology = false, forestShadow = false }) {
+/** props: the ground layer's props scatter too (groundProps.wgsl.js propsMain; needs ecology). forestShadow: the forest's
+ * shadows are bound (core/renderer/forest/forestShadow.wgsl.js). */
+export function buildGrassComputeWGSL({ faceSizeMeters, biome, skip = {}, segments = LOD_SEGMENTS, fullSlant = 0.9, ecology = false, props = false, forestShadow = false }) {
     const L = lattices(faceSizeMeters);
     const W = GROUND_WIDE_LAYERS;
     const [b0, b1, b2] = LOD_CAPACITY;
@@ -152,7 +533,72 @@ ${buildTerrainLightWGSL(1, 6, 7)}
 @group(1) @binding(9) var grassGrain: texture_2d<f32>;
 @group(1) @binding(10) var grassPortraits: texture_2d_array<f32>;
 ${ecology ? `// The ecology field (core/world/ecology/ecologyField.wgsl.js): the forest's shade on the blades' light.
-${buildEcologyReadWGSL({ a: [1, 11], b: [1, 12], layers: [0, 11], withPatch: true, nearShadowCode: forestShadow ? buildForestShadowWGSL({frame:[1,13],map:[1,14],sampler:[1,15]}) : null })}` : ''}
+${buildEcologyReadWGSL({ a: [1, 11], b: [1, 12], layers: [0, 11], withPatch: true, nearShadowCode: forestShadow ? buildForestShadowWGSL({frame:[1,13],map:[1,14],sampler:[1,15]}) : null })}
+// What grows on a stand's floor under its canopy (ecology.json ground types: GrassPass.js floorCommunity): per stand
+// (its id, first entry, entries), per entry (FLOOR code, weight, light from, light to).
+struct FloorCommunity {
+    head: vec4<u32>,
+    stands: array<vec4<u32>, ${FLOOR_STANDS}>,
+    entries: array<vec4<f32>, ${FLOOR_ENTRIES}>,
+};
+@group(0) @binding(12) var<uniform> community: FloorCommunity;
+fn floorEntryWeight(e: vec4<f32>, light: f32) -> f32 {
+    return e.y * step3(e.z - 0.05, e.z + 0.05, light) * (1.0 - step3(e.w - 0.05, e.w + 0.05, light));
+}
+// The stand's ground plants' total weight in this light (the share of the sun the canopy lets through), and one of them
+// by u (0..1 of that total): (total, code).
+fn floorPick(stand: u32, light: f32, u: f32) -> vec2<f32> {
+    for (var s = 0u; s < community.head.x; s++) {
+        let st = community.stands[s];
+        if (st.x != stand) { continue; }
+        var total = 0.0;
+        for (var k = 0u; k < st.z; k++) { total += floorEntryWeight(community.entries[st.y + k], light); }
+        var pick = u * total;
+        for (var k = 0u; k < st.z; k++) {
+            let e = community.entries[st.y + k];
+            let w = floorEntryWeight(e, light);
+            if (pick < w) { return vec2<f32>(total, e.x); }
+            pick -= w;
+        }
+        return vec2<f32>(total, 0.0);
+    }
+    return vec2<f32>(0.0);
+}
+${FLOOR_OPEN_WGSL}
+// An open community's word (floorLayers.js floorOpenWord: its cover class + 1, where its habitat begins), or 0 for a
+// stand of trees.
+fn floorOpenClass(stand: u32) -> u32 {
+    for (var s = 0u; s < community.head.x; s++) {
+        if (community.stands[s].x == stand) { return community.stands[s].w; }
+    }
+    return 0u;
+}
+// The landscape's share of a cover class here (ecologyRegistry.js ECO_COVER_CLASSES: grass, forest, marsh, tundra,
+// snow, sand, rock): where an open community grows, it grows as much as its class holds.
+fn floorClassShare(g: Growth, open: u32) -> f32 {
+    switch (floorOpenClassOf(open)) {
+        case 1u: { return g.grass + g.dry + g.sparse; }
+        case 2u: { return g.forest; }
+        case 3u: { return g.marsh; }
+        case 4u: { return g.tundra; }
+        case 6u: { return g.sand; }
+        default: { return 0.0; }
+    }
+}
+// The most weight the stand's ground plants have in any light (all of them: a bound).
+fn floorMost(stand: u32) -> f32 {
+    for (var s = 0u; s < community.head.x; s++) {
+        let st = community.stands[s];
+        if (st.x != stand) { continue; }
+        var total = 0.0;
+        for (var k = 0u; k < st.z; k++) { total += community.entries[st.y + k].y; }
+        return total;
+    }
+    return 0.0;
+}
+// How far a place is its stand's floor, by the canopy's cover: wherever its trees stand at all (an open pine heath's
+// floor is the heath's between its crowns too).
+fn floorPresence(cover: f32) -> f32 { return step3(0.05, 0.3, cover); }` : ''}
 
 const CELLS: u32 = ${CELLS}u;
 const PATCH_LEVELS: u32 = ${PATCH_LEVELS}u;
@@ -227,7 +673,7 @@ fn vnoise(p: vec2<f32>, seed: u32) -> f32 {
 
 // What the ground is at a place, as the terrain draws it, reduced to what grows there.
 struct Growth {
-    grass: f32, dry: f32, forest: f32, tundra: f32, marsh: f32, sparse: f32,
+    grass: f32, dry: f32, forest: f32, tundra: f32, marsh: f32, sparse: f32, sand: f32,
     lush: f32, lively: f32, tall: f32, temp: f32, wet: f32, slope: f32, dryness: f32,
     tone: vec3<f32>,
 };
@@ -277,7 +723,8 @@ fn growthAt(layer: i32, local: vec2<f32>, q: vec2<f32>, elevation: f32) -> Growt
     g.forest = cover.forest * litter * open;
     g.tundra = cover.tundra * open;
     g.marsh = cover.marsh * (1.0 - peat) * open;
-    g.sparse = shortGrass * (bare + 0.35 * gravel) * open;` : `
+    g.sparse = shortGrass * (bare + 0.35 * gravel) * open;
+    g.sand = cover.sand * open;` : `
     // No landscape rules: grass where the ground is not steep, drier where the fields say so.
     g.temp = 0.55;
     g.wet = 0.5;
@@ -342,9 +789,23 @@ fn patchesMain(@builtin(global_invocation_id) id: vec3<u32>) {
     let slotOut = atomicAdd(&control[0], 1u);
     if (slotOut >= MAX_PATCHES) { return; }
     var land = landLightAt(frame.camera.xyz + rel, clampSampler);
-    ${ecology ? `// Under a forest (none until one is made, or the mock forest): its shade on the patch, at the blades' height.
-    land *= canopyLight(ecologyAtPatch(face, p, vec2<f32>(0.5 * sf)), dot(frame.up.xyz, frame.sunDir.xyz), 0.0);
-    ${forestShadow ? 'land.x *= nearShadowAt(rel);' : ''}` : ''}
+    var shelter = 1.0;
+    var gap = 1.0;
+    var crownT = 1.0;
+    ${ecology ? `// Under a forest (none until one is made, or the mock forest): its shade on the patch, at the blades' height, and
+    // its shelter from the wind (the air under a closed canopy moves at a fraction of the open wind's speed).
+    let patchEco = ecologyAtPatch(face, p, vec2<f32>(0.5 * sf));
+    let canopyPatch = canopyLight(patchEco, dot(frame.up.xyz, frame.sunDir.xyz), 0.0);
+    shelter = 1.0 - 0.75 * step3(0.1, 0.7, patchEco.cover);
+    // Its canopy's gap fraction and its crowns' transmission: each blade's sun fleck (canopyDapple, chooseBlade).
+    gap = canopyGap(patchEco);
+    crownT = canopyCrownTransmission(patchEco, dot(frame.up.xyz, frame.sunDir.xyz));
+    // Where the forest's cascades hold every tree (nearShadowCoverage), its own shadows, with their sun flecks, replace
+    // the canopy's broad light, and the blades' and props' dapple goes neutral (gap and transmission 1).
+    let nearCover = nearShadowCoverage(rel);
+    land *= vec2<f32>(mix(canopyPatch.x, nearShadowAt(rel), nearCover), canopyPatch.y);
+    gap = mix(gap, 1.0, nearCover);
+    crownT = mix(crownT, 1.0, nearCover);` : ''}
     let packedD = u32(d.x + 32768) | (u32(d.y + 32768) << 16u);
     let headY = slot | (u32(tile.y) << 4u) | (up << 8u) | (u32(tile.w) << 12u) | (u32(span) << 16u);
     let nearest = max(distance - reach, 0.0);
@@ -381,7 +842,7 @@ fn patchesMain(@builtin(global_invocation_id) id: vec3<u32>) {
     let ey = normalize(F.dv.xyz - sea.up * dot(sea.up, F.dv.xyz));
     let groundN = normalize(sea.up - ex * ((hx - h) / stepM) - ey * ((hy - h) / stepM));
     let tilt = vec2<f32>(dot(groundN, frame.east.xyz), dot(groundN, frame.north.xyz));
-    patches[slotOut * 4u + 3u] = vec4<u32>(pack2x16float(g.xy), pack2x16float(g.zw), pack2x16float(tilt), 0u);
+    patches[slotOut * 4u + 3u] = vec4<u32>(pack2x16float(g.xy), pack2x16float(g.zw), pack2x16float(tilt), pack4x8unorm(vec4<f32>(shelter, gap, sqrt(crownT), 0.0)));
     // Its entry in this frame's table. If last frame had it alike (the same tile, mesh and distance step, made for a
     // height step the camera has not risen past nor sunk two below), its tufts are carried over (copyMain); else they
     // are made (generateMain).
@@ -521,13 +982,24 @@ fn fieldLight(rel: vec3<f32>, distance: f32, groundN: vec3<f32>, farC: vec4<f32>
 // ground's far off. Band 3: not drawn.
 // out2: the ground's grass colour here (what a sub-pixel blade is mixed toward: shadeBlade).
 struct Chosen { band: u32, out0: vec4<u32>, out1: vec4<u32>, out2: vec4<u32> };
+// The share of a floor plant's leaves kept so far off (m), for leaves this long (m): all while one is 3.5 pixels long,
+// down to 3 in 10 (rule 3; generateMain makes no more than its patch's distance step can show).
+fn floorLeafShare(len: f32, distance: f32) -> f32 {
+    let pixels = floorPixels(len, distance);
+    return clamp(pixels * pixels / 12.25, 0.3, 1.0);
+}
+// Pixels a length (m) spans so far off (m), as the blades' distances are measured (frame.dist.w).
+fn floorPixels(len: f32, distance: f32) -> f32 { return len * ${n(0.6 / 0.011)} * frame.dist.w / max(distance, 0.01); }
+// How much of a floor plant's leaves show at this size in pixels; its cards show the rest (LEAF_FULL, LEAF_GONE).
+fn floorLeafFade(pixels: f32) -> f32 { return step3(${n(LEAF_GONE)}, ${n(LEAF_FULL)}, pixels); }
 fn chooseBlade(r0: vec4<u32>, r1: vec4<u32>, owner: u32) -> Chosen {
     var chosen = Chosen(3u, vec4<u32>(0u), vec4<u32>(0u), vec4<u32>(0u));
     let offset = vec3<f32>(unpack2x16float(r0.x), unpack2x16float(r0.y).x);
     let rel = bitcast<vec3<f32>>(patches[owner * 4u + 2u].xyz) + offset;
     let distance = length(rel);
     let shape = unpack4x8unorm(r0.z);
-    let tall = shape.y * MAX_H;
+    let tallShare = shape.y * shape.y;
+    let tall = tallShare * MAX_H;
     let rs = unpack2x16float(r1.z);
     // The sight line's elevation over the level (densityAt): the camera's height over the root.
     let elevation = saturate(-dot(rel, frame.up.xyz) / max(distance, 0.01));
@@ -543,9 +1015,30 @@ fn chooseBlade(r0: vec4<u32>, r1: vec4<u32>, owner: u32) -> Chosen {
     // distance, the blades narrowing as the stroke widens.
     let stroke = (kindFlags >> 7u) == 1u;
     let handOver = step3(${n(STROKE_FROM)} * frame.dist.w, ${n(STROKE_TO)} * frame.dist.w, distance);
-    let tuftBlade = !stroke && rule == 0u && (kind <= 4u || kind == ${KIND.LEAF}u);
+    // (A floor plant's leaves, stems and cards go by their own sizes on screen, below.)
+    let tuftBlade = !stroke && rule == 0u && (kind <= 4u || kind == ${KIND.LEAF}u || kind == ${KIND.BERRY}u);
     if (stroke) { keep = keep && handOver > 0.0; }
     if (tuftBlade) { keep = keep && handOver < 1.0; }
+    // A floor plant's leaf (rule 3): fewer and larger as they shrink on screen, by their own rank (v), so a plant keeps
+    // its cover with a third of its leaves (stochastic simplification). All of them while one is 3.5 pixels long.
+    var enlarge = 1.0;
+    // A floor plant's stems and twigs (generateMain makes them to STEMS_TO): narrowed out before, so none ends in a line.
+    var narrow = 1.0;
+    if (kind == ${KIND.STEM}u && !stroke) {
+        narrow = 1.0 - step3(${n(STEMS_TO * 0.55)} * frame.dist.w, ${n(STEMS_TO)} * frame.dist.w, distance);
+        keep = keep && narrow > 0.0;
+    }
+    if (rule == 3u) {
+        let share = floorLeafShare(tall, distance);
+        // Under LEAF_FULL pixels they go by their rank, as their stems' cards come (floorLeafFade).
+        keep = keep && v < share * floorLeafFade(floorPixels(tall, distance));
+        enlarge = inverseSqrt(share);
+    }
+    if (kind == ${KIND.CARD}u) {
+        // A stem's card: in as its leaves (about half its width long) go, out by its rank as it falls under a pixel.
+        let cardWidth = look.x * look.x * MAX_W;
+        keep = keep && v < (1.0 - floorLeafFade(floorPixels(0.5 * cardWidth, distance))) * step3(0.5, 1.2, floorPixels(cardWidth, distance));
+    }
     let handWidth = select(select(1.0, 1.0 - handOver, tuftBlade), handOver, stroke);
     // (Out over a long way, not in a line: thinner than a pixel they are drawn faint, mixed with the field: shadeBlade.)
     if (rule == 1u) { keep = keep && v < 1.0 - step3(frame.dist.x * 0.1, frame.dist.x * 0.35, distance); }
@@ -580,22 +1073,32 @@ fn chooseBlade(r0: vec4<u32>, r1: vec4<u32>, owner: u32) -> Chosen {
             * (1.0 - 0.8 * step3(10.0, 35.0, distance));
         let combTurn = (place.x - 0.5) * 2.2;
         let prevailing = frame.wind.xy * cos(combTurn) + vec2<f32>(-frame.wind.y, frame.wind.x) * sin(combTurn);
-        let bend = frame.wind.xy * push + vec2<f32>(-frame.wind.y, frame.wind.x) * sway + prevailing * (0.12 + 0.35 * place.y);
+        // Less of it all under a forest's canopy (the patch's shelter, patchesMain).
+        let canopy = unpack4x8unorm(gusts.w);
+        // The patch's sun and sky under its canopy; the sun as this blade's fleck of it (canopyDapple), about its mean.
+        var land = unpack2x16unorm(patches[owner * 4u + 1u].y);
+        ${ecology ? `if (canopy.y < 0.999) {
+            let crownT = canopy.z * canopy.z;
+            let mean = canopy.y + (1.0 - canopy.y) * crownT;
+            let dir = normalize(frame.camera.xyz + rel);
+            land.x = saturate(land.x / max(mean, 1.0e-3) * canopyDappleFar(canopy.y, crownT, dir, frame.up.w, frame.sunDir.xyz, distance));
+        }` : ''}
+        let bend = (frame.wind.xy * push + vec2<f32>(-frame.wind.y, frame.wind.x) * sway + prevailing * (0.12 + 0.35 * place.y)) * canopy.x;
         // (Not for the teacher, frame.cache.w: the field as it is, drawn dense and zoomed in: tools/perf/grass/grassRig.js.)
-        let farness = select(0.0, step3(frame.dist.x * 0.3, frame.dist.x * 0.85, distance), (kind <= 2u || kind == ${KIND.LEAF}u) && frame.cache.w == 0u);
+        let farness = select(0.0, step3(frame.dist.x * 0.3, frame.dist.x * 0.85, distance), (kind <= 2u || kind == ${KIND.LEAF}u || kind == ${KIND.CARD}u || kind == ${KIND.PINNA}u) && frame.cache.w == 0u);
         // Facing (8 bits, as kept), height grown in (12), the ground's tilt east and north (6 each).
         let tilt = clamp(unpack2x16float(patches[owner * 4u + 3u].z), vec2<f32>(-0.95), vec2<f32>(0.95));
-        let packedShape = u32(round(shape.x * 255.0)) | (u32(round(saturate(shape.y * fadeIn) * 4095.0)) << 8u)
+        let packedShape = u32(round(shape.x * 255.0)) | (u32(round(saturate(tallShare * fadeIn * enlarge) * 4095.0)) << 8u)
             | (u32(round((tilt.x * 0.5 + 0.5) * 63.0)) << 20u) | (u32(round((tilt.y * 0.5 + 0.5) * 63.0)) << 26u);
         chosen.out0 = vec4<u32>(bitcast<vec3<u32>>(rel), packedShape);
-        chosen.out1 = vec4<u32>(pack2x16float(bend), pack4x8unorm(vec4<f32>(look.x * mix(0.5, 1.0, fadeIn) * handWidth, look.yz,
+        chosen.out1 = vec4<u32>(pack2x16float(bend), pack4x8unorm(vec4<f32>(sqrt(saturate(look.x * look.x * mix(0.5, 1.0, fadeIn) * handWidth * enlarge * narrow)), look.yz,
             f32(kind | select(0u, 16u, stroke)) / 255.0)),
             pack4x8unorm(vec4<f32>(mix(near.rgb, farC.rgb, farness), near.a)),
-            pack4x8unorm(vec4<f32>(unpack2x16unorm(patches[owner * 4u + 1u].y), place.z, farC.a)));
+            pack4x8unorm(vec4<f32>(land, place.z, farC.a)));
         // The field about the blade as the ground past the blades lights it (terrainPass.wgsl.js): what the blade is
         // mixed toward as it covers less than it is drawn (shadeBlade). Once per blade here: it changes little over one.
         let groundN = normalize(tilt.x * frame.east.xyz + tilt.y * frame.north.xyz + sqrt(max(1.0 - dot(tilt, tilt), 0.0)) * frame.up.xyz);
-        let bg = fieldLight(rel, distance, groundN, farC, unpack2x16unorm(patches[owner * 4u + 1u].y));
+        let bg = fieldLight(rel, distance, groundN, farC, land);
         chosen.out2 = vec4<u32>(pack2x16float(bg.rg), pack2x16float(vec2<f32>(bg.b, 0.0)), 0u, 0u);
     }
     return chosen;
@@ -742,20 +1245,28 @@ fn writeRecord(index: u32, offset: vec3<f32>, slot: u32, facing: f32, tall: f32,
                rate: f32, phase: f32, clump: f32, v: f32, flags: u32) {
     let at = (frame.cache.x * STORE_CAP + index) * 2u;
     store[at] = vec4<u32>(pack2x16float(offset.xy), (pack2x16float(vec2<f32>(offset.z, 0.0)) & 0xFFFFu) | (slot << 16u),
-        pack4x8unorm(vec4<f32>(fract(facing / 6.2831853), saturate(tall / MAX_H), rate, phase)),
-        pack4x8unorm(vec4<f32>(saturate(width / MAX_W), lean, crowd, f32(kind | (flags << 4u)) / 255.0)));
+        // Height as its square root (decoded in chooseBlade): leaves of 2 cm and blades of 1.5 m both keep their size.
+        pack4x8unorm(vec4<f32>(fract(facing / 6.2831853), sqrt(saturate(tall / MAX_H)), rate, phase)),
+        // Width as its square root too: blades of 2 mm and leaves of 30 cm both keep their size.
+        pack4x8unorm(vec4<f32>(sqrt(saturate(width / MAX_W)), lean, crowd, f32(kind | (flags << 4u)) / 255.0)));
     store[at + 1u] = vec4<u32>(pack4x8unorm(vec4<f32>(sqrt(saturate(albedo / 0.8)), seed)),
         pack4x8unorm(vec4<f32>(sqrt(saturate(far / 0.8)), grassy)), pack2x16float(vec2<f32>(rank, scale)),
         pack4x8unorm(vec4<f32>(comb, clump, saturate(v))));
 }
+${ecology ? FLOOR_TWIG_WGSL : ''}
 
 // A patch's corners: the ground's rules, the height, and the noises that change over metres, worked out once per patch
 // for its tufts to take between (about 7 in 8 lattice points that pass the first test are no tuft in the end).
-struct Corner { grow: Growth, height: f32, n0: vec4<f32>, n1: vec4<f32>, n2: vec4<f32> };
+struct Corner { grow: Growth, height: f32, n0: vec4<f32>, n1: vec4<f32>, n2: vec4<f32>, eco: vec4<f32> };
 var<workgroup> corners: array<Corner, 4>;
+// The stand at the block's middle (categorical: not between corners), and its floor plants' most weight.
+var<workgroup> blockStand: u32;
+var<workgroup> blockFloor: f32;
+// The block's stand's open cover class + 1, or 0 for a stand of trees (floorOpenClass).
+var<workgroup> blockOpen: u32;
 fn mixGrowth(a: Growth, b: Growth, t: f32) -> Growth {
     return Growth(mix(a.grass, b.grass, t), mix(a.dry, b.dry, t), mix(a.forest, b.forest, t), mix(a.tundra, b.tundra, t),
-        mix(a.marsh, b.marsh, t), mix(a.sparse, b.sparse, t), mix(a.lush, b.lush, t), mix(a.lively, b.lively, t),
+        mix(a.marsh, b.marsh, t), mix(a.sparse, b.sparse, t), mix(a.sand, b.sand, t), mix(a.lush, b.lush, t), mix(a.lively, b.lively, t),
         mix(a.tall, b.tall, t), mix(a.temp, b.temp, t), mix(a.wet, b.wet, t), mix(a.slope, b.slope, t), mix(a.dryness, b.dryness, t),
         mix(a.tone, b.tone, t));
 }
@@ -823,16 +1334,33 @@ fn generateMain(@builtin(workgroup_id) group: vec3<u32>, @builtin(local_invocati
         let localC = part + groundInTile(P, shift, cf) * partScale;
         let hC = groundHeightAt(layer, localC);
         let qC = (vec2<f32>(P) + cf) * metres;
-        corners[thread] = Corner(${skip.growth ? 'Growth(1.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.5, 0.5, 0.3, 0.55, 0.5, 0.05, 0.0, vec3<f32>(1.0))' : 'growthAt(layer, localC, qC, hC)'}, hC,
+        corners[thread] = Corner(${skip.growth ? 'Growth(1.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.5, 0.5, 0.3, 0.55, 0.5, 0.05, 0.0, vec3<f32>(1.0))' : 'growthAt(layer, localC, qC, hC)'}, hC,
             // (Hue, straw and shade patches by the field's noise, as the ground's: grassField.wgsl.js.)
             vec4<f32>(vnoise(qC / 8.5, 51u), fieldNoise(qC / 4.2 + 7.3, 53u), fieldNoise(qC / 6.1 + 3.1, 57u), vnoise(qC / 11.0 + 5.7, 61u)),
             vec4<f32>(vnoise(qC / 7.0, 23u), vnoise(qC / 2.3, 29u), vnoise(qC / 4.5, 59u), fieldNoise(qC / 3.2, 63u)),
             // (z, w unused: the gusts are the shared wind's, at the patch's corners.)
-            vec4<f32>(vnoise(qC / 19.0, 31u), vnoise(qC / 13.0, 37u), 0.0, 0.0));
+            vec4<f32>(vnoise(qC / 19.0, 31u), vnoise(qC / 13.0, 37u), 0.0, 0.0),
+            // Under a forest (the ecology field, realized): its cover, and the sun's share through it at noon (a place's
+            // light for what grows, not the hour's).
+            ${ecology ? `vec4<f32>(0.0)); {
+            let e = ecologyAtPatch(face, P + vec2<u32>(cf), vec2<f32>(0.0));
+            corners[thread].eco = vec4<f32>(e.cover, canopyTransmission(e, 1.0), 0.0, 0.0);
+        }
+        if (thread == 0u) {
+            let e = ecologyAtPatch(face, P, vec2<f32>(0.5 * sf));
+            // A stand of trees where its canopy covers; an open community wherever it is realized.
+            blockStand = select(0u, e.stand, e.status != ECO_UNKNOWN && e.stand != 0u);
+            blockOpen = floorOpenClass(blockStand);
+            if (blockOpen == 0u && e.cover <= 0.0) { blockStand = 0u; }
+            blockFloor = select(0.0, min(floorMost(blockStand), ${n(FLOOR_MOST)}), blockStand != 0u);
+        }` : `vec4<f32>(0.0, 1.0, 0.0, 0.0));
+        if (thread == 0u) { blockStand = 0u; blockFloor = 0.0; blockOpen = 0u; }`}
     }
     workgroupBarrier();
     // Most tufts a lattice point can hold here, over density: the first test, before anything is read for a point.
-    let bound = tuftsBound();
+    // (Under a forest the stand's floor plants too, as much as the canopy covers: the fewest parts a plant has, 2.5.)
+    let coverMost = max(max(corners[0].eco.x, corners[1].eco.x), max(corners[2].eco.x, corners[3].eco.x));
+    let bound = max(tuftsBound(), ${ecology ? 'select(floorPresence(coverMost), 1.0, blockOpen != 0u)' : '0.0'} * blockFloor * 1.6 * 1.9 / 2.5);
     // The camera's height over the patch its tufts are made for (the top of a step over it: patchesMain), from the
     // middle of its corners; and the most the ground falls below that across it.
     let madeStep = (more.z >> 8u) & 31u;
@@ -892,14 +1420,41 @@ fn generateMain(@builtin(workgroup_id) group: vec3<u32>, @builtin(local_invocati
             grow.grass *= dryLand; grow.dry *= dryLand; grow.forest *= dryLand; grow.tundra *= dryLand; grow.marsh *= dryLand; grow.sparse *= dryLand;
         }
         var w = kindWeights(grow);
-        let total = w[0] + w[1] + w[2] + w[3] + w[4];
-        if (total < 0.02) { continue; }
-
-        // Which kind this tuft is: drawn in proportion to what grows here.
+        let openTotal = w[0] + w[1] + w[2] + w[3] + w[4];
+        // Under a forest (the ecology field, realized), the stand's own floor plants (ecology.json ground types) in place
+        // of the landscape's grass wherever its trees stand (floorPresence), by the light that reaches the floor.
+        let ecoHere = between(corners[0].eco, corners[1].eco, corners[2].eco, corners[3].eco, fc);
+        // (An open community, a heath or a desert's scrub, as much as the landscape holds of its cover class, where it
+        // lists any plants: an empty one leaves the landscape's own grass.)
+        let floorHere = ${ecology ? `select(floorPresence(select(0.0, ecoHere.x, blockStand != 0u)),
+            floorFrom(blockOpen, floorClassShare(grow, blockOpen)) * select(0.0, 1.0, blockFloor > 0.0), blockOpen != 0u)` : '0.0'};
         let h3v = pcg(h2);
+        // Which floor plant: by noise a few metres across, so each grows in patches as clonal plants do (a carpet of
+        // anemones, a stand of bracken), mixed a little at their edges.
+        ${ecology ? `let floorU = fract(1.7 * n1.y + 1.3 * n0.x + 0.9 * n0.w + 0.12 * u01(pcg(h3v + 101u)));
+        let floorChoice = floorPick(blockStand, ecoHere.y, floorU);` : 'let floorChoice = vec2<f32>(0.0);'}
+        // The community's weights are shares: however many kinds it lists, the floor grows about as densely (FLOOR_MOST).
+        let underTotal = floorHere * min(floorChoice.x, ${n(FLOOR_MOST)});
+        // The landscape's own grass gives way to the stand's floor (a spruce stand's holds next to none of it).
+        let openShare = 1.0 - floorHere;
+        let total = openTotal * openShare + underTotal;
+        if (total < 0.02) { continue; }
+        // A floor plant (its FLOOR code), or a kind of the landscape's grass: drawn in proportion to what grows here.
+        var floorCode = 0u;
         var pick = u01(h3v) * total;
         var kind = 4u;
-        for (var i = 0u; i < 4u; i++) { if (pick < w[i]) { kind = i; break; } pick -= w[i]; }
+        if (pick >= openTotal * openShare) {
+            floorCode = u32(floorChoice.y + 0.5);
+            kind = 2u;
+            // (Grasses of a community grow as the landscape's kinds: reeds, sedges as tundra grass, dune grass as dry.)
+            if (floorCode == ${FLOOR.UNDERSTORY}u) { kind = 0u; }
+            if (floorCode == ${FLOOR.REED}u) { kind = 4u; }
+            if (floorCode == ${FLOOR.SEDGE}u) { kind = 3u; }
+            if (floorCode == ${FLOOR.DUNE_GRASS}u) { kind = 1u; }
+        } else {
+            pick /= max(openShare, 1.0e-4);
+            for (var i = 0u; i < 4u; i++) { if (pick < w[i]) { kind = i; break; } pick -= w[i]; }
+        }
 
         // Clumps (Voronoi, about 0.6 m): height, facing and colour shared, blades drawn toward the middle.
         let cq = q * ${skip.clump ? '0.0' : '1.7'};
@@ -947,14 +1502,43 @@ fn generateMain(@builtin(workgroup_id) group: vec3<u32>, @builtin(local_invocati
         let hueZone = step3(0.25, 0.75, n0.y);
         let strawZone = step3(0.45, 0.9, n0.z);
         tall *= mix(0.7, 1.12, sqrt(r)) * mix(0.75, 1.25, clump) * mix(0.75, 1.3, zone) * (1.0 - 0.5 * step3(0.15, 0.35, grow.slope));
+        // The forest floor's plants built from parts (FLOOR_PLANT_WGSL, floorForm): dwarf shrubs (bilberry knee-high in
+        // spruce, lingonberry low in pine), ferns and bracken, wood anemone and bramble under broadleaves, aroids and young
+        // palms in a rainforest. Broadleaf understory grows as forbs, forest grass as woodland grass. perTuft: about the
+        // records a plant makes, against blades a tuft has: the plants a square metre holds follow from it.
+        let builtPlant = floorCode >= ${FLOOR.BILBERRY}u && floorCode != ${FLOOR.UNDERSTORY}u && floorCode != ${FLOOR.FOREST_GRASS}u
+            && floorCode != ${FLOOR.REED}u && floorCode != ${FLOOR.SEDGE}u && floorCode != ${FLOOR.DUNE_GRASS}u;
+        let lushTall = 0.5 * lushness + 0.5 * r3;
+        switch (floorCode) {
+            case ${FLOOR.BILBERRY}u: { tall = mix(0.16, 0.32, lushTall); perTuft = 18.0; spread = 0.07; }
+            case ${FLOOR.LINGONBERRY}u: { tall = mix(0.08, 0.17, r3); perTuft = 36.0; spread = 0.05; }
+            case ${FLOOR.FERN}u: { tall = mix(0.4, 0.8, lushTall); perTuft = 560.0; spread = 0.04; }
+            case ${FLOOR.BRACKEN}u: { tall = mix(0.7, 1.3, lushTall); perTuft = 600.0; spread = 0.1; }
+            case ${FLOOR.ANEMONE}u: { tall = mix(0.1, 0.2, r3); perTuft = 13.0; spread = 0.03; }
+            case ${FLOOR.BRAMBLE}u: { tall = mix(0.5, 1.0, lushTall); perTuft = 160.0; spread = 0.1; }
+            case ${FLOOR.AROID}u: { tall = mix(0.35, 0.8, lushTall); perTuft = 70.0; spread = 0.06; }
+            case ${FLOOR.PALMLET}u: { tall = mix(0.6, 1.4, lushTall); perTuft = 700.0; spread = 0.05; }
+            case ${FLOOR.BLUEBELL}u: { tall = mix(0.25, 0.4, r3); perTuft = 8.0; spread = 0.04; }
+            case ${FLOOR.IVY}u: { tall = mix(0.15, 0.3, r3); perTuft = 36.0; spread = 0.1; }
+            case ${FLOOR.SEEDLING}u: { tall = mix(0.25, 0.6, lushTall); perTuft = 10.0; spread = 0.02; }
+            case ${FLOOR.COTTONGRASS}u: { tall = mix(0.3, 0.5, r3); perTuft = 18.0; spread = 0.04; }
+            case ${FLOOR.MARIGOLD}u: { tall = mix(0.15, 0.3, r3); perTuft = 14.0; spread = 0.05; }
+            case ${FLOOR.CATTAIL}u: { tall = mix(1.2, 2.0, lushTall); perTuft = 10.0; spread = 0.06; }
+            case ${FLOOR.SAGEBRUSH}u: { tall = mix(0.4, 1.0, r3); perTuft = 70.0; spread = 0.12; }
+            case ${FLOOR.CREOSOTE}u: { tall = mix(0.6, 1.5, r3); perTuft = 60.0; spread = 0.15; }
+            case ${FLOOR.AGAVE}u: { tall = mix(0.4, 0.9, r3); perTuft = 12.0; spread = 0.02; }
+            case ${FLOOR.DESERT_FLOWER}u: { tall = mix(0.1, 0.3, r3); perTuft = 8.0; spread = 0.03; }
+            default: {}
+        }
         // Low broadleaf plants among the grass of a meadow (plantain, clover, young dock): a rosette of a few wide leaves
-        // that lie out low. They give the field a lower, darker body of other shapes.
-        let forb = kind == 0u && u01(pcg(h2 + 77u)) < 0.16 * step3(0.25, 0.6, grow.wet) * mix(0.6, 1.4, grow.lively);
+        // that lie out low. They give the field a lower, darker body of other shapes. On a forest's floor, its understory.
+        let forb = (kind == 0u && u01(pcg(h2 + 77u)) < 0.16 * step3(0.25, 0.6, grow.wet) * mix(0.6, 1.4, grow.lively))
+            || floorCode == ${FLOOR.UNDERSTORY}u;
         if (forb) { tall = mix(0.08, 0.17, r3); perTuft = 4.0; spread = 0.015; arch = 0.9; width = mix(0.024, 0.04, r3); }
         // Fewer tufts where grass is tall (it hides the ground sooner), more where short.
         let byHeight = clamp(0.35 / max(tall, 0.05), 0.5, 1.6);
-        // Bunchgrass and thin grass gather in clumps with gaps between; a meadow stays even.
-        let gather = select(1.0 - total, 0.8, kind == 1u || kind == 3u);
+        // Bunchgrass and thin grass gather in clumps with gaps between; a meadow stays even; floor plants in patches.
+        let gather = select(select(1.0 - total, 0.8, kind == 1u || kind == 3u), 0.6, builtPlant);
         let clumpy = mix(1.0, mix(0.25, 1.9, clump * clump), saturate(gather));
         // Tufts a lattice point holds per blade per square metre: as drawn, times the density at the distance.
         let tuftScale = cellArea * total * byHeight * clumpy / perTuft;
@@ -962,20 +1546,23 @@ fn generateMain(@builtin(workgroup_id) group: vec3<u32>, @builtin(local_invocati
         if (rank >= tufts) { continue; }
         let height = ${skip.height ? 'groundHeightAt(layer, local)' : 'groundDrawnHeight(layer, ancestor, part, lod, drawn)'};
         let place = groundPlace(F, vec2<f32>(d) + f, height - 0.03);
+        ${ecology ? FLOOR_PLANT_WGSL : ''}
         // Tufts thin out with distance by their rank: one just kept grows out of the ground, so none pops.
         let count = clamp(u32(ceil(perTuft * mix(0.6, 1.4, r2))), 1u, 12u);
 
         // Seed heads stand out of tall and dry tufts; flowers in patches a few metres wide, where the meadow is lively.
         // Rusty dock and sorrel in patches a few metres wide.
-        let dockPatch = step3(0.62, 0.85, n0.w) * step3(0.3, 0.6, grow.wet) * select(0.0, 1.0, kind == 0u);
+        // (The open ground's: not a forest floor's understory or grass, which take their kinds' shapes alone.)
+        let openGround = select(0.0, 1.0, floorCode == 0u);
+        let dockPatch = step3(0.62, 0.85, n0.w) * step3(0.3, 0.6, grow.wet) * select(0.0, 1.0, kind == 0u) * openGround;
         // A tuft is about a 70th of a square metre close by: a plant or two per square metre where dock grows.
         let dock = u01(pcg(h5 + 31u)) < 0.025 * dockPatch;
-        let seedChance = (0.12 + 0.5 * grow.tall + 0.3 * zone) * select(0.4, 1.0, kind == 1u || kind == 0u) * step3(0.18, 0.4, tall);
+        let seedChance = (0.12 + 0.5 * grow.tall + 0.3 * zone) * select(0.4, 1.0, kind == 1u || kind == 0u) * step3(0.18, 0.4, tall) * openGround;
         let seedU = u01(pcg(h5 + 9u));
         let seeds = select(0u, 1u, dock || (seedU < seedChance && step3(frame.dist.x * 0.1, frame.dist.x * 0.35, reachD) < 1.0));
         let seedV = select(seedU / max(seedChance, 1.0e-6), 0.0, dock);
         let flowerPatch = n1.x * 0.65 + n1.y * 0.35;
-        let meadow = step3(0.35, 0.75, grow.lively) * step3(0.25, 0.5, grow.wet) * select(0.25, 1.0, kind == 0u) * select(1.0, 0.0, kind >= 3u);
+        let meadow = step3(0.35, 0.75, grow.lively) * step3(0.25, 0.5, grow.wet) * select(0.25, 1.0, kind == 0u) * select(1.0, 0.0, kind >= 3u) * openGround;
         let blossomShare = meadow * step3(0.48, 0.78, flowerPatch);
         // Seed heads stop where they are under a pixel; flowers go on further, fewer and as dots of colour (their heads
         // are widened to a pixel below), thinning out to the blades' end: patches of colour stay in the far meadow.
@@ -1118,7 +1705,7 @@ fn generateMain(@builtin(workgroup_id) group: vec3<u32>, @builtin(local_invocati
             // colour with their share of straw; thinned and lit as they are.
             let strokeKind = select(kind, ${KIND.LEAF}u, forb);
             let strokeTall = tall * select(0.75, 0.9, forb);
-            let strokeWidth = min(${n(TUFT_FILL)} * f32(count) * width, MAX_W);
+            let strokeWidth = min(${n(TUFT_FILL)} * f32(count) * width, ${n(TUFT_STROKE_MOST)});
             let strokeColor = mix(base, straw, deadShare);
             let farStroke = canopy * ${n(GRASS_CANOPY.gain)} * grainHere * fieldHere;
             writeRecord(first + records - 1u, place.rel - origin, at, clumpTurn, strokeTall, strokeWidth, saturate(arch * 0.25), crowd,
@@ -1152,6 +1739,7 @@ fn finishMain() {
     // This half's blades, for the next frame to carry over.
     atomicStore(&control[CTRL_PERSIST + frame.cache.x], min(atomicLoad(&control[CTRL_STORE]), STORE_CAP));
 }
+${props && ecology ? buildPropsComputeWGSL({ biome: !!biome }) : ''}
 `;
 }
 
@@ -1186,6 +1774,18 @@ struct Out {
     @location(5) @interpolate(flat) ground: vec2<u32>,
 };
 
+// A floor plant's card's width along it (t 0..1), by its outline (floorCardCode): a stalk, then its leaves' spread.
+fn floorCardProfile(t: f32, outline: u32) -> f32 {
+    let along = saturate((t - 0.12) / 0.86);
+    let stalk = smoothstep(0.06, 0.16, t);
+    switch (outline) {
+        case 0u: { return stalk * pow(sin(3.14159 * (0.22 + 0.74 * along)), 0.8); }   // a fern's: widest a third up
+        case 1u: { return stalk * pow(sin(3.14159 * (0.45 + 0.51 * along)), 0.8); }   // bracken's: widest at its foot
+        case 3u: { return stalk * pow(sin(3.14159 * (0.30 + 0.66 * along)), 0.8); }   // a palm's
+        default: { return pow(sin(3.14159 * clamp(t * 0.9 + 0.05, 0.0, 1.0)), 0.7) * smoothstep(0.0, 0.2, t); }   // a shoot's, a cane's
+    }
+}
+
 @vertex
 fn vsMain(@builtin(vertex_index) corner: u32, @builtin(instance_index) group: u32) -> Out {
     // ${BLADES_PER_INSTANCE} blades an instance (BLADES_PER_INSTANCE): which blade, and which vertex of its strip.
@@ -1217,7 +1817,7 @@ fn vsMain(@builtin(vertex_index) corner: u32, @builtin(instance_index) group: u3
     // A tuft drawn as one stroke past where its blades are under a pixel (chooseBlade: kind + 16).
     let kindFlag = u32(look.w * 255.0 + 0.5);
     let kind = kindFlag & 15u;
-    let stroke = kindFlag >= 16u;
+    let stroke = (kindFlag & 16u) != 0u;
     let up = frame.up.xyz;
     let east = frame.east.xyz;
     let north = frame.north.xyz;
@@ -1246,12 +1846,12 @@ fn vsMain(@builtin(vertex_index) corner: u32, @builtin(instance_index) group: u3
     // a field drawn zoomed in and boxed down, grassRig.js zoomTruth: drawn whole, thin blades carried twice its
     // contrast at 20-90 m, and the line where they gave out was the field's edge).
     let baseOpen = sqrt(max(1.0 - dot(across, toEye) * dot(across, toEye), 0.0));
-    let basePixels = look.x * MAX_W * mix(0.3, 1.0, edgeFade) * thick * 0.8 * max(baseOpen, 0.25) / (max(distance, 0.05) * frame.ambient.w);
+    let basePixels = look.x * look.x * MAX_W * mix(0.3, 1.0, edgeFade) * thick * 0.8 * max(baseOpen, 0.25) / (max(distance, 0.05) * frame.ambient.w);
     let coverage = saturate(basePixels / max(frame.lod.z, 1.0e-3));
     // Each blade's own flutter on top of its tuft's sway.
     let flutter = 0.012 * frame.wind.w / 0.045 * wave(time, 3.0 + 2.0 * seed, seed * 40.0) * (1.0 - smoothstep(6.0, 25.0, distance));
     // Flower stems and spikes are stiffer than blades.
-    let stiff = select(1.0, 0.45, kind >= 5u && kind != ${KIND.LEAF}u);
+    let stiff = select(1.0, 0.45, kind >= 5u && kind != ${KIND.LEAF}u && kind != ${KIND.PINNA}u);
     let windV = (bend.x * east + bend.y * north + across * flutter) * stiff;
     // A quadratic curve of about the blade's length (AMD's (2 L0 + L1) / 3): bending lowers the tip.
     var tip = up * (1.0 - 0.55 * lean * lean) + fdir * (lean * 1.05) + windV;
@@ -1262,7 +1862,8 @@ fn vsMain(@builtin(vertex_index) corner: u32, @builtin(instance_index) group: u3
 
     // Rows: blades taper; seed heads and spike flowers are a stem with a head over its top part; a flower's last two
     // rows are its head, turned to the camera.
-    let flowerDisc = kind == 6u;
+    // A berry is drawn as a flower's head, on no stem (its height is a few millimetres).
+    let flowerDisc = kind == 6u || kind == ${KIND.BERRY}u;
     let spiky = kind == 5u || kind == 7u;
     var t = f32(level) / f32(segments);
     // A flower's stem ends three rows before the strip does (one before in the coarsest band): its head is those rows.
@@ -1271,7 +1872,7 @@ fn vsMain(@builtin(vertex_index) corner: u32, @builtin(instance_index) group: u3
     let s = 1.0 - t;
     var p = root + tall * (2.0 * s * t * ctrl + t * t * tip);
     let dp = normalize(2.0 * s * ctrl + 2.0 * t * (tip - ctrl) + up * 1.0e-4);
-    var width = look.x * MAX_W * mix(0.3, 1.0, edgeFade) * thick;
+    var width = look.x * look.x * MAX_W * mix(0.3, 1.0, edgeFade) * thick;
     var side = across;
     var flower = 0.0;
     var headCover = 1.0;
@@ -1309,7 +1910,12 @@ fn vsMain(@builtin(vertex_index) corner: u32, @builtin(instance_index) group: u3
     } else if (stroke) {
         // A tuft from the side: narrower at its foot, widest about its middle where the blades arch out, to the tips.
         width *= (0.6 + 0.4 * sin(3.14159 * t)) * (1.0 - t * t * t);
-    } else if (kind == ${KIND.LEAF}u) {
+    } else if (kind == ${KIND.CARD}u) {
+        width *= floorCardProfile(t, u32(look.z * 255.0 + 0.5) >> 5u);
+    } else if (kind == ${KIND.STEM}u) {
+        // A woody stem or a fern's stalk: a little narrower to its tip.
+        width *= 1.0 - 0.5 * t;
+    } else if (kind == ${KIND.LEAF}u || kind == ${KIND.PINNA}u) {
         // A leaf: narrow at its stalk, widest past its middle, to a point.
         width *= pow(sin(3.14159 * clamp(t * 0.92 + 0.06, 0.0, 1.0)), 0.75) * smoothstep(0.0, 0.25, t);
     } else {
@@ -1345,15 +1951,38 @@ fn vsMain(@builtin(vertex_index) corner: u32, @builtin(instance_index) group: u3
     // A pixel point-sampled shows a part 1-2 pixels wide whole, where the field filtered over the pixel (zoomed in and
     // boxed down: grassRig.js zoomTruth) shows it mixed with what lies beside it: thin pale straw, seed stems and tips
     // stood as bright speckle. Its width in pixels as it truly is, over 1.6, is how much of its own it shows.
-    out.along = vec4<f32>(select(t, 1.0, flowerDisc && flower > 0.5), flower, select(vec2<f32>(saturate(pixels / 1.6), 0.0), petal, flowerDisc));
+    // (A card's: across it, -1 to 1, for its leaves' pattern.)
+    out.along = vec4<f32>(select(t, 1.0, flowerDisc && flower > 0.5), flower,
+        select(vec2<f32>(saturate(pixels / 1.6), select(0.0, sideSign, kind == ${KIND.CARD}u || kind == ${KIND.LEAF}u || kind == ${KIND.PINNA}u)), petal, flowerDisc));
     out.look = vec4<u32>(b.z, b.w, b.y, pack4x8unorm(vec4<f32>(coverage, groundTilt, headCover)));
     out.ground = groundColour;
-    ${perVertex ? 'out.shaded = shadeBlade(out);' : ''}
+    ${perVertex ? 'out.shaded = shadeBlade(out, 1.0);' : ''}
     return out;
 }
 
-// A blade's light at a point of it (per pixel near; per vertex in the far bands: perVertex).
-fn shadeBlade(in: Out) -> vec3<f32> {
+// A floor plant's card painted with its leaves: pairs of leaflets out from its middle, slanting forward, the floor in
+// their shade between them; faded to its mean as they fall under a pixel (blur: leaflets a pixel spans, fsMain).
+fn floorCardFill(t: f32, across: f32, crowd: f32, alongBlur: f32) -> f32 {
+    let pairs = f32(max(u32(crowd * 255.0 + 0.5) & 31u, 1u));
+    let blur = alongBlur * pairs;
+    let u = abs(across);
+    let leaflet = 1.0 - smoothstep(0.26, 0.42, abs(fract(t * pairs - u * 0.7) - 0.5));
+    let rachis = 1.0 - smoothstep(0.05, 0.12, u);
+    let fill = max(leaflet * (1.0 - smoothstep(0.75, 1.0, u)), rachis);
+    return mix(0.3, 1.0, mix(fill, 0.58, smoothstep(0.35, 0.9, blur)));
+}
+
+// A leaf's veins: a paler midrib and side veins slanting out to its edge, faded as they fall under a pixel.
+fn leafVeins(t: f32, across: f32, alongBlur: f32) -> f32 {
+    let u = abs(across);
+    let midrib = 1.0 - smoothstep(0.03, 0.09, u);
+    let side = (1.0 - smoothstep(0.1, 0.22, abs(fract(t * 7.0 - u * 1.3) - 0.5))) * (1.0 - midrib) * (1.0 - u);
+    return mix(1.0 + 0.22 * midrib + 0.1 * side, 1.04, smoothstep(0.3, 0.9, alongBlur * 7.0));
+}
+
+// A blade's light at a point of it (per pixel near; per vertex in the far bands: perVertex). alongBlur: how much of its
+// length a pixel spans (its painted leaflets, lobes and veins fade by it).
+fn shadeBlade(in: Out, alongBlur: f32) -> vec3<f32> {
     let c4 = unpack4x8unorm(in.look.x);
     let inAlbedo = vec4<f32>(c4.rgb * c4.rgb * 0.8, c4.a);
     let inLight = unpack4x8unorm(in.look.y);
@@ -1371,7 +2000,7 @@ fn shadeBlade(in: Out) -> vec3<f32> {
     let crowd = inLook.z;
     let petalAt = in.along.zw;
     // A flower's head: its colour only there, a centre, the petals' edges a little darker.
-    let headIn = select(in.along.y, smoothstep(-1.08, -0.92, petalAt.y), kind == 6u);
+    let headIn = select(in.along.y, smoothstep(-1.08, -0.92, petalAt.y), kind == 6u || kind == ${KIND.BERRY}u);
     let flower = headIn;
     // Far off a blade is a pixel: its own differences only flicker. Toward the mean with distance; the height ramp
     // fades to its mean too (every fake fades far, Black Ops 4).
@@ -1385,14 +2014,19 @@ fn shadeBlade(in: Out) -> vec3<f32> {
         headColor = mix(centre, headColor, smoothstep(0.24, 0.34, r)) * mix(1.0, 0.78, smoothstep(0.65, 1.0, r));
     }
     // Stems of flowers and seed heads as green as the grass about them: dark, they stood as sticks.
-    var albedo = select(inAlbedo.rgb, mix(vec3<f32>(0.10, 0.15, 0.045), headColor, flower), kind >= 5u);
-    let blade = kind < 5u || kind == ${KIND.LEAF}u;
+    // (Stems and berries of the forest floor keep their own colour.)
+    var albedo = select(inAlbedo.rgb, mix(vec3<f32>(0.10, 0.15, 0.045), headColor, flower), kind >= 5u && kind <= 7u);
+    let blade = kind < 5u || kind == ${KIND.LEAF}u || kind == ${KIND.CARD}u || kind == ${KIND.PINNA}u;
+    if (kind == ${KIND.CARD}u || kind == ${KIND.PINNA}u) { albedo *= floorCardFill(t, in.along.w, crowd, alongBlur); }
+    if (kind == ${KIND.LEAF}u || kind == ${KIND.PINNA}u) { albedo *= leafVeins(t, in.along.w, alongBlur); }
+    // (A card's crowd holds its pattern: in the canopy's shade it is a floor plant's, as its leaves are.)
+    let crowded = select(crowd, 0.5, kind == ${KIND.CARD}u || kind == ${KIND.PINNA}u);
     // Darker low in the blade, lighter toward the tip; dry grass bleaches at the tips. The ramp is the canopy's own
     // occlusion: the main reason a field looks deep.
     // Seen from above, a blade's low part lies within the canopy the ground under it already shows (terrainPass.wgsl.js
     // grassCanopy): it takes the canopy's light there rather than its own deep shade, or it stands as a dark stick.
     let fromAbove = step3(0.15, 0.6, dot(V, up));
-    let ramp = mix(mix(0.16 + 0.12 * (1.0 - crowd), 1.0, pow(saturate(t), 1.15)), mix(0.62, 1.0, saturate(t)), fromAbove);
+    let ramp = mix(mix(0.16 + 0.12 * (1.0 - crowded), 1.0, pow(saturate(t), 1.15)), mix(0.62, 1.0, saturate(t)), fromAbove);
     let tipTint = select(vec3<f32>(1.12, 1.07, 0.88), vec3<f32>(1.25, 1.18, 1.08), kind == 1u);
     if (blade) { albedo *= mix(vec3<f32>(1.0), tipTint, step3(0.55, 1.0, t)); }
     albedo = mix(albedo, inAlbedo.rgb * 0.95, 0.45 * calm * select(0.0, 1.0, blade));
@@ -1407,7 +2041,7 @@ fn shadeBlade(in: Out) -> vec3<f32> {
     let NdotL = dot(N, L);
     // The sun reaches low parts of the canopy less, the more so the lower it stands.
     let depth = 1.0 - t;
-    let canopy = exp(-depth * (1.0 + 1.8 * crowd) * frame.bounce.w * inLight.w);
+    let canopy = exp(-depth * (1.0 + 1.8 * crowded) * frame.bounce.w * inLight.w);
     let sunSeen = inLight.x * mix(mix(mix(0.2, 1.0, canopy), 1.0, 0.75 * hotspot), 0.92, calm);
     let diffuse = max(NdotL, 0.0);
     // Light through the blade from behind, strongest looking toward the sun: without it grass is far too dark.
@@ -1443,10 +2077,10 @@ fn shadeBlade(in: Out) -> vec3<f32> {
     let lookW = unpack4x8unorm(in.look.w);
     // Per row as drawn; a flower's head by its true share (vsMain), its stem as thin as it is (2.5 mm).
     let stemCover = saturate(0.002 / (max(distance, 0.05) * frame.ambient.w * 1.6));
-    let coverage = select(in.along.z, select(stemCover, lookW.w, flower > 0.5), kind == 6u);
+    let coverage = select(in.along.z, select(stemCover, lookW.w, flower > 0.5), kind == 6u || kind == ${KIND.BERRY}u);
     // Blades also toward the ground's colour at the end of their reach; every kind toward the field about it as it covers
     // less than it is drawn (a widened seed head or blade tip, pale and thin, lit as wide stood as speckle).
-    let ownKind = kind <= 2u || kind == ${KIND.LEAF}u;
+    let ownKind = kind <= 2u || kind == ${KIND.LEAF}u || kind == ${KIND.CARD}u || kind == ${KIND.PINNA}u;
     let far = select(0.0, max(select(0.0, step3(frame.dist.x * 0.3, frame.dist.x * 0.85, distance), ownKind), 1.0 - coverage), frame.cache.w != 1u);
     // The field about the blade, lit as the ground past the blades lights its grass (chooseBlade fieldLight).
     let ground = vec3<f32>(unpack2x16float(in.ground.x), unpack2x16float(in.ground.y).x);
@@ -1470,7 +2104,9 @@ fn shadeBlade(in: Out) -> vec3<f32> {
 
 @fragment
 fn fsMain(in: Out) -> @location(0) vec4<f32> {
-    ${perVertex ? 'return vec4<f32>(in.shaded, 1.0);' : 'return vec4<f32>(shadeBlade(in), 1.0);'}
+    // How much of its length a pixel spans, here: derivatives belong to the fragment stage, before any branch.
+    let alongBlur = fwidth(in.along.x);
+    ${perVertex ? 'return vec4<f32>(in.shaded, 1.0);' : 'return vec4<f32>(shadeBlade(in, alongBlur), 1.0);'}
 }
 `;
 }

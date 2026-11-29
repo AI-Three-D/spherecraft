@@ -21,8 +21,8 @@ ${biome ? biomeCoverWGSL(biome) : ''}
 ${realized ? `${realized}
 const FOREST_PRODUCER: bool = true;` : 'const FOREST_PRODUCER: bool = false;\nfn forestCanopy(d: vec3<f32>, r: f32, s: f32, c: vec4<f32>, f: f32) -> vec2<f32> { return vec2<f32>(0.0); }'}
 struct WriterFrame {
-    counts: vec4<u32>,  // jobs, resolution, mock forest (1), world seed
-    scale: vec4<f32>,   // planet radius (m), height scale (m), unused, unused
+    counts: vec4<u32>,  // jobs, resolution, mock forest (1), the mock's stand everywhere vegetated (0: by habitat)
+    scale: vec4<f32>,   // planet radius (m), height scale (m), sea level (m; far below without a sea), unused
 };
 @group(0) @binding(0) var<uniform> wf: WriterFrame;
 // Two per job: (layer, face, depth, beds made), (x, y, unused, unused).
@@ -70,6 +70,8 @@ fn main(@builtin(global_invocation_id) gid: vec3<u32>, @builtin(workgroup_id) wg
     let world = up * wf.scale.x;
     var suitability = 0.0;
     var hint = ${0}u;
+    // Whether the hint's stand has trees (a heath, a mire, a desert's scrub has none).
+    var hintTrees = 1.0;
     ${biome ? `
     let climate = textureLoad(climateMap, src, layer, 0);
     let ice = ${unpackBiomeIceWGSL};
@@ -83,14 +85,17 @@ fn main(@builtin(global_invocation_id) gid: vec3<u32>, @builtin(workgroup_id) wg
     let cover = biomeCover(climate.r, climate.g, sqrt(max(1.0 - level * level, 0.0)), elevation, 0.0);
     var bed = 0.0;
     if (j0.w != 0u) { bed = saturate(textureLoad(tileBeds, src, layer, 0).r); }
-    suitability = saturate(cover.forest * (1.0 - bed) * (1.0 - ice));
+    // Nothing grows under the sea (the landscape's cover does not know of it).
+    let dry = smoothstep(wf.scale.z, wf.scale.z + 2.0, elevation);
+    suitability = saturate(cover.forest * (1.0 - bed) * (1.0 - ice)) * dry;
     // The first ecosystem whose cover class holds here and whose climate band this is; a stand of it by its share,
     // in patches a couple of hundred metres across.
     let ecosystems = u32(registry[0].x);
     for (var k = 0u; k < ecosystems; k++) {
         let a = registry[1u + k * 2u];
         let b = registry[2u + k * 2u];
-        if (coverShare(cover, u32(a.x)) < 0.2 || climate.r < a.y || climate.r > a.z || climate.g < a.w || climate.g > b.x) { continue; }
+        // (Not under the sea: the landscape's cover does not know of it. b.w: the least share of its class it takes.)
+        if (dry < 0.5 || coverShare(cover, u32(a.x)) < select(0.2, b.w, b.w > 0.0) || climate.r < a.y || climate.r > a.z || climate.g < a.w || climate.g > b.x) { continue; }
         let first = u32(b.y);
         let count = u32(b.z);
         var total = 0.0;
@@ -100,15 +105,22 @@ fn main(@builtin(global_invocation_id) gid: vec3<u32>, @builtin(workgroup_id) wg
         for (var s = 0u; s < count; s++) {
             let stand = registry[STANDS_AT + (first + s) * 3u];
             hint = u32(stand.x);
+            hintTrees = registry[STANDS_AT + (first + s) * 3u + 2u].x;
             if (pick < stand.y) { break; }
             pick -= stand.y;
         }
         break;
     }` : ''}
     // Realized: empty, or the mock forest (a stand of trees where its hint is one, its canopy ranges by noise, gaps).
+    // A lab can ask for one stand wherever the landscape is vegetated (wf.counts.w), whatever the climate.
     var realized = vec3<f32>(0.0);
     var stand = ${0}u;
-    if ((wf.counts.z == 1u || FOREST_PRODUCER) && hint != 0u) {
+    var mockHint = hint;
+    var mockSuit = suitability;
+    ${biome ? `if (wf.counts.w != 0u) { mockHint = wf.counts.w; mockSuit = 0.9 * step3(0.25, 0.5, cover.grass + cover.forest) * (1.0 - ice) * dry; }` : ''}
+    if ((wf.counts.z == 1u || FOREST_PRODUCER) && mockHint != 0u) {
+        let hint = mockHint;
+        let suitability = mockSuit;
         let standCount = u32(registry[0].y);
         for (var s = 0u; s < standCount; s++) {
             let a = registry[STANDS_AT + s * 3u];
@@ -123,7 +135,7 @@ fn main(@builtin(global_invocation_id) gid: vec3<u32>, @builtin(workgroup_id) wg
                     realized = vec3<f32>(canopy.x, mix(b.z, b.w, 0.5), canopy.y);
                 }
             } else if (registry[STANDS_AT + s * 3u + 2u].x > 0.5) {
-                let gaps = smoothstep(0.3, 0.55, ecoNoise3(world / 35.0, 79u));
+                let gaps = smoothstep(0.18, 0.4, ecoNoise3(world / 35.0, 79u));
                 let cover = suitability * mix(a.z, a.w, ecoNoise3(world / 90.0, 83u)) * gaps;
                 if (cover > 0.02) {
                     stand = hint;
@@ -133,6 +145,9 @@ fn main(@builtin(global_invocation_id) gid: vec3<u32>, @builtin(workgroup_id) wg
             break;
         }
     }
+    // An open community (a stand without trees: a heath, a mire, a desert's scrub) is the habitat's own: realized wherever
+    // it is the habitat's choice, with no canopy and no producer needed (not where a lab forces one stand).
+    if (stand == 0u && hint != 0u && hintTrees < 0.5 && wf.counts.w == 0u) { stand = hint; }
     textureStore(outA, gid.xy, layer, vec4<f32>(suitability, realized.x, realized.y / ${ECO_LAI_SCALE}.0, realized.z / ${ECO_TOP_SCALE}.0));
     textureStore(outB, gid.xy, layer, vec4<u32>(stand | (hint << 16u), 0u, 0u, 0u));
 }

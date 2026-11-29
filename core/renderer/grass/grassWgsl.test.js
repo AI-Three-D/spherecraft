@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { parseWgsl, validate } from 'naga-wasm';
-import { buildGrassComputeWGSL, buildGrassDrawWGSL } from './grassWgsl.js';
+import { buildGrassComputeWGSL, buildGrassDrawWGSL, FRAME_WGSL } from './grassWgsl.js';
+import { buildPropsDrawWGSL } from './groundProps.wgsl.js';
 import { normalizeBiomeLandscape } from '../../world/terrain-generator/biomeLandscapeConfig.js';
 
 const valid = code => expect(() => validate(parseWgsl(code))).not.toThrow();
@@ -11,6 +12,12 @@ describe('grass shaders', () => {
         valid(buildGrassComputeWGSL({ faceSizeMeters: 262144, biome: normalizeBiomeLandscape({ preset: 'earth' }) }));
     });
     it('validates the scatter without them', () => valid(buildGrassComputeWGSL({ faceSizeMeters: 262144, biome: null })));
+    it('validates the scatter with the ecology field (the forest floor plants) and the ground props', () => {
+        valid(buildGrassComputeWGSL({ faceSizeMeters: 262144, biome: normalizeBiomeLandscape({ preset: 'earth' }), ecology: true }));
+        valid(buildGrassComputeWGSL({ faceSizeMeters: 262144, biome: normalizeBiomeLandscape({ preset: 'earth' }), ecology: true, props: true }));
+        valid(buildGrassComputeWGSL({ faceSizeMeters: 262144, biome: null, ecology: true, props: true }));
+    });
+    it('validates the ground props drawn', () => valid(buildPropsDrawWGSL({ frameWGSL: FRAME_WGSL })));
     it('validates forest shadow sampling in grass placement', () => valid(buildGrassComputeWGSL({
         faceSizeMeters: 262144, biome: normalizeBiomeLandscape({ preset: 'earth' }), ecology: true, forestShadow: true,
     })));
