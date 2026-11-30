@@ -1,22 +1,30 @@
 // The forest's air: humid haze among the trees and the sun's shafts through the canopy. A ray march from the camera
 // to the scene's depth (to a limit) through the forest's shadow cascades: each step adds sunlight where the sun reaches
-// (Henyey-Greenstein, forward) and sky light, attenuated by the haze. Its density follows how much forest stands about
-// the camera (counted by the placement each frame, smoothed). Composited over the HDR scene: scene * T + inscatter.
+// (Henyey-Greenstein, forward) and sky light under the canopy (green-tinted), attenuated by the haze. Its density
+// follows the forest about the camera, by direction (forestPlace.wgsl.js counts trees in 8 sectors and 3 rings): thick
+// looking into a deep stand, thin looking out past a stand's edge, none outside the forest; it starts a few metres out
+// and thins toward the crowns. Composited over the HDR scene: scene * T + inscatter.
 import { buildForestShadowWGSL } from './forestShadow.wgsl.js';
 
 export const ATMOSPHERE_DEFAULTS = Object.freeze({
-    // Haze extinction among trees (1/m) and in the open (where no forest stands about the camera).
-    forest: 0.016, open: 0.0, reach: 240, steps: 16, anisotropy: 0.7, shafts: 1.5, sky: 0.18,
+    // Haze extinction deep in a stand (1/m), where it starts (m from the camera), the march's reach (m), steps; the sun's
+    // forward scattering, its strength in the shafts, the sky's share and tint under the canopy; height (m over the
+    // camera) where the haze starts to thin and is gone (the crowns' air is clearer than the trunks').
+    forest: 0.0085, start: 4, reach: 200, steps: 16, anisotropy: 0.72, shafts: 1.25, sky: 0.12,
+    skyTint: [0.78, 0.96, 0.74], thinFrom: 10, thinTo: 28,
 });
-const FLOATS = 40;
+const FLOATS = 56;
 
 const WGSL = /* wgsl */`
 struct AtmosphereFrame {
     invClip: mat4x4<f32>,
     sunDir: vec4<f32>, sun: vec4<f32>, ambient: vec4<f32>,
-    params: vec4<f32>,   // forest extinction, open extinction, reach (m), steps
+    params: vec4<f32>,   // extinction deep in a stand, start (m), reach (m), steps
     look: vec4<f32>,     // anisotropy, shafts, sky share, frame index
     size: vec4<f32>,     // width, height
+    up: vec4<f32>,       // the camera's up, thinning from (m)
+    east: vec4<f32>,     // its east (sector 0), thinning to (m)
+    tint: vec4<f32>,     // the sky's tint under the canopy
 };
 @group(0) @binding(0) var<uniform> atm: AtmosphereFrame;
 @group(0) @binding(1) var sceneDepth: texture_depth_2d;
@@ -33,9 +41,8 @@ fn ign(p: vec2<f32>, frame: f32) -> f32 {
     return fract(52.9829189 * fract(dot(q, vec2<f32>(0.06711056, 0.00583715))));
 }
 @fragment fn fs(i: VOut) -> @location(0) vec4<f32> {
-    let forestHere = ambience[0];
-    let sigma = mix(atm.params.y, atm.params.x, forestHere);
-    if (sigma <= 1e-5 || forestHere < 0.02) { discard; }
+    let among = ambience[0];
+    if (atm.params.x <= 1e-5 || among < 0.02) { discard; }
     // Half resolution: the nearest of the four full-resolution depths (no haze over a trunk's edge).
     let full = vec2<i32>(textureDimensions(sceneDepth)) - 1;
     let px = vec2<i32>(i.p.xy) * 2;
@@ -47,21 +54,40 @@ fn ign(p: vec2<f32>, frame: f32) -> f32 {
     var dist = length(farRel);
     if (depth >= 1.0) { dist = atm.params.z; }
     let dir = normalize((atm.invClip * vec4<f32>(ndc, 0.5, 1.0)).xyz / (atm.invClip * vec4<f32>(ndc, 0.5, 1.0)).w);
+    // This direction's enclosure (sectors about the camera's up, interpolated; straight up or down: their mean).
+    let up = atm.up.xyz;
+    let east = atm.east.xyz;
+    let north = cross(up, east);
+    let dh = dir - up * dot(dir, up);
+    var enclosed = 0.0;
+    for (var s = 1u; s <= 8u; s++) { enclosed += ambience[s] * 0.125; }
+    if (length(dh) > 1e-3) {
+        let fs = (atan2(dot(dh, north), dot(dh, east)) / 6.2831853 + 0.5) * 8.0 - 0.5;
+        let i0 = (i32(floor(fs)) % 8 + 8) % 8;
+        let flat = mix(ambience[1u + u32(i0)], ambience[1u + u32((i0 + 1) % 8)], fs - floor(fs));
+        enclosed = mix(enclosed, flat, saturate(length(dh) * 1.4));
+    }
+    let sigma = atm.params.x * among * enclosed;
+    if (sigma <= 1e-6) { discard; }
+    let start = atm.params.y;
     let reach = min(dist, atm.params.z);
+    if (reach <= start) { return vec4<f32>(0.0, 0.0, 0.0, 1.0); }
     let steps = i32(atm.params.w);
-    let dt = reach / f32(steps);
+    let dt = (reach - start) / f32(steps);
     let jitter = ign(i.p.xy, atm.look.w);
     let cosT = dot(dir, atm.sunDir.xyz);
     let g = atm.look.x;
     let hg = (1.0 - g * g) / (4.0 * 3.14159 * pow(max(1.0 + g * g - 2.0 * g * cosT, 1e-4), 1.5));
     let sunPhase = mix(0.0796, hg, 0.85) * atm.look.y;
-    let skyLight = atm.ambient.rgb * atm.look.z;
+    let skyLight = atm.ambient.rgb * atm.look.z * atm.tint.rgb;
     var T = 1.0;
     var inscatter = vec3<f32>(0.0);
-    let stepT = exp(-sigma * dt);
     for (var k = 0; k < steps; k++) {
-        let t = (f32(k) + jitter) * dt;
+        let t = start + (f32(k) + jitter) * dt;
         let x = dir * t;
+        // Thinner toward the crowns (height over the camera, which stands near the ground among trees).
+        let thin = 1.0 - smoothstep(atm.up.w, atm.east.w, dot(x, up));
+        let stepT = exp(-sigma * thin * dt);
         let vis = forestShadowAir(x);
         let lin = atm.sun.rgb * vis * sunPhase + skyLight;
         inscatter += T * lin * (1.0 - stepT);
@@ -137,12 +163,13 @@ export class ForestAtmosphere {
     }
 
     /** Per frame, from ForestPass.compute: the camera-relative clip and the light. */
-    update({ clip, sun, sunColor, ambient }) {
+    update({ clip, sun, sunColor, ambient, up = [0, 1, 0], east = [1, 0, 0] }) {
         const c = this.config, f = this._data;
         f.fill(0);
         f.set(invert(clip), 0);
         f.set([...sun, 0], 16); f.set([...sunColor, 0], 20); f.set([...ambient, 0], 24);
-        f.set([c.forest, c.open, c.reach, c.steps], 28);
+        f.set([c.forest, c.start, c.reach, c.steps], 28);
+        f.set([...up, c.thinFrom], 40); f.set([...east, c.thinTo], 44); f.set([...c.skyTint, 0], 48);
         f.set([c.anisotropy, c.shafts, c.sky, (this._frame++) % 64], 32);
         this.device.queue.writeBuffer(this._buffer, 0, f);
         this._ready = true;
@@ -194,3 +221,6 @@ export class ForestAtmosphere {
 
     destroy() { this._buffer.destroy(); this._half?.destroy(); this._read?.destroy(); }
 }
+
+/** The air's march shader, for validation in tests. */
+export const FOREST_AIR_WGSL = WGSL;

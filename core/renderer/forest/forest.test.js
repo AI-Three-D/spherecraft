@@ -8,6 +8,7 @@ import { buildEcologyWriterWGSL } from '../../world/ecology/ecologyWriter.wgsl.j
 import { buildForestFieldWGSL } from '../../world/forest/forestField.wgsl.js';
 import { ForestPass } from './ForestPass.js';
 import { buildHiZWGSL } from './ForestHiZ.js';
+import { FOREST_AIR_WGSL } from './ForestAtmosphere.js';
 import { buildForestTrunksWGSL } from './ForestObstacles.js';
 import { buildCanopyBuildWGSL, buildCanopyDrawWGSL, buildCanopyGroundWGSL } from './ForestCanopyLayer.js';
 
@@ -31,6 +32,7 @@ describe('forest', () => {
         valid(buildCanopyDrawWGSL(4));
         valid(buildCanopyGroundWGSL());
     });
+    it('validates the forest air (directional haze, thinning, tint)', () => valid(FOREST_AIR_WGSL));
     it('declares a Hi-Z test other systems can bind', () => {
         valid(`${buildHiZWGSL({ frame: [0, 0], map: [0, 1] })}\n@compute @workgroup_size(1) fn main() { _ = hizOccluded(vec3<f32>(0.0, 0.0, -10.0), 1.0); }`);
     });

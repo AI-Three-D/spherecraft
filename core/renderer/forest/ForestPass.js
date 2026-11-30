@@ -11,7 +11,7 @@ import { WindField } from '../../world/ecology/WindField.js';
 import { Logger } from '../../../shared/Logger.js';
 import { buildForestArchetypes, uploadForestArchetypes } from './forestAssets.js';
 import { SPECIES, SPECIES_BY_ID, SPECIES_KEYS, VARIANTS } from './trees/species.js';
-import { FOREST_FRAME_FLOATS, FOREST_MAX_BUCKETS, FOREST_PACK_WGSL, TREE_RECORD_BYTES, buildForestPlaceWGSL } from './forestPlace.wgsl.js';
+import { FOREST_ENCLOSURE_BASE, FOREST_FRAME_FLOATS, FOREST_MAX_BUCKETS, FOREST_PACK_WGSL, TREE_RECORD_BYTES, buildForestPlaceWGSL } from './forestPlace.wgsl.js';
 import { DRAW_FRAME_FLOATS, buildForestDrawWGSL } from './forestDraw.wgsl.js';
 import { TREE_VERTEX_BUFFERS } from './forestShading.wgsl.js';
 import { FOREST_SHADOW_FLOATS } from './forestShadow.wgsl.js';
@@ -82,7 +82,7 @@ export class ForestPass {
         this.impostors = await new ForestImpostors(d).bake(this.assets);
         this.archetypeCount = list.length;
         this.bucketCount = A_BUCKETS * this.archetypeCount;
-        if (this.bucketCount > FOREST_MAX_BUCKETS) throw new Error('too many forest buckets');
+        if (this.bucketCount > FOREST_ENCLOSURE_BASE) throw new Error('too many forest buckets');
         Logger.info(`[forest] ${list.length} archetypes, ${(this.assets.bytes / 1e6).toFixed(1)} MB meshes, impostors ${(this.impostors.bytes / 1e6).toFixed(1)} MB, ${Math.round(performance.now() - t0)} ms`);
 
         const cap = this.config.treeCapacity;
@@ -92,7 +92,7 @@ export class ForestPass {
         this._draws = d.createBuffer({ label: 'Forest draws', size: this.bucketCount * 256, usage: U.STORAGE | U.UNIFORM | U.COPY_DST });
         this._args = d.createBuffer({ label: 'Forest indirect', size: this.bucketCount * 20, usage: U.STORAGE | U.INDIRECT | U.COPY_DST | U.COPY_SRC });
         this._dispatch = d.createBuffer({ label: 'Forest scatter dispatch', size: 16, usage: U.STORAGE | U.INDIRECT });
-        this._ambience = d.createBuffer({ label: 'Forest ambience', size: 16, usage: U.STORAGE | U.COPY_SRC });
+        this._ambience = d.createBuffer({ label: 'Forest ambience', size: 64, usage: U.STORAGE | U.COPY_SRC });
         this._frameBuffer = d.createBuffer({ label: 'Forest frame', size: FOREST_FRAME_FLOATS * 4, usage: U.UNIFORM | U.COPY_DST });
         this._writeBuckets();
         this._stands = d.createBuffer({ label: 'Forest stands', size: 65536 * 48, usage: U.STORAGE | U.COPY_DST });
@@ -398,7 +398,7 @@ export class ForestPass {
             return;
         }
         const cascades = this._cascades(camRel, up, sun);
-        this.atmosphere?.update({ clip, sun, sunColor, ambient });
+        this.atmosphere?.update({ clip, sun, sunColor, ambient, up, east });
         // Draw frames: camera, then the cascades (orthographic, toward the sun).
         const windStrength = Math.min(1, (this._wind.speed ?? 0) / 14);
         const writeDraw = (frame, m, view, misc) => {
@@ -500,7 +500,8 @@ export class ForestPass {
         const base = this.bucketCount * 5;
         return {
             canopy: this.canopyLayer?.stats() ?? null,
-            trees: u[base], overflow: u[base + 1], near: u[base + 2],
+            // Trees within 40 m of the camera (the enclosure's first ring, all sectors).
+            trees: u[base], overflow: u[base + 1], near: [0, 1, 2, 3, 4, 5, 6, 7].reduce((a, k) => a + u[base + 4 + FOREST_ENCLOSURE_BASE + k], 0),
             camera: { lod0: sum(b => b < 4 * A && b % 4 === 0), lod1: sum(b => b < 4 * A && b % 4 === 1), lod2: sum(b => b < 4 * A && b % 4 === 2), impostor: sum(b => b < 4 * A && b % 4 === 3) },
             nearCascade: sum(b => b >= 4 * A && b < 5 * A), farCascade: sum(b => b >= 5 * A),
         };

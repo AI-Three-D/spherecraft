@@ -50,12 +50,17 @@ fn nearShadowCoverage(rel: vec3<f32>) -> f32 {
     let cb = select(0.0, 1.0 - smoothstep(0.84, 0.99, eb), b.z > 0.0 && b.z < 1.0);
     return strength * max(ca, cb);
 }
-// For the air: the far cascade (texels about half a metre), four taps, so shafts are beams, not hairs.
+// For the air: the far cascade (texels about half a metre: beams, not hairs), one hardware-filtered tap (the march's
+// jitter spreads the rest).
 fn forestShadowAir(rel: vec3<f32>) -> f32 {
     let strength = forestShadowFrame.controls.x;
     if (strength <= 0.0) { return 1.0; }
-    let far = forestShadowCascade(forestShadowFrame.clip1 * vec4<f32>(rel, 1.0), forestShadowFrame.rect1, forestShadowFrame.controls.z);
-    return mix(1.0, mix(1.0, far.x, far.y), strength);
+    let clip = forestShadowFrame.clip1 * vec4<f32>(rel, 1.0);
+    let uv = vec2<f32>(clip.x * 0.5 + 0.5, 0.5 - clip.y * 0.5);
+    if (any(abs(clip.xy) > vec2<f32>(0.995)) || clip.z <= 0.0 || clip.z >= 1.0) { return 1.0; }
+    let at = forestShadowFrame.rect1.xy + uv * forestShadowFrame.rect1.zw;
+    let v = textureSampleCompareLevel(forestShadowMap, forestShadowSampler, at, clip.z - forestShadowFrame.controls.z);
+    return mix(1.0, v, strength);
 }
 // One tap, either cascade (for marching through the air).
 fn forestShadowFast(rel: vec3<f32>) -> f32 {

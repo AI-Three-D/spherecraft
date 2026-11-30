@@ -570,3 +570,24 @@ Cost (forest, ms): floor 13.1, 120 m 12.2, 450 m 5.5, 1.5 km 2.9, 25 km 1.8. Res
   obstacle sort fix for its own writers.
 - The working tree also shows 26 deleted screenshots at the repository root (caldera-, coast-, valley-, rolling-hills-
   PNGs) that are not the forest's work: leave them out of the forest's commit unless intended.
+
+## 2026-11-30: the forest's air, tuned (branch forest/fog-tuning)
+
+User: the fog is plain distance fog and far too thick; it should already clear near a forest's edge, where one starts
+to see out, and thicken gradually deeper in. Method kept (a ray march of uniform haze per pixel); where it applies
+and its colour changed:
+
+- **Where**: the placement counts trees about the camera in 8 directions and 3 rings (0–40, 40–100, 100–200 m;
+  counters past the draw buckets, `FOREST_ENCLOSURE_BASE`), while the camera stands among them (not over the canopy).
+  A direction is enclosed when trees stand close in it and go on deep into it; the camera is among trees when they
+  stand close all about it. Haze density = deep-stand extinction × among × this direction's enclosure (sectors
+  interpolated by the view's azimuth). The old count (trees within 45 m / 22) saturated anywhere near any forest.
+  Result: none outside the forest, thin looking out past an edge, thick looking into a deep stand.
+- **Start and height**: the haze starts 4 m out (near trunks crisp) and thins from 10 to 28 m over the camera (the
+  crowns' air is clearer than the trunks'; looking up shows the canopy).
+- **Colour and amount**: extinction 0.016 → 0.0085 /m deep in a stand; sky light under the canopy tinted green
+  (0.78, 0.96, 0.74) at 0.12 of the ambient (was 0.18, untinted); shafts 1.5 → 1.25, forward scattering 0.72.
+- Shafts sample the far cascade once per step (hardware-filtered; the march's jitter spreads it): same cost, crisper.
+- The bench's stand finder uses the enclosure's first ring; new poses `deep-floor`, `deep-floor-side`.
+
+Cost unchanged (forest 12–13 ms on the floor, its air ~4–6 ms by pass timestamps).
