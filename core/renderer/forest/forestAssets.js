@@ -45,7 +45,7 @@ export function uploadForestArchetypes(device, list) {
         for (const l of a.lods) {
             device.queue.writeBuffer(vertexBuffer, vOffset, l.vertices);
             device.queue.writeBuffer(indexBuffer, iOffset * 4, l.indices);
-            meshes.push({ firstIndex: iOffset, baseVertex: vOffset / 24, indexCount: l.indexCount, box: l.box, archetype: a.index });
+            meshes.push({ firstIndex: iOffset, baseVertex: vOffset / 24, indexCount: l.indexCount, parts: l.parts ?? [l.indexCount, 0, 0], box: l.box, archetype: a.index });
             vOffset += l.vertices.byteLength;
             iOffset += l.indices.length;
         }

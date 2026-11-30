@@ -6,11 +6,35 @@
 // terrain shader can include it without the lattice's names.
 
 import { buildForestStockingWGSL } from '../../world/forest/forestField.wgsl.js';
+import { SPECIES, SPECIES_BY_ID } from './trees/species.js';
+
+/**
+ * Each stand's canopy colour seen from above (linear), from a compiled registry: its species' foliage by their shares,
+ * the lighter young shoots that top their crowns included. [{ id, color }] for buildForestPatchWGSL.
+ */
+export function forestStandColors(compiled) {
+    const out = [];
+    for (const stand of compiled?.stands ?? []) {
+        let total = 0;
+        const sum = [0, 0, 0];
+        for (const t of stand.trees ?? []) {
+            const s = SPECIES[SPECIES_BY_ID[t.species]];
+            if (!s) continue;
+            const w = Number.isFinite(t.share) ? Math.max(0, t.share) : 1;
+            const tip = s.params.tipColor ?? s.params.leafColor;
+            for (let j = 0; j < 3; j++) sum[j] += w * (s.params.leafColor[j] * 0.65 + tip[j] * 0.35);
+            total += w;
+        }
+        if (total > 0 && Number.isInteger(stand.numericId)) out.push({ id: stand.numericId, color: sum.map(x => x / total) });
+    }
+    return out;
+}
 
 export const FOREST_CANOPY_NEAR = 38000;
 export const FOREST_CANOPY_FULL = 48000;
 
-export function buildForestPatchWGSL(seed = 0) {
+/** standColors: forestStandColors' list (each stand's canopy colour); without it, a dark generic green. */
+export function buildForestPatchWGSL(seed = 0, standColors = []) {
     return /* wgsl */`
 fn fpPcg(v: u32) -> u32 {
     let s = v * 747796405u + 2891336453u;
@@ -44,9 +68,15 @@ fn forestPatchRank(world: vec3<f32>, footprint: f32) -> f32 {
 }
 ${buildForestStockingWGSL({ noise: 'fpNoise3', seed: 'FP_SEED', name: 'fp' })}
 // The canopy's colour for a stand (the mesh's coarse levels and the baked canopy alike), linear.
+fn forestStandColor(stand: u32) -> vec3<f32> {
+    switch (stand) {
+${standColors.map(({ id, color }) => `        case ${id >>> 0}u: { return vec3<f32>(${color.map(x => x.toFixed(4)).join(', ')}); }`).join('\n')}
+        default: { return vec3<f32>(0.04, 0.075, 0.036); }
+    }
+}
 fn forestStandAlbedo(stand: u32, n: f32) -> vec3<f32> {
     let hs = f32((stand * 2654435761u) >> 24u) / 255.0;
-    return mix(vec3<f32>(0.026, 0.058, 0.03), vec3<f32>(0.05, 0.11, 0.03), hs) * mix(0.85, 1.15, n);
+    return forestStandColor(stand) * mix(0.92, 1.08, hs) * mix(0.85, 1.15, n);
 }
 `;
 }

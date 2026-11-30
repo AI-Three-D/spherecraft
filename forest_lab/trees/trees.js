@@ -1,7 +1,7 @@
 // Tree gallery: the production archetypes (core/renderer/forest/trees) and tree shading (forestShading.wgsl.js) in a
 // small scene with a sun shadow map, for fast visual iteration. Not the game: no planet, no air, a plain floor.
 import { buildArchetype } from '../../core/renderer/forest/trees/treeGenerator.js';
-import { SPECIES_KEYS } from '../../core/renderer/forest/trees/species.js';
+import { FORMS, SPECIES_KEYS, speciesAges } from '../../core/renderer/forest/trees/species.js';
 import { TREE_SHADE_WGSL, TREE_VERTEX_BUFFERS, TREE_VERTEX_WGSL, TREE_WIND_WGSL } from '../../core/renderer/forest/forestShading.wgsl.js';
 
 const $ = id => document.getElementById(id);
@@ -47,6 +47,7 @@ struct Inst { p: vec4<f32>, q: vec4<f32> };
 struct VOut {
     @builtin(position) clip: vec4<f32>, @location(0) world: vec3<f32>, @location(1) n: vec3<f32>,
     @location(2) color: vec4<f32>, @location(3) params: vec4<f32>, @location(4) uv: vec2<f32>, @location(5) height: f32,
+    @location(6) scale: f32,
 };
 fn place(v: TreeVertexIn, i: u32) -> VOut {
     let t = inst[i];
@@ -54,14 +55,14 @@ fn place(v: TreeVertexIn, i: u32) -> VOut {
     let c = cos(t.q.x); let s = sin(t.q.x);
     // The wind's way in the tree's frame.
     let w = vec2<f32>(c * frame.wind.x + s * frame.wind.y, -s * frame.wind.x + c * frame.wind.y);
-    local += treeWind(local, v.normal.xyz, box.min.w, v.params.y, v.params.z, v.position.w, vec4<f32>(w, 0.0, frame.wind.w), frame.time.x, t.q.z, t.q.w);
+    local += treeWind(local, v.normal.xyz, box.min.w, v.params.y, treeFlutterOf(v.params), v.position.w, vec4<f32>(w, 0.0, frame.wind.w), frame.time.x, t.q.z, t.q.w);
     let scaled = vec3<f32>(local.x * t.q.y, local.y, local.z * t.q.y) * t.p.w;
     let r = vec3<f32>(c * scaled.x + s * scaled.z, scaled.y, -s * scaled.x + c * scaled.z);
     var o: VOut;
     o.world = t.p.xyz + r;
     o.clip = frame.viewProj * vec4<f32>(o.world, 1.0);
     o.n = vec3<f32>(c * v.normal.x + s * v.normal.z, v.normal.y, -s * v.normal.x + c * v.normal.z);
-    o.color = v.color; o.params = v.params; o.uv = vec2<f32>(v.uv.x, v.uv.y * 64.0); o.height = local.y * t.p.w;
+    o.color = v.color; o.params = v.params; o.uv = vec2<f32>(v.uv.x, v.uv.y * 64.0); o.height = local.y * t.p.w; o.scale = t.p.w;
     return o;
 }
 @vertex fn vs(v: TreeVertexIn, @builtin(instance_index) i: u32) -> VOut { return place(v, i); }
@@ -92,16 +93,33 @@ fn finish(c: vec3<f32>, world: vec3<f32>) -> vec4<f32> {
     let kind = u32(round(v.params.x * 3.0));
     var albedo = pow(v.color.rgb, vec3<f32>(2.2));
     var ao = v.color.a;
+    var n = normalize(v.n);
+    let dp1 = dpdx(v.world); let dp2 = dpdy(v.world); let duv1 = dpdx(v.uv); let duv2 = dpdy(v.uv);
     if (kind == 0u) {
-        let b = treeBark(u32(round(v.params.w * 8.0)), albedo, v.uv, v.height);
+        let b = treeBarkSurface(barkStyleOf(v.params), albedo, v.uv, v.height, barkRadiusOf(v.params) * v.scale, treePixelSize(dp1, dp2));
         albedo = b.albedo; ao *= b.cavity;
+        n = treeBarkNormal(n, dp1, dp2, duv1, duv2, b.slope);
+        // ?debug=1: the bark's shading normal; 2: its slope; 3: albedo.
+        if (frame.time.z > 2.5) { return vec4<f32>(sqrt(albedo * 3.0), 1.0); }
+        if (frame.time.z > 1.5) { return vec4<f32>(b.slope * 0.5 + 0.5, 0.5, 1.0); }
+        if (frame.time.z > 0.5) { return vec4<f32>(n * 0.5 + 0.5, 1.0); }
+    }
+    if (kind == 2u) {
+        let nf = treeNeedleFace(albedo, v.uv, treePixelSize(dp1, dp2), v.params.w > 0.375);
+        if (nf.alpha < 0.5) { discard; }
+        albedo = nf.albedo;
+    }
+    if (kind == 1u) {
+        let lf = treeLeaf(albedo, v.uv.x - 0.5, v.uv.y, 1.0 / max(max(abs(duv1.y), abs(duv2.y)), 1e-4));
+        albedo = lf.albedo;
+        n = treeBarkNormal(n, dp1, dp2, duv1, duv2, lf.slope);
     }
     let toEye = normalize(frame.eye.xyz - v.world);
     var L: TreeLightIn;
     L.sunDir = frame.sunDir.xyz; L.sun = frame.sun.rgb; L.ambient = frame.ambient.rgb; L.up = vec3<f32>(0.0, 1.0, 0.0);
     L.land = vec2<f32>(1.0); L.canopySky = 1.0;
     let thin = select(0.0, v.params.w, kind != 0u);
-    return finish(treeLight(albedo, normalize(v.n), kind, ao, thin, toEye, shadowAt(v.world), L), v.world);
+    return finish(treeLight(albedo, n, kind, ao, thin, toEye, shadowAt(v.world), L), v.world);
 }
 // The floor.
 struct GOut { @builtin(position) clip: vec4<f32>, @location(0) world: vec3<f32> };
@@ -131,9 +149,11 @@ async function main() {
 
     const timings = {};
     const archetypes = {};
+    // Every species' forms (species.js FORMS): archetypes['pine/3'] is an old pine; archetypes['pine'] the ?variant one.
     for (const key of SPECIES_KEYS) {
         const t0 = performance.now();
-        archetypes[key] = buildArchetype(key, Number(params.get('variant') ?? 0));
+        for (let v = 0; v < FORMS.length; v++) archetypes[`${key}/${v}`] = buildArchetype(key, v);
+        archetypes[key] = archetypes[`${key}/${Number(params.get('variant') ?? 0)}`];
         timings[key] = Math.round(performance.now() - t0);
     }
     $('species').innerHTML = SPECIES_KEYS.map(k => `<option>${k}</option>`).join('');
@@ -203,11 +223,37 @@ async function main() {
     }
     targets();
 
+    // Bark views: side, across the sun (it grazes the bark from the side); across, 30 degrees toward the sun from it.
+    function barkView() {
+        const az = 0.9, s = [Math.sin(az), 0, Math.cos(az)];
+        const side = norm([s[2], 0, -s[0]]);
+        return { side, across: norm([side[0] * 0.866 + s[0] * 0.5, 0, side[2] * 0.866 + s[2] * 0.5]) };
+    }
     // Instances: a lineup, or a stand of one species with jittered, competing spacing.
     function layout(view, key) {
         const out = [];
         let rng = 12345;
         const R = () => ((rng = Math.imul(rng ^ (rng >>> 15), 2246822507) + 0x9e3779b9 >>> 0) / 4294967296);
+        if (view === 'bark' || view === 'barkclose' || view === 'barkup' || view === 'crown' || view === 'needles') return [{ key, p: [0, 0, 0], yaw: 0.6, scale: 1, width: 1 }];
+        if (view === 'barkrow') {
+            // Every species' trunk in a row across the view, 2.2 m apart (barkView: the camera 30 degrees toward the
+            // sun from across it, so no trunk stands in another's shadow).
+            const { across } = barkView();
+            const row = [across[2], 0, -across[0]];
+            return SPECIES_KEYS.map((k, i) => ({ key: k, p: row.map(x => x * (i - (SPECIES_KEYS.length - 1) / 2) * 2.2), yaw: 0.6 + i, scale: 1, width: 1 }));
+        }
+        if (view === 'forms') {
+            // The species' forms in a row: mature, mature, young, old, snag.
+            let x = 0;
+            for (let v = 0; v < FORMS.length; v++) {
+                const r = archetypes[`${key}/${v}`].crownRadius;
+                x += r + 1.5;
+                out.push({ key: `${key}/${v}`, p: [x, 0, 0], yaw: 0.6, scale: 1, width: 1 });
+                x += r + 1.5;
+            }
+            for (const o of out) o.p[0] -= x / 2;
+            return out;
+        }
         if (view === 'lineup') {
             let x = 0;
             for (const k of SPECIES_KEYS) {
@@ -220,15 +266,22 @@ async function main() {
             for (const o of out) o.p[0] -= mid;
             return out;
         }
-        const a = archetypes[key];
+        const a = archetypes[`${key}/0`];
         const spacing = Math.max(2.6, a.crownRadius * 1.45);
+        // Forms by the species' age shares, as the game places them (forestPlace.wgsl.js forestTreeAt).
+        const [young, old, snag] = speciesAges()[SPECIES_KEYS.indexOf(key)];
         const n = Math.ceil(150 / spacing);
         for (let i = -n; i <= n; i++) for (let j = -n; j <= n; j++) {
             if (R() < 0.12) continue;
             const p = [(i + (R() - 0.5) * 0.8) * spacing, 0, (j + (R() - 0.5) * 0.8) * spacing];
             if (Math.hypot(p[0], p[2]) < 2.5) continue;
-            const small = R() < 0.25;
-            out.push({ key, p, yaw: R() * 6.283, scale: small ? 0.45 + R() * 0.25 : 0.85 + R() * 0.3, width: 0.85 + R() * 0.3 });
+            const u = R(), hu = R();
+            let v = R() < 0.5 ? 0 : 1, h = 0.78 + 0.32 * hu;
+            if (u < young) { v = 2; h = 0.09 + 0.46 * Math.pow(u / young, 0.8); }
+            else if (u < young + snag) { v = 4; h = 0.3 + 0.55 * hu; }
+            else if (u < young + snag + old) { v = 3; h = 1 + 0.2 * hu; }
+            const A = archetypes[`${key}/${v}`];
+            out.push({ key: `${key}/${v}`, p, yaw: R() * 6.283, scale: h * a.height / A.height, width: 0.85 + R() * 0.3 });
         }
         return out;
     }
@@ -262,8 +315,18 @@ async function main() {
         const a = archetypes[key];
         let eye, at;
         if (view === 'lineup') { eye = [0, 9, -70]; at = [0, 13, 0]; }
+        else if (view === 'forms') { eye = [0, 8, -48]; at = [0, 11, 0]; }
+        else if (view === 'crown') { const h = a.height; eye = [-10, h * 0.62, -8]; at = [0, h * 0.8, 0]; }
+        // Close to the lower crown's branches (a metre or two from the needles).
+        else if (view === 'needles') { const h = a.height; const cb = a.crownBase ?? h * 0.5; eye = [-2.2, cb + 1.2, -1.6]; at = [0.6, cb + 2.2, 0.4]; }
         else if (view === 'floor') { eye = [0, 1.7, 0]; at = [sunDir[0] * 30, 1.7 + 7, sunDir[2] * 30]; }
         else if (view === 'edge') { eye = [-sunDir[0] * 0, 3, -175]; at = [0, a.height * 0.45, -100]; }
+        else if (view === 'bark' || view === 'barkclose' || view === 'barkup' || view === 'barkrow') {
+            const side = view === 'barkrow' ? barkView().across : barkView().side;
+            const d = view === 'bark' ? 2.4 : view === 'barkclose' ? 0.95 : view === 'barkup' ? 1.6 : 5.2;
+            eye = [side[0] * d, view === 'barkup' ? 1.2 : 1.7, side[2] * d];
+            at = view === 'barkup' ? [0, 10, 0] : [0, 1.7, 0];
+        }
         else { eye = [-sunDir[0] * 90, 75, -sunDir[2] * 90]; at = [0, 5, 0]; }
         const aspect = canvas.width / canvas.height;
         const viewProj = mul(perspective(66 * Math.PI / 180, aspect, 0.3, 3000), lookAt(eye, at));
@@ -274,7 +337,7 @@ async function main() {
         f.set(viewProj, 0); f.set(light, 16);
         f.set([...eye, 1], 32); f.set([...sunDir, 0], 36);
         f.set([3.2, 2.95, 2.6, 0], 40); f.set([0.2, 0.27, 0.38, 0], 44);
-        f.set([0.8, 0.6, 0, 0.5], 48); f.set([time, Number(params.get('exposure') ?? 0.75), 0, 0], 52);
+        f.set([0.8, 0.6, 0, 0.5], 48); f.set([time, Number(params.get('exposure') ?? 0.75), Number(params.get('debug') ?? 0), 0], 52);
         device.queue.writeBuffer(frameBuffer, 0, f);
         const enc = device.createCommandEncoder();
         const sp = enc.beginRenderPass({ label: 'Tree lab shadow', colorAttachments: [], depthStencilAttachment: { view: shadowTex.createView(), depthClearValue: 1, depthLoadOp: 'clear', depthStoreOp: 'store' } });

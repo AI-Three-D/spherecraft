@@ -12,7 +12,7 @@ self.onmessage = ({ data }) => {
             const out = {
                 index: index++, key, variant, height: a.height, crownRadius: a.crownRadius, crownFill: a.crownFill, crownBase: a.crownBase,
                 center: a.center, sphere: a.sphere, trunkRadius: a.species.params.trunkRadius,
-                lods: a.lods.map(l => ({ vertices: l.vertices, indices: l.indices, box: l.box, vertexCount: l.vertexCount, indexCount: l.indexCount })),
+                lods: a.lods.map(l => ({ vertices: l.vertices, indices: l.indices, box: l.box, vertexCount: l.vertexCount, indexCount: l.indexCount, parts: l.parts })),
             };
             self.postMessage(out, out.lods.flatMap(l => [l.vertices, l.indices.buffer]));
         }

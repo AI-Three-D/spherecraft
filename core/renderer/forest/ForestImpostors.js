@@ -32,8 +32,14 @@ struct Targets { @location(0) color: vec4<f32>, @location(1) shape: vec4<f32> };
     var albedo = pow(i.color.rgb, vec3<f32>(2.2));
     var ao = i.color.a;
     if (kind == 0u) {
-        let b = treeBark(u32(round(i.params.w * 8.0)), albedo, i.uv, i.height);
+        let b = treeBark(barkStyleOf(i.params), albedo, i.uv, i.height);
         albedo = b.albedo; ao *= b.cavity;
+    }
+    if (kind == 2u) {
+        // The bake's frames are coarse: the needles' outline, their mean colour.
+        let nf = treeNeedleFace(albedo, i.uv, 0.02, i.params.w > 0.375);
+        if (nf.alpha < 0.5) { discard; }
+        albedo = nf.albedo;
     }
     var t: Targets;
     t.color = vec4<f32>(sqrt(saturate(albedo)), 1.0);

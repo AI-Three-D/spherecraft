@@ -8,7 +8,7 @@ import { OBSTACLE_KINDS, OBSTACLE_PRIORITY, buildObstacleAppendWGSL } from '../.
 import { buildForestFieldWGSL } from '../../world/forest/forestField.wgsl.js';
 import { buildForestTreeWGSL } from './forestPlace.wgsl.js';
 
-export function buildForestTrunksWGSL({ field, speciesUnderstory, variants }) {
+export function buildForestTrunksWGSL({ field, speciesAges, variants }) {
     return /* wgsl */`${ECOLOGY_LATTICE_WGSL}
 ${buildForestFieldWGSL(field)}
 ${buildObstacleAppendWGSL({ frame: [0, 0], headers: [0, 1], staging: [0, 2] })}
@@ -19,7 +19,7 @@ ${buildEcologyReadWGSL({ a: [1, 4], b: [1, 5], layers: [1, 6], withPatch: true }
 @group(1) @binding(8) var<storage, read> archetypes: array<vec4<f32>>;
 struct TrunkFrame { params: vec4<f32> };  // density scale, planet radius, unused x2
 @group(1) @binding(9) var<uniform> trunkFrame: TrunkFrame;
-${buildForestTreeWGSL({ speciesUnderstory, variants })}
+${buildForestTreeWGSL({ speciesAges, variants })}
 @compute @workgroup_size(256)
 fn main(@builtin(workgroup_id) wg: vec3<u32>, @builtin(local_invocation_index) t: u32) {
     if (wg.x >= obstacleFrame.counts.w) { return; }
@@ -44,8 +44,8 @@ fn main(@builtin(workgroup_id) wg: vec3<u32>, @builtin(local_invocation_index) t
 }
 
 /** A writer for ObstacleCells.addWriter, reading the forest's ground frame, stands and archetypes. */
-export async function createForestObstacleWriter({ device, obstacles, forest, ecology, tileManager, speciesUnderstory, variants }) {
-    const code = buildForestTrunksWGSL({ field: forest.fieldConfig, speciesUnderstory, variants });
+export async function createForestObstacleWriter({ device, obstacles, forest, ecology, tileManager, speciesAges, variants }) {
+    const code = buildForestTrunksWGSL({ field: forest.fieldConfig, speciesAges, variants });
     const module = device.createShaderModule({ label: 'Forest trunks', code });
     const info = await module.getCompilationInfo();
     const errors = info.messages.filter(m => m.type === 'error');

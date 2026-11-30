@@ -11,7 +11,7 @@ import { createGroundMaterials } from './materials/groundMaterials.js';
 import { TerrainLightMap } from './light/TerrainLightMap.js';
 import { TerrainPass } from './draw/TerrainPass.js';
 import { GrassPass } from '../grass/GrassPass.js';
-import { ForestPass, forestUnderstory } from '../forest/ForestPass.js';
+import { ForestPass, forestAges } from '../forest/ForestPass.js';
 import { buildForestFieldWGSL } from '../../world/forest/forestField.wgsl.js';
 import { createForestObstacleWriter } from '../forest/ForestObstacles.js';
 import { ForestCanopyLayer } from '../forest/ForestCanopyLayer.js';
@@ -166,7 +166,7 @@ export class QuadtreeTerrainRenderer {
                     try {
                         this._forestTrunks = await createForestObstacleWriter({ device: this.backend.device, obstacles: this._obstacles, forest: this.forest,
                             ecology: this._ecology, tileManager: this.tileManager, variants: VARIANTS,
-                            speciesUnderstory: forestUnderstory() });
+                            speciesAges: forestAges() });
                         this._obstacles.addWriter(this._forestTrunks);
                     } catch (error) { Logger.warn(`[QTR] forest trunks unavailable: ${error?.message ?? error}`); }
                 }
@@ -189,7 +189,7 @@ export class QuadtreeTerrainRenderer {
                 // The forest as one mesh past its trees, to about 8 km.
                 try {
                     const layer = new ForestCanopyLayer({ device: this.backend.device, forest: this.forest, ecology: this._ecology, tileManager: this.tileManager,
-                        planetConfig: this.planetConfig, format: this.backend.sceneFormat || this.backend.format, speciesUnderstory: forestUnderstory(),
+                        planetConfig: this.planetConfig, format: this.backend.sceneFormat || this.backend.format, speciesAges: forestAges(),
                         variants: VARIANTS, air: pass.air });
                     await layer.initialize();
                     this.forest.canopyLayer = layer;

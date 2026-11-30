@@ -89,7 +89,7 @@ fn main(@builtin(global_invocation_id) gid: vec3<u32>, @builtin(workgroup_id) wg
     let dry = smoothstep(wf.scale.z, wf.scale.z + 2.0, elevation);
     suitability = saturate(cover.forest * (1.0 - bed) * (1.0 - ice)) * dry;
     // The first ecosystem whose cover class holds here and whose climate band this is; a stand of it by its share,
-    // in patches a couple of hundred metres across.
+    // in woods a kilometre or two across (ecoStandPick).
     let ecosystems = u32(registry[0].x);
     for (var k = 0u; k < ecosystems; k++) {
         let a = registry[1u + k * 2u];
@@ -100,7 +100,7 @@ fn main(@builtin(global_invocation_id) gid: vec3<u32>, @builtin(workgroup_id) wg
         let count = u32(b.z);
         var total = 0.0;
         for (var s = 0u; s < count; s++) { total += registry[STANDS_AT + (first + s) * 3u].y; }
-        var pick = (ecoNoise3(world / 180.0, 71u) * 0.7 + ecoNoise3(world / 60.0, 73u) * 0.3) * total;
+        var pick = ecoStandPick(world) * total;
         hint = u32(registry[STANDS_AT + first * 3u].x);
         for (var s = 0u; s < count; s++) {
             let stand = registry[STANDS_AT + (first + s) * 3u];

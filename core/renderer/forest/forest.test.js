@@ -16,7 +16,7 @@ const valid = code => expect(() => validate(parseWgsl(code))).not.toThrow();
 
 describe('forest', () => {
     it('validates placement, packing and draw shaders', () => {
-        valid(buildForestPlaceWGSL({ field: { seed: 3 }, speciesUnderstory: SPECIES_KEYS.map(() => 0.1), variants: 2 }));
+        valid(buildForestPlaceWGSL({ field: { seed: 3 }, speciesAges: SPECIES_KEYS.map(() => [0.1, 0.1, 0.02]), variants: 2 }));
         valid(FOREST_PACK_WGSL);
         valid(buildForestDrawWGSL());
     });
@@ -25,10 +25,10 @@ describe('forest', () => {
         valid(buildEcologyWriterWGSL({ biome: null }));
     });
     it('validates the trunk writer for the obstacle table', () => {
-        valid(buildForestTrunksWGSL({ field: { seed: 2 }, speciesUnderstory: SPECIES_KEYS.map(() => 0.1), variants: 2 }));
+        valid(buildForestTrunksWGSL({ field: { seed: 2 }, speciesAges: SPECIES_KEYS.map(() => [0.1, 0.1, 0.02]), variants: 2 }));
     });
     it('validates the canopy mesh build and draw shaders', () => {
-        valid(buildCanopyBuildWGSL({ field: { seed: 4 }, speciesUnderstory: SPECIES_KEYS.map(() => 0.1), variants: 2 }));
+        valid(buildCanopyBuildWGSL({ field: { seed: 4 }, speciesAges: SPECIES_KEYS.map(() => [0.1, 0.1, 0.02]), variants: 2 }));
         valid(buildCanopyDrawWGSL(4));
         valid(buildCanopyGroundWGSL());
     });
