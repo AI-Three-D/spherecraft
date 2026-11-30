@@ -2,26 +2,84 @@
   "_comment": "What grows where (core/world/ecology/ecologyRegistry.js; ECOLOGY_FOUNDATION_PLAN.md F8). Tree species are the forest system's ids; until it registers them they are placeholders. Stand fields beyond trees and canopy are optional and passed through. An ecosystem without trees (a marsh, a desert) is drawn from its habitat alone, its ground types \"open\": where the landscape holds its cover class, as much as it holds. Props (groundProps.wgsl.js) are per square metre of a stand's floor: rocks (stones, boulders), deadfall (logs, stumps), fungi (mushrooms), fauna (anthills, termiteMounds), succulents (cacti). Floor plant weights are shares of one density (capped in all at 1.5): a desert's are small, its plants sparse. Temperature bands are in the landscape's own scale (biomeLandscapeConfig.js: forest from about 6 C, its treeline at 9 C), not Earth's mean annual temperatures: its forests grow thickly only from about 17 C, so the bands split them in three: the coolest boreal, then temperate, the warmest tropical (each with places of closed forest: BiomeTour.js finds them). Its sand lies between about 12 and 24 C; the deserts split at 18 C, where Koppen splits cold from hot desert. Land below the sea grows nothing.",
   "ecosystems": [
     {
-      "id": "marsh",
-      "match": { "cover": "marsh", "temperatureC": [-30, 45], "humidity": [0.0, 1.0], "minShare": 0.35 },
+      "id": "mire",
+      "match": { "cover": "marsh", "temperatureC": [-30, 26], "humidity": [0.0, 1.0], "minShare": 0.22 },
       "stands": [
-        { "id": "reed-bed", "share": 0.35, "trees": [] },
-        { "id": "sedge-fen", "share": 0.4, "trees": [] },
-        { "id": "bog", "share": 0.25, "trees": [] }
+        { "id": "reed-bed", "share": 0.18, "trees": [] },
+        { "id": "sedge-fen", "share": 0.22, "trees": [] },
+        { "id": "bog", "share": 0.24, "trees": [] },
+        {
+          "id": "pine-bog",
+          "share": 0.22,
+          "floor": "open",
+          "trees": [
+            { "species": "forest:scots-pine", "share": 0.78 },
+            { "species": "forest:birch", "share": 0.22 }
+          ],
+          "canopy": { "cover": [0.03, 0.12], "top": [4, 9], "crownLAI": [1, 2] },
+          "deadfall": { "bark": ["pine", "bleached"] }
+        },
+        {
+          "id": "carr",
+          "share": 0.14,
+          "floor": "open",
+          "trees": [
+            { "species": "forest:grey-alder", "share": 0.6 },
+            { "species": "forest:birch", "share": 0.4 }
+          ],
+          "canopy": { "cover": [0.22, 0.45], "top": [9, 15], "crownLAI": [2, 3.5] },
+          "deadfall": { "bark": ["birch", "bleached"] }
+        }
       ],
       "ground": [
+        { "type": "pool", "stands": ["reed-bed"], "cover": 0.32 },
+        { "type": "pool", "stands": ["sedge-fen"], "cover": 0.14 },
+        { "type": "pool", "stands": ["bog"], "cover": 0.16 },
+        { "type": "pool", "stands": ["pine-bog"], "cover": 0.07 },
+        { "type": "pool", "stands": ["carr"], "cover": 0.12 },
         { "type": "reed", "where": "open", "stands": ["reed-bed"], "weight": 1.0 },
         { "type": "cattail", "where": "open", "stands": ["reed-bed", "sedge-fen"], "weight": 0.35 },
-        { "type": "sedge", "where": "open", "stands": ["sedge-fen", "bog"], "weight": 0.9 },
-        { "type": "marsh-marigold", "where": "open", "stands": ["sedge-fen"], "weight": 0.3 },
-        { "type": "cotton-grass", "where": "open", "stands": ["bog", "sedge-fen"], "weight": 0.5 },
-        { "type": "sphagnum", "where": "open", "stands": ["bog"], "cover": 0.85 },
+        { "type": "sedge", "where": "open", "stands": ["sedge-fen", "carr"], "weight": 0.75 },
+        { "type": "sedge", "where": "open", "stands": ["bog"], "weight": 0.28 },
+        { "type": "sedge", "where": "open", "stands": ["pine-bog"], "weight": 0.18 },
+        { "type": "cotton-grass", "where": "open", "stands": ["bog"], "weight": 0.2 },
+        { "type": "cotton-grass", "where": "open", "stands": ["sedge-fen", "pine-bog"], "weight": 0.14 },
+        { "type": "lingonberry", "where": "open", "stands": ["pine-bog"], "weight": 0.35 },
+        { "type": "bilberry", "where": "open", "stands": ["pine-bog"], "weight": 0.12 },
+        { "type": "marsh-marigold", "where": "open", "stands": ["sedge-fen", "carr"], "weight": 0.3 },
+        { "type": "fern", "where": "open", "stands": ["carr"], "weight": 0.55 },
+        { "type": "sphagnum", "where": "open", "stands": ["bog", "pine-bog"], "cover": 0.8 },
         { "type": "sphagnum", "where": "open", "stands": ["sedge-fen"], "cover": 0.35 },
-        { "type": "moss", "where": "open", "stands": ["sedge-fen"], "cover": 0.2 }
+        { "type": "lichen", "where": "open", "stands": ["pine-bog"], "cover": 0.08 },
+        { "type": "moss", "where": "open", "stands": ["sedge-fen", "carr"], "cover": 0.25 }
       ],
       "rocks": { "boulders": 0.002, "stones": 0.02 },
       "deadfall": { "logs": 0.003, "stumps": 0.004, "bark": ["birch", "spruce"] },
-      "fungi": { "mushrooms": 0.01, "kinds": ["russula"] }
+      "fungi": { "mushrooms": 0.01, "kinds": ["russula"] },
+      "_comment": "Northern mires (the boreal and hemiboreal bands): raised bog of sphagnum and cotton grass round dark pools, a bog's stunted Scots pine and birch, reed beds and sedge fens, a carr of alder and birch on the wet edge. Its trees stand on the mire's own floor (\"floor\": \"open\") and grow by the marsh's share of the land, not the forest's. Pools (ground type \"pool\", cover: the share of the floor under water) are drawn by the terrain (floorLayers.js floorPool); reeds and sedges wade into their shallows."
+    },
+    {
+      "id": "marsh",
+      "match": { "cover": "marsh", "temperatureC": [26, 45], "humidity": [0.0, 1.0], "minShare": 0.35 },
+      "stands": [
+        { "id": "reed-bed", "share": 0.55, "trees": [] },
+        { "id": "sedge-fen", "share": 0.45, "trees": [] }
+      ],
+      "ground": [
+        { "type": "pool", "stands": ["reed-bed"], "cover": 0.32 },
+        { "type": "pool", "stands": ["sedge-fen"], "cover": 0.14 },
+        { "type": "reed", "where": "open", "stands": ["reed-bed"], "weight": 1.0 },
+        { "type": "cattail", "where": "open", "stands": ["reed-bed", "sedge-fen"], "weight": 0.35 },
+        { "type": "sedge", "where": "open", "stands": ["sedge-fen"], "weight": 0.9 },
+        { "type": "marsh-marigold", "where": "open", "stands": ["sedge-fen"], "weight": 0.3 },
+        { "type": "cotton-grass", "where": "open", "stands": ["sedge-fen"], "weight": 0.3 },
+        { "type": "sphagnum", "where": "open", "stands": ["sedge-fen"], "cover": 0.35 },
+        { "type": "moss", "where": "open", "stands": ["sedge-fen"], "cover": 0.25 }
+      ],
+      "rocks": { "boulders": 0.002, "stones": 0.02 },
+      "deadfall": { "logs": 0.003, "stumps": 0.004, "bark": ["birch", "spruce"] },
+      "fungi": { "mushrooms": 0.01, "kinds": ["russula"] },
+      "_comment": "Warm marshes: reed beds and sedge fens round open pools, reeds and cattails wading into their shallows."
     },
     {
       "id": "boreal",
@@ -99,8 +157,73 @@
       "fauna": { "anthills": 0.0015 }
     },
     {
+      "id": "hemiboreal",
+      "_comment": "Oak woods south of the boreal forest (southern Scandinavia, the Baltic): oak with small-leaved lime and Norway maple over a hazel layer, alder carr on wet ground, a spring floor of anemones.",
+      "match": { "cover": "forest", "temperatureC": [21, 23.5], "humidity": [0.35, 1.0] },
+      "stands": [
+        {
+          "id": "oak-lime",
+          "share": 0.4,
+          "trees": [
+            { "species": "forest:oak", "share": 0.45 },
+            { "species": "forest:small-leaved-lime", "share": 0.25 },
+            { "species": "forest:norway-maple", "share": 0.12 },
+            { "species": "forest:birch", "share": 0.08 },
+            { "species": "forest:hazel", "share": 0.1 }
+          ],
+          "canopy": { "cover": [0.5, 0.82], "top": [20, 28], "crownLAI": [3, 5] },
+          "deadfall": { "bark": ["oak", "birch"] }
+        },
+        {
+          "id": "oak-maple",
+          "share": 0.35,
+          "trees": [
+            { "species": "forest:oak", "share": 0.5 },
+            { "species": "forest:norway-maple", "share": 0.28 },
+            { "species": "forest:grey-alder", "share": 0.08 },
+            { "species": "forest:hazel", "share": 0.14 }
+          ],
+          "canopy": { "cover": [0.42, 0.75], "top": [18, 26], "crownLAI": [2.5, 4.5] },
+          "deadfall": { "bark": ["oak"] }
+        },
+        {
+          "id": "alder-carr",
+          "share": 0.15,
+          "trees": [
+            { "species": "forest:grey-alder", "share": 0.7 },
+            { "species": "forest:birch", "share": 0.15 },
+            { "species": "forest:hazel", "share": 0.15 }
+          ],
+          "canopy": { "cover": [0.35, 0.62], "top": [13, 19], "crownLAI": [2.5, 4] },
+          "deadfall": { "bark": ["birch", "bleached"] }
+        },
+        { "id": "glade", "share": 0.1, "trees": [] }
+      ],
+      "ground": [
+        { "type": "pool", "stands": ["alder-carr"], "cover": 0.14 },
+        { "type": "leaf-litter", "where": "under", "stands": ["oak-lime", "oak-maple"], "cover": 0.7 },
+        { "type": "moss", "where": "under", "stands": ["oak-lime", "oak-maple"], "cover": 0.2 },
+        { "type": "moss", "where": "under", "stands": ["alder-carr"], "cover": 0.55 },
+        { "type": "leaf-litter", "where": "under", "stands": ["alder-carr"], "cover": 0.3 },
+        { "type": "wood-anemone", "where": "under", "stands": ["oak-lime", "oak-maple"], "weight": 0.8, "light": [0.03, 0.8] },
+        { "type": "forest-grass", "where": "under", "stands": ["oak-lime", "oak-maple"], "weight": 0.55, "light": [0.15, 1.0] },
+        { "type": "broadleaf-understory", "where": "under", "stands": ["oak-lime", "oak-maple"], "weight": 0.45 },
+        { "type": "fern", "where": "under", "stands": ["oak-lime", "oak-maple"], "weight": 0.3, "light": [0.05, 0.7] },
+        { "type": "bramble", "where": "under", "stands": ["oak-maple"], "weight": 0.15, "light": [0.3, 1.0] },
+        { "type": "tree-seedling", "where": "under", "stands": ["oak-lime", "oak-maple"], "weight": 0.2, "light": [0.05, 1.0] },
+        { "type": "fern", "where": "under", "stands": ["alder-carr"], "weight": 0.8, "light": [0.03, 0.8] },
+        { "type": "marsh-marigold", "where": "under", "stands": ["alder-carr"], "weight": 0.35 },
+        { "type": "sedge", "where": "under", "stands": ["alder-carr"], "weight": 0.45 },
+        { "type": "grass", "where": "open" }
+      ],
+      "rocks": { "boulders": 0.005, "stones": 0.1 },
+      "deadfall": { "logs": 0.007, "stumps": 0.006, "bark": ["oak", "birch"] },
+      "fungi": { "mushrooms": 0.06, "kinds": ["bolete", "russula", "chanterelle"] },
+      "fauna": { "anthills": 0.0008 }
+    },
+    {
       "id": "temperate",
-      "match": { "cover": "forest", "temperatureC": [21, 26], "humidity": [0.35, 1.0] },
+      "match": { "cover": "forest", "temperatureC": [23.5, 26], "humidity": [0.35, 1.0] },
       "stands": [
         {
           "id": "broadleaf",
@@ -225,6 +348,5 @@
       "deadfall": { "logs": 0.001, "bark": ["bleached"] },
       "succulents": { "cacti": 0.012 }
     }
-
   ]
 }

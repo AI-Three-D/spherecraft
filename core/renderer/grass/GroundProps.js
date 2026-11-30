@@ -68,7 +68,7 @@ export class GroundProps {
      * module: the grass's compute module (with propsMain); groundLayout: its ground bind group layout; buffers: frame,
      * patches, control, groundFrame (the grass's), loaded and visible (the quadtree's tile tables).
      */
-    async initialize({ module, groundLayout, frame, patches, control, groundFrame, loaded, visible }) {
+    async initialize({ module, groundLayout, frame, patches, control, groundFrame, loaded, visible, community }) {
         const { device } = this;
         const U = GPUBufferUsage;
         const meshes = buildPropMeshes();
@@ -96,7 +96,8 @@ export class GroundProps {
         this._scatterLayout = device.createBindGroupLayout({ label: 'Ground props scatter', entries: [
             at(0, C, { buffer: { type: 'uniform' } }), at(1, C, { buffer: { type: 'read-only-storage' } }), at(2, C, storage), at(3, C, storage),
             at(6, C, { buffer: { type: 'read-only-storage' } }), at(9, C, { buffer: { type: 'uniform' } }),
-            at(11, C, { buffer: { type: 'read-only-storage' } }), at(13, C, storage), at(14, C, storage), at(15, C, { buffer: { type: 'uniform' } }),
+            at(11, C, { buffer: { type: 'read-only-storage' } }), at(12, C, { buffer: { type: 'uniform' } }), at(13, C, storage), at(14, C, storage),
+            at(15, C, { buffer: { type: 'uniform' } }),
         ] });
         this._drawLayout = device.createBindGroupLayout({ label: 'Ground props draw', entries: [
             at(0, V | F, { buffer: { type: 'uniform' } }), at(1, V, { buffer: { type: 'read-only-storage' } }),
@@ -124,7 +125,9 @@ export class GroundProps {
         this._scatter = scatter;
         this._render = render;
         this._scatterGroup = device.createBindGroup({ layout: this._scatterLayout, entries: [
-            [0, frame], [1, loaded], [2, patches], [3, control], [6, visible], [9, groundFrame], [11, this.ecology.layers], [13, this._instances], [14, this._args], [15, this._table],
+            // (12: the floor community, for its pools: no prop stands in open water.)
+            [0, frame], [1, loaded], [2, patches], [3, control], [6, visible], [9, groundFrame], [11, this.ecology.layers], [12, community],
+            [13, this._instances], [14, this._args], [15, this._table],
         ].map(([binding, b]) => ({ binding, resource: { buffer: b } })) });
         this._drawGroup = device.createBindGroup({ layout: this._drawLayout, entries: [
             { binding: 0, resource: { buffer: frame } }, { binding: 1, resource: { buffer: this._instances } },

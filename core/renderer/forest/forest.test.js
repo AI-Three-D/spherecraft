@@ -54,12 +54,12 @@ describe('forest', () => {
         const pass = new ForestPass({ config: {}, planetConfig: { seed: 1 }, ecology: { compiled: { stands, ecosystems: [{ stands }] } } });
         const table = pass._standTable();
         const spruce = SPECIES_KEYS.indexOf('spruce'), birch = SPECIES_KEYS.indexOf('birch');
-        expect(table[19 * 12] >>> 16).toBe(spruce);
-        expect(table[19 * 12] & 0xFFFF).toBe(Math.round(0.75 * 65535));
-        expect(table[19 * 12 + 1] >>> 16).toBe(birch);
-        expect(table[20 * 12]).toBe(0xFFFFFFFF);
-        expect(Array.from(new Float32Array(table.buffer, (19 * 12 + 4) * 4, 4))).toEqual([0.6, 0.9, 16, 28].map(Math.fround));
+        expect(table[19 * 20] >>> 16).toBe(spruce);
+        expect(table[19 * 20] & 0xFFFF).toBe(Math.round(0.75 * 65535));
+        expect(table[19 * 20 + 1] >>> 16).toBe(birch);
+        expect(table[20 * 20]).toBe(0xFFFFFFFF);
+        expect(Array.from(new Float32Array(table.buffer, (19 * 20 + 8) * 4, 4))).toEqual([0.6, 0.9, 16, 28].map(Math.fround));
         // Both stands list the ecosystem: 19 up to 3/4 of the pick, then 20.
-        expect([table[20 * 12 + 8] >>> 16, table[20 * 12 + 8] & 0xFFFF, table[20 * 12 + 9] >>> 16]).toEqual([19, Math.round(0.75 * 65535), 20]);
+        expect([table[20 * 20 + 12] >>> 16, table[20 * 20 + 12] & 0xFFFF, table[20 * 20 + 13] >>> 16]).toEqual([19, Math.round(0.75 * 65535), 20]);
     });
 });

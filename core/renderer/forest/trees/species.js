@@ -85,18 +85,52 @@ export const SPECIES = Object.freeze({
             leafColor: [0.055, 0.13, 0.03], leafVariation: 0.15,
         },
     },
+    // Pedunculate oak: a short, stout bole into a broad, irregular crown of heavy, crooked limbs that spread wide, gaps
+    // between its leaf clumps; lobed leaves; grey-brown bark in a net of deep ridges.
     oak: {
-        id: 'forest:oak', family: 'broadleaf', barkStyle: 0, barkColor: [0.12, 0.1, 0.085],
+        id: 'forest:oak', family: 'broadleaf', barkStyle: 0, barkColor: [0.165, 0.145, 0.124],
         crownShape: 'dome', shadeTolerant: false, crownWidthPerHeight: 0.5,
         params: {
-            stemInCrown: 0.1, segment: 0.5, influence: 9, attractors: 4590, shellWeight: 0.6, clumpScale: 2.6, clump: [0.38, 0.6], tropism: 0.02, jitter: 0.3, tipRadius: 0.012, leafyBelow: 9, innerLeafChance: 0.8,
-            ...common, height: 23, crownBase: 0.3, crownRadius: 7, trunkRadius: 0.64, flare: 0.55, lean: 0.06,
-            trunkNoise: 0.05, forkAt: 0.38, forks: 3, forkSpread: 0.7, envelope: 'dome', limbs: 16,
+            stemInCrown: 0.1, segment: 0.5, influence: 9, attractors: 3900, shellWeight: 0.38, clumpScale: 2.6, clump: [0.34, 0.58], tropism: -0.05, jitter: 0.3, tipRadius: 0.012, leafyBelow: 12, innerLeafChance: 0.92,
+            ...common, height: 21, crownBase: 0.2, crownRadius: 9.5, trunkRadius: 0.66, flare: 0.55, lean: 0.06,
+            trunkNoise: 0.06, forkAt: 0.38, forks: 3, forkSpread: 0.7, envelope: 'dome', limbs: 16,
             limbAngle: [1.35, 0.8], limbLength: 0.95, limbBend: 0.05, limbDroop: 0.05, limbRadius: 0.5, branchNoise: 0.65,
             branchDensity: 2, branchAngle: 1.0, branchRise: 0.05, branchLength: 0.65, branchBend: 0.02, branchDroop: 0.05,
-            twigDensity: 3, twigLength: 0.45, twigRise: 0.1, twigDroop: 0, clusterRadius: 0.66, leavesPerCluster: 25,
-            leafLength: 0.253, leafWidth: 0.161, leafFold: 0.3, flatSprays: 0.2, leafUp: 0.5, shellDepth: 0.55,
-            leafColor: [0.045, 0.1, 0.028], leafVariation: 0.16,
+            twigDensity: 3, twigLength: 0.45, twigRise: 0.1, twigDroop: 0, clusterRadius: 0.78, leavesPerCluster: 11,
+            leafLength: 0.33, leafWidth: 0.22, leafShape: 'lobed', leafFold: 0.25, flatSprays: 0.25, leafUp: 0.5, shellDepth: 0.55,
+            leafColor: [0.04, 0.092, 0.024], leafVariation: 0.16,
+        },
+    },
+    // Small-leaved lime: a tall, straight stem through a dense, domed-ovoid crown, few gaps; heart-shaped leaves, fresh
+    // green; grey bark in shallow, interlacing ridges.
+    lime: {
+        id: 'forest:small-leaved-lime', family: 'broadleaf', barkStyle: 10, barkColor: [0.105, 0.1, 0.09],
+        crownShape: 'ovoid', shadeTolerant: true, crownWidthPerHeight: 0.38,
+        params: {
+            stemInCrown: 0.6, segment: 0.44, influence: 9, attractors: 4200, shellWeight: 0.7, clumpScale: 2.0, clump: [0.26, 0.5], tropism: 0.04, jitter: 0.14, tipRadius: 0.01, leafyBelow: 9, innerLeafChance: 0.85,
+            ...common, height: 26, crownBase: 0.25, crownRadius: 5.6, trunkRadius: 0.5, flare: 0.4, lean: 0.03,
+            trunkNoise: 0.02, forkAt: 0, envelope: 'ovoid', limbs: 20,
+            limbAngle: [0.95, 0.4], limbLength: 0.9, limbBend: 0.05, limbDroop: 0.04, limbRadius: 0.4, branchNoise: 0.3,
+            branchDensity: 2.2, branchAngle: 0.85, branchRise: 0.05, branchLength: 0.55, branchBend: 0.04, branchDroop: 0.12,
+            twigDensity: 2.8, twigLength: 0.5, twigRise: 0.05, twigDroop: 0.1, clusterRadius: 0.5, leavesPerCluster: 18,
+            leafLength: 0.21, leafWidth: 0.19, leafFold: 0.12, flatSprays: 0.55, leafUp: 0.65, shellDepth: 0.5,
+            leafColor: [0.05, 0.115, 0.03], leafVariation: 0.13,
+        },
+    },
+    // Hazel: a shrub of several stems from the root, fanning out into a rounded crown; round, soft leaves in flat sprays;
+    // smooth, shiny grey-brown bark with pale lenticels. Sized by itself, not by the stand's canopy (shrub).
+    hazel: {
+        id: 'forest:hazel', family: 'broadleaf', barkStyle: 9, barkColor: [0.15, 0.12, 0.095], shrub: true,
+        crownShape: 'dome', shadeTolerant: true, crownWidthPerHeight: 0.6,
+        params: {
+            stems: 7, stemSpread: 0.32, stemInCrown: 0.45, segment: 0.22, influence: 8, attractors: 1500, shellWeight: 0.6, clumpScale: 1.0, clump: [0.3, 0.55], tropism: 0.0, jitter: 0.16, tipRadius: 0.005, leafyBelow: 7, innerLeafChance: 0.8,
+            ...common, height: 5.5, crownBase: 0.18, crownRadius: 2.8, trunkRadius: 0.055, flare: 0.1, lean: 0.04,
+            trunkNoise: 0.04, forkAt: 0, envelope: 'dome', limbs: 10,
+            limbAngle: [0.8, 0.4], limbLength: 0.9, limbBend: 0.05, limbDroop: 0.08, limbRadius: 0.5, branchNoise: 0.3,
+            branchDensity: 1.8, branchAngle: 0.8, branchRise: 0.0, branchLength: 0.6, branchBend: 0.03, branchDroop: 0.2,
+            twigDensity: 2.2, twigLength: 0.45, twigRise: 0.0, twigDroop: 0.15, clusterRadius: 0.3, leavesPerCluster: 11,
+            leafLength: 0.13, leafWidth: 0.12, leafFold: 0.15, flatSprays: 0.7, leafUp: 0.55, shellDepth: 0.55,
+            leafColor: [0.052, 0.11, 0.03], leafVariation: 0.15,
         },
     },
     tropical: {
@@ -151,7 +185,9 @@ export const VARIANTS = FORMS.length;
 const AGES = Object.freeze({
     spruce: [0.25, 0.1, 0.03], pine: [0.14, 0.2, 0.045], birch: [0.1, 0.06, 0.04], beech: [0.25, 0.12, 0.02],
     oak: [0.08, 0.22, 0.02], tropical: [0.25, 0.1, 0.02], emergent: [0.05, 0.15, 0.02], palm: [0.2, 0.05, 0.02],
-    alder: [0.18, 0.1, 0.05], maple: [0.22, 0.1, 0.02],
+    alder: [0.18, 0.1, 0.05], maple: [0.22, 0.1, 0.02], lime: [0.2, 0.12, 0.02], hazel: [0.18, 0.15, 0.0],
 });
+/** Per species key in SPECIES_KEYS order: 1 for a shrub (sized by itself, under the canopy), else 0. */
+export const speciesShrubs = () => Object.keys(SPECIES).map(k => (SPECIES[k].shrub ? 1 : 0));
 /** Per species key in SPECIES_KEYS order: [young, old, snag] shares. */
 export const speciesAges = () => Object.keys(SPECIES).map(k => AGES[k] ?? [0.15, 0.1, 0.02]);

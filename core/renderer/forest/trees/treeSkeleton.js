@@ -140,10 +140,21 @@ function growColonized(sk, P) {
     // The stem: a node chain from below the ground into the crown.
     const nodes = [];
     const stemTop = base + (H - base) * P.stemInCrown;
-    const lean = [R.signed() * P.lean, 1, R.signed() * P.lean];
-    const stemPts = curve(R, [0, -0.6, 0], lean, stemTop + 0.6, Math.max(4, Math.round((stemTop + 0.6) / D)), { bend: 0.06, noise: P.trunkNoise });
-    stemPts.forEach((p, i) => nodes.push({ p, parent: i - 1, children: [], grow: p[1] > base - 1.5, depth: 0 }));
-    for (let i = 1; i < nodes.length; i++) nodes[i - 1].children.push(i);
+    // One stem, or several from the root (a shrub: hazel), each leaning out; each its own root chain.
+    const stems = Math.max(1, P.stems ?? 1);
+    const roots = [];
+    for (let k = 0; k < stems; k++) {
+        const az = k / stems * 6.283 + R.signed() * 0.5;
+        const out = stems > 1 ? (P.stemSpread ?? 0.25) * (0.6 + 0.6 * R()) : 0;
+        const lean = [R.signed() * P.lean + Math.cos(az) * out, 1, R.signed() * P.lean + Math.sin(az) * out];
+        const top = stemTop * (stems > 1 ? 0.75 + 0.35 * R() : 1);
+        const foot = stems > 1 ? [Math.cos(az) * 0.08, -0.6, Math.sin(az) * 0.08] : [0, -0.6, 0];
+        const stemPts = curve(R, foot, lean, top + 0.6, Math.max(4, Math.round((top + 0.6) / D)), { bend: 0.06, noise: P.trunkNoise });
+        const first = nodes.length;
+        stemPts.forEach((p, i) => nodes.push({ p, parent: i === 0 ? -1 : first + i - 1, children: [], grow: p[1] > base - 1.5, depth: 0 }));
+        for (let i = first + 1; i < nodes.length; i++) nodes[i - 1].children.push(i);
+        roots.push(first);
+    }
     // Spatial hash of attractors, to update their nearest node when nodes are added.
     const cellA = di, key = (x, y, z) => `${x},${y},${z}`;
     const agrid = new Map();
@@ -209,13 +220,13 @@ function growColonized(sk, P) {
         let s = 0; for (const c of n.children) { s += Math.pow(radius[c], 2.45); tips[i] += tips[c]; }
         radius[i] = Math.pow(s, 1 / 2.45);
     }
-    const scale = P.trunkRadius / Math.max(radius[0], 1e-3);
+    const scale = P.trunkRadius / Math.max(...roots.map(r => radius[r]), 1e-3);
     for (let i = 0; i < nodes.length; i++) radius[i] = Math.max(P.tipRadius, radius[i] * Math.min(scale, 4));
     // Chains into branches: each node continues along its heaviest child; the others start new branches.
     const level = new Int32Array(nodes.length);
     const phaseOf = new Float32Array(nodes.length);
     const swayOf = new Float32Array(nodes.length);
-    const stack = [[0, 0, 0]];
+    const stack = roots.map(r => [r, 0, 0]);
     const crownEntry = base;
     while (stack.length) {
         const [start, lvl, phase] = stack.pop();

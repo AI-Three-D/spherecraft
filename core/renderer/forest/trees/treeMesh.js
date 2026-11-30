@@ -120,6 +120,16 @@ export class MeshBuilder {
      */
     leaf(p, dir, side, l, w, nBent, a, fold = 0.25, shape = 0.42, round = false) {
         const n = v3.norm(v3.cross(side, dir));
+        if (round === 'lobed') {
+            // An oak's leaf: obovate, three or four round lobes a side with sinuses between, a short base; a fan of
+            // triangles from the stalk along the outline (both sides). uv as the kite's.
+            const outline = [[0.18, 0.4], [0.32, 0.24], [0.48, 0.66], [0.62, 0.4], [0.8, 0.7], [1.0, 0]];
+            const base0 = this.vertex(p, nBent, { ...a, u: 0.5, v: 0 });
+            const side1 = outline.map(([t, f]) => this.vertex(v3.add(v3.mad(v3.mad(p, dir, l * t), side, w * 0.5 * f), v3.mul(n, w * fold * f)), nBent, { ...a, u: 0.5 + 0.5 * f, v: t / 64 }));
+            const side2 = outline.map(([t, f]) => (f === 0 ? side1[side1.length - 1] : this.vertex(v3.add(v3.mad(v3.mad(p, dir, l * t), side, -w * 0.5 * f), v3.mul(n, w * fold * f)), nBent, { ...a, u: 0.5 - 0.5 * f, v: t / 64 })));
+            for (let i = 0; i + 1 < side1.length; i++) { this.tri(base0, side1[i], side1[i + 1]); this.tri(base0, side2[i + 1], side2[i]); }
+            return;
+        }
         if (round === 'palmate') {
             // Five lobes from the stalk (a maple's): their tips at 70, 38 and 0 degrees from the midrib, the sinuses between
             // them a little under half way; a fan of triangles from the stalk. uv as the kite's.

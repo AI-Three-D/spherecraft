@@ -4,7 +4,7 @@
 // GPU code costs registers and time whether it runs or not.
 
 import { GROUND_LAYERS, GROUND_WIDE, GROUND_WIDE_LAYERS } from '../../materials/groundMaterials.js';
-import { FLOOR_LAYERS, FLOOR_OPEN_WGSL, floorOpenWord } from '../../materials/floorLayers.js';
+import { FLOOR_LAYERS, FLOOR_OPEN_WGSL, floorOpenWord, floorPoolWGSL } from '../../materials/floorLayers.js';
 import { buildTerrainLightWGSL } from '../../light/terrainLight.wgsl.js';
 import { createWaterWgsl } from '../../../../world/water/waterWgsl.js';
 import { getAerialPerspectiveWGSL } from '../../../atmosphere/shaders/aerialPerspectiveCommon.js';
@@ -66,7 +66,7 @@ struct Frame {
     sun: vec3<f32>, fadeStart: f32,
     ambient: vec3<f32>, fadeEnd: f32,
     fogColor: vec3<f32>, normalStart: f32,
-    normalEnd: f32, useAtlasMode: f32, grassReach: f32, pad1: f32,
+    normalEnd: f32, useAtlasMode: f32, grassReach: f32, time: f32,   // time: seconds, wrapped (a mire's ripples)
     // The camera's position less its float (camera): what a float some 131 km from the centre cannot hold (vertex).
     cameraLow: vec3<f32>, pad2: f32,
 };
@@ -272,6 +272,14 @@ fn floorOpenOf(stand: u32) -> u32 {
         default: { return 0u; }
     }
 }
+// The share of its ground under open water (a mire's pools: ground type "pool"; floorLayers.js floorPool).
+fn floorPoolOf(stand: u32) -> f32 {
+    switch (stand) {
+        ${floors.filter(f => f.pool > 0).map(f => `case ${f.stand >>> 0}u: { return ${number(f.pool)}; }`).join('\n        ')}
+        default: { return 0.0; }
+    }
+}
+${floorPoolWGSL('fpNoise3')}
 // Its floor plants from above (the grass system draws them near): their colour on the whole, and their cover.
 fn floorPlantsOf(stand: u32) -> vec4<f32> {
     switch (stand) {
@@ -419,6 +427,9 @@ fn main(in: In) -> @location(0) vec4<f32> {
     var pool: h = 0.0;
     // The hue of the grass by climate, on the grass share (grassWgsl.js grassHue; the blades take it alike).
     var grassTint = h3(1.0);
+    // A mire's open water here (floorPool: water, its wet shore), from the stand's floor.
+    var marshWater: h = 0.0;
+    var marshShore: h = 0.0;
     // The grass blades' own colour here (grassWgsl.js), for the canopy past them.
     var canopyAlbedo = ${mean('grass')};
     ${live && farTier ? 'let share = select(h(smoothstep(frame.fadeStart, frame.fadeEnd, distance)), 0.0, frame.fadeEnd <= frame.fadeStart);\n    let farShare = select(share, 1.0, ((in.tile >> 24u) & 1u) != 0u);' : `let farShare: h = ${live ? '0.0' : '1.0'};`}
@@ -493,12 +504,36 @@ fn main(in: In) -> @location(0) vec4<f32> {
         }
         let floorShare = select(step3(0.05, 0.3, h(eco.cover)), h(floorFrom(floorOpen, classShare)), floorOpen != 0u);
         let floorTake = floorShare * h(min(fkSum, 1.0));
-        let openGround = select(h(0.0), h(1.0), floorOpen != 0u);${floorPatches ? `
+        let openGround = select(h(0.0), h(1.0), floorOpen != 0u);
+        // Its pools, as much as its floor holds here: the stands' shares of water between the field's texels (only
+        // where this one has any), so that a pool is not cut square where a fen meets a bog.
+        var poolOf = floorPoolOf(floorStand);
+        if (poolOf > 0.0) {
+            let pe = in.uv.xy * ecoTexels - 0.5;
+            let pf = fract(pe);
+            let p0 = (floor(pe) + 0.5) / ecoTexels;
+            let px = vec2<f32>(1.0 / ecoTexels.x, 0.0);
+            let py = vec2<f32>(0.0, 1.0 / ecoTexels.y);
+            poolOf = mix(mix(floorPoolOf(ecologyStandAt(layer, p0)), floorPoolOf(ecologyStandAt(layer, p0 + px)), pf.x),
+                mix(floorPoolOf(ecologyStandAt(layer, p0 + py)), floorPoolOf(ecologyStandAt(layer, p0 + px + py)), pf.x), pf.y);
+        }
+        // (Only on flat ground, as the landscape's marsh: a carr on a hillside keeps no water. Its sine, as floorPool's.)
+        let poolFlat = 1.0 - smoothstep(0.03, 0.1, sqrt(max(f32(slope) * (2.0 - f32(slope)), 0.0)));
+        let poolShare = poolOf * f32(floorShare) * poolFlat;
+        if (poolShare > 0.0) {
+            let pw = floorPool(up32 * frame.planetRadius, poolShare, footprint);
+            marshWater = h(pw.x); marshShore = h(pw.y);
+        }${floorPatches ? `
         // Its layers in patches by their shares, each by a pattern of its own (the ground's mosaic and fields), not mixed
         // evenly everywhere: so one stands alone over most of the ground, as the landscape's own layers do, and the
         // second fine surface (fineAt) is drawn only where two meet.
         // (The last four take the first four's patterns turned over: moss and sphagnum share a fen, and take turns.)
-        ${FLOOR_LAYERS.map((_, k) => `fk[${k}] *= f32(2.0 * step3(0.35, 0.65, ${k < 4 ? '' : '1.0 - '}(0.6 * a.${'xyzw'[k % 4]} + 0.4 * b.${'xyzw'[(k + 1) % 4]})));`).join('\n        ')}` : ''}` : `
+        // An open community's main layer lies unbroken (a bog's sphagnum carpet), the others in patches over it.
+        var fkMain = 0;
+        for (var i = 1; i < ${FLOOR_LAYERS.length}; i++) { if (fk[i] > fk[fkMain]) { fkMain = i; } }
+        let fkMainShare = fk[fkMain];
+        ${FLOOR_LAYERS.map((_, k) => `fk[${k}] *= f32(2.0 * step3(0.35, 0.65, ${k < 4 ? '' : '1.0 - '}(0.6 * a.${'xyzw'[k % 4]} + 0.4 * b.${'xyzw'[(k + 1) % 4]})));`).join('\n        ')}
+        if (floorOpen != 0u) { fk[fkMain] = max(fk[fkMain], fkMainShare); }` : ''}` : `
         var fk = array<f32, ${FLOOR_LAYERS.length}>(${FLOOR_LAYERS.map(() => '0.0').join(', ')});
         var fkSum = 0.0;
         let floorShare: h = 0.0;
@@ -510,7 +545,13 @@ fn main(in: In) -> @location(0) vec4<f32> {
         let dry = step3(0.39, 0.75, a.w * 0.45 + b.w * 0.55 + 0.35 * slope);
         let bareness = a.y * 0.6 + b.y * 0.4;
         let woods = b.x * 0.5 + a.x * 0.25 + 0.25 * (1.0 - a.w);`}
-        let tone = (1.0 + 0.34 * (b.x - 0.5) + 0.40 * (a.x - 0.5) + 0.22 * (b.w - 0.5)) * h3(1.0 + 0.16 * (b.w - 0.5), 1.0, 1.0 - 0.18 * (b.w - 0.5));
+        let toneBase = (1.0 + 0.34 * (b.x - 0.5) + 0.40 * (a.x - 0.5) + 0.22 * (b.w - 0.5)) * h3(1.0 + 0.16 * (b.w - 0.5), 1.0, 1.0 - 0.18 * (b.w - 0.5));
+        ${forestFloor ? `// A bog's mosaic over tens of metres (its sphagnum, an open community's): wetter green hollows, ochre lawns,
+        // rust-red fields of hummocks.
+        let bogShare = openGround * floorShare * h(saturate(fk[4]));
+        let bogU = 0.55 * a.z + 0.45 * b.z;
+        let bogTone = mix(mix(h3(0.8, 0.94, 0.8), h3(1.1, 1.0, 0.8), step3(0.32, 0.48, bogU)), h3(1.15, 0.86, 0.76), step3(0.56, 0.72, bogU));
+        let tone = toneBase * mix(h3(1.0), bogTone, bogShare);` : 'let tone = toneBase;'}
         // As the blades average far off: their straw and bleached tips make a field a little greyer than its green.
         canopyAlbedo = mix(${mean('grass')}, ${mean('dryGrass')} * h3(1.09, 0.97, 0.69), ${biome ? 'dryGrass' : 'dry'}) * grassTint * tone * h3(1.0, 0.96, 1.07);
 
@@ -587,7 +628,9 @@ fn main(in: In) -> @location(0) vec4<f32> {
             let tundraGround = cover.tundra * exposed;
             let sandGround = cover.sand * exposed;
             let marshGround = cover.marsh * exposed * (1.0 - peat);
-            let floorLand = floorShare * (turf + litterGround + dirtGround + tundraGround + openGround * (sandGround + marshGround));
+            // (A mire's floor takes its bare peat too.)
+            let peatGround = cover.marsh * exposed * peat;
+            let floorLand = floorShare * (turf + litterGround + dirtGround + tundraGround + openGround * (sandGround + marshGround + peatGround));
             let wGrass = turf * (1.0 - dryGrass) * keepOpen;
             let wDry = turf * dryGrass * keepOpen;
             let wForest = litterGround * keepOpen + floorLand * h(fk[1]);
@@ -598,7 +641,7 @@ fn main(in: In) -> @location(0) vec4<f32> {
             let wSnow = cover.snow * exposed;
             let wTundra = tundraGround * keepOpen;
             let wMarsh = marshGround * (1.0 - openGround * floorTake);
-            let wMud = bed + cover.marsh * exposed * peat;
+            let wMud = bed + peatGround * (1.0 - openGround * floorTake);
             let wMoss = floorLand * h(fk[0]);
             let wLichen = floorLand * h(fk[2]);
             let wLeafLitter = floorLand * h(fk[3]);
@@ -881,6 +924,9 @@ ${grassLook ? `
         albedo *= 1.0 - wet * wetness - 0.35 * pool;
         n = normalize(mix(n, up, pool));
     }` : ''}
+    // A mire's shores are soaked and dark; its water lies flat.
+    albedo *= 1.0 - 0.5 * marshShore;
+    n = normalize(mix(n, up, marshWater));
     var color = albedo * lightAt(n, shape, up, h3(frame.sunDir), h3(frame.sun), h3(frame.ambient), open, leaf, land);
 ${grassLook ? `
     // As the blades far off (grassWgsl.js fsMain): light through them from behind, strongest toward the sun, and the
@@ -891,6 +937,33 @@ ${grassLook ? `
     let grassThrough = h(${number(GRASS_CANOPY.back)}) * max(-dot(velvet, sunDir), 0.0) + h(${number(GRASS_CANOPY.toward)}) * towardSun2 * towardSun2 * towardSun;
     color += h3(frame.sun) * land.x * grassAlbedo * h3(${GRASS_CANOPY.tint.map(number).join(', ')}) * (h(${number(GRASS_CANOPY.glow)}) * grassThrough * canopySeen);
     ` : ``}
+    ${forestFloor ? `
+    // A mire's pools: peat-brown water that gives back little light of its own and mirrors the sky (Fresnel), brighter
+    // toward the horizon, with the sun's glitter on it; faint ripples where the wind reaches. Under the haze like the rest.
+    if (marshWater > 0.0) {
+        let V = vec3<f32>(toEye);
+        let wpos = up32 * frame.planetRadius;
+        let ripple = (vec2<f32>(fpNoise3(wpos * 1.7 + vec3<f32>(frame.time * 0.3), 0x5E1u), fpNoise3(wpos * 1.7 - vec3<f32>(frame.time * 0.3), 0x5E3u)) - 0.5)
+            * 0.05 * (1.0 - smoothstep(30.0, 120.0, distance));
+        let tx = normalize(cross(up32, select(vec3<f32>(0.0, 1.0, 0.0), vec3<f32>(1.0, 0.0, 0.0), abs(up32.y) > 0.9)));
+        let N = normalize(up32 + tx * ripple.x + cross(up32, tx) * ripple.y);
+        let ndv = max(dot(N, V), 0.0);
+        let fres = 0.02 + 0.98 * pow(1.0 - ndv, 5.0);
+        let Rd = reflect(-V, N);
+        let sunD = frame.sunDir;
+        let skyTint = frame.ambient / max(dot(frame.ambient, vec3<f32>(0.333)), 1.0e-4);
+        let skyRad = (frame.ambient + dot(frame.sun, vec3<f32>(0.333)) * 0.34 * mix(vec3<f32>(1.0), skyTint, 0.8))
+            * mix(1.9, 0.85, saturate(dot(Rd, up32) * 1.4)) * f32(land.y);
+        // Low over the water it mirrors the trees and ground about it, not the sky: a dark band of forest under the
+        // sky's reflection (a mire lies among woods), its tops catching some sun.
+        let rim = 1.0 - smoothstep(0.05, 0.45, dot(Rd, up32));
+        let woodsRad = vec3<f32>(0.030, 0.044, 0.024) * (frame.ambient * 1.3 + frame.sun * 0.35 * f32(land.x));
+        let mirrored = mix(skyRad, woodsRad, rim * 0.9);
+        let rs = max(dot(Rd, sunD), 0.0);
+        let glint = frame.sun * f32(land.x) * (0.012 * pow(rs, 60.0) + 9.0 * pow(rs, 1200.0)) * (1.0 - 0.8 * rim);
+        let body = vec3<f32>(0.018, 0.013, 0.008) * (frame.ambient * 1.4 + frame.sun * max(dot(up32, sunD), 0.0) * f32(land.x) * 0.6);
+        color = h3(mix(vec3<f32>(color), mix(body, mirrored, fres) + glint, f32(marshWater)));
+    }` : ''}
     ${ecology ? `
     // The forest past its drawn trees: the realized canopy over the ground (core/renderer/forest/forestCanopy.wgsl.js).
     {

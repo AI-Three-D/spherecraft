@@ -48,9 +48,9 @@ describe('ecosystem registry', () => {
     it('compiles the game\'s ecology.json without errors', () => {
         const r = compileEcologyRegistry(game);
         expect(r.errors).toEqual([]);
-        expect(r.ecosystems.map(e => e.id)).toEqual(['marsh', 'boreal', 'temperate', 'tropical', 'cold-desert', 'hot-desert']);
+        expect(r.ecosystems.map(e => e.id)).toEqual(['mire', 'marsh', 'boreal', 'hemiboreal', 'temperate', 'tropical', 'cold-desert', 'hot-desert']);
         expect(r.table.length).toBe(ECO_TABLE_VEC4S * 4);
-        expect(r.table[0]).toBe(6);
+        expect(r.table[0]).toBe(8);
         expect(r.table[1]).toBe(r.stands.length);
     });
     it('gives stands stable ids, apart from open ground and unknown', () => {

@@ -107,8 +107,8 @@ export const GROUND_LAYERS = Object.freeze([
         piece('twig', 'twig', 70, { length: [6, 24], width: [0.25, 0.8], root: [1.0, 2.5], rise: 0.8, curl: 1.2 }),
         piece('twig', 'twig', 6, { length: [40, 80], width: [1.2, 2.2], root: [1.2, 2.0], rise: 1.2, curl: 0.8 }),
     ] },
-    // A bog (ecology.json ground type "sphagnum"): sphagnum hummocks green, red and ochre, its heads in star clusters,
-    // wet peat between, a few sedge blades.
+    // A bog (ecology.json ground type "sphagnum"): a wet sphagnum lawn, hummocks ochre, rust and wine-red, its heads in star clusters,
+    // a few sedge blades.
     { name: 'sphagnum', periodM: 2.8, mean: [0.09, 0.08, 0.035], slope: 2, look: [0, 0, 0, 12], deepM: 0.04, pieces: [
         piece('clover', 'moss', 9000, { length: [0.5, 1.0], root: [1.0, 6.5], rise: 0.3, clumpCells: 7, clump: -0.05 }),
         piece('blade', 'blade', 900, { length: [6, 16], width: [0.2, 0.35], root: [0, 3], rise: 3.5, curl: 1.0, clump: 0.15 }),

@@ -92,7 +92,9 @@ function barkColor(species, b, R) {
 function meshBranches(mesh, sk, lod, species) {
     const R = makeRandom(9137 + lod);
     sk.branches.forEach(b => {
-        const sides = b.style === 5 ? STUB_SIDES[lod] : SIDES[Math.min(b.level, 4)][lod];
+        // (A thin stem, a shrub's, takes fewer sides than a trunk: about one a centimetre of radius at LOD0.)
+        let sides = b.style === 5 ? STUB_SIDES[lod] : SIDES[Math.min(b.level, 4)][lod];
+        if (b.level === 0 && sides) sides = Math.min(sides, Math.max(5, Math.round(b.radii[0] * 120 / (lod + 1))));
         if (!sides) return;
         // Branches under about a pixel where a LOD is drawn are gone (their foliage stays): thinner than 4.5 cm at LOD1
         // (12-30 m), 9 cm at LOD2 (30-80 m). (Their bark had outweighed the broadleaves' leaves there.)
@@ -111,7 +113,7 @@ function meshBranches(mesh, sk, lod, species) {
             const fine = [points[0]], fr = [radii[0]], fa = [ao[0]], fs = [sway[0]];
             for (let i = 1; i < points.length; i++) {
                 const p0 = points[i - 1], p1 = points[i];
-                const sub = p1[1] < 3.5 && lod < 2 ? 3 : 1;
+                const sub = p1[1] < 3.5 && lod < 2 && !(species.params.stems > 1) ? 3 : 1;
                 for (let k = 1; k <= sub; k++) {
                     const t = k / sub;
                     fine.push(v3.lerp(p0, p1, t)); fr.push(radii[i - 1] + (radii[i] - radii[i - 1]) * t);
@@ -179,7 +181,7 @@ function meshCluster(mesh, e, lod) {
         // (The nearest trees' leaves have a rounded outline; farther ones the kite.)
         mesh.leaf(v3.mad(p, dir, -L * 0.45), dir, side, L, W, bent,
             { kind: KIND.leaf, color, ao, sway: e.sway, phase: e.phase + R() * 0.05, flutter: 1, thick: 0.75 }, e.fold, 0.42,
-            lod === 0 ? (e.leafShape === 'palmate' ? 'palmate' : true) : false);
+            lod === 0 ? (e.leafShape === 'palmate' || e.leafShape === 'lobed' ? e.leafShape : true) : false);
     }
 }
 
