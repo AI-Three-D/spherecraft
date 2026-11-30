@@ -104,7 +104,9 @@ export function compileEcologyRegistry(json, { forestSpecies = null } = {}) {
         const o = 4 + ECO_MAX_ECOSYSTEMS * 8 + i * 12;
         table.set([s.numericId, s.share, s.canopy.cover[0], s.canopy.cover[1]], o);
         table.set([s.canopy.top[0], s.canopy.top[1], s.canopy.crownLAI[0], s.canopy.crownLAI[1]], o + 4);
-        table.set([s.trees.length > 0 ? 1 : 0, 0, 0, 0], o + 8);
+        // (y: its floor is the open one, "floor": "open": a mire's few trees; it is realized as an open community where
+        // they leave it.)
+        table.set([s.trees.length > 0 ? 1 : 0, s.extra?.floor === 'open' ? 1 : 0, 0, 0], o + 8);
     });
     return { ecosystems, stands, standById, errors, warnings, table };
 }

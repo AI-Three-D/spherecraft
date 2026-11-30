@@ -17,7 +17,7 @@
 // difference of two directions on the sphere is computed without subtracting large numbers (placeAbout).
 
 import { GROUND_LAYERS, GROUND_WIDE, GROUND_WIDE_LAYERS } from '../terrain/materials/groundMaterials.js';
-import { FLOOR_OPEN_WGSL } from '../terrain/materials/floorLayers.js';
+import { FLOOR_OPEN_WGSL, floorPoolWGSL } from '../terrain/materials/floorLayers.js';
 import { GRASS_CANOPY, GROUND_LIGHT_WGSL, lattices } from '../terrain/shaders/webgpu/terrainPass.wgsl.js';
 import { buildTerrainLightWGSL } from '../terrain/light/terrainLight.wgsl.js';
 import { biomeCoverWGSL, unpackBiomeIceWGSL } from '../../../templates/terrain-shaders/biomeLandscape.wgsl.js';
@@ -262,10 +262,10 @@ fn floorForm(code: u32, r: f32) -> FloorForm {
         }
         case ${FLOOR.COTTONGRASS}u: {
             // Cotton grass: slender stalks over a few narrow leaves, each with a white tuft of cotton.
-            f.stems = 3u + u32(r * 3.99); f.perStem = 3u; f.tFrom = 0.05; f.lean = vec2<f32>(0.03, 0.2); f.stemWidth = 0.0015;
+            f.stems = 2u + u32(r * 3.99); f.perStem = 3u; f.tFrom = 0.05; f.lean = vec2<f32>(0.03, 0.2); f.stemWidth = 0.0015;
             f.leaf = vec2<f32>(0.12, 0.22); f.leafWidth = 0.05; f.leafLean = vec2<f32>(0.3, 0.6); f.forward = 0.6;
-            f.leafC = vec3<f32>(0.07, 0.12, 0.03); f.stemC = vec3<f32>(0.08, 0.12, 0.04);
-            f.fruit = 3u; f.fruitChance = 0.9; f.fruitSize = 0.03; f.fruitC = vec3<f32>(0.75, 0.74, 0.70);
+            f.leafC = vec3<f32>(0.08, 0.11, 0.03); f.stemC = vec3<f32>(0.09, 0.11, 0.04);
+            f.fruit = 3u; f.fruitChance = 0.85; f.fruitSize = 0.034; f.fruitC = vec3<f32>(0.78, 0.77, 0.73);
         }
         case ${FLOOR.MARIGOLD}u: {
             // Marsh marigold: round glossy leaves on low stems, bright yellow flowers.
@@ -540,6 +540,7 @@ struct FloorCommunity {
     head: vec4<u32>,
     stands: array<vec4<u32>, ${FLOOR_STANDS}>,
     entries: array<vec4<f32>, ${FLOOR_ENTRIES}>,
+    extras: array<vec4<f32>, ${FLOOR_STANDS}>,   // per stand: its pools' share of the ground, 0, 0, 0
 };
 @group(0) @binding(12) var<uniform> community: FloorCommunity;
 fn floorEntryWeight(e: vec4<f32>, light: f32) -> f32 {
@@ -565,6 +566,14 @@ fn floorPick(stand: u32, light: f32, u: f32) -> vec2<f32> {
     return vec2<f32>(0.0);
 }
 ${FLOOR_OPEN_WGSL}
+// The share of a stand's ground under open water (a mire's pools: floorLayers.js floorPool).
+fn floorPoolShare(stand: u32) -> f32 {
+    for (var s = 0u; s < community.head.x; s++) {
+        if (community.stands[s].x == stand) { return community.extras[s].x; }
+    }
+    return 0.0;
+}
+${floorPoolWGSL('ecoNoise3')}
 // An open community's word (floorLayers.js floorOpenWord: its cover class + 1, where its habitat begins), or 0 for a
 // stand of trees.
 fn floorOpenClass(stand: u32) -> u32 {
@@ -579,7 +588,7 @@ fn floorClassShare(g: Growth, open: u32) -> f32 {
     switch (floorOpenClassOf(open)) {
         case 1u: { return g.grass + g.dry + g.sparse; }
         case 2u: { return g.forest; }
-        case 3u: { return g.marsh; }
+        case 3u: { return g.mire; }
         case 4u: { return g.tundra; }
         case 6u: { return g.sand; }
         default: { return 0.0; }
@@ -674,6 +683,8 @@ fn vnoise(p: vec2<f32>, seed: u32) -> f32 {
 // What the ground is at a place, as the terrain draws it, reduced to what grows there.
 struct Growth {
     grass: f32, dry: f32, forest: f32, tundra: f32, marsh: f32, sparse: f32, sand: f32,
+    // (The landscape's whole marsh share, its bare peat too: what a mire's own community grows over.)
+    mire: f32,
     lush: f32, lively: f32, tall: f32, temp: f32, wet: f32, slope: f32, dryness: f32,
     tone: vec3<f32>,
 };
@@ -723,6 +734,7 @@ fn growthAt(layer: i32, local: vec2<f32>, q: vec2<f32>, elevation: f32) -> Growt
     g.forest = cover.forest * litter * open;
     g.tundra = cover.tundra * open;
     g.marsh = cover.marsh * (1.0 - peat) * open;
+    g.mire = cover.marsh * open;
     g.sparse = shortGrass * (bare + 0.35 * gravel) * open;
     g.sand = cover.sand * open;` : `
     // No landscape rules: grass where the ground is not steep, drier where the fields say so.
@@ -1266,7 +1278,8 @@ var<workgroup> blockFloor: f32;
 var<workgroup> blockOpen: u32;
 fn mixGrowth(a: Growth, b: Growth, t: f32) -> Growth {
     return Growth(mix(a.grass, b.grass, t), mix(a.dry, b.dry, t), mix(a.forest, b.forest, t), mix(a.tundra, b.tundra, t),
-        mix(a.marsh, b.marsh, t), mix(a.sparse, b.sparse, t), mix(a.sand, b.sand, t), mix(a.lush, b.lush, t), mix(a.lively, b.lively, t),
+        mix(a.marsh, b.marsh, t), mix(a.sparse, b.sparse, t), mix(a.sand, b.sand, t), mix(a.mire, b.mire, t), mix(a.lush, b.lush, t),
+        mix(a.lively, b.lively, t),
         mix(a.tall, b.tall, t), mix(a.temp, b.temp, t), mix(a.wet, b.wet, t), mix(a.slope, b.slope, t), mix(a.dryness, b.dryness, t),
         mix(a.tone, b.tone, t));
 }
@@ -1334,7 +1347,7 @@ fn generateMain(@builtin(workgroup_id) group: vec3<u32>, @builtin(local_invocati
         let localC = part + groundInTile(P, shift, cf) * partScale;
         let hC = groundHeightAt(layer, localC);
         let qC = (vec2<f32>(P) + cf) * metres;
-        corners[thread] = Corner(${skip.growth ? 'Growth(1.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.5, 0.5, 0.3, 0.55, 0.5, 0.05, 0.0, vec3<f32>(1.0))' : 'growthAt(layer, localC, qC, hC)'}, hC,
+        corners[thread] = Corner(${skip.growth ? 'Growth(1.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.5, 0.5, 0.3, 0.55, 0.5, 0.05, 0.0, vec3<f32>(1.0))' : 'growthAt(layer, localC, qC, hC)'}, hC,
             // (Hue, straw and shade patches by the field's noise, as the ground's: grassField.wgsl.js.)
             vec4<f32>(vnoise(qC / 8.5, 51u), fieldNoise(qC / 4.2 + 7.3, 53u), fieldNoise(qC / 6.1 + 3.1, 57u), vnoise(qC / 11.0 + 5.7, 61u)),
             vec4<f32>(vnoise(qC / 7.0, 23u), vnoise(qC / 2.3, 29u), vnoise(qC / 4.5, 59u), fieldNoise(qC / 3.2, 63u)),
@@ -1553,6 +1566,17 @@ fn generateMain(@builtin(workgroup_id) group: vec3<u32>, @builtin(local_invocati
         if (rank >= tufts) { continue; }
         let height = ${skip.height ? 'groundHeightAt(layer, local)' : 'groundDrawnHeight(layer, ancestor, part, lod, drawn)'};
         let place = groundPlace(F, vec2<f32>(d) + f, height - 0.03);
+        ${ecology ? `// A mire's open water (the terrain draws it from the same pools): nothing grows in it but reeds, cattails and
+        // sedges, which wade in at its shallow edges.
+        if (blockStand != 0u) {
+            let poolShare = floorPoolShare(blockStand) * floorHere
+                * (1.0 - smoothstep(0.03, 0.1, sqrt(max(grow.slope * (2.0 - grow.slope), 0.0))));
+            if (poolShare > 0.0) {
+                let pw = floorPool(normalize(frame.camera.xyz + place.rel) * frame.up.w, poolShare, 0.05);
+                let wader = floorCode == ${FLOOR.REED}u || floorCode == ${FLOOR.CATTAIL}u || floorCode == ${FLOOR.SEDGE}u;
+                if (pw.x > select(0.3, 0.8, wader)) { continue; }
+            }
+        }` : ''}
         ${ecology ? FLOOR_PLANT_WGSL : ''}
         // Tufts thin out with distance by their rank: one just kept grows out of the ground, so none pops.
         let count = clamp(u32(ceil(perTuft * mix(0.6, 1.4, r2))), 1u, 12u);
@@ -2021,8 +2045,11 @@ fn shadeBlade(in: Out, alongBlur: f32) -> vec3<f32> {
     if (kind == 6u) {
         let r = length(petalAt);
         let white = min(min(headColor.r, headColor.g), headColor.b) > 0.4;
-        let centre = select(headColor * 0.45, vec3<f32>(0.55, 0.36, 0.03), white);
-        headColor = mix(centre, headColor, smoothstep(0.24, 0.34, r)) * mix(1.0, 0.78, smoothstep(0.65, 1.0, r));
+        // (The whitest, cotton grass's (floor form fruitC), is a tuft of cotton: no eye, brightest at its heart.)
+        let cotton = min(min(headColor.r, headColor.g), headColor.b) > 0.66;
+        let centre = select(select(headColor * 0.45, vec3<f32>(0.55, 0.36, 0.03), white), headColor * 1.06, cotton);
+        headColor = select(mix(centre, headColor, smoothstep(0.24, 0.34, r)) * mix(1.0, 0.78, smoothstep(0.65, 1.0, r)),
+            headColor * mix(1.06, 0.8, smoothstep(0.2, 1.0, r)), cotton);
     }
     // Stems of flowers and seed heads as green as the grass about them: dark, they stood as sticks.
     // (Stems and berries of the forest floor keep their own colour.)

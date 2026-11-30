@@ -404,6 +404,109 @@ Triangles at the pine floor: camera 12.2 M → 4.7 M, near shadow cascade 15.7 M
 - Placement compute 0.6 ms.
 - Tree geometry (vertex and raster) about 0.3 ms.
 
+## Round 6: mires and oak woods (branch `biome/marsh-oak`)
+
+The user asked for a marsh biome and a somewhat more southern one with oak, maple and alder, at the same standard.
+
+### Where a mire can be (`templates/terrain-shaders/biomeLandscape.wgsl.js`)
+
+- **Problem:** the landscape made marsh only on flat wet ground under about 1 km. On this planet that ground is
+  equatorial lowland, above 26 C. The boreal forests stand on uplands at 1.5–2.3 km. A search of every loaded tile found
+  no cool marsh anywhere, so a northern bog could not occur.
+- **Change:** in a cool climate (below 19–25 C), wet flat ground also turns to marsh on uplands, up to 2.6–4 km. Little
+  evaporates there, so peat builds wherever it is flat and wet.
+- **Result:**
+  - Mires now appear in valley floors and on flat ground among the boreal woods. The nearest is 2–4 km from the
+    user's pine site.
+  - The landscape's cover changes only on very flat ground (under about 6°).
+
+### Ecosystems (`wizard_game/world/ecology.json`)
+
+- **`mire`** (marsh cover, up to 26 C, least share 0.22):
+  - `reed-bed`, `sedge-fen` and `bog` without trees.
+  - `pine-bog`: stunted Scots pine and birch, cover 0.03–0.12, tops 4–9 m.
+  - `carr`: grey alder and birch, cover 0.22–0.45.
+  - Treed stands carry `"floor": "open"`: they stand on the mire's own floor.
+  - Every stand has pools: ground type `pool`, whose `cover` is the share of its floor under water.
+- **`marsh`** (above 26 C): reed beds and sedge fens round pools. Before, one marsh matched every climate, so a "pine
+  bog" grew beside palms.
+- **`hemiboreal`** (forest, 21–23.5 C): oak, small-leaved lime, Norway maple, birch and hazel (`oak-lime`, `oak-maple`),
+  an `alder-carr` with pools, and glades. Its floor is leaf litter, wood anemone, forest grass, ferns and bramble.
+- **`temperate`** moved to 23.5–26 C.
+
+### Trees on a mire (`ecologyWriter.wgsl.js`, `ecologyRegistry.js`)
+
+- **Growth:** an ecosystem of another cover class grows its trees by that class's share × 1.4, not by the forest's.
+  A mire's share runs 0.3–0.7, under the grove threshold of `forestCanopy` without the factor.
+- **Floor:** the registry's stand row 3 `.y` holds the open-floor flag. A stand that has it is realized as an open
+  community where its trees leave the ground.
+- **Stunted growth (`forestPlace.wgsl.js`):** a stand whose canopy tops out low (8–14 m) mixes three kinds of tree:
+  - A third grow in the young form (branched to the ground) at the stand's height.
+  - The rest are mature and old forms kept small. Their thin, sparse crowns are nearer a real bog pine than the young
+    form, which reads as a stylised Christmas tree when it is the majority.
+  - Snags are more common.
+- **Stand table fixes (ForestPass.js `_standTable`):**
+  - It held 4 species per stand and 4 stands per ecosystem. It now holds 8 of each (`FOREST_STAND_ROWS` 5).
+  - **Visible fix in the boreal band:** trees in a boreal `clearing` (its 5th stand) used to re-pick the 4th stand and
+    grew birch-alder there. Clearings are now empty.
+  - Hazel, the 5th species of `oak-lime`, was dropped before.
+
+### Pools (`floorLayers.js floorPool`, terrainPass.wgsl.js, grass, props)
+
+- **Shapes:**
+  - Three octaves of the ecology noise (23, 8, 2.7 m). The threshold is calibrated so the share is the area.
+  - The finer octaves fade by footprint, and far off the water is the share as a tint.
+- **Where they are drawn:**
+  - The share is blended between the field's texels, so pools are not cut square where stands meet.
+  - Pools form only on flat ground (sine of the slope 0.03–0.1).
+- **Shading:**
+  - Fresnel and ripples (game time in the terrain frame's old `pad1`).
+  - A peat-dark body.
+  - The sun's glint.
+  - The sky's reflection darkens to the treeline's below about 25°, because a mire lies among woods. Without that,
+    grazing pools read as white paint.
+- **What stays out of the water:**
+  - Reeds, cattails and sedges grow into the shallows, up to a water weight of 0.8. Other plants and props stay where
+    it is under 0.3 and 0.15.
+  - Grass and props must use the planet radius (`frame.up.w`) for the pool noise. Sea level (`frame.camera.w`) gave a
+    different pattern.
+
+### The mire's floor
+
+- **Open floors cover the whole marsh:** an open community's floor now also takes the marsh's bare peat share. Before,
+  up to 75 % stayed pebbly mud.
+- **Unbroken main layer:** its main layer (a bog's sphagnum) lies unbroken. The mosaic used to draw it in patches over
+  half the ground, which looked like polka dots.
+- **Sphagnum material:**
+  - A wet olive lawn in the hollows, with ochre and rust hummocks and muted wine-red caps, all moss.
+  - Before it was saturated red on bare peat.
+  - From afar, a broad mosaic over tens of metres: green hollows, ochre lawns, rust fields.
+- **Plants:**
+  - The grass reads a mire's whole marsh share (`Growth.mire`). The share net of peat kept the plants under their
+    threshold.
+  - Cotton grass heads are soft white tufts, without the daisy eye that white blossoms get.
+
+### A silent failure to watch for
+
+The props pipeline now binds the floor community (binding 12). While it lacked that binding, `GrassPass.initialize`
+threw, and the warning went through the muted Logger. The game ran with no grass at all and no error in the console.
+After touching grass bindings, check that `quadtreeTerrainRenderer.grass` is not null.
+
+### Open
+
+- **Grid rows:** tall sparse plants (cotton grass) still show the lattice's rows at 5–20 m.
+- **Stand edges:** the floor's edge between a mire and the forest beside it is a hard line, one ecology texel wide.
+- **Bog pines:** they are the young pine form. Real ones are flat-topped, crooked and thin-needled.
+- **Oak from above:** the crowns read as generic broadleaf. Close up, the lobed leaves and the hazel layer work.
+- **Hillside carr:** the hemiboreal alder carr is picked by area, not wetness, so it also lies on slopes (without pools
+  there).
+- **Sites:**
+  - Pine bog: dir [-0.943556, 0.149504, -0.295552].
+  - Bog: [-0.943619, 0.149975, -0.295111].
+  - Oak-lime: [-0.94051, 0.155565, -0.302061].
+  - Warm reed marsh: [-0.675667, 0.016374, 0.737025].
+  - Shift+P now tours a mire as an open ecosystem, by its whole habitat.
+
 ## Still short of the reference
 
 - **Silhouettes:**

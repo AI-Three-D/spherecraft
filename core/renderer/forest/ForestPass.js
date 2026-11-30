@@ -11,7 +11,7 @@ import { WindField } from '../../world/ecology/WindField.js';
 import { Logger } from '../../../shared/Logger.js';
 import { buildForestArchetypes, uploadForestArchetypes } from './forestAssets.js';
 import { SPECIES_BY_ID, SPECIES_KEYS, VARIANTS, speciesAges } from './trees/species.js';
-import { FOREST_ENCLOSURE_BASE, FOREST_FRAME_FLOATS, FOREST_MAX_BUCKETS, FOREST_PACK_WGSL, TREE_RECORD_BYTES, buildForestPlaceWGSL } from './forestPlace.wgsl.js';
+import { FOREST_ENCLOSURE_BASE, FOREST_FRAME_FLOATS, FOREST_MAX_BUCKETS, FOREST_PACK_WGSL, FOREST_STAND_ROWS, TREE_RECORD_BYTES, buildForestPlaceWGSL } from './forestPlace.wgsl.js';
 import { DRAW_FRAME_FLOATS, buildForestDrawWGSL } from './forestDraw.wgsl.js';
 import { TREE_VERTEX_BUFFERS } from './forestShading.wgsl.js';
 import { FOREST_SHADOW_FLOATS } from './forestShadow.wgsl.js';
@@ -98,7 +98,7 @@ export class ForestPass {
         this._ambience = d.createBuffer({ label: 'Forest ambience', size: 64, usage: U.STORAGE | U.COPY_SRC });
         this._frameBuffer = d.createBuffer({ label: 'Forest frame', size: FOREST_FRAME_FLOATS * 4, usage: U.UNIFORM | U.COPY_DST });
         this._writeBuckets();
-        this._stands = d.createBuffer({ label: 'Forest stands', size: 65536 * 48, usage: U.STORAGE | U.COPY_DST });
+        this._stands = d.createBuffer({ label: 'Forest stands', size: 65536 * FOREST_STAND_ROWS * 16, usage: U.STORAGE | U.COPY_DST });
         d.queue.writeBuffer(this._stands, 0, this._standTable());
         this._groundFrame = new GroundFrame(d, { label: 'Forest ground frame' });
         this._wind = new WindField(d, { label: 'Forest wind' });
@@ -130,15 +130,15 @@ export class ForestPass {
     }
 
     /**
-     * Per stand id, three rows: its species (species << 16 | cumulative share in 1/65535, x4), its canopy ranges (f32
-     * bits), and its ecosystem's stands (stand id << 16 | cumulative share, x4) so a tree can pick its stand at its own
-     * place with the ecology writer's noise, whatever tile level the field was read from.
+     * Per stand id, FOREST_STAND_ROWS rows: its species (species << 16 | cumulative share in 1/65535, up to 8), its
+     * canopy ranges (f32 bits), and its ecosystem's stands (stand id << 16 | cumulative share, up to 8) so a tree can
+     * pick its stand at its own place with the ecology writer's noise, whatever tile level the field was read from.
      */
     _standTable() {
-        const ROW = 12;
+        const ROW = FOREST_STAND_ROWS * 4, CANOPY = 8, OTHERS = 12;
         const table = new Uint32Array(65536 * ROW);
         const floats = new Float32Array(table.buffer);
-        for (let s = 0; s < 65536; s++) { table.fill(0xFFFFFFFF, s * ROW, s * ROW + 4); table.fill(0xFFFFFFFF, s * ROW + 8, s * ROW + 12); }
+        for (let s = 0; s < 65536; s++) { table.fill(0xFFFFFFFF, s * ROW, s * ROW + CANOPY); table.fill(0xFFFFFFFF, s * ROW + OTHERS, s * ROW + ROW); }
         const compiled = this.ecology.compiled;
         for (const stand of compiled.stands ?? []) {
             const id = stand.numericId;
@@ -152,12 +152,13 @@ export class ForestPass {
             const total = entries.reduce((s, e) => s + e[1], 0);
             if (total) {
                 let acc = 0;
-                entries.slice(0, 4).forEach(([species, share], i) => {
+                if (entries.length > 8) console.warn(`[Forest] stand ${stand.id}: only its first 8 species are drawn`);
+                entries.slice(0, 8).forEach(([species, share], i) => {
                     acc += share / total;
                     table[id * ROW + i] = ((species << 16) | Math.min(65535, Math.round(acc * 65535))) >>> 0;
                 });
             }
-            floats.set([stand.canopy.cover[0], stand.canopy.cover[1], stand.canopy.top[0], stand.canopy.top[1]], id * ROW + 4);
+            floats.set([stand.canopy.cover[0], stand.canopy.cover[1], stand.canopy.top[0], stand.canopy.top[1]], id * ROW + CANOPY);
         }
         for (const eco of compiled.ecosystems ?? []) {
             const list = eco.stands ?? [];
@@ -165,8 +166,9 @@ export class ForestPass {
             if (!total) continue;
             const row = [];
             let acc = 0;
-            for (const x of list.slice(0, 4)) { acc += x.share / total; row.push(((x.numericId << 16) | Math.min(65535, Math.round(acc * 65535))) >>> 0); }
-            for (const x of list) if (x.numericId > 0 && x.numericId < 65535) row.forEach((v, i) => { table[x.numericId * ROW + 8 + i] = v; });
+            if (list.length > 8) console.warn(`[Forest] ecosystem ${eco.id}: only its first 8 stands are picked by trees`);
+            for (const x of list.slice(0, 8)) { acc += x.share / total; row.push(((x.numericId << 16) | Math.min(65535, Math.round(acc * 65535))) >>> 0); }
+            for (const x of list) if (x.numericId > 0 && x.numericId < 65535) row.forEach((v, i) => { table[x.numericId * ROW + OTHERS + i] = v; });
         }
         return table;
     }

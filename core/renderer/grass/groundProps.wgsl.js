@@ -85,7 +85,12 @@ struct Prop {
     code: u32,          // a stone's rock, a log's or stump's bark (+ 8 for a log: it lies along x)
 };
 // Kept if in view and big enough to see: into its mesh's draw at the level of detail its size in pixels asks for.
+// The share of the current patch's stand under open water (set per patch): nothing lies in a mire's pools.
+var<private> propPoolShare: f32 = 0.0;
 fn propEmit(p: Prop, patchLight: vec2<f32>, canopy: vec4<f32>) {
+    // (Pools only on flat ground: terrainPass.wgsl.js poolFlat, by the sine of the slope.)
+    let poolFlat = 1.0 - smoothstep(0.03, 0.1, length(p.level));
+    if (propPoolShare > 0.0 && floorPool(normalize(frame.camera.xyz + p.rel) * frame.up.w, propPoolShare * poolFlat, 0.05).x > 0.15) { return; }
     let distance = length(p.rel);
     var light = patchLight;
     if (canopy.y < 0.999) {
@@ -149,6 +154,7 @@ fn propsMain(@builtin(global_invocation_id) id: vec3<u32>) {
             let e = ecologyAtPatch(face, q, vec2<f32>(0.5));
             if (e.status == ECO_UNKNOWN || e.stand == 0u) { continue; }
             let dens = propDensity(e.stand);
+            propPoolShare = floorPoolShare(e.stand);
             let presence = select(floorPresence(e.cover), 1.0, dens.kinds.w != 0u);
             if (presence <= 0.0 || dot(dens.a.yzw, vec3<f32>(1.0)) + dot(dens.b, vec4<f32>(1.0)) <= 0.0) { continue; }
             let f0 = vec2<f32>(f32(i), f32(j));

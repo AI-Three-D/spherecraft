@@ -10,6 +10,7 @@ import { ECOLOGY_LATTICE_WGSL } from '../../world/ecology/ecologyLattice.wgsl.js
 import { buildDrawnGroundWGSL } from '../../world/ecology/drawnGround.wgsl.js';
 import { buildEcologyReadWGSL } from '../../world/ecology/ecologyField.wgsl.js';
 import { buildWindWGSL } from '../../world/ecology/wind.wgsl.js';
+import { speciesShrubs } from './trees/species.js';
 import { buildForestFieldWGSL } from '../../world/forest/forestField.wgsl.js';
 import { buildTerrainLightWGSL } from '../terrain/light/terrainLight.wgsl.js';
 import { AIR_FRAME_WGSL, AIR_READ_WGSL } from '../terrain/draw/TerrainAir.js';
@@ -17,10 +18,13 @@ import { buildForestShadowWGSL } from './forestShadow.wgsl.js';
 import { buildHiZWGSL } from './ForestHiZ.js';
 
 export const FOREST_FRAME_FLOATS = 96;
-export const FOREST_MAX_BUCKETS = 400;
+export const FOREST_MAX_BUCKETS = 480;
 export const TREE_RECORD_BYTES = 80;
 /** Counters from here are the enclosure (3 rings x 8 sectors); draw buckets stay below it. */
-export const FOREST_ENCLOSURE_BASE = 368;
+export const FOREST_ENCLOSURE_BASE = 448;
+// The stand table's vec4 rows per stand (ForestPass.js _standTable): two of species, its canopy, two of its ecosystem's
+// stands (up to 8 each).
+export const FOREST_STAND_ROWS = 5;
 
 export const FOREST_COMMON_WGSL = /* wgsl */`
 struct ForestFrame {
@@ -61,18 +65,22 @@ const VARIANTS: u32 = ${variants}u;
 // Per species: shares of young trees, old trees and snags (species.js speciesAges); archetype variants by form
 // (species.js FORMS): 0, 1 mature, 2 young, 3 old, 4 snag.
 const AGES = array<vec3<f32>, ${speciesAges.length}>(${speciesAges.map(a => `vec3<f32>(${a.map(x => x.toFixed(3)).join(', ')})`).join(', ')});
+// Per species: 1 for a shrub (hazel): sized by itself, not by the stand's canopy top, and denser by its own crown.
+const SHRUB = array<u32, ${speciesShrubs().length}>(${speciesShrubs().map(x => `${x}u`).join(', ')});
 const FORM_YOUNG: u32 = 2u;
 const FORM_OLD: u32 = 3u;
 const FORM_SNAG: u32 = 4u;
+const FOREST_STAND_ROWS: u32 = ${FOREST_STAND_ROWS}u;
 fn speciesPick(stand: u32, u: f32) -> u32 {
-    let row = stands[stand * 3u];
     let x = u32(u * 65535.0);
-    for (var i = 0u; i < 4u; i++) {
-        let e = row[i];
+    var last = 0xFFFFu;
+    for (var i = 0u; i < 8u; i++) {
+        let e = stands[stand * FOREST_STAND_ROWS + i / 4u][i % 4u];
         if (e == 0xFFFFFFFFu) { break; }
-        if (x < (e & 0xFFFFu) || i == 3u) { return e >> 16u; }
+        last = e >> 16u;
+        if (x < (e & 0xFFFFu)) { break; }
     }
-    return 0xFFFFu;
+    return last;
 }
 // The ecology field at a point from tiles no deeper than \`maxDepth\` (the finest made at or above it). Trees decide
 // from one depth, so a tile refining near the camera never changes them (ecologyAtPatch takes the finest loaded).
@@ -109,12 +117,12 @@ fn forestTreeAt(face: u32, cell: vec2<u32>, k: u32, patchLevel: u32, radius: f32
     // The stand at the tree's own place (the ecology writer's pick, ecologyWriter.wgsl.js), within the ecosystem the
     // field names: a tile's texels choose at their middles, so coarse and fine tiles would disagree.
     var stand = eco.standHint;
-    let others = stands[stand * 3u + 2u];
-    if (others.x != 0xFFFFFFFFu) {
+    let hinted = stand;
+    if (stands[hinted * FOREST_STAND_ROWS + 3u].x != 0xFFFFFFFFu) {
         let world = dir * radius;
         let pick = u32(ecoStandPick(world) * 65535.0);
-        for (var i = 0u; i < 4u; i++) {
-            let e = others[i];
+        for (var i = 0u; i < 8u; i++) {
+            let e = stands[hinted * FOREST_STAND_ROWS + 3u + i / 4u][i % 4u];
             if (e == 0xFFFFFFFFu) { break; }
             stand = e >> 16u;
             if (pick < (e & 0xFFFFu)) { break; }
@@ -122,7 +130,7 @@ fn forestTreeAt(face: u32, cell: vec2<u32>, k: u32, patchLevel: u32, radius: f32
     }
     let species = speciesPick(stand, u01(ecoDraw(c.hash, 2u)));
     if (species == 0xFFFFu) { return t; }
-    let canopy = forestCanopy(dir, radius, eco.suitability, bitcast<vec4<f32>>(stands[stand * 3u + 1u]), 0.0);
+    let canopy = forestCanopy(dir, radius, eco.suitability, bitcast<vec4<f32>>(stands[stand * FOREST_STAND_ROWS + 2u]), 0.0);
     if (canopy.x <= 0.005) { return t; }
     // Its age: young (saplings to poles, under the canopy or in its gaps), a snag (dead, broken), old (taller, wider,
     // crooked) or mature (one of two). Height by age, as a share of the stand's top.
@@ -134,14 +142,26 @@ fn forestTreeAt(face: u32, cell: vec2<u32>, k: u32, patchLevel: u32, radius: f32
     if (su < ages.x) { form = FORM_YOUNG; heightFactor = mix(0.09, 0.55, pow(su / max(ages.x, 1e-4), 0.8)); }
     else if (su < ages.x + ages.z) { form = FORM_SNAG; heightFactor = mix(0.3, 0.85, hu); }
     else if (su < ages.x + ages.z + ages.y) { form = FORM_OLD; heightFactor = mix(1.0, 1.2, hu); }
-    let under = form == FORM_YOUNG || form == FORM_SNAG;
+    // Stunted (a stand whose canopy tops out low: a bog's pines, the treeline's birches): a third of its trees grow as
+    // young ones do, branched to the ground, at the stand's height; the rest are old trees kept small (thin, sparse
+    // crowns, as a bog's pines are); more of them dead.
+    let stunted = 1.0 - smoothstep(8.0, 14.0, canopy.y);
+    var stuntedTree = false;
+    if (stunted > 0.0 && form != FORM_YOUNG) {
+        let sv = u01(ecoDraw(c.hash, 17u));
+        if (sv < 0.08 * stunted) { form = FORM_SNAG; heightFactor = mix(0.5, 1.0, hu); }
+        else if (sv < 0.35 * stunted) { form = FORM_YOUNG; heightFactor = mix(0.55, 1.05, hu); stuntedTree = true; }
+    }
+    let shrub = SHRUB[min(species, ${speciesShrubs().length - 1}u)] == 1u;
+    let under = (form == FORM_YOUNG && !stuntedTree) || form == FORM_SNAG || shrub;
     let archetype = species * VARIANTS + form;
     let A0 = archetypes[archetype * 2u];
-    let height = canopy.y * heightFactor;
+    // A shrub stands its own height (its form's), under the canopy; a tree's is a share of the stand's top.
+    let height = select(canopy.y * heightFactor, A0.x * mix(0.8, 1.2, hu), shrub);
     // Boolean-model density realizing the cover with the mature crowns: lambda = -ln(1 - cover) / crown area; young
-    // trees and snags come on top of it.
+    // trees and snags come on top of it. (A shrub by its own crown, a little widened: a thicket, not a carpet.)
     let M0 = archetypes[species * VARIANTS * 2u];
-    let crown = M0.y * canopy.y / M0.x;
+    let crown = select(M0.y * canopy.y / M0.x, M0.y * 1.4, shrub);
     let lambda = -log(1.0 - min(canopy.x, 0.97)) / (3.14159 * crown * crown) / (1.0 - ages.x - ages.z) * density;
     let area = forestCellArea(cell, 2u, patchLevel, radius);
     if (u01(ecoDraw(c.hash, 5u)) >= lambda * area / 2.0) { return t; }

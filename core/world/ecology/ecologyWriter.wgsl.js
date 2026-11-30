@@ -70,8 +70,10 @@ fn main(@builtin(global_invocation_id) gid: vec3<u32>, @builtin(workgroup_id) wg
     let world = up * wf.scale.x;
     var suitability = 0.0;
     var hint = ${0}u;
-    // Whether the hint's stand has trees (a heath, a mire, a desert's scrub has none).
+    // Whether the hint's stand has trees (a heath, a mire, a desert's scrub has none), and whether its floor is the open
+    // one (a mire's few trees: realized as an open community where they leave it).
     var hintTrees = 1.0;
+    var hintOpenFloor = 0.0;
     ${biome ? `
     let climate = textureLoad(climateMap, src, layer, 0);
     let ice = ${unpackBiomeIceWGSL};
@@ -98,6 +100,9 @@ fn main(@builtin(global_invocation_id) gid: vec3<u32>, @builtin(workgroup_id) wg
         if (dry < 0.5 || coverShare(cover, u32(a.x)) < select(0.2, b.w, b.w > 0.0) || climate.r < a.y || climate.r > a.z || climate.g < a.w || climate.g > b.x) { continue; }
         let first = u32(b.y);
         let count = u32(b.z);
+        // An ecosystem of another cover class (a mire) grows its trees by its own class's share, not the forest's (a
+        // mire's share runs lower than a forest's: 0.3-0.7 where it lies, so it counts 1.4 times for its groves).
+        if (u32(a.x) != 1u) { suitability = max(suitability, saturate(coverShare(cover, u32(a.x)) * 1.4 * (1.0 - bed) * (1.0 - ice)) * dry); }
         var total = 0.0;
         for (var s = 0u; s < count; s++) { total += registry[STANDS_AT + (first + s) * 3u].y; }
         var pick = ecoStandPick(world) * total;
@@ -106,6 +111,7 @@ fn main(@builtin(global_invocation_id) gid: vec3<u32>, @builtin(workgroup_id) wg
             let stand = registry[STANDS_AT + (first + s) * 3u];
             hint = u32(stand.x);
             hintTrees = registry[STANDS_AT + (first + s) * 3u + 2u].x;
+            hintOpenFloor = registry[STANDS_AT + (first + s) * 3u + 2u].y;
             if (pick < stand.y) { break; }
             pick -= stand.y;
         }
@@ -147,7 +153,7 @@ fn main(@builtin(global_invocation_id) gid: vec3<u32>, @builtin(workgroup_id) wg
     }
     // An open community (a stand without trees: a heath, a mire, a desert's scrub) is the habitat's own: realized wherever
     // it is the habitat's choice, with no canopy and no producer needed (not where a lab forces one stand).
-    if (stand == 0u && hint != 0u && hintTrees < 0.5 && wf.counts.w == 0u) { stand = hint; }
+    if (stand == 0u && hint != 0u && (hintTrees < 0.5 || hintOpenFloor > 0.5) && wf.counts.w == 0u) { stand = hint; }
     textureStore(outA, gid.xy, layer, vec4<f32>(suitability, realized.x, realized.y / ${ECO_LAI_SCALE}.0, realized.z / ${ECO_TOP_SCALE}.0));
     textureStore(outB, gid.xy, layer, vec4<u32>(stand | (hint << 16u), 0u, 0u, 0u));
 }

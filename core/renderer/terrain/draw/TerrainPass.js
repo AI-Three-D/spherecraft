@@ -279,7 +279,7 @@ export class TerrainPass {
             ...color(u.sunLightColor.value, u.sunLightIntensity.value), tierFade?.start ?? 0,
             ...color(u.ambientLightColor.value, u.ambientLightIntensity.value), tierFade?.end ?? 0,
             ...color(u.fogColor.value, 1), normalFrom,
-            normalFrom + shaderConfig.normalMapDistanceFadeMeters, 1, this.grassReach ?? 0, 0,
+            normalFrom + shaderConfig.normalMapDistanceFadeMeters, 1, this.grassReach ?? 0, (performance.now() / 1000) % 600,
             // What the camera's float cannot hold (terrainPass.wgsl.js vertex: the land from the camera, exactly); the
             // ecology field's debug view (ecologyField.wgsl.js ecologyDebugColour; 0 off).
             p.x - Math.fround(p.x), p.y - Math.fround(p.y), p.z - Math.fround(p.z), this.ecologyDebug ?? 0,

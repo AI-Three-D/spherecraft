@@ -267,13 +267,13 @@ fn bedOf(layer: Layer, uv: vec2f) -> Bed {
             b.aux = moss;
             return b;
         }
-        case 15u: { // a bog: sphagnum in hummocks, wet peat in the hollows between
+        case 15u: { // a bog: sphagnum in hummocks, a wet sphagnum lawn in the hollows between (moss all over)
             let hummock = worley(uv, vec2i(i32(P * 2.6)), 0.85, s + 161u);
             let lumps = fbm(uv, 9, 3, 0.55, s + 162u);
             let rise = smoothstep(0.25, 0.85, 1.0 - hummock.f1 + 0.4 * lumps);
             let capitula = worley(uv, vec2i(i32(P * 120.0)), 0.95, s + 163u);
             let h = 0.07 * rise + 0.004 * (1.0 - capitula.f1) - 0.012 * (1.0 - rise);
-            return Bed(h, rise, sat(0.5 + 0.6 * (hummock.id.x - 0.5) + 0.3 * lumps), select(0.0, 6.0, rise > 0.2));
+            return Bed(h, rise, sat(0.5 + 0.6 * (hummock.id.x - 0.5) + 0.3 * lumps), 6.0);
         }
         case 16u: { // a desert's pavement: pale silt and sand under a close cover of pebbles
             var b = soilBed(uv, P, 0.35, s);
@@ -547,12 +547,15 @@ fn colorOf(v: vec4f, uv: vec2f, cavity: f32) -> vec4f { // w roughness
                 return vec4f(c * (0.6 + 0.5 * aux), 0.95);
             }
             if (layer.index == 15u) {
-                // Sphagnum: green in the wetter hollows, red and ochre on the hummocks' tops, in patches.
+                // Sphagnum: a wet olive lawn in the hollows; ochre and rust on the hummocks, their caps wine-red or
+                // yellow-green in patches (muted: a bog reads warm olive-brown from a few metres).
                 let patches = fbm(uv, 6, 3, 0.55, s + 165u);
-                var c = mix(vec3f(0.07, 0.12, 0.03), vec3f(0.13, 0.17, 0.05), tint);
-                c = mix(c, vec3f(0.20, 0.06, 0.05), smoothstep(0.05, 0.3, patches) * aux);
-                c = mix(c, vec3f(0.22, 0.16, 0.06), smoothstep(0.25, 0.45, -patches) * aux);
-                return vec4f(c * (0.75 + 0.35 * aux), 0.9);
+                let lawn = mix(vec3f(0.050, 0.068, 0.022), vec3f(0.098, 0.108, 0.036), tint);
+                var top = mix(vec3f(0.140, 0.118, 0.050), vec3f(0.180, 0.145, 0.062), tint);
+                top = mix(top, vec3f(0.118, 0.058, 0.040), smoothstep(0.1, 0.35, patches) * 0.7);
+                top = mix(top, vec3f(0.112, 0.122, 0.040), smoothstep(0.15, 0.4, -patches) * 0.6);
+                let c = mix(lawn, top, smoothstep(0.15, 0.7, aux));
+                return vec4f(c * (0.82 + 0.28 * aux), 0.9);
             }
             if (layer.index == 12u) {
                 // Feather moss: olive in the shade of its cushions, yellow-green on their tops and its fronds' tips.

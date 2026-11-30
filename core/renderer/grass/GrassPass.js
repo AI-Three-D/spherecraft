@@ -212,6 +212,7 @@ export class GrassPass {
             await this.props.initialize({
                 module: work, groundLayout: this._layouts.ground, frame: this._frameBuffer, patches: this._patches, control: this._control,
                 groundFrame: this._groundFrame.buffer, loaded: quadtree.getLoadedTileTableBuffer(), visible: quadtree._visibleTableBuffer,
+                community: this._community,
             });
         }
         const workGroup = args => device.createBindGroup({ layout: this._layouts.work, entries: [

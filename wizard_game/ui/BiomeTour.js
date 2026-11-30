@@ -24,12 +24,13 @@ export class BiomeTour {
     get field() { return this.engine?.renderer?.quadtreeTerrainRenderer?._ecology ?? null; }
 
     /**
-     * The registry's ecosystems: { id, open (no trees: a marsh, a desert), stands (numeric ids: its stands with trees,
-     * or all of an open one's) }.
+     * The registry's ecosystems: { id, open (no trees, or not a forest's: a marsh, a mire's few, a desert), stands
+     * (numeric ids: its stands with trees, or all of an open one's) }.
      */
     get biomes() {
         return (this.field?.compiled?.ecosystems ?? []).map(e => {
-            const open = !e.stands.some(s => s.trees?.length);
+            // (cover 1: the forest class; ecologyRegistry.js ECO_COVER_CLASSES.)
+            const open = !e.stands.some(s => s.trees?.length) || e.cover !== 1;
             return { id: e.id, open, stands: new Set(e.stands.filter(s => open || s.trees?.length).map(s => s.numericId)) };
         }).filter(b => b.stands.size);
     }
