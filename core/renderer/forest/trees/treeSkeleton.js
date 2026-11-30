@@ -1,5 +1,5 @@
 // Procedural tree skeletons by species family: branches (polylines with radii) and foliage elements (leaf clusters,
-// needle sprays, pine tufts). LOD meshing (treeGenerator.js) reads a skeleton and never draws random numbers of its own
+// needle sprays, pine brushes). LOD meshing (treeGenerator.js) reads a skeleton and never draws random numbers of its own
 // except from each element's seed, so every LOD of an archetype is the same tree.
 import { makeRandom, perpendicular, rotate, v3 } from './treeMesh.js';
 
@@ -13,6 +13,7 @@ const ENVELOPES = {
     ovoid: t => Math.pow(Math.sin(Math.PI * (0.12 + 0.88 * clamp01(t))), 0.75),
     dome: t => Math.sqrt(Math.max(0, 1 - ((t - 0.42) / 0.66) ** 2)),
     pine: t => Math.sqrt(Math.max(0, 1 - ((t - 0.38) / 0.7) ** 2)),
+    pineOld: t => Math.pow(clamp01(1 - ((t - 0.45) / 0.62) ** 4), 0.5),
     umbrella: t => Math.pow(clamp01(t / 0.78), 0.55) * Math.sqrt(Math.max(0, 1 - Math.max(0, (t - 0.78) / 0.24) ** 2)),
 };
 
@@ -251,7 +252,7 @@ function growColonized(sk, P) {
         const o = v3.norm(v3.add(outward(cp, crown), v3.mul(v3.norm(v3.sub(cp, parentP)), 0.4)));
         sk.foliage.push({
             type: 'cluster', c: cp, r: P.clusterRadius * (0.8 + 0.4 * R()), out: o,
-            n: Math.round(P.leavesPerCluster * (0.75 + 0.5 * R())), leafL: P.leafLength, leafW: P.leafWidth,
+            n: Math.round(P.leavesPerCluster * (0.75 + 0.5 * R())), leafL: P.leafLength, leafW: P.leafWidth, leafShape: P.leafShape ?? 'round',
             fold: P.leafFold, flat: P.flatSprays, color: tint(P.leafColor, P.leafVariation, R), seed: (R() * 4294967296) >>> 0,
             phase: phaseOf[i], sway: Math.max(0.5, swayOf[i]), up: P.leafUp,
         });
@@ -361,7 +362,7 @@ function growBroadleaf(sk, P) {
                     if (depth > P.shellDepth && R() < 0.75) continue;
                     sk.foliage.push({
                         type: 'cluster', c: cp, r: P.clusterRadius * (0.8 + 0.4 * R()), out: o,
-                        n: Math.round(P.leavesPerCluster * (0.8 + 0.4 * R())), leafL: P.leafLength, leafW: P.leafWidth,
+                        n: Math.round(P.leavesPerCluster * (0.8 + 0.4 * R())), leafL: P.leafLength, leafW: P.leafWidth, leafShape: P.leafShape ?? 'round',
                         fold: P.leafFold, flat: P.flatSprays, color: tint(P.leafColor, P.leafVariation, R), seed: (R() * 4294967296) >>> 0,
                         phase: twig.phase, sway: 0.9, up: P.leafUp,
                     });
@@ -400,7 +401,9 @@ function growSpruce(sk, P) {
             const radial = [Math.cos(az), 0, Math.sin(az)];
             const elev = P.branchElevation[0] + (P.branchElevation[1] - P.branchElevation[0]) * t + R.signed() * 0.08;
             const dir = v3.norm(v3.add(radial, [0, Math.tan(elev), 0]));
-            const len = Math.max(0.25, CR * ENVELOPES.cone(t) * (0.8 + 0.3 * R()) * (1 + 0.15 * Math.sin(whorl * 1.7)));
+            // Uneven: some branches lost or short, others long (a ragged outline with gaps, not a cone).
+            if (R() < 0.14) continue;
+            const len = Math.max(0.25, CR * ENVELOPES.cone(t) * (0.6 + 0.65 * R()) * (1 + 0.18 * Math.sin(whorl * 1.7)));
             const at = along(trunk, (y + 0.6) / total);
             const pts = curve(R, at.p, dir, len, 5, { droop: P.droop * (1 - t * 0.7), tipUp: P.tipUp, noise: 0.15 });
             const r = Math.min(at.r * 0.5, 0.012 + 0.018 * len);
@@ -446,61 +449,256 @@ function spray(sk, points, width, crown, P, branch, phase, sway, R) {
 
 // ------------------------------------------------------------------------------------------------------- pine
 
-function growPine(sk, P) {
-    const R = sk.random, H = P.height, crownBase = H * P.crownBase, CR = P.crownRadius;
-    const crown = { radius: CR, mid: (crownBase + H) / 2, halfHeight: (H - crownBase) / 2, base: crownBase, top: H };
-    const lean = [R.signed() * 0.05, 1, R.signed() * 0.05];
-    const trunkPts = curve(R, [0, -0.6, 0], lean, H + 0.6, Math.round(H / 1.2), { bend: 0.03, noise: 0.025 });
-    const trunkL = lengths(trunkPts), total = trunkL[trunkL.length - 1];
-    const trunk = sk.branch(trunkPts, trunkL.map(l => P.trunkRadius * Math.max(0.05, Math.pow(1 - l / total, 0.9))), 0, { phase: 0 });
-    trunk.flare = P.flare;
-    trunk.upperStyle = { from: crownBase * 0.75, style: 6 };
-    for (let y = crownBase * 0.55; y < crownBase - 0.3; y += 0.8 + R() * 1.2) {
-        const az = R() * 6.283, at = along(trunk, (y + 0.6) / total);
-        const pts = curve(R, at.p, v3.norm([Math.cos(az), 0.1, Math.sin(az)]), 0.3 + R() * 0.5, 2, { noise: 0.3 });
-        sk.branch(pts, [0.03, 0.015, 0.004], 2, { style: 5 });
+// Scots pine. Needles live on the last few years' shoots: each shoot is a bottle brush (a 'brush' element: needles
+// radiating forward about its axis), and shoots fan out together at the ends of branches into pads, with the sky
+// between pads. Young: a narrow cone of whorls down to near the ground. Mature: a high crown of upturned branches,
+// a clear orange upper trunk. Old: a flat, spreading crown of a few heavy, crooked limbs over a leaning, plated trunk.
+const PINE_ORANGE = [0.32, 0.15, 0.07];
+
+/** A trunk of n points up to height H: lean, a bow (sweep) and a gentle S, a little wander. */
+function pineTrunk(R, H, { lean, sweep, wander }) {
+    const leanDir = v3.norm([R.signed(), 0, R.signed()]), sweepDir = v3.norm([R.signed(), 0, R.signed()]);
+    const leanA = lean * (0.3 + 0.7 * R()), bow = H * sweep * (0.4 + R()), sBend = H * sweep * 0.4 * R.signed(), peak = 0.3 + 0.4 * R();
+    const segs = Math.max(10, Math.round(H / 0.9));
+    const pts = [];
+    let wx = 0, wz = 0;
+    for (let i = 0; i <= segs; i++) {
+        const s = i / segs, y = -0.6 + (H + 0.6) * s;
+        wx += R.signed() * wander; wz += R.signed() * wander;
+        const b = Math.sin(Math.PI * Math.min(1, s / peak * 0.5 + Math.max(0, s - peak) / (1 - peak) * 0.5));
+        const off = [leanDir[0] * leanA * y + sweepDir[0] * bow * b + sweepDir[2] * sBend * Math.sin(2 * Math.PI * s) + wx * s,
+            0, leanDir[2] * leanA * y + sweepDir[2] * bow * b - sweepDir[0] * sBend * Math.sin(2 * Math.PI * s) + wz * s];
+        pts.push([off[0], y, off[2]]);
     }
-    const env = ENVELOPES.pine;
+    return pts;
+}
+
+/** Surface roots: a few short tubes from the trunk's foot, out and down into the ground. */
+function addRoots(sk, R, r0, count, reach) {
+    const base = R() * 6.283;
+    for (let i = 0; i < count; i++) {
+        const az = base + (i / count) * 6.283 + R.signed() * 0.4;
+        const out = [Math.cos(az), 0, Math.sin(az)];
+        const start = [out[0] * r0 * 0.6, 0.25 + R() * 0.15, out[2] * r0 * 0.6];
+        const len = reach * (0.6 + 0.6 * R());
+        const pts = curve(R, start, v3.norm([out[0], -0.28 - 0.15 * R(), out[2]]), len, 4, { noise: 0.5, droop: 0.15 });
+        const rr = r0 * (0.32 + 0.12 * R());
+        sk.branch(pts, pts.map((_, j) => rr * Math.max(0.15, 1 - j / (pts.length - 1) * 0.85)), 1, { sway: pts.map(() => 0) });
+    }
+}
+
+/** A brush: needles about a shoot (points, ends at its tip), radius the needles' reach (m). */
+function brush(sk, points, radius, crown, P, phase, sway, R, light) {
+    const mid = points[Math.floor(points.length / 2)];
+    const young = R() < 0.65;
+    const e = {
+        type: 'brush', points, radius, out: outward(mid, crown), phase, sway,
+        color: tint(light ? P.leafColor : P.leafColor.map(x => x * 0.85), P.leafVariation, R),
+        tipColor: young ? P.tipColor : null, seed: (R() * 4294967296) >>> 0, lodKeep: R(),
+    };
+    sk.foliage.push(e);
+    return e;
+}
+
+/**
+ * A pad: shoots fanning out from `at` along `dir` (mostly outward and up), each a brush on a thin twig, in a flattened
+ * clump about `size` metres across. Returns nothing; adds branches (level 3) and brushes.
+ */
+function pad(sk, at, dir, size, crown, P, phase, R, { shoots = 0, up = 0.55, brushR = 0.075 } = {}) {
+    const n = shoots || Math.max(6, Math.round(7 + size * 11 * (0.7 + 0.6 * R())));
+    const flatDir = v3.norm([dir[0], 0, dir[2]]);
+    const side = v3.norm(v3.cross(UP, flatDir.some(Math.abs) ? flatDir : [1, 0, 0]));
+    // The branch's end splits into a few arms spreading out and up; shoots sit along the arms, out from the clump's
+    // middle and turned up toward their tips, filling a flattened ball.
+    const middle = v3.add(v3.mad(at, flatDir, size * 0.2), [0, size * 0.12, 0]);
+    const armCount = 3 + Math.floor(R() * 2);
+    const arms = [];
+    for (let i = 0; i < armCount; i++) {
+        const a = (i / armCount) * 6.283 + R.signed() * 0.6;
+        const d = v3.norm(v3.add(v3.add(v3.mul(flatDir, 0.7 + 0.6 * Math.cos(a)), v3.mul(side, Math.sin(a) * 1.1)), [0, 0.35 + 0.3 * R(), 0]));
+        const pts = curve(R, at, d, size * (0.35 + 0.2 * R()), 3, { pull: UP, bend: 0.5, noise: 0.5 });
+        arms.push(sk.branch(pts, [0.018, 0.013, 0.009, 0.006].slice(0, pts.length), 3, { phase: phase + R() * 0.1, sway: pts.map(() => 0.7), style: 6 }));
+    }
+    for (let k = 0; k < n; k++) {
+        const arm = arms[k % armCount];
+        const on = along(arm, 0.25 + 0.75 * R());
+        const base = v3.add(on.p, [R.signed() * 0.04, R.signed() * 0.04, R.signed() * 0.04]);
+        const away = v3.norm(v3.add(v3.sub(base, middle), v3.mul(on.t, size * 0.15)));
+        const outDir = v3.norm(v3.add(v3.mul(away, 0.9), [0, up + 0.3 * R.signed(), 0]));
+        const len = 0.28 + 0.24 * R();
+        const pts = curve(R, base, outDir, len, 3, { pull: UP, bend: 0.8, noise: 0.4 });
+        const off = v3.sub(base, middle);
+        const e = brush(sk, pts, brushR * (0.85 + 0.3 * R()), crown, P, phase + R() * 0.1, 0.85, R, off[1] > -size * 0.05);
+        // Shaded as part of its clump (lit on top, dark beneath) within the crown.
+        e.out = v3.norm(v3.add(v3.mul(e.out, 0.5), v3.mul(v3.norm(v3.add(off, [0, size * 0.12, 0])), 0.6)));
+    }
+}
+
+function growPine(sk, P, form = 'mature') {
+    const R = sk.random, H = P.height, CR = P.crownRadius;
+    const young = form === 'young', old = form === 'old';
+    const crownBase = H * P.crownBase;
+    const env = young ? ENVELOPES.cone : old ? ENVELOPES.pineOld : ENVELOPES.pine;
+    const crown = { radius: CR, mid: (crownBase + H) / 2, halfHeight: (H - crownBase) / 2, base: crownBase, top: H };
+    // An old pine's stem gives out at about four fifths of its height into a few leaders.
+    const stemTop = old ? H * (0.78 + 0.06 * R()) : H;
+    const trunkPts = pineTrunk(R, stemTop, young ? { lean: 0.03, sweep: 0.006, wander: 0.004 }
+        : old ? { lean: 0.09, sweep: 0.03, wander: 0.012 } : { lean: 0.045, sweep: 0.014, wander: 0.006 });
+    const trunkL = lengths(trunkPts), total = trunkL[trunkL.length - 1];
+    const taper = young ? 1.0 : old ? 0.62 : 0.78;
+    const trunk = sk.branch(trunkPts, trunkL.map(l => P.trunkRadius * Math.max(0.04, Math.pow(1 - l / total, taper))), 0, { phase: 0 });
+    trunk.flare = P.flare;
+    // Root lobes at the foot, and surface roots (old trees show the most).
+    trunk.buttress = { count: 5 + Math.floor(R() * 3), height: young ? 0.25 : 0.6, strength: young ? 0.25 : old ? 0.6 : 0.42 };
+    if (!young) addRoots(sk, R, P.trunkRadius, old ? 6 + Math.floor(R() * 3) : 3 + Math.floor(R() * 3), old ? 2.2 : 1.3);
+    // The plated lower bark turns to the thin orange bark: low on a young tree, high on an old one.
+    trunk.upperStyle = { from: young ? H * 0.08 : old ? crownBase * (0.8 + 0.15 * R()) : crownBase * (0.6 + 0.2 * R()), style: 6, color: PINE_ORANGE };
+    // Self-pruned: dead stubs on the bare trunk (more on old trees), a few longer dead branches.
+    for (let y = young ? 0.3 : 2.0 + R() * 2; y < crownBase - 0.3; y += (young ? 0.35 : 0.7) + R() * (young ? 0.4 : 1.4)) {
+        const az = R() * 6.283, at = along(trunk, (y + 0.6) / total);
+        const long = R() < (young ? 0.6 : 0.15);
+        const len = long ? 0.4 + R() * (young ? 0.8 : 0.9) : 0.12 + R() * 0.3;
+        const pts = curve(R, at.p, v3.norm([Math.cos(az), young ? -0.05 : 0.05, Math.sin(az)]), len, long ? 4 : 2, { noise: 1.6, droop: 0.3 });
+        sk.branch(pts, pts.map((_, j) => Math.min(at.r * 0.35, long ? 0.035 : 0.03) * Math.max(0.2, 1 - j / (pts.length - 1) * 0.8)), 2, { style: 5 });
+    }
+    if (young) {
+        // Whorls a year apart, branches up and out, needles along their outer parts and on side shoots.
+        let y = crownBase;
+        while (y < H - 0.35) {
+            const t = clamp01((y - crownBase) / (H - crownBase));
+            const count = 4 + Math.floor(R() * 2), base = R() * 6.283;
+            const at = along(trunk, (y + 0.6) / total);
+            for (let i = 0; i < count; i++) {
+                const az = base + (i / count) * 6.283 + R.signed() * 0.35;
+                const elev = 0.35 + 0.35 * t + R.signed() * 0.12;
+                const dir = v3.norm([Math.cos(az), Math.tan(elev), Math.sin(az)]);
+                const len = Math.max(0.3, CR * env(t) * (0.8 + 0.35 * R()) / Math.max(0.6, Math.cos(elev)));
+                const pts = curve(R, at.p, dir, len, 4, { pull: UP, bend: 0.25, noise: 0.35 });
+                const r = Math.min(at.r * 0.45, 0.008 + 0.012 * len);
+                const b = sk.branch(pts, pts.map((_, j) => r * Math.max(0.2, 1 - j / (pts.length - 1) * 0.8)), 2,
+                    { sway: pts.map((_, j) => 0.5 * j / (pts.length - 1)), style: 6 });
+                // The branch's own last shoots, and side shoots along its outer part.
+                const tipStart = along(b, 0.35).p;
+                brush(sk, [tipStart, along(b, 0.68).p, pts[pts.length - 1]], 0.075, crown, P, b.phase, 0.7, R, true);
+                const sides = 2 + Math.floor(len * 3 * R());
+                for (let k = 0; k < sides; k++) {
+                    const a = along(b, 0.35 + 0.5 * R());
+                    const sdir = v3.norm(v3.add(v3.add(a.t, v3.mul(v3.norm(v3.cross(a.t, UP)), (k % 2 ? 1 : -1) * 0.9)), [0, 0.3, 0]));
+                    const sp = curve(R, a.p, sdir, 0.25 + 0.3 * R(), 2, { pull: UP, bend: 0.6, noise: 0.3 });
+                    brush(sk, sp, 0.07, crown, P, b.phase, 0.8, R, true);
+                }
+            }
+            y += 0.38 + R() * 0.3 + t * 0.15;
+        }
+        // The leader.
+        const tip = trunkPts[trunkPts.length - 1];
+        brush(sk, [[tip[0], H - 0.6, tip[2]], [tip[0], H - 0.3, tip[2]], [tip[0], H + 0.05, tip[2]]], 0.07, crown, P, 0, 0.4, R, true);
+        return crown;
+    }
+    if (old) {
+        // Heavy limbs from the upper stem, out and up, crooked, and the stem's top split into leaders; each forks into
+        // secondary limbs that end in wide pads (a flat, layered crown). A dead limb or two.
+        const limbs = 6 + Math.floor(R() * 4), leaders = 2 + Math.floor(R() * 2);
+        for (let i = 0; i < limbs + leaders; i++) {
+            const leader = i >= limbs;
+            const t = leader ? 1 : (i + 0.5 * R()) / limbs;
+            const y = leader ? stemTop - 0.2 : crownBase + (stemTop - 0.4 - crownBase) * t;
+            const at = along(trunk, Math.min(1, (y + 0.6) / total));
+            const az = i * 2.39996 + R.signed() * 0.5;
+            const elev = leader ? 0.75 + 0.35 * R() : 0.1 + 0.5 * t + R.signed() * 0.2;
+            const dir = v3.norm([Math.cos(az), Math.tan(elev), Math.sin(az)]);
+            const len = leader ? (H - stemTop) * (0.8 + 0.3 * R()) + CR * 0.25 : CR * (0.7 + 0.45 * R()) * (1 - 0.3 * t);
+            const pts = curve(R, at.p, dir, len, 7, { pull: UP, bend: leader ? 0.05 : 0.18, noise: 0.55, droop: 0.04 });
+            const r = Math.min(at.r * (leader ? 0.75 : 0.62), 0.06 + 0.07 * len);
+            const dead = !leader && R() < 0.1;
+            const b = sk.branch(pts, pts.map((_, j) => r * Math.max(0.12, 1 - j / (pts.length - 1) * 0.85)), 1,
+                { sway: pts.map((_, j) => 0.3 * j / (pts.length - 1)), style: dead ? 5 : 6 });
+            if (dead) continue;
+            const forks = 3 + Math.floor(R() * 3);
+            for (let f = 0; f < forks; f++) {
+                const a = along(b, 0.4 + 0.55 * (f + R()) / forks);
+                const fdir = v3.norm(v3.add(v3.add(a.t, v3.mul(rotate(perpendicular(a.t), a.t, R() * 6.283), 0.7)), [0, 0.35, 0]));
+                const fl = Math.max(0.7, len * (0.22 + 0.25 * R()));
+                const fp = curve(R, a.p, fdir, fl, 4, { pull: UP, bend: 0.35, noise: 0.5 });
+                const fb = sk.branch(fp, fp.map((_, j) => Math.max(0.015, a.r * 0.7 * (1 - j / (fp.length - 1) * 0.7))), 2,
+                    { sway: fp.map(() => 0.5), style: 6, phase: b.phase });
+                pad(sk, fp[fp.length - 1], fdir, 1.1 + 0.9 * R(), crown, P, b.phase, R, { up: 0.45 });
+                if (fl > 1.4) pad(sk, along(fb, 0.55).p, fdir, 0.8 + 0.5 * R(), crown, P, b.phase, R, { up: 0.5 });
+            }
+            pad(sk, pts[pts.length - 1], dir, 1.4 + 1.0 * R(), crown, P, b.phase, R, { up: 0.45 });
+        }
+        return crown;
+    }
+    // Mature: branches in whorls through a high crown, upturned toward their ends; pads at their ends and on the
+    // outer half (inner, shaded parts bare).
     let y = crownBase;
-    while (y < H - 0.4) {
+    while (y < H - 0.5) {
         const t = clamp01((y - crownBase) / (H - crownBase));
         const count = 2 + Math.floor(R() * 3);
         const base = R() * 6.283;
+        const at = along(trunk, (y + 0.6) / total);
         for (let i = 0; i < count; i++) {
             const az = base + (i / count) * 6.283 + R.signed() * 0.6;
-            const elev = 0.25 + 0.55 * t + R.signed() * 0.2;
+            const elev = 0.05 + 0.6 * t + R.signed() * 0.2;
             const dir = v3.norm([Math.cos(az), Math.tan(elev), Math.sin(az)]);
-            const len = Math.max(0.6, CR * env(t) * (0.7 + 0.5 * R()) / Math.max(0.5, Math.cos(elev)));
-            const at = along(trunk, (y + 0.6) / total);
-            const pts = curve(R, at.p, dir, len, 6, { pull: UP, bend: 0.25, noise: 0.5, droop: 0.05 });
-            const r = Math.min(at.r * 0.6, 0.02 + 0.03 * len);
+            const len = Math.max(0.7, CR * env(t) * (0.7 + 0.5 * R()) / Math.max(0.55, Math.cos(elev)));
+            const pts = curve(R, at.p, dir, len, 6, { pull: UP, bend: 0.3, noise: 0.45, droop: 0.04 });
+            const r = Math.min(at.r * 0.55, 0.022 + 0.028 * len);
             const b = sk.branch(pts, pts.map((_, j) => r * Math.max(0.15, 1 - j / (pts.length - 1) * 0.85)), 2,
-                { sway: pts.map((_, j) => 0.45 * j / (pts.length - 1)) });
-            // Sub-shoots forking toward the end; each shoot ends in a cloud of needle tufts.
-            const shoots = 2 + Math.floor(len * 1.2);
-            for (let k = 0; k < shoots; k++) {
-                const s = 0.45 + 0.55 * (k + R()) / shoots;
-                const a = along(b, s);
-                const sdir = v3.norm(v3.add(v3.mad(a.t, rotate(perpendicular(a.t), a.t, R() * 6.283), 0.8), [0, 0.45, 0]));
-                const slen = 0.4 + R() * 0.8;
-                const spts = curve(R, a.p, sdir, slen, 3, { pull: UP, bend: 0.4, noise: 0.5 });
-                const shoot = sk.branch(spts, spts.map((_, j) => 0.018 * (1 - j / spts.length * 0.7)), 3,
-                    { phase: b.phase + R() * 0.2, sway: spts.map(() => 0.75) });
-                const tufts = 3 + Math.floor(R() * 4);
-                for (let q = 0; q < tufts; q++) {
-                    const qa = along(shoot, 0.35 + 0.65 * q / Math.max(1, tufts - 1));
-                    const qdir = v3.norm(v3.add(qa.t, [R.signed() * 0.5, 0.5 + R() * 0.3, R.signed() * 0.5]));
-                    sk.foliage.push({
-                        type: 'tuft', c: qa.p, dir: qdir, n: P.needlesPerTuft, len: P.tuftLength * (0.8 + 0.4 * R()), width: P.tuftWidth,
-                        out: outward(qa.p, crown), color: tint(P.leafColor, P.leafVariation, R), seed: (R() * 4294967296) >>> 0,
-                        phase: shoot.phase, sway: 0.85, r: P.tuftLength,
-                    });
-                }
+                { sway: pts.map((_, j) => 0.45 * j / (pts.length - 1)), style: 6 });
+            const tipDir = v3.norm(v3.sub(pts[pts.length - 1], pts[pts.length - 2]));
+            pad(sk, pts[pts.length - 1], tipDir, 0.9 + 0.55 * len * (0.6 + 0.5 * R()), crown, P, b.phase, R);
+            // Side pads on the outer half, more on longer branches.
+            const sides = Math.floor(len * 1.25 + R());
+            for (let k = 0; k < sides; k++) {
+                const a = along(b, 0.5 + 0.35 * R());
+                const sdir = v3.norm(v3.add(v3.add(a.t, v3.mul(v3.norm(v3.cross(a.t, UP)), R.signed() * 1.2)), [0, 0.4, 0]));
+                const sl = 0.4 + 0.5 * R();
+                const sp = curve(R, a.p, sdir, sl, 3, { pull: UP, bend: 0.5, noise: 0.4 });
+                sk.branch(sp, [a.r * 0.6, a.r * 0.45, a.r * 0.35, a.r * 0.25].slice(0, sp.length), 3, { sway: sp.map(() => 0.6), style: 6, phase: b.phase });
+                pad(sk, sp[sp.length - 1], sdir, 0.65 + 0.55 * R(), crown, P, b.phase, R);
             }
         }
-        y += 0.55 + R() * 0.5;
+        y += 0.6 + R() * 0.6;
     }
+    // The leader's last shoots.
+    const tip = trunkPts[trunkPts.length - 1];
+    pad(sk, [tip[0], H - 0.4, tip[2]], UP, 0.7, crown, P, 0, R, { up: 1.2 });
     return crown;
+}
+
+// ------------------------------------------------------------------------------------------------------- snag
+
+// A dead tree still standing: its trunk broken off with splinters at the break, bark gone grey above the foot, dead
+// branch stubs and a few longer dead branches. No foliage. Any species (its trunk's proportions and lower bark).
+function growSnag(sk, P, species) {
+    const R = sk.random, H = P.height;
+    const broken = H * (0.55 + 0.4 * R());
+    const lean = [R.signed() * 0.09, 1, R.signed() * 0.09];
+    const pts = curve(R, [0, -0.6, 0], lean, broken + 0.6, Math.max(6, Math.round(broken / 1.2)), { bend: 0.04, noise: 0.03 });
+    const L = lengths(pts), total = L[L.length - 1];
+    const trunk = sk.branch(pts, L.map(l => P.trunkRadius * Math.max(0.05, Math.pow(1 - l / total * broken / H, 0.85))), 0, { phase: 0 });
+    trunk.flare = P.flare ?? 0.3;
+    trunk.upperStyle = { from: 0.4 + R() * 2.5, style: 5, color: [0.2, 0.19, 0.17] };
+    // Splinters at the break.
+    const top = pts[pts.length - 1], rTop = trunk.radii[trunk.radii.length - 1];
+    const splinters = 3 + Math.floor(R() * 3);
+    for (let i = 0; i < splinters; i++) {
+        const az = (i / splinters) * 6.283 + R.signed() * 0.5;
+        const start = v3.add(top, [Math.cos(az) * rTop * 0.55, -0.05, Math.sin(az) * rTop * 0.55]);
+        const sp = curve(R, start, v3.norm([Math.cos(az) * 0.25 + R.signed() * 0.1, 1, Math.sin(az) * 0.25]), 0.25 + R() * 1.1, 2, { noise: 0.3 });
+        sk.branch(sp, [rTop * 0.45, rTop * 0.2, 0.004], 2, { style: 5 });
+    }
+    // Dead branches: stubs, a few long ones, more toward the top.
+    for (let y = 1.5 + R(); y < broken - 0.4; y += 0.5 + R() * 1.3) {
+        const az = R() * 6.283, at = along(trunk, (y + 0.6) / total);
+        const long = R() < 0.18 + 0.3 * y / broken;
+        const len = long ? 0.6 + R() * 1.4 : 0.15 + R() * 0.4;
+        const bp = curve(R, at.p, v3.norm([Math.cos(az), long ? 0.25 + 0.3 * R() : 0.05, Math.sin(az)]), len, long ? 5 : 2, { noise: 1.2, droop: 0.15 });
+        sk.branch(bp, bp.map((_, j) => Math.min(at.r * 0.4, long ? 0.05 : 0.035) * Math.max(0.15, 1 - j / (bp.length - 1) * 0.85)), long ? 1 : 2, { style: 5 });
+    }
+    if (species.family !== 'palm') addRoots(sk, R, P.trunkRadius, 3 + Math.floor(R() * 3), 1.2);
+    return { radius: Math.max(1, P.crownRadius * 0.3), mid: broken * 0.6, halfHeight: broken * 0.4, base: broken * 0.3, top: broken };
 }
 
 // ------------------------------------------------------------------------------------------------------- palm
@@ -563,15 +761,25 @@ function tint(base, variation, R) {
 
 const FAMILIES = { broadleaf: growColonized, limbs: growBroadleaf, spruce: growSpruce, pine: growPine, palm: growPalm };
 
-/** Grow one archetype. scale varies the species' size a little per variant. */
-export function growSkeleton(species, seed) {
+// A form's proportions against the species' mature tree (multipliers; space colonization's attractor and limb counts
+// follow the crown's size).
+const FORM_PARAMS = {
+    young: { height: 0.42, trunkRadius: 0.3, crownRadius: 0.58, crownBase: 0.3, attractors: 0.3, limbs: 0.6, flare: 0.5 },
+    old: { height: 1.08, trunkRadius: 1.6, crownRadius: 1.3, crownBase: 1.05, attractors: 1.35, flare: 1.5, lean: 2.2, trunkNoise: 1.8, forkSpread: 1.2 },
+    snag: { height: 0.95, trunkRadius: 1.15 },
+};
+
+/** Grow one archetype of a form (species.js FORMS). scale varies the species' size a little per variant. */
+export function growSkeleton(species, seed, form = 'mature') {
     const sk = new Skeleton(species, seed);
     const P = { ...species.params };
     const R = sk.random;
     const vary = 1 + R.signed() * 0.08;
     for (const k of ['height', 'crownRadius']) P[k] *= vary * (1 + R.signed() * 0.05);
     P.trunkRadius *= vary;
-    sk.crown = FAMILIES[species.family](sk, P);
+    for (const [k, m] of Object.entries(FORM_PARAMS[form] ?? {})) if (Number.isFinite(P[k])) P[k] = k === 'attractors' || k === 'limbs' ? Math.round(P[k] * m) : P[k] * m;
+    sk.form = form;
+    sk.crown = form === 'snag' ? growSnag(sk, P, species) : FAMILIES[species.family](sk, P, form);
     sk.params = P;
     return sk;
 }

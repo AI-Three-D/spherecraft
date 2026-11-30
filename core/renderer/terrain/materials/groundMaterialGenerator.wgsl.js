@@ -509,6 +509,8 @@ fn colorOf(v: vec4f, uv: vec2f, cavity: f32) -> vec4f { // w roughness
                 c = mix(c, vec3f(0.27, 0.19, 0.06), step(0.9, fract(tint * 13.0)));
                 c = mix(c, vec3f(0.06, 0.035, 0.02), step(0.82, fract(tint * 7.7)));
                 let blotch = fbm(uv, 90, 2, 0.5, s + 3u);
+                // Weathered and damp: duller and darker than fresh leaves (bright copper read as orange paint in shade).
+                c = mix(c, vec3f(dot(c, vec3f(0.3, 0.55, 0.15))), 0.3) * 0.85;
                 return vec4f(c * (0.85 + 0.3 * blotch) * (1.0 + 0.35 * aux), 0.6);
             }
             var c = mix(vec3f(0.092, 0.050, 0.024), vec3f(0.205, 0.108, 0.040), fract(tint * 3.1));

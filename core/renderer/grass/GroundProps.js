@@ -25,7 +25,8 @@ const maskOf = (names, table) => {
  * The props table from a compiled registry: per stand with trees, and per stand of an ecosystem with none (an open
  * community: a mire, a desert's scrub), its ecosystem's densities per square metre: mushrooms (fungi.mushrooms), stones
  * and boulders (rocks), logs and stumps (deadfall), mounds (fauna.anthills or fauna.termiteMounds), cacti
- * (succulents.cacti); and its kinds: deadfall.bark (PROP_BARK names), fungi.kinds (PROP_FUNGI names).
+ * (succulents.cacti); and its kinds: deadfall.bark (PROP_BARK names; a stand's own deadfall.bark first), fungi.kinds
+ * (PROP_FUNGI names).
  */
 export function buildPropTable(compiled) {
     const data = new ArrayBuffer(PROP_TABLE_BYTES);
@@ -45,7 +46,9 @@ export function buildPropTable(compiled) {
             if (!stand.trees?.length && !open) continue;
             const o = 4 * (1 + 3 * stands);
             f.set([stand.numericId, row[0], row[1], row[2], row[3], row[4], row[5], row[6]], o);
-            u.set(kinds, o + 8);
+            // A stand may name its own deadfall's bark (its trees': an oak-pine wood's logs are oak and pine).
+            const standBark = stand.extra?.deadfall?.bark;
+            u.set(standBark ? [maskOf(standBark, PROP_BARK), ...kinds.slice(1)] : kinds, o + 8);
             stands++;
         }
     }

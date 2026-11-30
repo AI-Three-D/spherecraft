@@ -1448,6 +1448,8 @@ fn generateMain(@builtin(workgroup_id) group: vec3<u32>, @builtin(local_invocati
             kind = 2u;
             // (Grasses of a community grow as the landscape's kinds: reeds, sedges as tundra grass, dune grass as dry.)
             if (floorCode == ${FLOOR.UNDERSTORY}u) { kind = 0u; }
+            // Woodland grass (wavy and tufted hair-grass) grows as the meadow's blades, in tussocks.
+            if (floorCode == ${FLOOR.FOREST_GRASS}u) { kind = 0u; }
             if (floorCode == ${FLOOR.REED}u) { kind = 4u; }
             if (floorCode == ${FLOOR.SEDGE}u) { kind = 3u; }
             if (floorCode == ${FLOOR.DUNE_GRASS}u) { kind = 1u; }
@@ -1528,6 +1530,11 @@ fn generateMain(@builtin(workgroup_id) group: vec3<u32>, @builtin(local_invocati
             case ${FLOOR.CREOSOTE}u: { tall = mix(0.6, 1.5, r3); perTuft = 60.0; spread = 0.15; }
             case ${FLOOR.AGAVE}u: { tall = mix(0.4, 0.9, r3); perTuft = 12.0; spread = 0.02; }
             case ${FLOOR.DESERT_FLOWER}u: { tall = mix(0.1, 0.3, r3); perTuft = 8.0; spread = 0.03; }
+            // Knee-high tussocks of fine blades that arch over, taller where the floor is lush and light.
+            case ${FLOOR.FOREST_GRASS}u: {
+                tall = mix(0.3, 0.72, lushTall) * mix(0.75, 1.2, clump) * mix(0.85, 1.15, zone); perTuft = 7.0; spread = 0.055;
+                arch = 0.6; width = mix(0.004, 0.008, r3);
+            }
             default: {}
         }
         // Low broadleaf plants among the grass of a meadow (plantain, clover, young dock): a rosette of a few wide leaves
@@ -1554,10 +1561,12 @@ fn generateMain(@builtin(workgroup_id) group: vec3<u32>, @builtin(local_invocati
         // Rusty dock and sorrel in patches a few metres wide.
         // (The open ground's: not a forest floor's understory or grass, which take their kinds' shapes alone.)
         let openGround = select(0.0, 1.0, floorCode == 0u);
+        // Woodland grass carries its airy seed heads too (no meadow flowers or dock).
+        let seedGround = select(openGround, 1.0, floorCode == ${FLOOR.FOREST_GRASS}u);
         let dockPatch = step3(0.62, 0.85, n0.w) * step3(0.3, 0.6, grow.wet) * select(0.0, 1.0, kind == 0u) * openGround;
         // A tuft is about a 70th of a square metre close by: a plant or two per square metre where dock grows.
         let dock = u01(pcg(h5 + 31u)) < 0.025 * dockPatch;
-        let seedChance = (0.12 + 0.5 * grow.tall + 0.3 * zone) * select(0.4, 1.0, kind == 1u || kind == 0u) * step3(0.18, 0.4, tall) * openGround;
+        let seedChance = (0.12 + 0.5 * grow.tall + 0.3 * zone) * select(0.4, 1.0, kind == 1u || kind == 0u) * step3(0.18, 0.4, tall) * seedGround;
         let seedU = u01(pcg(h5 + 9u));
         let seeds = select(0u, 1u, dock || (seedU < seedChance && step3(frame.dist.x * 0.1, frame.dist.x * 0.35, reachD) < 1.0));
         let seedV = select(seedU / max(seedChance, 1.0e-6), 0.0, dock);
@@ -1627,6 +1636,8 @@ fn generateMain(@builtin(workgroup_id) group: vec3<u32>, @builtin(local_invocati
             * mix(vec3<f32>(1.07, 1.025, 0.89), vec3<f32>(0.93, 0.985, 1.04), hueZone) / vec3<f32>(1.0, 1.005, 0.965)
             * (vec3<f32>(1.0) + (mix(0.03, 0.075, strawZone) - 0.0525) * vec3<f32>(2.6, 1.9, 0.4));
         switch (kind) { case 1u: { deadShare = 0.55; } case 3u: { deadShare = 0.3; } case 4u: { deadShare = 0.28; } default: {} }
+        // Woodland grass keeps more of last year's straw among its green.
+        if (floorCode == ${FLOOR.FOREST_GRASS}u) { deadShare = mix(0.1, 0.2, strawZone); }
 
         for (var i = firstBlade; i < several; i++) {
             let hb = pcg(h5 + (i + 1u) * 0x9E3779B9u);

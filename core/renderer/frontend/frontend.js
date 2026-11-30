@@ -1,3 +1,4 @@
+import { skylightAtDusk, sunThroughAir } from '../../lighting/sunThroughAir.js';
 import { Vector3, Matrix4, Color } from '../../../shared/math/index.js';
 import { WebGPUBackend } from '../backend/webgpuBackend.js';
 
@@ -622,7 +623,27 @@ updateLighting(starSystem) {
             this.planetConfig,
             this.frameCount
         );
+        this._updateSunThroughAir();
         this.uniformManager.updateFromLightingController(this.lightingController);
+    }
+
+    // The sun as it reaches the ground about the camera, through the air (core/lighting/sunThroughAir.js): the same
+    // transmittance and sunset depth the clouds light themselves by, so a low sun is warm on the land as on the clouds.
+    // Read at the camera's height (no higher than the highest ground: the land below is what it lights).
+    _updateSunThroughAir() {
+        const cache = this.lightingController?._cache;
+        const o = this.planetConfig?.origin, p = this.camera?.position;
+        if (!cache || !o || !p || !this.atmosphereSettings) return;
+        this._sunAirPlanet ??= this._cloudPlanet();
+        const v = [p.x - o.x, p.y - o.y, p.z - o.z];
+        const len = Math.hypot(...v) || 1;
+        const s = cache.sunDirection;
+        const mu = (v[0] * s.x + v[1] * s.y + v[2] * s.z) / len;
+        const altitudeKm = Math.min(len - this.planetConfig.radius, this.planetConfig.maxTerrainHeight ?? 5000) / 1000;
+        const depth = this.volumetricClouds?.settings?.sunsetDepth ?? this.engineConfig?.rendering?.volumetricClouds?.sunsetDepth ?? 1;
+        cache.sunAir = sunThroughAir(this._sunAirPlanet, altitudeKm, mu, depth);
+        // The skylight's strength and colour for this sun height (dimmer, warmer at dusk), on the tuned mid-day ambient.
+        cache.skyDusk = skylightAtDusk(mu);
     }
     addPointLight(position, color, intensity, radius, decay = 1.0) {
         if (!this.lightManager) return null;

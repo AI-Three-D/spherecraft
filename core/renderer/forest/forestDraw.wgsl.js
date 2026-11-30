@@ -107,7 +107,7 @@ fn meshPlace(v: TreeVertexIn, instance: u32) -> MeshOut {
     let F = treeFrame(t);
     var local = draw.boxMin.xyz + v.position.xyz * draw.boxSize.xyz;
     let w = vec4<f32>(dot(frame.wind.xyz, F.ax), dot(frame.wind.xyz, F.az), 0.0, frame.wind.w);
-    local += treeWind(local, v.normal.xyz, draw.boxSize.w, v.params.y, v.params.z, v.position.w, w, frame.misc.x, t.q.w, unpack4x8unorm(t.r.y).w);
+    local += treeWind(local, v.normal.xyz, draw.boxSize.w, v.params.y, treeFlutterOf(v.params), v.position.w, w, frame.misc.x, t.q.w, unpack4x8unorm(t.r.y).w);
     let s = t.p.w; let width = t.q.y;
     let rel = t.p.xyz + (F.ax * (local.x * width) + F.up * local.y + F.az * (local.z * width)) * s;
     var o: MeshOut;
@@ -119,8 +119,19 @@ fn meshPlace(v: TreeVertexIn, instance: u32) -> MeshOut {
     return o;
 }
 @vertex fn meshVS(v: TreeVertexIn, @builtin(instance_index) instance: u32) -> MeshOut { return meshPlace(v, instance); }
-@vertex fn meshShadowVS(v: TreeVertexIn, @builtin(instance_index) instance: u32) -> MeshOut {
-    return meshPlace(v, instance);
+// Shadow casters: the position alone (no varyings to carry). Bark draws with no fragment shader; foliage with its holes.
+@vertex fn meshDepthVS(v: TreeVertexIn, @builtin(instance_index) instance: u32) -> @builtin(position) vec4<f32> {
+    let index = lists[draw.head.x + instance];
+    let t = trees[index];
+    let F = treeFrame(t);
+    var local = draw.boxMin.xyz + v.position.xyz * draw.boxSize.xyz;
+    let w = vec4<f32>(dot(frame.wind.xyz, F.ax), dot(frame.wind.xyz, F.az), 0.0, frame.wind.w);
+    local += treeWind(local, v.normal.xyz, draw.boxSize.w, v.params.y, treeFlutterOf(v.params), v.position.w, w, frame.misc.x, t.q.w, unpack4x8unorm(t.r.y).w);
+    let rel = t.p.xyz + (F.ax * (local.x * t.q.y) + F.up * local.y + F.az * (local.z * t.q.y)) * t.p.w;
+    return frame.clip * vec4<f32>(rel, 1.0);
+}
+@fragment fn foliageShadowFS(@builtin(position) p: vec4<f32>) {
+    if (shadowHole(p.xy, 0.66)) { discard; }
 }
 // Light through the crowns: foliage leaves holes in the shadow map, in cells about 15 cm across fixed to the light's
 // snapped texels (stable as the camera moves); trunks and branches cast whole.
@@ -129,9 +140,6 @@ fn shadowHole(p: vec2<f32>, keep: f32) -> bool {
     var h = (cell.x * 0x8da6b343u) ^ (cell.y * 0xd8163841u);
     h = (h ^ (h >> 15u)) * 0x2c1b3c6du;
     return f32(h >> 8u) / 16777216.0 > keep;
-}
-@fragment fn meshShadowFS(i: MeshOut) {
-    if (u32(round(i.params.x * 3.0)) != 0u && shadowHole(i.clip.xy, 0.66)) { discard; }
 }
 fn dither(p: vec2<f32>) -> f32 { return fract(52.9829189 * fract(dot(p, vec2<f32>(0.06711056, 0.00583715)))); }
 // Of a tree between two LODs (lodF's fraction), the lower LOD's draw keeps the pixels at or over the fraction, the
@@ -144,21 +152,42 @@ fn lodKeep(t: Tree, lod: u32, p: vec2<f32>) -> bool {
     if (lod == u32(floor(lodF))) { return d >= f; }
     return d < f;
 }
-@fragment fn meshFS(i: MeshOut) -> @location(0) vec4<f32> {
-    let t = trees[i.tree];
-    let kind = u32(round(i.params.x * 3.0));
-    var albedo = pow(i.color.rgb, vec3<f32>(2.2));
-    var ao = i.color.a;
-    if (kind == 0u) {
-        let b = treeBark(u32(round(i.params.w * 8.0)), albedo, i.uv, i.height.x);
-        albedo = b.albedo; ao *= b.cavity;
-    }
+// The three parts of a tree mesh (treeMesh.js pack), each its own pipeline: bark (its patterns and relief), leaves and
+// fronds (their faces), needles (cut to their needles: the only part that discards, so the others keep early depth
+// testing). Each entry point holds only its own part's code, so the leaves do not carry the bark's registers.
+fn treeFinish(i: MeshOut, t: Tree, albedo: vec3<f32>, n: vec3<f32>, kind: u32, ao: f32, thin: f32) -> vec4<f32> {
     let shadow = select(1.0, nearShadowAt(i.rel), frame.misc.y > 0.5);
-    let toEye = -normalize(i.rel);
-    let thin = select(0.0, i.params.w, kind != 0u);
-    let c = treeLight(albedo, normalize(i.n), kind, ao, thin, toEye, shadow, treeLightIn(t, i.height.y));
+    let c = treeLight(albedo, n, kind, ao, thin, -normalize(i.rel), shadow, treeLightIn(t, i.height.y));
     let a = treeAir(t);
     return vec4<f32>(c * a.through + a.scattered, 1.0);
+}
+@fragment fn barkFS(i: MeshOut) -> @location(0) vec4<f32> {
+    let t = trees[i.tree];
+    let dp1 = dpdx(i.rel); let dp2 = dpdy(i.rel); let duv1 = dpdx(i.uv); let duv2 = dpdy(i.uv);
+    let b = treeBarkSurface(barkStyleOf(i.params), pow(i.color.rgb, vec3<f32>(2.2)), i.uv, i.height.x, barkRadiusOf(i.params) * t.p.w, treePixelSize(dp1, dp2));
+    let n = treeBarkNormal(normalize(i.n), dp1, dp2, duv1, duv2, b.slope);
+    return treeFinish(i, t, b.albedo, n, 0u, i.color.a * b.cavity, 0.0);
+}
+@fragment fn leafFS(i: MeshOut) -> @location(0) vec4<f32> {
+    let t = trees[i.tree];
+    let dp1 = dpdx(i.rel); let dp2 = dpdy(i.rel); let duv1 = dpdx(i.uv); let duv2 = dpdy(i.uv);
+    let kind = u32(round(i.params.x * 3.0));
+    var albedo = pow(i.color.rgb, vec3<f32>(2.2));
+    var n = normalize(i.n);
+    if (kind == 1u) {
+        let lf = treeLeaf(albedo, i.uv.x - 0.5, i.uv.y, 1.0 / max(max(abs(duv1.y), abs(duv2.y)), 1e-4));
+        albedo = lf.albedo;
+        n = treeBarkNormal(n, dp1, dp2, duv1, duv2, lf.slope);
+    }
+    return treeFinish(i, t, albedo, n, kind, i.color.a, i.params.w);
+}
+// (A depth pre-pass for the needles, cut first then shaded once at equal depth, measured 1.5 ms slower on the floor:
+// rasterizing their geometry twice cost more than the overdraw it saved.)
+@fragment fn needleFS(i: MeshOut) -> @location(0) vec4<f32> {
+    let t = trees[i.tree];
+    let nf = treeNeedleFace(pow(i.color.rgb, vec3<f32>(2.2)), i.uv, treePixelSize(dpdx(i.rel), dpdy(i.rel)), i.params.w > 0.375);
+    if (nf.alpha < 0.5) { discard; }
+    return treeFinish(i, t, nf.albedo, normalize(i.n), 2u, i.color.a, i.params.w);
 }
 
 // ---------------------------------------------------------------------------------------------- impostors
@@ -255,9 +284,11 @@ fn impostorResolve(i: ImpOut) -> ImpResult {
     if (r.color.a < frame.misc.z) { discard; }
     let albedo = (r.color.rgb / r.color.a) * (r.color.rgb / r.color.a);
     let thin = 0.6 * saturate((albedo.g - albedo.r) * 12.0);
-    // Impostors stand past the near cascade: one tap of the shadows does.
-    let shadow = select(1.0, forestShadowFast(r.rel), frame.misc.y > 0.5);
-    let c = treeLight(albedo, r.n, 1u, r.ao, thin, toEyeOf(r.rel), shadow, treeLightIn(t, 0.7));
+    // Impostors stand past the near cascade: one tap of the shadows does. Lit at the billboard's point (within a crown's
+    // radius of the reconstructed one, 150 m or more away): the depth reconstruction is left to the shadow pass, which
+    // needs it (2 ms at 70 m over a forest).
+    let shadow = select(1.0, forestShadowFast(i.rel), frame.misc.y > 0.5);
+    let c = treeLight(albedo, r.n, 1u, r.ao, thin, toEyeOf(i.rel), shadow, treeLightIn(t, 0.7));
     let a = treeAir(t);
     return vec4<f32>(c * a.through + a.scattered, 1.0);
 }

@@ -5,10 +5,13 @@
 //   0  unorm16x4  position in the mesh's box (xyz), branch phase (w)
 //   8  snorm8x4   normal (xyz; leaves carry a bent normal: leaf normal blended toward the crown's outward direction)
 //  12  unorm8x4   albedo (rgb), ambient occlusion (a)
-//  16  unorm8x4   kind/3 (0 bark, 1 leaf, 2 needles, 3 frond), branch sway, leaf flutter, translucency
+//  16  unorm8x4   kind/3 (0 bark, 1 leaf, 2 needles, 3 frond), branch sway, leaf flutter (bark: radius code),
+//                 translucency (bark: style / BARK_STYLES)
 //  20  unorm16x2  bark u (around the branch), bark v (metres along it / 64)
 export const TREE_VERTEX_STRIDE = 24;
 export const KIND = Object.freeze({ bark: 0, leaf: 1, needle: 2, frond: 3 });
+/** Bark styles are packed as style / BARK_STYLES (forestShading.wgsl.js barkStyleOf). */
+export const BARK_STYLES = 15;
 
 export const v3 = {
     add: (a, b) => [a[0] + b[0], a[1] + b[1], a[2] + b[2]],
@@ -115,28 +118,68 @@ export class MeshBuilder {
      * A leaf: base at p, pointing along dir, lying across side, width w, length l. fold lifts its halves along the
      * normal. nBent is the shading normal (shared by the four vertices).
      */
-    leaf(p, dir, side, l, w, nBent, a, fold = 0.25, shape = 0.42) {
+    leaf(p, dir, side, l, w, nBent, a, fold = 0.25, shape = 0.42, round = false) {
         const n = v3.norm(v3.cross(side, dir));
+        if (round === 'palmate') {
+            // Five lobes from the stalk (a maple's): their tips at 70, 38 and 0 degrees from the midrib, the sinuses between
+            // them a little under half way; a fan of triangles from the stalk. uv as the kite's.
+            const ang = [-1.22, -0.66, -0.35, 0, 0.35, 0.66, 1.22];
+            const reach = [0.55, 0.86, 0.45, 1, 0.45, 0.86, 0.55];
+            const base = this.vertex(p, nBent, { ...a, u: 0.5, v: 0 });
+            const ring = ang.map((t, i) => {
+                const d = v3.add(v3.mul(dir, Math.cos(t)), v3.mul(side, Math.sin(t) * w / l));
+                const q = v3.add(v3.mad(p, d, l * reach[i] * 0.95), v3.mul(n, w * fold * Math.abs(Math.sin(t))));
+                const along = Math.cos(t) * reach[i], across = Math.sin(t) * reach[i] * w / l;
+                return this.vertex(q, nBent, { ...a, u: 0.5 + 0.5 * Math.max(-1, Math.min(1, across / (w * 0.5 / l))), v: along / 64 });
+            });
+            for (let i = 0; i + 1 < ring.length; i++) this.tri(base, ring[i], ring[i + 1]);
+            return;
+        }
+        if (round) {
+            // Six corners, widest past the middle (obovate, as oak's and beech's): two pairs, at a quarter and 0.6 of
+            // its length; uv as the kite's.
+            const at = (t, f, u) => {
+                const lift = v3.mul(n, w * fold * Math.abs(f));
+                return this.vertex(v3.add(v3.mad(v3.mad(p, dir, l * t), side, w * 0.5 * f), lift), nBent, { ...a, u, v: t / 64 });
+            };
+            const b0 = this.vertex(p, nBent, { ...a, u: 0.5, v: 0 });
+            const r1 = at(0.25, 0.72, 1), l1 = at(0.25, -0.72, 0), r2 = at(0.6, 1, 1), l2 = at(0.6, -1, 0);
+            const tip = this.vertex(v3.mad(p, dir, l), nBent, { ...a, u: 0.5, v: 1 / 64 });
+            this.tri(b0, r1, l1); this.tri(l1, r1, r2); this.tri(l1, r2, l2); this.tri(l2, r2, tip);
+            return;
+        }
         const mid = v3.mad(p, dir, l * shape);
         const lift = v3.mul(n, w * fold);
-        const i0 = this.vertex(p, nBent, a);
-        const i1 = this.vertex(v3.add(v3.mad(mid, side, w * 0.5), lift), nBent, a);
-        const i2 = this.vertex(v3.mad(p, dir, l), nBent, a);
-        const i3 = this.vertex(v3.add(v3.mad(mid, side, -w * 0.5), lift), nBent, a);
+        // uv: across (0.5 on the midrib, 0 and 1 at the widest), along (0 at the stalk, 1 at the tip; stored / 64 as
+        // the bark's metres are): the shader paints the midrib, veins and margin from them (forestShading treeLeaf).
+        const i0 = this.vertex(p, nBent, { ...a, u: 0.5, v: 0 });
+        const i1 = this.vertex(v3.add(v3.mad(mid, side, w * 0.5), lift), nBent, { ...a, u: 1, v: shape / 64 });
+        const i2 = this.vertex(v3.mad(p, dir, l), nBent, { ...a, u: 0.5, v: 1 / 64 });
+        const i3 = this.vertex(v3.add(v3.mad(mid, side, -w * 0.5), lift), nBent, { ...a, u: 0, v: shape / 64 });
         this.tri(i0, i1, i2);
         this.tri(i0, i2, i3);
     }
 
-    /** A ribbon (needle spray, frond leaflet strip) along points with widths, lying across sides[i]. */
-    ribbon(points, sides, widths, normals, attrs, fold = 0) {
-        let prev = null;
+    /**
+     * A ribbon (needle spray, brush, frond leaflet strip) along points with widths, lying across sides[i]. needleUV: uv
+     * carries (0 at one edge, 0.5 on the axis, 1 at the other; metres along / 64), for the needles the shader cuts
+     * (forestShading.wgsl.js treeNeedleFace).
+     */
+    ribbon(points, sides, widths, normals, attrs, fold = 0, needleUV = false, roll = 0, core = 1) {
+        let prev = null, along = 0;
         for (let i = 0; i < points.length; i++) {
+            if (i > 0) along += v3.len(v3.sub(points[i], points[i - 1]));
             const a = attrs(i);
             const half = widths[i] * 0.5;
             const lift = v3.mul(normals[i], fold * half);
-            const l = this.vertex(v3.add(v3.mad(points[i], sides[i], -half), lift), normals[i], a);
-            const c = this.vertex(points[i], normals[i], a);
-            const r = this.vertex(v3.add(v3.mad(points[i], sides[i], half), lift), normals[i], a);
+            // (Across as a share of the half-width: 0 and 1 at the edges, so the shader's needles end at them.)
+            const uv = u => (needleUV ? { u: 0.5 + 0.5 * Math.sign(u), v: along / 64 } : {});
+            // roll: edge normals turned toward the sides (a round brush, not a flat blade); core: the axis's occlusion.
+            const nl = roll ? v3.norm(v3.mad(normals[i], sides[i], -roll)) : normals[i];
+            const nr = roll ? v3.norm(v3.mad(normals[i], sides[i], roll)) : normals[i];
+            const l = this.vertex(v3.add(v3.mad(points[i], sides[i], -half), lift), nl, { ...a, ...uv(-half) });
+            const c = this.vertex(points[i], normals[i], { ...a, ...uv(0), ao: (a.ao ?? 1) * core });
+            const r = this.vertex(v3.add(v3.mad(points[i], sides[i], half), lift), nr, { ...a, ...uv(half) });
             if (prev) { this.quad(prev[0], prev[1], c, l); this.quad(prev[1], prev[2], r, c); }
             prev = [l, c, r];
         }
@@ -168,10 +211,23 @@ export class MeshBuilder {
             u8[o + 15] = q8(this.ao[i]);
             u8[o + 16] = q8(this.k[i * 4] / 3);
             for (let j = 1; j < 4; j++) u8[o + 16 + j] = q8(this.k[i * 4 + j]);
-            u16[o / 2 + 10] = q16(this.uv[i * 2] - Math.floor(this.uv[i * 2]));
+            // A ring's closing vertex keeps u = 1 (not 0), so its last facet does not run the pattern backwards.
+            const u = this.uv[i * 2];
+            u16[o / 2 + 10] = q16(u === 1 ? 1 : u - Math.floor(u));
             u16[o / 2 + 11] = q16(Math.min(1, this.uv[i * 2 + 1]));
         }
-        return { vertices: buffer, indices: new Uint32Array(this.idx), box: { min, size }, vertexCount: n, indexCount: this.idx.length };
+        // Triangles by kind: bark first, then opaque foliage (leaves, fronds), then needles (cut in the shader). Each part
+        // is drawn by its own pipeline (forestDraw.wgsl.js), so only the needles' discard costs early depth testing.
+        const part = t => { const k = this.k[this.idx[t * 3] * 4]; return k === KIND.bark ? 0 : k === KIND.needle ? 2 : 1; };
+        const tris = this.idx.length / 3, sorted = new Uint32Array(this.idx.length), parts = [0, 0, 0];
+        for (let t = 0; t < tris; t++) parts[part(t)] += 3;
+        const at = [0, parts[0], parts[0] + parts[1]];
+        for (let t = 0; t < tris; t++) {
+            const p = part(t);
+            sorted.set(this.idx.slice(t * 3, t * 3 + 3), at[p]);
+            at[p] += 3;
+        }
+        return { vertices: buffer, indices: sorted, box: { min, size }, vertexCount: n, indexCount: this.idx.length, parts };
     }
 }
 

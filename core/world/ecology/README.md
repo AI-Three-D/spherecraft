@@ -148,6 +148,7 @@ With realized forest empty, nothing changes in the game.
 - Each matches a landscape cover class (`biomeCover`) within a band of temperature (°C) and humidity.
 - It holds stands (tree species by the forest system's ids, canopy ranges), ground types, rocks and deadfall.
 - The ground layer also reads `fungi.mushrooms` and `fauna.anthills`. These and `rocks`, `deadfall` are counts per square metre of a stand's floor (`core/renderer/grass/GroundProps.js`).
+- A stand may name its own `deadfall.bark` (its trees' bark for its logs and stumps); otherwise its ecosystem's applies.
 - The game's file has boreal, temperate and tropical (the test planet's forests are tropical).
 
 **Stand ids:** FNV-1a of `ecosystem/stand` into 1..65534 (0 open, 65535 unknown), so adding stands never changes the others'.

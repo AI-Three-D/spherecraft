@@ -281,6 +281,7 @@ struct Out {
     @location(5) @interpolate(flat) up: vec3<f32>,       // its up
     @location(6) @interpolate(flat) scale: vec3<f32>,
     @location(7) @interpolate(flat) code: u32,
+    @location(8) @interpolate(flat) along: vec3<f32>,     // its x axis (the mesh's frame: along, up, along x up)
 };
 
 @vertex
@@ -309,6 +310,7 @@ fn vsMain(v: In, @builtin(instance_index) ii: u32) -> Out {
     o.colour = vec4<f32>(v.c.rgb * v.c.rgb, v.c.a * 255.0);
     o.look = vec4<f32>(lk.x, lk.y, yawMoss.y, zSeed.y);
     o.up = n;
+    o.along = along;
     o.scale = s;
     o.code = u32(lk.w * 255.0 + 0.5);
     return o;
@@ -436,8 +438,25 @@ fn fsMain(in: Out) -> @location(0) vec4<f32> {
             gloss = 0.5;
         }
         case ${S.rock}u: {
-            albedo = rockAlbedo(kind, p, seed, pixel) * occlusion;
+            // Damp stone under a canopy (where moss grows on it) is darker.
+            albedo = rockAlbedo(kind, p, seed, pixel) * occlusion * mix(1.0, 0.72, saturate(in.look.z * 1.5));
             mossy = 1.0;
+            // Rough, craggy faces: two octaves of relief in the stone's own frame, faded as they shrink under pixels.
+            let k1 = 1.0 - smoothstep(0.1, 0.3, pixel * 5.0);
+            let k2 = 1.0 - smoothstep(0.1, 0.3, pixel * 16.0);
+            if (k1 > 0.0) {
+                let e = 0.02;
+                let q = p + seed * 13.0;
+                let b0 = vnoise(q * 5.0) + 0.45 * k2 * vnoise(q * 16.0 + 7.0);
+                let g = vec3<f32>(vnoise((q + vec3<f32>(e, 0.0, 0.0)) * 5.0) + 0.45 * k2 * vnoise((q + vec3<f32>(e, 0.0, 0.0)) * 16.0 + 7.0),
+                                  vnoise((q + vec3<f32>(0.0, e, 0.0)) * 5.0) + 0.45 * k2 * vnoise((q + vec3<f32>(0.0, e, 0.0)) * 16.0 + 7.0),
+                                  vnoise((q + vec3<f32>(0.0, 0.0, e)) * 5.0) + 0.45 * k2 * vnoise((q + vec3<f32>(0.0, 0.0, e)) * 16.0 + 7.0)) - b0;
+                let gl = g / e * 0.035 * k1;
+                let gw = in.along * gl.x + in.up * gl.y + cross(in.along, in.up) * gl.z;
+                N = normalize(N - (gw - N * dot(gw, N)));
+                // Hollows darker.
+                albedo *= mix(1.0, 0.8 + 0.3 * b0 / 1.45, k1);
+            }
         }
         case ${S.bark}u: {
             albedo = barkAlbedo(kind, p, select(p.y, p.x, lying), pixel) * occlusion;

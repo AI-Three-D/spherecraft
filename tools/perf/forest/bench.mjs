@@ -229,11 +229,11 @@ try {
                     f._partsSaved ??= { drawBucket: f._drawBucket.bind(f), layer: f.canopyLayer, air: f.atmosphere, cascades: f._cascades.bind(f) };
                     const S = f._partsSaved;
                     f._drawBucket = S.drawBucket; f.canopyLayer = S.layer; f.atmosphere = S.air;
-                    if (part === 'impostors') f._drawBucket = (p, b) => { if (!f._bucketKinds[b].impostor || b >= 4 * f.archetypeCount) S.drawBucket(p, b); };
-                    if (part === 'meshes') f._drawBucket = (p, b) => { if (f._bucketKinds[b].impostor || b >= 4 * f.archetypeCount) S.drawBucket(p, b); };
+                    if (part === 'impostors') f._drawBucket = (p, b, k) => { if (!f._bucketKinds[b].impostor || b >= 4 * f.archetypeCount) S.drawBucket(p, b, k); };
+                    if (part === 'meshes') f._drawBucket = (p, b, k) => { if (f._bucketKinds[b].impostor || b >= 4 * f.archetypeCount) S.drawBucket(p, b, k); };
                     if (part === 'canopy') f.canopyLayer = null;
                     if (part === 'air') f.atmosphere = null;
-                    if (part === 'shadows') f._drawBucket = (p, b) => { if (b < 4 * f.archetypeCount) S.drawBucket(p, b); };
+                    if (part === 'shadows') f._drawBucket = (p, b, k) => { if (b < 4 * f.archetypeCount) S.drawBucket(p, b, k); };
                 }, part);
                 const m = await measure();
                 parts[part] = +(on.gpuSpanMs.median - m.gpuSpanMs.median).toFixed(2);

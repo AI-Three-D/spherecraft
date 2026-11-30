@@ -17,10 +17,10 @@ import { buildForestShadowWGSL } from './forestShadow.wgsl.js';
 import { buildHiZWGSL } from './ForestHiZ.js';
 
 export const FOREST_FRAME_FLOATS = 96;
-export const FOREST_MAX_BUCKETS = 256;
+export const FOREST_MAX_BUCKETS = 400;
 export const TREE_RECORD_BYTES = 80;
 /** Counters from here are the enclosure (3 rings x 8 sectors); draw buckets stay below it. */
-export const FOREST_ENCLOSURE_BASE = 224;
+export const FOREST_ENCLOSURE_BASE = 368;
 
 export const FOREST_COMMON_WGSL = /* wgsl */`
 struct ForestFrame {
@@ -40,12 +40,13 @@ struct Tree {
     p: vec4<f32>,            // from the camera (m), scale
     q: vec4<f32>,            // yaw, width, fade (1 drawn), gust
     r: vec4<u32>,            // archetype, (sun vis, sky vis, canopy sky, phase) unorm8, air through rg, (through b, scattered r)
-    s: vec4<u32>,            // air scattered gb, bucket ids (3 x 8 bits, 255 none), unused x2
+    s: vec4<u32>,            // air scattered gb, buckets (camera | near cascade), lod, buckets (far cascade | blend): 16 bits, 0xffff none
     t: vec4<u32>,            // index in each bucket
 };
 struct Counters { trees: atomic<u32>, overflow: atomic<u32>, near: atomic<u32>, pad1: u32, buckets: array<atomic<u32>, ${FOREST_MAX_BUCKETS}> };
 // The last 24 counters (past every draw bucket): trees about the camera by ring and sector (the forest's air).
 const ENCLOSURE_BASE: u32 = ${FOREST_ENCLOSURE_BASE}u;
+const NO_BUCKET: u32 = 0xFFFFu;
 `;
 
 /**
@@ -54,10 +55,15 @@ const ENCLOSURE_BASE: u32 = ${FOREST_ENCLOSURE_BASE}u;
  * the obstacle writer (trunks), so both see the same trees. Needs the ecology read (withPatch), the forest field, and
  * \`stands\`, \`archetypes\` bound by the includer.
  */
-export function buildForestTreeWGSL({ speciesUnderstory, variants }) {
+export function buildForestTreeWGSL({ speciesAges, variants }) {
     return /* wgsl */`
 const VARIANTS: u32 = ${variants}u;
-const UNDERSTORY = array<f32, ${speciesUnderstory.length}>(${speciesUnderstory.map(x => x.toFixed(3)).join(', ')});
+// Per species: shares of young trees, old trees and snags (species.js speciesAges); archetype variants by form
+// (species.js FORMS): 0, 1 mature, 2 young, 3 old, 4 snag.
+const AGES = array<vec3<f32>, ${speciesAges.length}>(${speciesAges.map(a => `vec3<f32>(${a.map(x => x.toFixed(3)).join(', ')})`).join(', ')});
+const FORM_YOUNG: u32 = 2u;
+const FORM_OLD: u32 = 3u;
+const FORM_SNAG: u32 = 4u;
 fn speciesPick(stand: u32, u: f32) -> u32 {
     let row = stands[stand * 3u];
     let x = u32(u * 65535.0);
@@ -89,7 +95,7 @@ fn ecologyAtPatchDepth(face: u32, p: vec2<u32>, f: vec2<f32>, maxDepth: u32) -> 
 }
 // Tiles four levels above the deepest (32 m texels at the game's planet): stands are hundreds of metres across.
 const FOREST_ECO_UP: u32 = 4u;
-struct ForestTree { ok: bool, c: ForestCandidate, archetype: u32, species: u32, scale: f32, height: f32, under: bool, cover: f32, eco: EcologySample };
+struct ForestTree { ok: bool, c: ForestCandidate, archetype: u32, species: u32, scale: f32, height: f32, under: bool, cover: f32, eco: EcologySample, form: u32 };
 fn forestTreeAt(face: u32, cell: vec2<u32>, k: u32, patchLevel: u32, radius: f32, density: f32) -> ForestTree {
     var t: ForestTree;
     t.ok = false;
@@ -106,7 +112,7 @@ fn forestTreeAt(face: u32, cell: vec2<u32>, k: u32, patchLevel: u32, radius: f32
     let others = stands[stand * 3u + 2u];
     if (others.x != 0xFFFFFFFFu) {
         let world = dir * radius;
-        let pick = u32(saturate(ecoNoise3(world / 180.0, 71u) * 0.7 + ecoNoise3(world / 60.0, 73u) * 0.3) * 65535.0);
+        let pick = u32(ecoStandPick(world) * 65535.0);
         for (var i = 0u; i < 4u; i++) {
             let e = others[i];
             if (e == 0xFFFFFFFFu) { break; }
@@ -118,27 +124,36 @@ fn forestTreeAt(face: u32, cell: vec2<u32>, k: u32, patchLevel: u32, radius: f32
     if (species == 0xFFFFu) { return t; }
     let canopy = forestCanopy(dir, radius, eco.suitability, bitcast<vec4<f32>>(stands[stand * 3u + 1u]), 0.0);
     if (canopy.x <= 0.005) { return t; }
-    let archetype = species * VARIANTS + (ecoDraw(c.hash, 3u) % VARIANTS);
-    let A0 = archetypes[archetype * 2u];
-    // Size: most trees reach the canopy; a share of shade-tolerant species stand under it.
-    let us = UNDERSTORY[min(species, ${speciesUnderstory.length - 1}u)];
+    // Its age: young (saplings to poles, under the canopy or in its gaps), a snag (dead, broken), old (taller, wider,
+    // crooked) or mature (one of two). Height by age, as a share of the stand's top.
+    let ages = AGES[min(species, ${speciesAges.length - 1}u)];
     let su = u01(ecoDraw(c.hash, 4u));
-    let under = su < us;
-    let heightFactor = select(mix(0.78, 1.1, u01(ecoDraw(c.hash, 6u))), mix(0.25, 0.55, su / max(us, 1e-4)), under);
+    let hu = u01(ecoDraw(c.hash, 6u));
+    var form = ecoDraw(c.hash, 3u) % 2u;
+    var heightFactor = mix(0.78, 1.1, hu);
+    if (su < ages.x) { form = FORM_YOUNG; heightFactor = mix(0.09, 0.55, pow(su / max(ages.x, 1e-4), 0.8)); }
+    else if (su < ages.x + ages.z) { form = FORM_SNAG; heightFactor = mix(0.3, 0.85, hu); }
+    else if (su < ages.x + ages.z + ages.y) { form = FORM_OLD; heightFactor = mix(1.0, 1.2, hu); }
+    let under = form == FORM_YOUNG || form == FORM_SNAG;
+    let archetype = species * VARIANTS + form;
+    let A0 = archetypes[archetype * 2u];
     let height = canopy.y * heightFactor;
-    // Boolean-model density realizing the cover with these crowns: lambda = -ln(1 - cover) / crown area.
-    let crown = A0.y * canopy.y / A0.x;
-    let lambda = -log(1.0 - min(canopy.x, 0.97)) / (3.14159 * crown * crown) / (1.0 - us) * density;
+    // Boolean-model density realizing the cover with the mature crowns: lambda = -ln(1 - cover) / crown area; young
+    // trees and snags come on top of it.
+    let M0 = archetypes[species * VARIANTS * 2u];
+    let crown = M0.y * canopy.y / M0.x;
+    let lambda = -log(1.0 - min(canopy.x, 0.97)) / (3.14159 * crown * crown) / (1.0 - ages.x - ages.z) * density;
     let area = forestCellArea(cell, 2u, patchLevel, radius);
     if (u01(ecoDraw(c.hash, 5u)) >= lambda * area / 2.0) { return t; }
     t.ok = true; t.archetype = archetype; t.species = species; t.height = height; t.scale = height / A0.x; t.under = under; t.cover = canopy.x;
+    t.form = form;
     return t;
 }
 `;
 }
 
-/** speciesUnderstory: share of understory trees per species index (shade-tolerant species carry more). */
-export function buildForestPlaceWGSL({ field, speciesUnderstory, variants }) {
+/** speciesAges: per species index, the shares of young trees, old trees and snags (species.js speciesAges). */
+export function buildForestPlaceWGSL({ field, speciesAges, variants }) {
     return /* wgsl */`
 ${ECOLOGY_LATTICE_WGSL}
 ${buildForestFieldWGSL(field)}
@@ -161,10 +176,25 @@ ${FOREST_COMMON_WGSL}
 // Per archetype: (height, crown radius, sphere centre y, sphere radius), (trunk radius, species, 0, 0).
 @group(0) @binding(12) var<storage, read> archetypes: array<vec4<f32>>;
 
-${buildForestTreeWGSL({ speciesUnderstory, variants })}
+${buildForestTreeWGSL({ speciesAges, variants })}
 
 fn inFrustum(c: vec3<f32>, r: f32) -> bool {
     for (var i = 0; i < 6; i++) { if (dot(forest.planes[i].xyz, c) + forest.planes[i].w < -r) { return false; } }
+    return true;
+}
+// Whether a tree's shadow can fall in view: the capsule its crown sweeps along the sun's rays to the ground, against
+// the camera's frustum. (The near cascade is drawn every frame, so a caster whose shadow
+// lies wholly behind the camera is left out.)
+fn shadowInView(c: vec3<f32>, base: vec3<f32>, up: vec3<f32>, height: f32, r: f32) -> bool {
+    let s = forest.sunDir.xyz;
+    let sunUp = max(dot(s, up), 0.05);
+    // The crown's sphere swept away from the sun until it is a radius under the ground (the whole of its shadow volume:
+    // trunks, ground and anything between that it shades).
+    let end = c - s * ((dot(c - base, up) + r) / sunUp);
+    for (var i = 0; i < 6; i++) {
+        let pl = forest.planes[i];
+        if (dot(pl.xyz, c) + pl.w < -r && dot(pl.xyz, end) + pl.w < -r) { return false; }
+    }
     return true;
 }
 fn inCascade(clip: mat4x4<f32>, c: vec3<f32>, rClip: f32) -> bool {
@@ -234,8 +264,8 @@ fn place(@builtin(global_invocation_id) id: vec3<u32>) {
         let center = place.rel + up * (A0.z * scale);
         let distC = length(center);
         // Camera: frustum, then the last frame's depth; a LOD by projected size.
-        var mainBucket = 255u;
-        var blendBucket = 255u;
+        var mainBucket = NO_BUCKET;
+        var blendBucket = NO_BUCKET;
         // A continuous LOD: thresholds by projected size (the impostor's also by the meshes' reach), a band of 25 % about
         // each in which the tree is in both buckets and the two draws split its pixels (forestDraw.wgsl.js lodKeep).
         let px = radius / max(distC * forest.lod.x, 1e-4);
@@ -254,25 +284,29 @@ fn place(@builtin(global_invocation_id) id: vec3<u32>) {
         }
         // Shadow casters.
         let A = forest.counts.x;
-        var c0 = 255u; var c1 = 255u;
+        var c0 = NO_BUCKET; var c1 = NO_BUCKET;
         if (forestShadowFrame.controls.x > 0.0) {
-            if (inCascade(forestShadowFrame.clip0, center, radius / forestShadowFrame.extra.x) && lodF < 2.5) { c0 = 4u * A + archetype; }
+            // The near cascade: LOD1 meshes for the nearest trees, LOD2 past LOD 1.5 (the far cascade's unused LOD2 bucket).
+            if (inCascade(forestShadowFrame.clip0, center, radius / forestShadowFrame.extra.x) && lodF < 2.5
+                && shadowInView(center, place.rel, up, tree.height, radius)) {
+                c0 = select(4u * A + archetype, 5u * A + archetype * 2u, lodF >= 1.5);
+            }
             if (forestShadowFrame.extra.z > 0.5 && inCascade(forestShadowFrame.clip1, center, radius / forestShadowFrame.extra.y)) { c1 = 5u * A + archetype * 2u + 1u; }
         }
-        if (mainBucket == 255u && c0 == 255u && c1 == 255u) { continue; }
+        if (mainBucket == NO_BUCKET && c0 == NO_BUCKET && c1 == NO_BUCKET) { continue; }
         let index = atomicAdd(&counters.trees, 1u);
         if (index >= forest.counts.z) { atomicAdd(&counters.overflow, 1u); continue; }
         var local = vec4<u32>(0u);
-        if (mainBucket != 255u) { local.x = atomicAdd(&counters.buckets[mainBucket], 1u); }
-        if (blendBucket != 255u) { local.w = atomicAdd(&counters.buckets[blendBucket], 1u); }
-        if (c0 != 255u) { local.y = atomicAdd(&counters.buckets[c0], 1u); }
-        if (c1 != 255u) { local.z = atomicAdd(&counters.buckets[c1], 1u); }
+        if (mainBucket != NO_BUCKET) { local.x = atomicAdd(&counters.buckets[mainBucket], 1u); }
+        if (blendBucket != NO_BUCKET) { local.w = atomicAdd(&counters.buckets[blendBucket], 1u); }
+        if (c0 != NO_BUCKET) { local.y = atomicAdd(&counters.buckets[c0], 1u); }
+        if (c1 != NO_BUCKET) { local.z = atomicAdd(&counters.buckets[c1], 1u); }
         // Light at the tree: the land light (mountains' shade), the realized canopy over it (its lower crown's sky).
         let land = landLightAt(forest.camPlanet.xyz + place.rel, clampSampler);
         // Under a closed canopy the sky reaching the lower crowns and trunks is a fifth or so of the open sky's.
         let canopySky = 1.0 - 0.8 * tree.cover;
         var through = vec3<f32>(1.0); var scattered = vec3<f32>(0.0);
-        if (mainBucket != 255u) {
+        if (mainBucket != NO_BUCKET) {
             let altitude = length(forest.camPlanet.xyz + center) - forest.camPlanet.w;
             let toEye = -center / max(distC, 1e-3);
             scattered = throughAir(vec3<f32>(0.0), altitude, distC, toEye, forest.sunDir.xyz, forest.sun.rgb);
@@ -284,7 +318,8 @@ fn place(@builtin(global_invocation_id) id: vec3<u32>) {
         t.q = vec4<f32>(yaw, width, 1.0, windGust(place.rel));
         t.r = vec4<u32>(archetype, pack4x8unorm(vec4<f32>(saturate(land.x), saturate(land.y), canopySky, u01(ecoDraw(c.hash, 10u)))),
             pack2x16float(through.rg), pack2x16float(vec2<f32>(through.b, scattered.r)));
-        t.s = vec4<u32>(pack2x16float(scattered.gb), mainBucket | (c0 << 8u) | (c1 << 16u) | (blendBucket << 24u), bitcast<u32>(lodF), 0u);
+        // Its buckets, 16 bits each (in local's order: camera, near cascade | far cascade, blend).
+        t.s = vec4<u32>(pack2x16float(scattered.gb), mainBucket | (c0 << 16u), bitcast<u32>(lodF), c1 | (blendBucket << 16u));
         t.t = local;
         trees[index] = t;
     }
@@ -301,7 +336,8 @@ ${FOREST_COMMON_WGSL}
 @group(0) @binding(3) var<storage, read_write> lists: array<u32>;
 // Per draw (256 bytes apart): (list base, count, archetype, lod), mesh box min, box size (the vertex shader's).
 @group(0) @binding(4) var<storage, read_write> draws: array<vec4<u32>>;
-// Per bucket: indexCount|vertexCount, instanceCount, firstIndex, baseVertex, firstInstance.
+// Per bucket, three indirect draws (a mesh's bark, foliage and needle parts; an impostor uses the first):
+// indexCount|vertexCount, instanceCount, firstIndex, baseVertex, firstInstance.
 @group(0) @binding(5) var<storage, read_write> args: array<u32>;
 @group(0) @binding(6) var<storage, read_write> dispatch: array<u32>;
 // The forest about the camera, smoothed over frames: [0] how far the camera stands among trees (0..1), [1..8] how
@@ -321,7 +357,7 @@ fn prefix() {
         let fit = min(count, capacity - min(base, capacity));
         draws[b * 16u].x = base;
         draws[b * 16u].y = fit;
-        args[b * 5u + 1u] = fit;
+        args[b * 15u + 1u] = fit; args[b * 15u + 6u] = fit; args[b * 15u + 11u] = fit;
         base += count;
     }
     dispatch[0] = (total + 63u) / 64u; dispatch[1] = 1u; dispatch[2] = 1u;
@@ -345,8 +381,8 @@ fn scatter(@builtin(global_invocation_id) id: vec3<u32>) {
     let t = trees[id.x];
     let capacity = arrayLength(&lists);
     for (var k = 0u; k < 4u; k++) {
-        let b = (t.s.y >> (8u * k)) & 255u;
-        if (b == 255u) { continue; }
+        let b = (select(t.s.y, t.s.w, k >= 2u) >> (16u * (k & 1u))) & 0xFFFFu;
+        if (b == NO_BUCKET) { continue; }
         let base = draws[b * 16u].x;
         let local = t.t[k];
         if (local >= draws[b * 16u].y) { continue; }

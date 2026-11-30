@@ -34,6 +34,8 @@ fn nearShadowAt(rel: vec3<f32>) -> f32 {
     let strength = forestShadowFrame.controls.x;
     if (strength <= 0.0) { return 1.0; }
     let near = forestShadowCascade(forestShadowFrame.clip0 * vec4<f32>(rel, 1.0), forestShadowFrame.rect0, forestShadowFrame.controls.y);
+    // Wholly inside the near cascade: it alone answers (the far one's four taps are skipped).
+    if (near.y >= 1.0) { return mix(1.0, near.x, strength); }
     let far = forestShadowCascade(forestShadowFrame.clip1 * vec4<f32>(rel, 1.0), forestShadowFrame.rect1, forestShadowFrame.controls.z);
     let farLit = mix(1.0, far.x, far.y);
     let lit = mix(farLit, near.x, near.y);

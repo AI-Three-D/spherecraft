@@ -44,6 +44,14 @@ fn ecoNoise3(p: vec3<f32>, seed: u32) -> f32 {
     let e = mix(u01(hash3(k.x ^ s, k.y + 1u, k.z + 1u)), u01(hash3((k.x + 1u) ^ s, k.y + 1u, k.z + 1u)), w.x);
     return mix(mix(a, b, w.y), mix(c, e, w.y), w.z);
 }
+// Which of an ecosystem's stands grows at a point (0..1 against their cumulative shares): woods a kilometre or two
+// across (a birch wood, a spruce wood, a pine heath), their edges irregular at a few hundred and a hundred metres.
+// Stretched about its middle, so the stands' shares hold roughly despite the octaves' averaging. The ecology writer and
+// the forest's trees both read it (each tree picks its stand at its own place).
+fn ecoStandPick(world: vec3<f32>) -> f32 {
+    let n = ecoNoise3(world / 1500.0, 67u) * 0.55 + ecoNoise3(world / 400.0, 71u) * 0.27 + ecoNoise3(world / 120.0, 73u) * 0.18;
+    return saturate((n - 0.5) * 1.9 + 0.5);
+}
 
 // A stable id of a candidate (lo, hi), and the one order of candidates: higher priority first, then the smaller id.
 fn ecoId(face: u32, level: u32, ix: u32, iy: u32, k: u32) -> vec2<u32> {

@@ -10,7 +10,7 @@ import { GroundFrame } from '../../world/ecology/GroundFrame.js';
 import { WindField } from '../../world/ecology/WindField.js';
 import { Logger } from '../../../shared/Logger.js';
 import { buildForestArchetypes, uploadForestArchetypes } from './forestAssets.js';
-import { SPECIES, SPECIES_BY_ID, SPECIES_KEYS, VARIANTS } from './trees/species.js';
+import { SPECIES_BY_ID, SPECIES_KEYS, VARIANTS, speciesAges } from './trees/species.js';
 import { FOREST_ENCLOSURE_BASE, FOREST_FRAME_FLOATS, FOREST_MAX_BUCKETS, FOREST_PACK_WGSL, TREE_RECORD_BYTES, buildForestPlaceWGSL } from './forestPlace.wgsl.js';
 import { DRAW_FRAME_FLOATS, buildForestDrawWGSL } from './forestDraw.wgsl.js';
 import { TREE_VERTEX_BUFFERS } from './forestShading.wgsl.js';
@@ -31,13 +31,15 @@ export const FOREST_DEFAULTS = Object.freeze({
     // Stand masks (forestField.wgsl.js FOREST_FIELD_DEFAULTS).
     standScale: 700, standLow: 0.2, standHigh: 0.42, standDetailScale: 45, standDetailStrength: 0.12,
     // Shadow cascades: half widths (m), map size per cascade, depth range (m), biases (m).
-    shadowNear: 40, shadowFar: 240, shadowMapSize: 2048, shadowFarSize: 1024, shadowFarEvery: 4, shadowDepth: 400,
+    // The far cascade holds every tree drawn (to reach), so trees cast shadows wherever they stand, also seen from the air
+    // (at 240 m the trees beyond stood on unshaded ground: dots on bright grass); texels about half a metre as before.
+    shadowNear: 40, shadowFar: 500, shadowMapSize: 2048, shadowFarSize: 2048, shadowFarEvery: 4, shadowDepth: 600,
     shadowBiasNear: 0.06, shadowBiasFar: 0.45,
     impostorAlpha: 0.42,
 });
 const A_BUCKETS = 7;
-/** Share of understory trees per species (shade-tolerant species carry more). */
-export const forestUnderstory = () => SPECIES_KEYS.map(k => SPECIES[k].shadeTolerant ? 0.22 : 0.07);
+/** Per species: shares of young trees, old trees and snags (species.js). */
+export const forestAges = () => speciesAges();
 
 const cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
 const dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
@@ -90,7 +92,8 @@ export class ForestPass {
         this._counters = d.createBuffer({ label: 'Forest counters', size: (4 + FOREST_MAX_BUCKETS) * 4, usage: U.STORAGE | U.COPY_DST | U.COPY_SRC });
         this._lists = d.createBuffer({ label: 'Forest draw lists', size: cap * 3 * 4, usage: U.STORAGE });
         this._draws = d.createBuffer({ label: 'Forest draws', size: this.bucketCount * 256, usage: U.STORAGE | U.UNIFORM | U.COPY_DST });
-        this._args = d.createBuffer({ label: 'Forest indirect', size: this.bucketCount * 20, usage: U.STORAGE | U.INDIRECT | U.COPY_DST | U.COPY_SRC });
+        // Three indirect draws a bucket: a mesh's bark, foliage and needles (treeMesh.js pack parts).
+        this._args = d.createBuffer({ label: 'Forest indirect', size: this.bucketCount * 60, usage: U.STORAGE | U.INDIRECT | U.COPY_DST | U.COPY_SRC });
         this._dispatch = d.createBuffer({ label: 'Forest scatter dispatch', size: 16, usage: U.STORAGE | U.INDIRECT });
         this._ambience = d.createBuffer({ label: 'Forest ambience', size: 64, usage: U.STORAGE | U.COPY_SRC });
         this._frameBuffer = d.createBuffer({ label: 'Forest frame', size: FOREST_FRAME_FLOATS * 4, usage: U.UNIFORM | U.COPY_DST });
@@ -170,21 +173,23 @@ export class ForestPass {
 
     _writeBuckets() {
         const A = this.archetypeCount, meshes = this.assets.meshes, lods = this.assets.lods;
-        const args = new Uint32Array(this.bucketCount * 5);
+        const args = new Uint32Array(this.bucketCount * 15);
         const draws = new ArrayBuffer(this.bucketCount * 256);
         const du = new Uint32Array(draws), df = new Float32Array(draws);
         this._bucketKinds = [];
         const set = (b, archetype, lod) => {
             const arch = this.assets.archetypes[archetype];
             const mesh = lod < 3 ? meshes[archetype * lods + lod] : meshes[archetype * lods];
-            if (lod < 3) args.set([mesh.indexCount, 0, mesh.firstIndex, mesh.baseVertex, 0], b * 5);
-            else args.set([6, 0, 0, 0, 0], b * 5);
+            if (lod < 3) {
+                let first = mesh.firstIndex;
+                for (let k = 0; k < 3; k++) { args.set([mesh.parts[k], 0, first, mesh.baseVertex, 0], b * 15 + k * 5); first += mesh.parts[k]; }
+            } else args.set([6, 0, 0, 0, 0], b * 15);
             const o = b * 64;
             du.set([0, 0, archetype, lod], o);
             df.set([...mesh.box.min, 0], o + 4);
             df.set([...mesh.box.size, arch.height], o + 8);
             df.set([0, arch.center[1], arch.sphere, 0], o + 12);
-            this._bucketKinds[b] = { archetype, lod, impostor: lod === 3 };
+            this._bucketKinds[b] = { archetype, lod, impostor: lod === 3, parts: lod < 3 ? mesh.parts : [0, 0, 0] };
         };
         for (let a = 0; a < A; a++) {
             for (let lod = 0; lod < 4; lod++) set(a * 4 + lod, a, lod);
@@ -198,8 +203,7 @@ export class ForestPass {
 
     async _pipelines() {
         const d = this.device, C = GPUShaderStage.COMPUTE, V = GPUShaderStage.VERTEX, F = GPUShaderStage.FRAGMENT;
-        const understory = forestUnderstory();
-        const place = d.createShaderModule({ label: 'Forest place', code: buildForestPlaceWGSL({ field: this.fieldConfig, speciesUnderstory: understory, variants: VARIANTS }) });
+        const place = d.createShaderModule({ label: 'Forest place', code: buildForestPlaceWGSL({ field: this.fieldConfig, speciesAges: forestAges(), variants: VARIANTS }) });
         const pack = d.createShaderModule({ label: 'Forest pack', code: FOREST_PACK_WGSL });
         const drawModule = d.createShaderModule({ label: 'Forest draw', code: buildForestDrawWGSL() });
         const issues = (await Promise.all([place, pack, drawModule].map(m => m.getCompilationInfo())))
@@ -228,16 +232,22 @@ export class ForestPass {
         const depth = { format: 'depth24plus', depthWriteEnabled: true, depthCompare: 'less' };
         const shadowDepth = { format: 'depth32float', depthWriteEnabled: true, depthCompare: 'less', depthBias: 0, depthBiasSlopeScale: 1.5 };
         const prim = { topology: 'triangle-list', cullMode: 'none' };
-        [this._place, this._prefix, this._scatter, this._mesh, this._meshShadow, this._impostor, this._impostorShadow] = await Promise.all([
+        const meshPipe = (label, entryPoint) => d.createRenderPipelineAsync({ label, layout: drawLayout, primitive: prim, depthStencil: depth,
+            vertex: { module: drawModule, entryPoint: 'meshVS', buffers: TREE_VERTEX_BUFFERS },
+            fragment: { module: drawModule, entryPoint, targets: [{ format: sceneFormat }] } });
+        // Shadows: bark depth only (no fragment shader), foliage with the holes the sun comes through.
+        [this._mesh, this._leaf, this._needle, this._barkShadow] = await Promise.all([
+            meshPipe('Forest bark', 'barkFS'), meshPipe('Forest leaves', 'leafFS'), meshPipe('Forest needles', 'needleFS'),
+            d.createRenderPipelineAsync({ label: 'Forest bark shadows', layout: drawLayout, primitive: prim, depthStencil: shadowDepth,
+                vertex: { module: drawModule, entryPoint: 'meshDepthVS', buffers: TREE_VERTEX_BUFFERS } }),
+        ]);
+        [this._place, this._prefix, this._scatter, this._meshShadow, this._impostor, this._impostorShadow] = await Promise.all([
             d.createComputePipelineAsync({ label: 'Forest place', layout: placeLayout, compute: { module: place, entryPoint: 'place' } }),
             d.createComputePipelineAsync({ label: 'Forest prefix', layout: packLayout, compute: { module: pack, entryPoint: 'prefix' } }),
             d.createComputePipelineAsync({ label: 'Forest scatter', layout: packLayout, compute: { module: pack, entryPoint: 'scatter' } }),
-            d.createRenderPipelineAsync({ label: 'Forest meshes', layout: drawLayout, primitive: prim, depthStencil: depth,
-                vertex: { module: drawModule, entryPoint: 'meshVS', buffers: TREE_VERTEX_BUFFERS },
-                fragment: { module: drawModule, entryPoint: 'meshFS', targets: [{ format: sceneFormat }] } }),
-            d.createRenderPipelineAsync({ label: 'Forest mesh shadows', layout: drawLayout, primitive: prim, depthStencil: shadowDepth,
-                vertex: { module: drawModule, entryPoint: 'meshShadowVS', buffers: TREE_VERTEX_BUFFERS },
-                fragment: { module: drawModule, entryPoint: 'meshShadowFS', targets: [] } }),
+            d.createRenderPipelineAsync({ label: 'Forest foliage shadows', layout: drawLayout, primitive: prim, depthStencil: shadowDepth,
+                vertex: { module: drawModule, entryPoint: 'meshDepthVS', buffers: TREE_VERTEX_BUFFERS },
+                fragment: { module: drawModule, entryPoint: 'foliageShadowFS', targets: [] } }),
             d.createRenderPipelineAsync({ label: 'Forest impostors', layout: drawLayout, primitive: prim, depthStencil: depth,
                 vertex: { module: drawModule, entryPoint: 'impostorVS' },
                 fragment: { module: drawModule, entryPoint: 'impostorFS', targets: [{ format: sceneFormat }] } }),
@@ -437,14 +447,15 @@ export class ForestPass {
         shadow.setVertexBuffer(0, this.assets.vertexBuffer);
         shadow.setIndexBuffer(this.assets.indexBuffer, 'uint32');
         shadow.setBindGroup(0, this._cascadeGroups[0]);
+        // The near cascade: LOD1 casters (4A + a) and LOD2 ones (5A + 2a); bark first, then foliage with its holes.
+        shadow.setPipeline(this._barkShadow);
+        for (let a = 0; a < A; a++) { this._drawBucket(shadow, 4 * A + a, 0); this._drawBucket(shadow, 5 * A + 2 * a, 0); }
         shadow.setPipeline(this._meshShadow);
-        for (let a = 0; a < A; a++) this._drawBucket(shadow, 4 * A + a);
+        for (let a = 0; a < A; a++) for (const part of [1, 2]) { this._drawBucket(shadow, 4 * A + a, part); this._drawBucket(shadow, 5 * A + 2 * a, part); }
         if (cascades.drawFar) {
             shadow.setViewport(size, 0, farSize, farSize, 0, 1);
             shadow.setPipeline(this._shadowClear); shadow.draw(3);
             shadow.setBindGroup(0, this._cascadeGroups[1]);
-            shadow.setPipeline(this._meshShadow);
-            for (let a = 0; a < A; a++) this._drawBucket(shadow, 5 * A + 2 * a);
             shadow.setPipeline(this._impostorShadow);
             for (let a = 0; a < A; a++) this._drawBucket(shadow, 5 * A + 2 * a + 1);
         }
@@ -452,10 +463,13 @@ export class ForestPass {
         this._drawing = true;
     }
 
-    _drawBucket(pass, b) {
+    /** part: a mesh's bark (0), foliage (1) or needles (2); an impostor has the one. */
+    _drawBucket(pass, b, part = 0) {
+        const kind = this._bucketKinds[b];
+        if (!kind.impostor && !kind.parts[part]) return;
         pass.setBindGroup(1, this._infoGroup, [b * 256]);
-        if (this._bucketKinds[b].impostor) pass.drawIndirect(this._args, b * 20);
-        else pass.drawIndexedIndirect(this._args, b * 20);
+        if (kind.impostor) pass.drawIndirect(this._args, b * 60);
+        else pass.drawIndexedIndirect(this._args, b * 60 + part * 20);
     }
 
     draw(pass) {
@@ -469,9 +483,14 @@ export class ForestPass {
         pass.setBindGroup(0, this._cameraGroup);
         pass.setVertexBuffer(0, this.assets.vertexBuffer);
         pass.setIndexBuffer(this.assets.indexBuffer, 'uint32');
+        // Nearest first (LOD-major): what is drawn first hides what is behind it from the fragment shader. The opaque
+        // parts (bark, then foliage) of every LOD before the needles, whose discard turns early depth testing off.
         pass.setPipeline(this._mesh);
-        // Nearest first (LOD-major): what is drawn first hides what is behind it from the fragment shader.
-        for (let lod = 0; lod < 3; lod++) for (let a = 0; a < A; a++) this._drawBucket(pass, a * 4 + lod);
+        for (let lod = 0; lod < 3; lod++) for (let a = 0; a < A; a++) this._drawBucket(pass, a * 4 + lod, 0);
+        pass.setPipeline(this._leaf);
+        for (let lod = 0; lod < 3; lod++) for (let a = 0; a < A; a++) this._drawBucket(pass, a * 4 + lod, 1);
+        pass.setPipeline(this._needle);
+        for (let lod = 0; lod < 3; lod++) for (let a = 0; a < A; a++) this._drawBucket(pass, a * 4 + lod, 2);
         pass.setPipeline(this._impostor);
         for (let a = 0; a < A; a++) this._drawBucket(pass, a * 4 + 3);
     }
@@ -487,23 +506,23 @@ export class ForestPass {
     async stats() {
         if (!this._ready) return null;
         const d = this.device;
-        const read = d.createBuffer({ size: this.bucketCount * 20 + (4 + FOREST_MAX_BUCKETS) * 4, usage: GPUBufferUsage.COPY_DST | GPUBufferUsage.MAP_READ });
+        const read = d.createBuffer({ size: this.bucketCount * 60 + (4 + FOREST_MAX_BUCKETS) * 4, usage: GPUBufferUsage.COPY_DST | GPUBufferUsage.MAP_READ });
         const e = d.createCommandEncoder();
-        e.copyBufferToBuffer(this._args, 0, read, 0, this.bucketCount * 20);
-        e.copyBufferToBuffer(this._counters, 0, read, this.bucketCount * 20, (4 + FOREST_MAX_BUCKETS) * 4);
+        e.copyBufferToBuffer(this._args, 0, read, 0, this.bucketCount * 60);
+        e.copyBufferToBuffer(this._counters, 0, read, this.bucketCount * 60, (4 + FOREST_MAX_BUCKETS) * 4);
         d.queue.submit([e.finish()]);
         await read.mapAsync(GPUMapMode.READ);
         const u = new Uint32Array(read.getMappedRange().slice(0));
         read.destroy();
         const A = this.archetypeCount;
-        const sum = (f) => { let s = 0, tris = 0; for (let b = 0; b < this.bucketCount; b++) if (f(b)) { s += u[b * 5 + 1]; tris += (this._bucketKinds[b].impostor ? 2 : u[b * 5] / 3) * u[b * 5 + 1]; } return { trees: s, triangles: Math.round(tris) }; };
-        const base = this.bucketCount * 5;
+        const sum = (f) => { let s = 0, tris = 0; for (let b = 0; b < this.bucketCount; b++) if (f(b)) { s += u[b * 15 + 1]; tris += (this._bucketKinds[b].impostor ? 2 : (u[b * 15] + u[b * 15 + 5] + u[b * 15 + 10]) / 3) * u[b * 15 + 1]; } return { trees: s, triangles: Math.round(tris) }; };
+        const base = this.bucketCount * 15;
         return {
             canopy: this.canopyLayer?.stats() ?? null,
             // Trees within 40 m of the camera (the enclosure's first ring, all sectors).
             trees: u[base], overflow: u[base + 1], near: [0, 1, 2, 3, 4, 5, 6, 7].reduce((a, k) => a + u[base + 4 + FOREST_ENCLOSURE_BASE + k], 0),
             camera: { lod0: sum(b => b < 4 * A && b % 4 === 0), lod1: sum(b => b < 4 * A && b % 4 === 1), lod2: sum(b => b < 4 * A && b % 4 === 2), impostor: sum(b => b < 4 * A && b % 4 === 3) },
-            nearCascade: sum(b => b >= 4 * A && b < 5 * A), farCascade: sum(b => b >= 5 * A),
+            nearCascade: sum(b => (b >= 4 * A && b < 5 * A) || (b >= 5 * A && (b - 5 * A) % 2 === 0)), farCascade: sum(b => b >= 5 * A && (b - 5 * A) % 2 === 1),
         };
     }
 

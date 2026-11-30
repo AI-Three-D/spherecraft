@@ -214,7 +214,7 @@ const table = (name, type, rows) => `const ${name} = array<${type}, ${rows.lengt
  * floors: with biome and ecology, the forest floor under each stand's canopy (forestFloorSurfaces): the shares of moss,
  * litter and lichen; litter takes what they leave, and a stand not listed is all litter.
  */
-export function buildTerrainPassFragmentWGSL({ faceSizeMeters, fine = true, live = true, far = true, water = false, rain = false, half = true, exactAir = false, fineEndMeters = 150, deepEndMeters = 16, biome = null, grain = null, grassLook = true, portraits = null, slices = null, ecology = false, floors = [], floorPatches = false, forestShadow = false, forestSeed = 0 }) {
+export function buildTerrainPassFragmentWGSL({ faceSizeMeters, fine = true, live = true, far = true, water = false, rain = false, half = true, exactAir = false, fineEndMeters = 150, deepEndMeters = 16, biome = null, grain = null, grassLook = true, portraits = null, slices = null, ecology = false, floors = [], floorPatches = false, forestShadow = false, forestSeed = 0, standColors = [] }) {
     const L = lattices(faceSizeMeters);
     const W = GROUND_WIDE_LAYERS;
     const deep = fine && deepEndMeters > 0;
@@ -253,7 +253,7 @@ ${grain !== null ? `@group(1) @binding(${grain}) var grassGrain: texture_2d<f32>
 ${GRAIN_LATTICES.map((n, i) => `const GRAIN${i} = ${vector(L.over(n))};`).join('\n')}` : ''}
 ${slices !== null ? `@group(1) @binding(${slices}) var grassSlices: texture_2d_array<f32>;` : ''}
 ${ecology ? buildEcologyReadWGSL({ a: [3, 8], b: [3, 9], layers: [3, 10], nearShadowCode: forestShadow ? buildForestShadowWGSL({frame:[3,11],map:[3,12],sampler:[3,13]}) : null }) : ''}
-${ecology ? buildForestPatchWGSL(forestSeed) + FOREST_CANOPY_WGSL : ''}
+${ecology ? buildForestPatchWGSL(forestSeed, standColors) + FOREST_CANOPY_WGSL : ''}
 ${forestFloor ? `// The forest floor under a stand's canopy (ecology.json ground types the terrain draws): moss, litter, lichen.
 // Shares of the floor layers (forestFloor.js FLOOR_LAYERS: moss, needle litter, lichen, leaf litter, sphagnum, sand,
 // desert pavement, gravel).

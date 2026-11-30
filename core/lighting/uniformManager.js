@@ -132,6 +132,13 @@ export class UniformManager {
         // Primary directional light (sun)
         this.uniforms.sunLightDirection.value.copy(lighting.sunDirection);
         this.uniforms.sunLightColor.value.copy(lighting.sunColor);
+        // Through the air to the ground (frontend _updateSunThroughAir): warm and dimmer as the sun sinks. The star's
+        // own colour (starColor below) stays for the sky and clouds, which apply the air themselves.
+        const air = lighting.sunAir;
+        if (air) {
+            const c = this.uniforms.sunLightColor.value;
+            c.setRGB(c.r * air[0], c.g * air[1], c.b * air[2]);
+        }
         this.uniforms.sunLightIntensity.value = lighting.sunIntensity;
 
         // Star properties (for sky/atmosphere)
@@ -543,8 +550,12 @@ export class UniformManager {
         const sunTint = lighting?.sunColor || new Color(1, 1, 1);
         baseColor.lerp(sunTint, 0.15);
 
+        // Dusk (frontend _updateSunThroughAir, sunThroughAir.js skylightAtDusk): the skylight dims and warms as the sun
+        // sinks, as Earth's does, from the colour and strength tuned for mid-day.
+        const dusk = lighting?.skyDusk;
+        if (dusk) baseColor.setRGB(baseColor.r * dusk.tint[0], baseColor.g * dusk.tint[1], baseColor.b * dusk.tint[2]);
         const tuning = this.ambientTuning;
-        const sunFactor = Math.min(1, (lighting?.sunIntensity ?? 1.0) / 3.0);
+        const sunFactor = dusk ? Math.min(1.1, dusk.level) : Math.min(1, (lighting?.sunIntensity ?? 1.0) / 3.0);
         const moonFactor = Math.min(
             1,
             (lighting?.moonIntensity ?? 0.0) / Math.max(1e-4, tuning.moonNormalizationIntensity)
