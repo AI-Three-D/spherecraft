@@ -12,7 +12,7 @@ import { Logger } from '../../../shared/Logger.js';
 import { buildForestArchetypes, uploadForestArchetypes } from './forestAssets.js';
 import { SPECIES_BY_ID, SPECIES_KEYS, VARIANTS, speciesAges } from './trees/species.js';
 import { FOREST_ENCLOSURE_BASE, FOREST_FRAME_FLOATS, FOREST_MAX_BUCKETS, FOREST_PACK_WGSL, FOREST_STAND_ROWS, TREE_RECORD_BYTES, buildForestPlaceWGSL } from './forestPlace.wgsl.js';
-import { DRAW_FRAME_FLOATS, buildForestDrawWGSL } from './forestDraw.wgsl.js';
+import { DRAW_FRAME_FLOATS, HOLE_METRES, HOLE_TILE, buildForestDrawWGSL } from './forestDraw.wgsl.js';
 import { TREE_VERTEX_BUFFERS } from './forestShading.wgsl.js';
 import { FOREST_SHADOW_FLOATS } from './forestShadow.wgsl.js';
 import { ForestImpostors } from './ForestImpostors.js';
@@ -310,24 +310,53 @@ export class ForestPass {
         return m;
     }
 
+    /**
+     * The light's plane for the cascades, from the sun alone. (It was built from the camera's up: then the camera stood
+     * at x = 0 in it, so nothing snapped across the sun, and walking turned the plane, so the texels slid over the
+     * ground and the shadows crawled.) The reference axis changes only when the sun comes near it.
+     */
+    _lightPlane(sun) {
+        let ref = this._lightRef;
+        if (!ref || Math.abs(dot(ref, sun)) > 0.9) {
+            ref = [[1, 0, 0], [0, 1, 0], [0, 0, 1]].reduce((a, b) => Math.abs(dot(b, sun)) < Math.abs(dot(a, sun)) ? b : a);
+            this._lightRef = ref;
+        }
+        const right = unit(cross(ref, sun));
+        return { right, lightUp: cross(sun, right) };
+    }
+
     _cascades(camRel, up, sun) {
         const c = this.config;
-        let right = cross(up, sun);
-        if (Math.hypot(...right) < 1e-4) right = cross([0, 1, 0], sun);
-        right = unit(right);
-        const lightUp = cross(sun, right);
+        const { right, lightUp } = this._lightPlane(sun);
         const D = c.shadowDepth;
-        const build = (h, size) => {
+        this._shadowAnchors ??= [null, null];
+        const mod = (v, n) => ((v % n) + n) % n;
+        const build = (h, size, slot, viewportX) => {
             const texel = 2 * h / size;
             // Snap the cascade's centre to its texels in the light's plane: shadows do not crawl as the camera moves.
-            const x = dot(camRel, right), y = dot(camRel, lightUp);
-            const ox = Math.floor(x / texel) * texel - x, oy = Math.floor(y / texel) * texel - y;
+            // The texels are counted from an anchor that follows the camera by whole texels in the plane (and freely
+            // along the rays), which leaves the grid where it was. Counted from the planet's centre instead, a turning
+            // sun would swing the grid by the planet's radius times the angle: a new fraction of a texel every frame.
+            const anchor = this._shadowAnchors[slot] ?? { at: [...camRel], steps: [0, 0] };
+            const d = camRel.map((v, i) => v - anchor.at[i]);
+            const nx = Math.round(dot(d, right) / texel), ny = Math.round(dot(d, lightUp) / texel), kz = dot(d, sun);
+            // The foliage's holes are counted in whole texels from the world (forestDraw.wgsl.js shadowHole), in tiles of
+            // HOLE_TILE holes: the anchor's steps are kept to a tile.
+            const hole = Math.max(1, Math.round(HOLE_METRES / texel)), tile = hole * HOLE_TILE;
+            const steps = [mod(anchor.steps[0] + nx, tile), mod(anchor.steps[1] + ny, tile)];
+            const at = anchor.at.map((v, i) => v + right[i] * nx * texel + lightUp[i] * ny * texel + sun[i] * kz);
+            this._shadowAnchors[slot] = { at, steps };
+            const x = dot(d, right) - nx * texel, y = dot(d, lightUp) - ny * texel;
+            const fx = Math.floor(x / texel), fy = Math.floor(y / texel);
+            const ox = fx * texel - x, oy = fy * texel - y;
             const m = new Float64Array(16);
             for (let j = 0; j < 3; j++) { m[j * 4] = right[j] / h; m[j * 4 + 1] = lightUp[j] / h; m[j * 4 + 2] = -sun[j] / (2 * D); }
             m[12] = -ox / h; m[13] = -oy / h; m[14] = 0.5; m[15] = 1;
-            return { m, texel, camera: [...camRel], sun: [...sun] };
+            // A map column plus grid.x (a row plus grid.y; rows run against the light's up) is the same texel of the world.
+            const grid = [mod(fx + steps[0], tile), mod(-fy - steps[1], tile), viewportX, hole];
+            return { m, texel, grid, camera: [...camRel], sun: [...sun] };
         };
-        const near = build(c.shadowNear, this._shadowSize);
+        const near = build(c.shadowNear, this._shadowSize, 0, 0);
         // The far cascade: drawn every few frames, or when the sun turned or the camera went far; in between its
         // matrix is moved by the camera's travel, so it still maps the world it was drawn from.
         const last = this._far;
@@ -335,7 +364,7 @@ export class ForestPass {
         const moved = last ? Math.hypot(...last.camera.map((v, i) => v - camRel[i])) > c.shadowFar * 0.2 : true;
         this._frameIndex = (this._frameIndex ?? 0) + 1;
         const drawFar = !last || turned || moved || this._frameIndex - this._farFrame >= c.shadowFarEvery;
-        if (drawFar) { this._far = build(c.shadowFar, this._shadowFarSize); this._farFrame = this._frameIndex; }
+        if (drawFar) { this._far = build(c.shadowFar, this._shadowFarSize, 1, this._shadowSize); this._farFrame = this._frameIndex; }
         const far = this._far;
         const farNow = Float64Array.from(far.m);
         const shift = [0, 1, 2].map(i => camRel[i] - far.camera[i]);
@@ -348,7 +377,7 @@ export class ForestPass {
         s.set([c.shadowNear, c.shadowFar, drawFar ? 1 : 0, 0], 36);
         s.set(this._shadowRects[0], 40); s.set(this._shadowRects[1], 44);
         this.device.queue.writeBuffer(this._shadowBuffer, 0, s);
-        return { near: { m: Float32Array.from(near.m), texel: near.texel }, far: { m: Float32Array.from(farNow), texel: far.texel }, drawFar };
+        return { near: { m: Float32Array.from(near.m), texel: near.texel, grid: near.grid }, far: { m: Float32Array.from(farNow), texel: far.texel, grid: far.grid }, drawFar };
     }
 
     compute(encoder, { u, camera, environment, deltaTime, seaLevel, viewportHeight }) {
@@ -413,16 +442,16 @@ export class ForestPass {
         this.atmosphere?.update({ clip, sun, sunColor, ambient, up, east });
         // Draw frames: camera, then the cascades (orthographic, toward the sun).
         const windStrength = Math.min(1, (this._wind.speed ?? 0) / 14);
-        const writeDraw = (frame, m, view, misc) => {
+        const writeDraw = (frame, m, view, misc, grid = [0, 0, 0, 1]) => {
             const g = frame.data;
             g.fill(0);
             g.set(m, 0); g.set([...camRel, R], 16); g.set([...sun, 0], 20); g.set([...sunColor, 0], 24); g.set([...ambient, 0], 28);
-            g.set([...this._wind.direction, windStrength], 32); g.set(view, 36); g.set(misc, 40);
+            g.set([...this._wind.direction, windStrength], 32); g.set(view, 36); g.set(misc, 40); g.set(grid, 44);
             this.device.queue.writeBuffer(frame.buffer, 0, g);
         };
         writeDraw(this._drawFrames[0], clip, [0, 0, 0, 0], [this._time, 1, c.impostorAlpha, pixelAngle]);
-        writeDraw(this._drawFrames[1], cascades.near.m, [...sun, 1], [this._time, 0, c.impostorAlpha, cascades.near.texel]);
-        writeDraw(this._drawFrames[2], cascades.far.m, [...sun, 1], [this._time, 0, c.impostorAlpha, cascades.far.texel]);
+        writeDraw(this._drawFrames[1], cascades.near.m, [...sun, 1], [this._time, 0, c.impostorAlpha, cascades.near.texel], cascades.near.grid);
+        writeDraw(this._drawFrames[2], cascades.far.m, [...sun, 1], [this._time, 0, c.impostorAlpha, cascades.far.texel], cascades.far.grid);
 
         encoder.clearBuffer(this._counters);
         const pass = encoder.beginComputePass({ label: 'Forest place' });

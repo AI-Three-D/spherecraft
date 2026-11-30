@@ -6,7 +6,10 @@ import { TREE_SHADE_WGSL, TREE_VERTEX_WGSL, TREE_WIND_WGSL } from './forestShadi
 import { FOREST_COMMON_WGSL } from './forestPlace.wgsl.js';
 import { buildForestShadowWGSL } from './forestShadow.wgsl.js';
 
-export const DRAW_FRAME_FLOATS = 44;
+export const DRAW_FRAME_FLOATS = 48;
+/** Holes in the foliage's shadows: cells of about 15 cm (at least a texel), counted in tiles of HOLE_TILE cells. */
+export const HOLE_METRES = 0.15;
+export const HOLE_TILE = 256;
 export const IMPOSTOR_GRID = 8;
 export const IMPOSTOR_FRAME_PX = 64;
 export const IMPOSTOR_MIPS = 5;
@@ -60,6 +63,7 @@ struct DrawFrame {
     wind: vec4<f32>,        // world way (xyz), strength
     view: vec4<f32>,        // ortho: (direction toward the light, 1); perspective: (0, 0, 0, 0)
     misc: vec4<f32>,        // time, shadowed (1: sample the cascades), impostor alpha threshold, radians a pixel spans (ortho: metres a texel)
+    grid: vec4<f32>,        // ortho: the texels' place on the world (column, row offsets, in tiles of 256 holes), viewport x, texels a hole
 };
 struct DrawInfo { head: vec4<u32>, boxMin: vec4<f32>, boxSize: vec4<f32>, sphere: vec4<f32> };
 @group(0) @binding(0) var<uniform> frame: DrawFrame;
@@ -133,10 +137,15 @@ fn meshPlace(v: TreeVertexIn, instance: u32) -> MeshOut {
 @fragment fn foliageShadowFS(@builtin(position) p: vec4<f32>) {
     if (shadowHole(p.xy, 0.66)) { discard; }
 }
-// Light through the crowns: foliage leaves holes in the shadow map, in cells about 15 cm across fixed to the light's
-// snapped texels (stable as the camera moves); trunks and branches cast whole.
+// Light through the crowns: foliage leaves holes in the shadow map, in cells about 15 cm across (at least a texel) in
+// the light's plane, the same for every crown, so the sun comes through all the layers a ray crosses; trunks and
+// branches cast whole. The cells are counted from the world (frame.grid: ForestPass._cascades), not from the map:
+// the map moves with the camera by whole texels, and cells counted from its corner were dealt anew every few
+// centimetres the camera walked (and every frame while the sun turned).
 fn shadowHole(p: vec2<f32>, keep: f32) -> bool {
-    let cell = vec2<u32>(floor(p / max(1.0, round(0.15 / max(frame.misc.w, 1e-4)))));
+    let size = u32(frame.grid.w);
+    let texel = (vec2<u32>(p - vec2<f32>(frame.grid.z, 0.0)) + vec2<u32>(frame.grid.xy)) % vec2<u32>(size * ${HOLE_TILE}u);
+    let cell = texel / size;
     var h = (cell.x * 0x8da6b343u) ^ (cell.y * 0xd8163841u);
     h = (h ^ (h >> 15u)) * 0x2c1b3c6du;
     return f32(h >> 8u) / 16777216.0 > keep;
