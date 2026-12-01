@@ -82,12 +82,12 @@ export class ForestPass {
         const list = await buildForestArchetypes({ keys: SPECIES_KEYS, variants: VARIANTS });
         this.assets = uploadForestArchetypes(d, list);
         this.impostors = await new ForestImpostors(d).bake(this.assets);
-        // Each archetype seen from above as drawn (its impostor's frames about the zenith, through the camera's cut): the
+        // Each archetype seen from above as drawn (its impostor's frames about the zenith, as the camera's cut draws them): the
         // canopy mesh's crowns take that size, so its crown levels hide as much ground as the trees.
         // (Its colour too, ForestPass.topColors, is not used: a pine as drawn from a few hundred metres is mostly orange
         // limbs, its needles thinner than the impostors' texels, and pine woods turned brown far off. Until the trees'
         // far forms keep their needles, the canopy keeps its species' foliage colour.)
-        const top = await this.impostors.topView(this.assets, this.config.impostorAlpha);
+        const top = await this.impostors.topView(this.assets);
         top.radii.forEach((r, a) => { if (r > 0) d.queue.writeBuffer(this.assets.archetypeTable, (a * 8 + 7) * 4, new Float32Array([r])); });
         this.coverRadii = top.radii;
         this.topColors = top.colors;

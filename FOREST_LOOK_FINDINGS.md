@@ -646,6 +646,61 @@ Band check after these (near hand-overs, two sites):
 - L3 to L4: within 0.3.
 - Grain from L3 is now 11 (was 4-5), against L2's 14-15.
 
+### Fourth pass: trees that change while rising, streaked crowns
+
+The user's review: the near band still flickers when rising or sinking (thinning, also deciduous trees), and close
+trees show streaks.
+
+`tools/perf/forest/treeLods.mjs` draws the same view (50° down, rows at 150-290 m) with every tree forced to LOD1, LOD2
+or impostor, and compares coverage and colour. A tree changes to the next level at its own distance, so rising sweeps
+a band of trees across each step: any difference between levels is a flicker.
+
+- **The impostors were baked from LOD0 but stand in for LOD2.** Their needles were also cut as if seen from 2 cm away,
+  where in fact they are seen at 0.4 m texels.
+  - Pine heath, LOD2 to impostor: coverage 0.52 to 0.40, colour (48, 63, 44) to (73, 73, 48). The green crown became an
+    orange skeleton of limbs.
+  - Birch-alder: the impostor was 20 % darker (its leaf clusters differ from LOD2's merged ones).
+- **Impostors read their sun shadow on the billboard.** That is a plane through the crown's middle, under the tree's own
+  top, so they read their own shadow. It made them a fifth darker, and banded where the plane cut through the shadow
+  map's depths: the streaks (main shows them; this branch does not).
+- **A fixed coverage cut (0.42)** drops every texel of a porous crown under it.
+- **The canopy's crowns were smooth domes** two to four times smoother than the speckled trees beside them (grain 4-10
+  against 15-19). Each tree turned to a blob where it handed over.
+
+Changes:
+- **Impostor bake:** from LOD2, with needles cut at the frame's texel size (`ForestImpostors.js`).
+- **Impostor draw:**
+  - A texel is drawn with the chance of its coverage (hashed alpha testing, Wyman and McGuire 2017). The hash is fixed
+    to the tree's reconstructed surface point, and two levels blend with the distribution kept uniform, so it holds
+    still and does not pop (`forestDraw.wgsl.js coverageCut`).
+  - The sun's shadow is read at that surface point, a little out along the normal.
+- **Crown sizes:** from the impostors' summed coverage seen from above, as they are now drawn.
+- **Leaf speckle for every canopy level:** cells fixed to the world, the impostors' texel or the pixel (whichever is
+  larger), a quarter of them looking into the dark inside, brightness 1 on average (`leafSpeckle`).
+- **Cost:**
+  - The ground's slope to the sun is made with the level (canopy slopes alpha), not read per vertex.
+  - The crown levels draw without blending: they are opaque, and blending cost 1.4 ms at 70 m.
+
+Results:
+
+| Step | Pine heath | Conifers | Birch-alder |
+| --- | --- | --- | --- |
+| LOD1 to LOD2 | +1.8 % | +4.7 % | +5.8 % |
+| LOD2 to impostor, before | -11.5 % | +3.4 % | +20.3 % |
+| LOD2 to impostor, now | -5.2 % | -0.7 % | +5.4 % |
+| Trees to L0, grain (trees / L0), before | 18 / 10 | 15 / 7 | 17 / 5 |
+| Trees to L0, grain, now | 18 / 14 | (not rerun) | 17 / 16 |
+| L1 to L2, brightness / grain, now | +0.8 / +4 % | (not rerun) | +1.3 / -0.2 % |
+| L2 to L3, brightness / grain, now | +2.0 / +6 % | (not rerun) | +2.6 / +4 % |
+| L3 to L4, now | within 0.1 / 1 % | (not rerun) | within 0.1 / 1.3 % |
+
+At 50° down the pine heath's L1 covers 0.42 against L2's 0.51; its brightness differs by 2 %.
+
+Still open:
+- **Pine heath impostors** cover 0.44 against the meshes' 0.52.
+- **Pine heath trees against L0** differ by about 8 % in brightness.
+- **Not seen in motion.** The flicker fix is checked level against level in still frames, not while flying.
+
 ### Cost
 
 - **Method:** whole GPU frame with the forest on, ms, interleaved with main twice. Pine site dir [-0.94617, 0.14510,
@@ -653,20 +708,24 @@ Band check after these (near hand-overs, two sites):
 
 | Pose | main | Branch |
 | --- | --- | --- |
-| Floor | 17.5-17.7 | 17.5-17.9 |
-| 600 m | 9.0-9.2 | 10.9-11.1 |
-| 4 km | 7.6 | 8.7-9.2 |
+| Floor | 17.2-17.8 | 16.8 |
+| 70 m | 19.5-20.5 | 22.4-23.4 |
+| 600 m | 8.8 | 9.5-9.7 |
+| 4 km | 7.2-7.6 | 8.3-8.4 |
 
-- **What costs:** the granular coarse forest (the clump domes, about 1-1.5 ms where most of the view is coarse forest).
-  The density put back is about 0.2 ms, the land light 0.1.
+- **What costs:**
+  - The granular coarse forest (clump domes) from 600 m to 4 km.
+  - At 70 m, the impostors' cut by chance (0.9 ms; it reconstructs each pixel's point) and the canopy's crown levels.
 - **Ways tried to bring it down:**
   - Separate pipelines for crown and statistical levels.
+  - No blending on the crown levels (1.4 ms at 70 m).
+  - Slope-to-sun made with the level (0.6 ms).
   - Crown occupancy as one filtered sample.
-  - Dome shadows from the same 3 x 3 cells.
-  - Domes handed to cells at grazing views and past 50 m groves.
-  - A narrower blend between dome scales (saved about 0.4 ms).
-- **Next if needed:** bake the clumps into the statistical levels' textures at build time (they are fixed to the
-  planet), so the fragment shader samples them instead of evaluating nine domes.
+  - Dome shadows from the same cells.
+  - A narrower dome blend.
+- **Next if needed:**
+  - Bake the clumps into the statistical levels' textures at build time.
+  - Draw the impostors' cut by chance only past LOD2's reach, keeping the fixed cut where impostors are few pixels.
 
 ### Open
 
