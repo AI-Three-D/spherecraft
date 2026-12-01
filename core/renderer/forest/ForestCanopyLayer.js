@@ -526,7 +526,7 @@ fn coverAt(tc: vec2<f32>, layer: i32) -> f32 {
     let d = textureLoad(shades, clamp(i0 + vec2<i32>(1, 1), vec2<i32>(0), m), layer, 0).b;
     return mix(mix(a, b, f.x), mix(c, d, f.x), f.y);
 }
-const OCCUPANCY_CUT = array<f32, 3>(0.5, 0.45, 0.38);
+const OCCUPANCY_CUT = array<f32, 3>(0.5, 0.34, 0.31);
 fn crownOccupancy(tc: vec2<f32>, layer: i32) -> f32 {
     return textureSampleLevel(shades, clampSampler, tc / f32(N), layer, 0.0).a;
 }
@@ -564,6 +564,9 @@ fn grainHash(c: vec3<f32>, k: u32) -> vec2<f32> {
 const CROWN_R: f32 = 3.6;
 const CROWN_CELL: f32 = 6.5;    // the grid's spacing (m)
 const GRAIN_GAIN: f32 = 1.8;
+// The clumps' widest scale (levels of doubling from CROWN_CELL): 6.5 m x 2^3 = 52 m groves, pixels of about 30 m
+// (further off, where the cells' grain reads well enough, the clumps cost more than they show).
+const CLUMP_FAR: f32 = 3.0;
 const CROWN_LIGHT: f32 = 0.55;  // the far cells' brightness spread (lit and shaded crowns), as the domes' near
 const CROWN_SHADOW: f32 = 0.7;  // how dark a crown's shadow on the ground between crowns is (the sky still lights it)
 // A planet-fixed plane about a direction: its cube face's (u, v) in metres at the face's middle, and the face's axes.
@@ -580,28 +583,33 @@ fn facePlane(d: vec3<f32>, radius: f32) -> FacePlane {
 // What a pixel of the crowns shows: the share the crowns hide, their brightness against the mean, the highest dome's
 // slope (along the face's axes), its occlusion, and the share of the ground between them in a crown's shadow.
 struct Crowns { cover: f32, bright: f32, slope: vec2<f32>, ao: f32, shade: f32 };
-fn crownDomes(F: FacePlane, seen: f32, sun: vec3<f32>, up: vec3<f32>, pixel: f32, top: f32) -> Crowns {
-    // Crowns a cell: as many as hide "seen" of the ground (discs of CROWN_R on CROWN_CELL, overlapping at random).
+// k: the clumps' scale (0: a clump of a few crowns; each level twice as wide: groups of trees, groves).
+fn crownDomes(F: FacePlane, seen: f32, sun: vec3<f32>, up: vec3<f32>, pixel: f32, top: f32, k: f32) -> Crowns {
+    let scale = exp2(k);
+    let CELL = CROWN_CELL * scale;
+    let RAD = CROWN_R * scale;
+    // Clumps a cell: as many as hide "seen" of the ground (discs on the grid, overlapping at random).
     let disc = 3.14159 * CROWN_R * CROWN_R / (CROWN_CELL * CROWN_CELL);
     let q = saturate(-log(max(1.0 - seen, 0.02)) / disc);
     let sT = vec2<f32>(dot(sun, F.ax), dot(sun, F.ay));
     let sU = max(dot(sun, up), 0.05);
-    // A crown's shadow on the ground: its disc moved away from the sun by its middle's height over the sun's slope.
-    let away = -sT / max(length(sT), 1e-4) * min(0.6 * top * length(sT) / sU, 0.9 * CROWN_CELL);
+    // A clump's shadow on the ground: its disc moved away from the sun by its middle's height over the sun's slope.
+    let away = -sT / max(length(sT), 1e-4) * min(0.6 * top * length(sT) / sU, 0.9 * CELL);
+    let seed = u32(k) * 0x51u;
     var c: Crowns;
     c.cover = 0.0; c.bright = 0.0; c.slope = vec2<f32>(0.0); c.ao = 1.0; c.shade = 0.0;
     var best = -1.0;
     // The domes about the pixel (3 x 3 cells), and their shadows (cast at most about a cell, so the same cells hold the
     // crowns whose shadows reach it).
-    let c0 = floor(F.p / CROWN_CELL);
+    let c0 = floor(F.p / CELL);
     for (var j = -1; j <= 1; j++) {
         for (var i = -1; i <= 1; i++) {
             let cell = c0 + vec2<f32>(f32(i), f32(j));
-            let h2 = grainHash(vec3<f32>(cell, f32(F.face) + 9.0), 5u);
+            let h2 = grainHash(vec3<f32>(cell, f32(F.face) + 9.0), 5u ^ seed);
             if (h2.y >= q) { continue; }
-            let h = grainHash(vec3<f32>(cell, f32(F.face)), 3u);
-            let centre = (cell + 0.5 + (h - 0.5) * 0.7) * CROWN_CELL;
-            let r = CROWN_R * mix(0.75, 1.25, h2.x);
+            let h = grainHash(vec3<f32>(cell, f32(F.face)), 3u ^ seed);
+            let centre = (cell + 0.5 + (h - 0.5) * 0.7) * CELL;
+            let r = RAD * mix(0.75, 1.25, h2.x);
             let edge = 0.5 * pixel / r;
             c.shade = max(c.shade, 1.0 - smoothstep(1.0 - edge, 1.0 + edge, length(F.p - centre - away) / r));
             let o = (F.p - centre) / r;
@@ -612,7 +620,8 @@ fn crownDomes(F: FacePlane, seen: f32, sun: vec3<f32>, up: vec3<f32>, pixel: f32
             let hgt = sqrt(max(1.0 - d * d, 0.0)) * r;
             if (hgt > best) {
                 best = hgt;
-                c.slope = o / max(sqrt(max(1.0 - min(d, 0.97) * min(d, 0.97), 0.0)), 0.25) * 0.8;
+                // (Wider clumps are groups of trees, rounded less than one crown.)
+                c.slope = o / max(sqrt(max(1.0 - min(d, 0.97) * min(d, 0.97), 0.0)), 0.25) * 0.8 / (1.0 + 0.4 * k);
                 // Darker to the rim, about its mean over the dome (0.78): domes and the cells past them alike bright.
                 c.ao = mix(0.35, 1.0, sqrt(max(1.0 - d * d, 0.0))) / 0.78;
             }
@@ -656,16 +665,27 @@ fn grainOctave(wpos: vec3<f32>, cover: f32, size: f32, k: u32) -> vec2<f32> {
 // this view's slant (crowns with sides: the gaps' share is (1 - cover)^slantK).
 fn crownGrain(wpos: vec3<f32>, cover: f32, slantK: f32, pixel: f32, sun: vec3<f32>, top: f32) -> Crowns {
     let up = normalize(wpos);
-    let u = log2(max(pixel, 1e-3) / CROWN_CELL);
     let seen = 1.0 - pow(1.0 - min(cover, 0.98), slantK);
-    // Crowns while a crown spans more than about a pixel and a half; cells of one to two pixels past that, the next
-    // octave blended in (the blend's loss of spread made up).
-    // (At a grazing view the clumps overlap on screen: cells there.)
-    let toCells = max(smoothstep(-0.6, 0.2, u), smoothstep(3.5, 5.0, (slantK - 1.0) / CROWN_SIDE));
+    // Clumps about three to four pixels wide: a few crowns near, groups of trees and groves further off (each scale
+    // twice the last, the next blended in over the middle fifth of the step), so the forest keeps granules a few pixels wide.
+    // Past CLUMP_FAR (pixels of tens of metres) cells of one to two pixels; at a grazing view too (clumps overlap there).
+    let kk = max(log2(3.5 * pixel / (2.0 * CROWN_R)), 0.0);
+    let toCells = max(smoothstep(CLUMP_FAR - 1.0, CLUMP_FAR, kk), smoothstep(3.5, 5.0, (slantK - 1.0) / CROWN_SIDE));
     var c: Crowns;
     c.cover = seen; c.bright = 1.0; c.slope = vec2<f32>(0.0); c.ao = 1.0; c.shade = 0.0;
-    if (toCells < 1.0) { c = crownDomes(facePlane(up, length(wpos)), seen, sun, up, pixel, top); c.bright = 1.0; }
+    if (toCells < 1.0) {
+        let F = facePlane(up, length(wpos));
+        let k0 = floor(kk);
+        let w = smoothstep(0.4, 0.6, kk - k0);
+        c = crownDomes(F, seen, sun, up, pixel, top, k0);
+        if (w > 0.0) {
+            let b = crownDomes(F, seen, sun, up, pixel, top, k0 + 1.0);
+            c.cover = mix(c.cover, b.cover, w); c.slope = mix(c.slope, b.slope, w); c.ao = mix(c.ao, b.ao, w); c.shade = mix(c.shade, b.shade, w);
+        }
+        c.bright = 1.0;
+    }
     if (toCells > 0.0) {
+        let u = log2(max(pixel, 1e-3) / CROWN_CELL);
         let uu = max(u + 1.0, 0.0);
         let o = floor(uu);
         let w = fract(uu);
@@ -1104,7 +1124,9 @@ export class ForestCanopyLayer {
                 const a = dot(up, L.anchor);
                 const off = Math.hypot(dot(up, L.east) / a, dot(up, L.north) / a) * R;
                 const turned = this._sun && L.sun && dot(this._sun, L.sun) < Math.cos(1.5 * Math.PI / 180);
-                L.moved = off > half / 4;
+                // (The last crown level by an eighth: where it ends at its square, its jumps showed as a strip of the
+                // forest turning granular at once.)
+                L.moved = off > half / (L.k === CANOPY_SPLAT_LEVELS - 1 ? 8 : 4);
                 due = L.moved || turned || (version !== L.version && now - L.rebuildAt > 1500 + 500 * L.k);
             }
             if (!due || built >= 2) continue;

@@ -615,6 +615,37 @@ Values are % mean luminance (straight down / 50° down); a negative value means 
 - **When measured:** before the last cost changes (dome shadows within a cell, cells at grazing views), which leave
   these views alike.
 
+### Third pass: granules, the lens, the pop
+
+The user's review of the second pass (2400-pixel-high screen):
+- a visible pop moving forward, where a large area turns granular at once;
+- a faint circular "lens" (slightly lighter) that grows and shrinks with altitude;
+- the coarse forest still a smooth carpet from about 1 to 5 km. Fine far off, where the forest is a few pixels a grove.
+
+- **Granules a few pixels wide:**
+  - The grain cells were one to two pixels: from 1-5 km that reads as grass, not forest.
+  - The domes now come in scales: a few crowns, groups of trees, groves (6.5 m x 2^k, k up to 3). Each pixel takes the
+    scale whose clumps are about three to four pixels across, with the next scale blended over the middle fifth of the
+    step.
+  - The one-to-two-pixel cells take over only past groves of about 50 m (pixels of about 30 m), where the user found
+    the carpet good.
+- **The lens:**
+  - L0 hands over to L1 on a sphere about the camera, so its edge grows and shrinks with altitude.
+  - L1 was 4-7 % lighter there: its coverage was short.
+  - The crown occupancy cuts are now 0.5, 0.34, 0.31 for L0, L1, L2.
+- **The pop:**
+  - At a tall screen L2 reaches its square's edge (4 km), not its distance end. Its square recentred in 512 m jumps,
+    and each jump swapped a strip between L2's crowns and L3's texture.
+  - L2 now recentres by an eighth of its half span (256 m), and L3's granules now match L2's crowns.
+  - Not verified in motion here.
+
+Band check after these (near hand-overs, two sites):
+- L0 to L1: -2.3 / -2.6 (conifers), -3.9 / -4.0 (pine heath).
+- L1 to L2: within 1.2.
+- L2 to L3: +1.4 to +3.0.
+- L3 to L4: within 0.3.
+- Grain from L3 is now 11 (was 4-5), against L2's 14-15.
+
 ### Cost
 
 - **Method:** whole GPU frame with the forest on, ms, interleaved with main twice. Pine site dir [-0.94617, 0.14510,
@@ -622,20 +653,20 @@ Values are % mean luminance (straight down / 50° down); a negative value means 
 
 | Pose | main | Branch |
 | --- | --- | --- |
-| Floor | 16.8 | 17.0-17.1 |
-| 600 m | 8.8-8.9 | 10.2 |
-| 4 km | 7.0-7.3 | 7.1-7.4 |
+| Floor | 17.5-17.7 | 17.5-17.9 |
+| 600 m | 9.0-9.2 | 10.9-11.1 |
+| 4 km | 7.6 | 8.7-9.2 |
 
-- **The canopy at 600 m:** about 2.6 ms against 1.4 on main. The grain and structure the coarse levels now carry
-  account for most of it: domes 0.5, the density put back 0.2, the land light 0.1, the grain cells 0.1; the rest is the
-  crown levels.
+- **What costs:** the granular coarse forest (the clump domes, about 1-1.5 ms where most of the view is coarse forest).
+  The density put back is about 0.2 ms, the land light 0.1.
 - **Ways tried to bring it down:**
-  - Crown and statistical levels have their own pipelines (an override constant). That barely helped: the cost is the
-    work, not registers.
-  - Crown occupancy is one filtered sample of a baked channel, not four loads.
-  - Dome shadows come from the same 3 x 3 cells as the domes.
-  - At grazing views the domes hand over to the cells.
-- **Next if needed:** the domes only where the crown levels hand over (2-5 km).
+  - Separate pipelines for crown and statistical levels.
+  - Crown occupancy as one filtered sample.
+  - Dome shadows from the same 3 x 3 cells.
+  - Domes handed to cells at grazing views and past 50 m groves.
+  - A narrower blend between dome scales (saved about 0.4 ms).
+- **Next if needed:** bake the clumps into the statistical levels' textures at build time (they are fixed to the
+  planet), so the fragment shader samples them instead of evaluating nine domes.
 
 ### Open
 
