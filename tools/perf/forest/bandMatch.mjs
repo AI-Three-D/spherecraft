@@ -6,7 +6,8 @@
 // forest's share of the pixels (coverage) and their mean colour are compared, with no forest as the reference for which
 // pixels are forest. A difference of more than a few percent in either shows as a seam that moves with the camera.
 //   node tools/perf/forest/bandMatch.mjs [OUT_DIR]      (FOREST_REVIEW_URL, default http://127.0.0.1:8780;
-//   BAND_SITES='[[x,y,z],...]' points on the ground (world), BAND_LEVELS='-1,0,1' the hand-overs from those levels)
+//   BAND_SITES='[[x,y,z],...]' points on the ground (world), BAND_LEVELS='-1,0,1' the hand-overs from those levels,
+//   BAND_DENSITY=0.5 the forest's density)
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import puppeteer from 'puppeteer-core';
@@ -76,6 +77,8 @@ try {
             return { ground: h };
         };
         window.__bandEnds = () => C().stats().map(s => s.span?.[1]);
+        // BAND_DENSITY: the forest's density (ForestPass.setDensity) for the whole run.
+        window.__bandDensity = async k => { if (k) { g.renderer.quadtreeTerrainRenderer.forest.setDensity(k); await sleep(6000); } };
         window.__bandSolo = async k => { C().soloLevel = k; await sleep(700); };
         window.__bandOff = async off => {
             const f = g.renderer.quadtreeTerrainRenderer.forest;
@@ -130,6 +133,7 @@ try {
             grainDiff: +((acc.ga - acc.gb) / Math.max(acc.gb, 1e-6) * 100).toFixed(1),
         };
     };
+    await page.evaluate(k => window.__bandDensity(k), Number(process.env.BAND_DENSITY ?? 0));
     const report = [];
     for (const [s, point] of sites.entries()) {
         await page.evaluate(p => window.__bandPose(p), { point, height: 3000, pitch: 90, fov: FOV });

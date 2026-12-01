@@ -36,7 +36,13 @@ export const FOREST_DEFAULTS = Object.freeze({
     shadowNear: 40, shadowFar: 500, shadowMapSize: 2048, shadowFarSize: 2048, shadowFarEvery: 4, shadowDepth: 600,
     shadowBiasNear: 0.06, shadowBiasFar: 0.45,
     impostorAlpha: 0.42,
+    // The forest's density: every stand's canopy cover times this (1 as authored in the ecology registry); setDensity.
+    densityScale: 1,
 });
+/** Density choices for the settings (ForestPass.setDensity): the authored stands' cover times scale. */
+export const FOREST_DENSITY_TIERS = Object.freeze([
+    { name: 'sparse', scale: 0.5 }, { name: 'open', scale: 0.75 }, { name: 'as authored', scale: 1 }, { name: 'dense', scale: 1.3 },
+]);
 const A_BUCKETS = 7;
 /** Per species: shares of young trees, old trees and snags (species.js). */
 export const forestAges = () => speciesAges();
@@ -68,6 +74,22 @@ export class ForestPass {
         return { seed: this.planetConfig.seed >>> 0, standScale: c.standScale, standLow: c.standLow, standHigh: c.standHigh,
             detailScale: c.standDetailScale, detailStrength: c.standDetailStrength };
     }
+    /**
+     * The forest's density, live: every stand's canopy cover times scale, for the trees, the canopy mesh and (through
+     * the ecology's realized field, made again) the baked canopy and the shade under it. Everything follows within a
+     * second or two as the ecology's tiles are made again.
+     */
+    setDensity(scale) {
+        const k = Math.max(0.05, Math.min(2, Number(scale) || 1));
+        this.config.densityScale = k;
+        if (this._stands) this.device.queue.writeBuffer(this._stands, 0, this._standTable());
+        this.ecology?.setCoverScale?.(k);
+        // The canopy mesh's levels at once (they would follow the ecology's version too, a level every few seconds).
+        for (const L of this.canopyLayer?.levels ?? []) { L.version = -1; L.rebuildAt = 0; }
+        return k;
+    }
+    get density() { return this.config.densityScale ?? 1; }
+
     setEnabled(on) {
         this.enabled = !!on;
         if (on) return;
@@ -109,6 +131,7 @@ export class ForestPass {
         this._writeBuckets();
         this._stands = d.createBuffer({ label: 'Forest stands', size: 65536 * FOREST_STAND_ROWS * 16, usage: U.STORAGE | U.COPY_DST });
         d.queue.writeBuffer(this._stands, 0, this._standTable());
+        if ((this.config.densityScale ?? 1) !== 1) this.ecology?.setCoverScale?.(this.config.densityScale);
         this._groundFrame = new GroundFrame(d, { label: 'Forest ground frame' });
         this._wind = new WindField(d, { label: 'Forest wind' });
         this.hiz = new ForestHiZ(d);
@@ -167,7 +190,8 @@ export class ForestPass {
                     table[id * ROW + i] = ((species << 16) | Math.min(65535, Math.round(acc * 65535))) >>> 0;
                 });
             }
-            floats.set([stand.canopy.cover[0], stand.canopy.cover[1], stand.canopy.top[0], stand.canopy.top[1]], id * ROW + CANOPY);
+            const k = this.config.densityScale ?? 1;
+            floats.set([Math.min(0.98, stand.canopy.cover[0] * k), Math.min(0.98, stand.canopy.cover[1] * k), stand.canopy.top[0], stand.canopy.top[1]], id * ROW + CANOPY);
         }
         for (const eco of compiled.ecosystems ?? []) {
             const list = eco.stands ?? [];

@@ -40,7 +40,7 @@ export function speciesSeenColor(key) {
     return p.leafColor.map((c, j) => c * 0.65 + tip[j] * 0.35);
 }
 
-export const FOREST_STAT_CROWNS = 0.66;
+export const FOREST_STAT_CROWNS = 0.72;
 export const FOREST_CANOPY_NEAR = 38000;
 export const FOREST_CANOPY_FULL = 48000;
 

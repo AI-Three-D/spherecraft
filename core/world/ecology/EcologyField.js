@@ -16,7 +16,7 @@
 import { Logger } from '../../../shared/Logger.js';
 import { buildEcologyWriterWGSL } from './ecologyWriter.wgsl.js';
 import { ECO_MISSING, ECO_PENDING, ECO_READY } from './ecologyField.wgsl.js';
-import { ECO_TABLE_VEC4S, compileEcologyRegistry } from './ecologyRegistry.js';
+import { ECO_TABLE_VEC4S, compileEcologyRegistry, scaleStandCovers } from './ecologyRegistry.js';
 import { faceDirection } from './ecologyLattice.js';
 
 export const ECOLOGY_DEFAULTS = Object.freeze({
@@ -110,6 +110,18 @@ export class EcologyField {
     get resources() { return [this.viewA, this.viewB, { buffer: this.layers }]; }
     /** Raised whenever any layer's field changes: consumers that cache what they read of it rebuild on it. */
     version() { return this._version; }
+
+    /**
+     * The forest's density: every stand's canopy cover range times k (1 as authored, ForestPass.setDensity). Every
+     * layer's realized values are made again, so the field's readers (the canopy, the shade under it) follow.
+     */
+    setCoverScale(k) {
+        const scale = Math.max(0, Number(k) || 0);
+        if (!this.ready || scale === (this.coverScale ?? 1)) return;
+        this.coverScale = scale;
+        this.device.queue.writeBuffer(this._table, 0, scaleStandCovers(this.compiled, scale));
+        this._epoch++;
+    }
 
     /** The mock forest on or off: every layer's realized values are made again. */
     set mockForest(on) {

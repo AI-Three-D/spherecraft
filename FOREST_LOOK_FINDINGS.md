@@ -701,6 +701,59 @@ Still open:
 - **Pine heath trees against L0** differ by about 8 % in brightness.
 - **Not seen in motion.** The flicker fix is checked level against level in still frames, not while flying.
 
+### Fifth pass: the band that boiled while moving, a sparser and more varied forest
+
+The user's sequence of five frames, 5-10 m apart, showed the forest changing in a band at mid distance.
+
+**The cause** was my first pass's hand-over from the last crown level (L2) to the first statistical one (L3): a
+screen-space dither decided each pixel.
+- Moving even a few metres slid the world under the pattern, so every pixel of a band hundreds of metres wide flipped
+  between the two levels.
+- Still frames could not show it. `.claude/tmp/ditherProbe.mjs` (not committed) found it: shifting the dither pattern
+  by a few pixels changed 2.6-5 % of the frame, all of it that band.
+- **Ruled out by a motion probe:** nothing changed while standing still after a 5 m step, and returning to the start
+  reproduced the first frame exactly. So it was neither streaming, nor rebuilds, nor history.
+
+**The fix:** L2 now hands over crown by crown, as the trees hand over to the crown levels.
+- A crown goes when the blend passes its rank, which is fixed to its tree.
+- L3 comes in by coverage only over the share of the ground the departed crowns leave.
+- Pixels depending on the screen dither: 0 % (was 2.6-5 %).
+
+**Density (the user: too dense and homogeneous for a game; sparser, varying inside, ragged and sparser toward the
+edges):**
+- **Stand cover ranges lowered** (`wizard_game/world/ecology.json`):
+
+| Stand | Was | Now |
+| --- | --- | --- |
+| Spruce | 0.6-0.9 | 0.4-0.68 |
+| Pine heath | 0.3-0.6 | 0.14-0.38 |
+| Mixed (boreal) | 0.5-0.85 | 0.3-0.6 |
+| Birch-alder | 0.38-0.7 | 0.22-0.48 |
+| Broadleaf | 0.7-0.95 | 0.45-0.72 |
+
+  The others are lowered alike; bogs and rainforest are as they were.
+- **Groves and glades inside a stand** (`forestField.wgsl.js forestCanopy`): noise at 75 and 210 m from 0.45 to 1.2 of
+  the stand's cover.
+- **Ragged edges that thin out:**
+  - The stand's outline is moved by noise at 55 and 160 m.
+  - The mask thins over a wide margin, 0.12 outward and 0.05 inward in noise units (was 0.035 both ways).
+  - The cover falls faster than the mask, so the margin is groups and single trees.
+- **Every representation takes this field** (trees, crown and statistical levels, the baked canopy, the realized cover
+  and the shade under it), so they stay one forest.
+- **Density is a live setting:**
+  - Settings panel, "Forest": sparse 0.5×, open 0.75×, as authored 1×, dense 1.3×.
+  - Any value from 0.05 to 2: `gameEngine.renderer.quadtreeTerrainRenderer.forest.setDensity(x)` (`ForestPass.js`,
+    `FOREST_DENSITY_TIERS`).
+  - It scales every stand's cover range for the trees (stand table), the canopy mesh (rebuilt at once), and through
+    `EcologyField.setCoverScale` the ecology's realized field (made again), the baked canopy and the shade under it.
+    The change shows within a few seconds.
+- **The statistical crowns' brightness** (`FOREST_STAT_CROWNS`) is now 0.72, re-matched for sparser stands, whose
+  ground shows more between the crowns.
+- **Band check after these:**
+  - As authored (pine heath, birch-alder): trees to L0 +5 / +9 %, L0 to L1 within 2.6 %, L2 to L3 +2.8 to +5.5 %, L3 to
+    L4 within 0.2 %.
+  - At 0.5× (`BAND_DENSITY=0.5`): within 5.8 %.
+
 ### Cost
 
 - **Method:** whole GPU frame with the forest on, ms, interleaved with main twice. Pine site dir [-0.94617, 0.14510,

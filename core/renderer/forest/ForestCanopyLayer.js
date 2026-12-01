@@ -757,15 +757,20 @@ fn levelBlend(L: LevelFrame, t: vec2<f32>, dist: f32, end: f32) -> f32 {
     // keeps the pixels whose dither is over the blend, the coarser the rest, so the change is spread, not a seam.
     let dirW = normalize(canopy.camPlanet.xyz + i.rel);
     let own = select(levelBlend(lvl.level, levelTexel(lvl.level, dirW), dist, lvl.span.y), 0.0, lvl.level.rel.w >= ${CANOPY_LEVELS - 1}.0);
-    // Each level draws until its band's end; the coarser one from there (the finer has morphed onto it by then). The
-    // last crown level keeps the pixels whose dither is over its blend, the first statistical one the rest.
-    if (lvl.level.rel.w == SPLAT_LAST) { if (dz < own) { discard; } }
+    // Each level draws until its band's end; the coarser one from there (the finer has morphed onto it by then). The last
+    // crown level hands over to the first statistical one crown by crown, as the trees hand over to the crown levels:
+    // a crown goes when the blend passes its rank (fixed to its tree), and the statistical level comes in by coverage
+    // where they have gone (handOver, below). Nothing depends on the screen, so moving changes only the crowns whose
+    // rank the blend passes. (A screen-space dither here flipped every pixel of a band hundreds of metres wide between
+    // the two levels as the camera moved: the forest boiled.)
+    if (lvl.level.rel.w == SPLAT_LAST) { if (crownRank < own) { discard; } }
     else if (own >= 1.0) { discard; }
+    var handOver = 1.0;
     if (lvl.span.z > 0.5 && dist < lvl.span.x) {
         let tf = levelTexel(lvl.finer, dirW);
         if (all(tf > vec2<f32>(lvl.span.w)) && all(tf < vec2<f32>(f32(N) - lvl.span.w))) {
             let finerBlend = levelBlend(lvl.finer, tf, dist, lvl.span.x);
-            if (lvl.finer.rel.w == SPLAT_LAST) { if (dz >= finerBlend) { discard; } }
+            if (lvl.finer.rel.w == SPLAT_LAST) { if (finerBlend <= 0.0) { discard; } handOver = finerBlend; }
             else if (finerBlend < 1.0) { discard; }
         }
     }
@@ -826,6 +831,14 @@ fn levelBlend(L: LevelFrame, t: vec2<f32>, dist: f32, end: f32) -> f32 {
         let slant = min(sqrt(1.0 - mu * mu) / mu, 8.0);
         crowns = crownGrain(wpos, cov, 1.0 + CROWN_SIDE * slant, pixel, canopy.sunDir.xyz, max(i.canopyH, 2.0));
         alpha = crowns.cover;
+        // In the last crown level's hand-over band its crowns have gone by handOver of their share, and stand over the
+        // rest: this level draws over the ground they left, so the two together hide what the crowns did.
+        if (handOver < 1.0) {
+            let seenMean = 1.0 - pow(1.0 - min(cov, 0.98), 1.0 + CROWN_SIDE * slant);
+            let share = handOver / max(1.0 - seenMean + seenMean * handOver, 1e-3);
+            alpha *= share;
+            crowns.shade *= share;
+        }
         gaps = crowns.bright * crowns.ao * leaves;
         if (alpha + crowns.shade < 0.02) { discard; }
         // The domes' slopes into the normal (the face's axes laid on the ground here).
