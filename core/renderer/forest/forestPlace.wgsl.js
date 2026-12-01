@@ -36,7 +36,7 @@ struct ForestFrame {
     camPlanet: vec4<f32>,    // the camera from the planet's centre (m), radius
     sunDir: vec4<f32>, sun: vec4<f32>, ambient: vec4<f32>,
     lod: vec4<f32>,          // radians a pixel spans, projected-radius pixels for LOD0, LOD1, LOD2 (less: impostor)
-    bands: vec4<f32>,        // trees' reach (m), where they start to dither into the canopy mesh (m), unused, meshes' farthest (m)
+    bands: vec4<f32>,        // trees' reach (m), where they start to dither into the canopy mesh (m), air's sun over the scene's, meshes' farthest (m)
     misc: vec4<f32>,         // sea level (m), density scale, time (s), wind strength
     counts: vec4<u32>,       // archetypes, variants, tree capacity, bucket count
 };
@@ -68,6 +68,10 @@ const AGES = array<vec3<f32>, ${speciesAges.length}>(${speciesAges.map(a => `vec
 // Per species: 1 for a shrub (hazel): sized by itself, not by the stand's canopy top, and denser by its own crown.
 const SHRUB = array<u32, ${speciesShrubs().length}>(${speciesShrubs().map(x => `${x}u`).join(', ')});
 const FORM_YOUNG: u32 = 2u;
+// The widest spread of a tree in a closed stand (forestTreeAt), and the stand's mean over its trees (mature trees, the
+// cover's makers, spread; young ones do not).
+const FOREST_SPREAD: f32 = 1.25;
+fn forestSpreadMean(cover: f32) -> f32 { return mix(1.0, FOREST_SPREAD, smoothstep(0.45, 0.8, cover)); }
 const FORM_OLD: u32 = 3u;
 const FORM_SNAG: u32 = 4u;
 const FOREST_STAND_ROWS: u32 = ${FOREST_STAND_ROWS}u;
@@ -81,6 +85,22 @@ fn speciesPick(stand: u32, u: f32) -> u32 {
         if (x < (e & 0xFFFFu)) { break; }
     }
     return last;
+}
+// The stand at a place (the ecology writer's pick, ecologyWriter.wgsl.js) within the ecosystem the field names (hint),
+// picked at the place itself: a tile's texels choose at their middles, so coarse and fine tiles would disagree. Trees and
+// the canopy mesh's coarse levels pick alike, so a wood keeps its colour from its trees to kilometres.
+fn forestStandAt(hint: u32, world: vec3<f32>) -> u32 {
+    var stand = hint;
+    if (stands[hint * FOREST_STAND_ROWS + 3u].x != 0xFFFFFFFFu) {
+        let pick = u32(ecoStandPick(world) * 65535.0);
+        for (var i = 0u; i < 8u; i++) {
+            let e = stands[hint * FOREST_STAND_ROWS + 3u + i / 4u][i % 4u];
+            if (e == 0xFFFFFFFFu) { break; }
+            stand = e >> 16u;
+            if (pick < (e & 0xFFFFu)) { break; }
+        }
+    }
+    return stand;
 }
 // The ecology field at a point from tiles no deeper than \`maxDepth\` (the finest made at or above it). Trees decide
 // from one depth, so a tile refining near the camera never changes them (ecologyAtPatch takes the finest loaded).
@@ -103,7 +123,7 @@ fn ecologyAtPatchDepth(face: u32, p: vec2<u32>, f: vec2<f32>, maxDepth: u32) -> 
 }
 // Tiles four levels above the deepest (32 m texels at the game's planet): stands are hundreds of metres across.
 const FOREST_ECO_UP: u32 = 4u;
-struct ForestTree { ok: bool, c: ForestCandidate, archetype: u32, species: u32, scale: f32, height: f32, under: bool, cover: f32, eco: EcologySample, form: u32 };
+struct ForestTree { ok: bool, c: ForestCandidate, archetype: u32, species: u32, scale: f32, height: f32, under: bool, cover: f32, eco: EcologySample, form: u32, width: f32 };
 fn forestTreeAt(face: u32, cell: vec2<u32>, k: u32, patchLevel: u32, radius: f32, density: f32) -> ForestTree {
     var t: ForestTree;
     t.ok = false;
@@ -114,20 +134,7 @@ fn forestTreeAt(face: u32, cell: vec2<u32>, k: u32, patchLevel: u32, radius: f32
     if (eco.status == ECO_UNKNOWN || eco.suitability <= 0.0 || eco.standHint == 0u || eco.standHint >= 65535u) { return t; }
     let uv = (vec2<f32>(c.patchCoord) + c.fraction) / f32(1u << patchLevel);
     let dir = normalize(ecoFaceDirection(face, uv));
-    // The stand at the tree's own place (the ecology writer's pick, ecologyWriter.wgsl.js), within the ecosystem the
-    // field names: a tile's texels choose at their middles, so coarse and fine tiles would disagree.
-    var stand = eco.standHint;
-    let hinted = stand;
-    if (stands[hinted * FOREST_STAND_ROWS + 3u].x != 0xFFFFFFFFu) {
-        let world = dir * radius;
-        let pick = u32(ecoStandPick(world) * 65535.0);
-        for (var i = 0u; i < 8u; i++) {
-            let e = stands[hinted * FOREST_STAND_ROWS + 3u + i / 4u][i % 4u];
-            if (e == 0xFFFFFFFFu) { break; }
-            stand = e >> 16u;
-            if (pick < (e & 0xFFFFu)) { break; }
-        }
-    }
+    let stand = forestStandAt(eco.standHint, dir * radius);
     let species = speciesPick(stand, u01(ecoDraw(c.hash, 2u)));
     if (species == 0xFFFFu) { return t; }
     let canopy = forestCanopy(dir, radius, eco.suitability, bitcast<vec4<f32>>(stands[stand * FOREST_STAND_ROWS + 2u]), 0.0);
@@ -153,20 +160,30 @@ fn forestTreeAt(face: u32, cell: vec2<u32>, k: u32, patchLevel: u32, radius: f32
         else if (sv < 0.35 * stunted) { form = FORM_YOUNG; heightFactor = mix(0.55, 1.05, hu); stuntedTree = true; }
     }
     let shrub = SHRUB[min(species, ${speciesShrubs().length - 1}u)] == 1u;
+    // Under a closed canopy few saplings make it: young trees stand mostly in its gaps and at its edges, and the floor
+    // under the roof stays open (they come on top of the canopy's density, which is left as it is).
+    if (form == FORM_YOUNG && !stuntedTree && !shrub && u01(ecoDraw(c.hash, 19u)) >= mix(1.0, 0.25, smoothstep(0.45, 0.8, canopy.x))) { return t; }
     let under = (form == FORM_YOUNG && !stuntedTree) || form == FORM_SNAG || shrub;
     let archetype = species * VARIANTS + form;
     let A0 = archetypes[archetype * 2u];
     // A shrub stands its own height (its form's), under the canopy; a tree's is a share of the stand's top.
     let height = select(canopy.y * heightFactor, A0.x * mix(0.8, 1.2, hu), shrub);
     // Boolean-model density realizing the cover with the mature crowns: lambda = -ln(1 - cover) / crown area; young
-    // trees and snags come on top of it. (A shrub by its own crown, a little widened: a thicket, not a carpet.)
+    // trees and snags come on top of it. The crown is the area the mature tree hides seen from above as drawn (its
+    // impostor's: ForestPass topView), so the trees hide the cover with as few stems as their crowns allow. (With the
+    // radius the foliage fills, half that area for a spruce, and half as many trees again, a spruce wood stood a stem
+    // every three square metres.) A shrub by its own crown, a little widened: a thicket, not a carpet.
     let M0 = archetypes[species * VARIANTS * 2u];
-    let crown = select(M0.y * canopy.y / M0.x, M0.y * 1.4, shrub);
+    // A tree grown in a closed stand spreads wider (crown and trunk alike, the draw's width): the stand's roof from fewer,
+    // stouter stems, the floor between them open.
+    let spread = select(mix(1.0, FOREST_SPREAD, smoothstep(0.45, 0.8, canopy.x)), 1.0, shrub || form == FORM_YOUNG);
+    let crown = select(archetypes[species * VARIANTS * 2u + 1u].w * canopy.y / M0.x * forestSpreadMean(canopy.x), M0.y * 1.4, shrub);
     let lambda = -log(1.0 - min(canopy.x, 0.97)) / (3.14159 * crown * crown) / (1.0 - ages.x - ages.z) * density;
     let area = forestCellArea(cell, 2u, patchLevel, radius);
     if (u01(ecoDraw(c.hash, 5u)) >= lambda * area / 2.0) { return t; }
     t.ok = true; t.archetype = archetype; t.species = species; t.height = height; t.scale = height / A0.x; t.under = under; t.cover = canopy.x;
     t.form = form;
+    t.width = mix(0.85, 1.15, u01(ecoDraw(c.hash, 7u))) * spread;
     return t;
 }
 `;
@@ -278,7 +295,7 @@ fn place(@builtin(global_invocation_id) id: vec3<u32>) {
                 atomicAdd(&counters.buckets[ENCLOSURE_BASE + ring * 8u + sector], 1u);
             }
         }
-        let width = mix(0.85, 1.15, u01(ecoDraw(c.hash, 7u)));
+        let width = tree.width;
         let A1 = archetypes[archetype * 2u + 1u];
         let radius = A0.w * scale * max(width, 1.0);
         let center = place.rel + up * (A0.z * scale);
@@ -329,8 +346,11 @@ fn place(@builtin(global_invocation_id) id: vec3<u32>) {
         if (mainBucket != NO_BUCKET) {
             let altitude = length(forest.camPlanet.xyz + center) - forest.camPlanet.w;
             let toEye = -center / max(distC, 1e-3);
-            scattered = throughAir(vec3<f32>(0.0), altitude, distC, toEye, forest.sunDir.xyz, forest.sun.rgb);
-            through = throughAir(vec3<f32>(1.0), altitude, distC, toEye, forest.sunDir.xyz, forest.sun.rgb) - scattered;
+            // The sun's light on the air as the terrain's haze takes it (TerrainAir sunOnPath: the atmosphere's sun, not
+            // the scene's): the scene's sun times bands.z.
+            let airSun = forest.sun.rgb * forest.bands.z;
+            scattered = throughAir(vec3<f32>(0.0), altitude, distC, toEye, forest.sunDir.xyz, airSun);
+            through = throughAir(vec3<f32>(1.0), altitude, distC, toEye, forest.sunDir.xyz, airSun) - scattered;
         }
         let yaw = u01(ecoDraw(c.hash, 9u)) * 6.2831853;
         var t: Tree;

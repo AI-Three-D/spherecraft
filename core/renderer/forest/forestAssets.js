@@ -4,7 +4,11 @@
 import { SPECIES, SPECIES_KEYS, VARIANTS } from './trees/species.js';
 import { TREE_LODS, buildArchetype } from './trees/treeGenerator.js';
 
-/** Floats per archetype record (placement): height, crown fill radius, sphere centre y, sphere radius, trunk radius, species, crown reach, pad. */
+/**
+ * Floats per archetype record (placement): height, crown fill radius, sphere centre y, sphere radius, trunk radius,
+ * species, crown reach, crown cover radius (the disc with the area it hides from above as drawn: ForestImpostors topView;
+ * its fill radius until the impostors are baked).
+ */
 export const ARCHETYPE_FLOATS = 8;
 
 export async function buildForestArchetypes({ keys = SPECIES_KEYS, variants = VARIANTS, worker = true } = {}) {
@@ -51,7 +55,7 @@ export function uploadForestArchetypes(device, list) {
         }
     }
     const table = new Float32Array(Math.max(1, list.length) * ARCHETYPE_FLOATS);
-    list.forEach((a, i) => table.set([a.height, a.crownFill ?? a.crownRadius, a.center[1], a.sphere, a.trunkRadius, SPECIES_KEYS.indexOf(a.key), a.crownRadius, 0], i * ARCHETYPE_FLOATS));
+    list.forEach((a, i) => table.set([a.height, a.crownFill ?? a.crownRadius, a.center[1], a.sphere, a.trunkRadius, SPECIES_KEYS.indexOf(a.key), a.crownRadius, a.crownFill ?? a.crownRadius], i * ARCHETYPE_FLOATS));
     const archetypeTable = device.createBuffer({ label: 'Forest archetypes', size: table.byteLength, usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST });
     device.queue.writeBuffer(archetypeTable, 0, table);
     return { vertexBuffer, indexBuffer, meshes, archetypes: list, archetypeTable, bytes: vertices + indices * 4, lods: TREE_LODS };

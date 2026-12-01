@@ -132,7 +132,7 @@ The forest (`core/renderer/forest/forestShadow.wgsl.js`) supplies its real shado
 - `nearShadowAt(rel)`: the sun's visibility through the drawn trees (cascaded maps, with sun flecks through the crowns).
 - `nearShadowCoverage(rel)`: how much of the point the cascades answer for (0..1).
 - Readers take `mix(dapple, nearShadowAt, nearShadowCoverage)`: where the cascades hold every tree, the real shadows replace the canopy's broad light and its dapple (the grass and the props set their patch's gap and transmission to 1 there, so their dapple goes neutral). Without the forest both stubs return 1 and 0.
-- Past about a kilometre the terrain applies the canopy only inside the patches the forest's canopy mesh and baked canopy draw (`forestPatchRank`, `fpExtent`).
+- The terrain shades the ground under a stand by its own cover at every distance: the forest's canopy mesh (statistical levels) and baked canopy draw crowns over that share of the ground and show the shaded ground between them, as the trees do near.
 
 With realized forest empty, nothing changes in the game.
 

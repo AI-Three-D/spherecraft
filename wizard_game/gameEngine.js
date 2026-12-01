@@ -80,6 +80,7 @@ import { SansevieriaGeometryBuilder } from '../templates/streamer/archetype/geom
 import { MushroomGeometryBuilder } from '../templates/streamer/archetype/geometry/MushroomGeometryBuilder.js';
 import { DeadwoodGeometryBuilder } from '../templates/streamer/archetype/geometry/DeadwoodGeometryBuilder.js';
 import { BirchBranchGenerator } from '../templates/streamer/branch/species/BirchBranchGenerator.js';
+import { FirstPersonWalker } from './FirstPersonWalker.js';
 import {
     ASSET_SELF_OCCLUSION,
     ASSET_DEF_FLOATS,
@@ -256,7 +257,23 @@ export class GameEngine {
         this._initialLoadState = null;
     }
 
+    /** First person on foot (FirstPersonWalker.js) or back to the free camera. */
+    toggleFirstPerson() {
+        this._firstPerson ??= new FirstPersonWalker(this);
+        if (this.cameraMode === 'firstPerson') {
+            this._firstPerson.exit();
+            this.cameraMode = 'manual';
+        } else {
+            this.camera.unfollow?.();
+            this.cameraMode = 'firstPerson';
+            this._firstPerson.enter();
+        }
+        Logger.info(`[GameEngine] Camera mode: ${this.cameraMode}`);
+        return this.cameraMode;
+    }
+
     toggleCameraMode() {
+        if (this.cameraMode === 'firstPerson') this._firstPerson?.exit();
         const modes = this.actorManager ? ['manual', 'character'] : ['manual', 'follow'];
         const i = modes.indexOf(this.cameraMode);
         this.cameraMode = modes[(i + 1) % modes.length];
@@ -780,6 +797,9 @@ this.renderer.leafNormalTextureManager = this.leafNormalTextureManager;
             if (e.key === 'v') {
                 this.toggleCameraMode();
             }
+            if ((e.key === 'f' || e.key === 'F') && !e.repeat && !e.target?.closest?.('input, textarea, select')) {
+                this.toggleFirstPerson();
+            }
             if (e.key === 'c') {
                 if (this.environmentState) {
                     this.environmentState.disableClouds = !this.environmentState.disableClouds;
@@ -1228,6 +1248,8 @@ this.renderer.leafNormalTextureManager = this.leafNormalTextureManager;
                 this.camera.target.y = camState.target.y;
                 this.camera.target.z = camState.target.z;
             }
+        } else if (this.cameraMode === 'firstPerson') {
+            this._firstPerson?.update(deltaTime, keys, mouseDelta);
         } else if (this.cameraMode === 'manual') {
             this.updateManualCamera(deltaTime, keys, mouseDelta);
         } else {
@@ -1413,6 +1435,8 @@ this.renderer.leafNormalTextureManager = this.leafNormalTextureManager;
             this.camera.setPosition(x, y, z);
             this.camera.lookAt(origin.x, origin.y, origin.z);
         }
+        // On foot: the walker starts again at the new place.
+        if (this.cameraMode === 'firstPerson') this._firstPerson?.enter();
     }
 
     /**

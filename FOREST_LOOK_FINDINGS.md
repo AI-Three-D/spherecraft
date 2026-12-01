@@ -507,6 +507,361 @@ After touching grass bindings, check that `quadtreeTerrainRenderer.grass` is not
   - Warm reed marsh: [-0.675667, 0.016374, 0.737025].
   - Shift+P now tours a mire as an open ecosystem, by its whole habitat.
 
+## Round 7: the forest from the air (branch `forest/altitude-flicker`)
+
+The user's review climbing over the boreal woods: flicker as trees change while rising, moving seams and bands, glitching
+hard edges higher up, a forest that looks flat green at 14 km. A second review on the first fix:
+- a sparse pine heath became a dense forest a little further off, and kept "growing" when backing away;
+- the coarse forest was a smooth green unlike the granular forest beside it (it should look like the same forest a
+  level coarser, smooth only from orbit);
+- far woods were lit differently from the hills under them.
+
+The user's principle for the fix: the forest's density varies widely by type (and will be lower than now), so every
+level has to follow the trees as they are drawn, not an assumed density.
+
+None of the reported views draws individual trees (they reach 480 m): every symptom was a hand-over between the canopy
+mesh's levels, or their lighting.
+
+### What each symptom was
+
+- **The statistical levels (L3+) drew another forest.**
+  - Solid canopy in noise patches (`forestPatchRank`, 45-420 m) with openings the trees do not have.
+  - The last crown level (L2) morphed its crowns onto that surface. Crowns sank into the openings, and the flattened
+    band caught the sun as a bright strip.
+- **The crown levels drew crowns too wide.**
+  - The surface between a crown's texels and a gap's slopes over a whole quad, which added about half a quad around
+    every crown. Over a sparse pine heath that is 1.5-1.7 times the ground its trees hide: the forest "grew" where the
+    trees handed over.
+  - A fixed size per crown fill radius cannot follow the species either: a pine as drawn hides less than its fill
+    radius, a spruce more.
+- **The crown levels' colours were not the trees'.** They used the bare foliage colour. Seen from above, the trees as
+  drawn show their shoots and, for pines, mostly orange limbs.
+  - The impostors' frames are 0.4 m texels. A pine's needle brushes are a few centimetres wide, so their coverage falls
+    under the 0.42 cut and the pine is a near-bare skeleton from a few hundred metres.
+- **Smooth paint far off.** The statistical levels faded their crown pattern out once a pixel covered about 7 m.
+- **Lighting:**
+  - The canopy marched its own hill shadows per vertex at 64-256 m quads: stair-stepped lit and shaded triangles
+    (purple arrow). It ignored the land light and barely shaded with the hills.
+  - Its haze took the scene's sun (about 3) where the terrain's takes the atmosphere's (transmittance x 20), so far woods
+    had a sixth of the haze of the ground beside them. That made them dark, saturated and "differently lit" on a hazy
+    hill. The trees' haze had the same fault.
+- **Tile patches:** coarse levels read cover and stand from ecology tiles of whatever depth was loaded.
+- **Pops:** every rebuild re-anchored a level's grid at the camera. Ecology changes as tiles stream trigger one every
+  1.5-5 s per level, and the sun one every 1.5°.
+
+### Changes
+
+- **Every level follows the trees as drawn:**
+  - Crown levels splat each tree at the size it hides from above as drawn: its impostor's frames about the zenith,
+    through the camera's cut, read back once at start (`ForestImpostors.topView`).
+  - Crowns are cut at their splatted texels' bilinear occupancy (0.5, 0.45, 0.38 by texel size, area-preserving for a
+    crown a texel wide), not the interpolated surface.
+  - Every species' crown colour is its mature forms' mean colour seen from above in the same frames
+    (`ForestPass.speciesTopColors`). The crown levels, the statistical levels and the baked canopy all take it
+    (`forestStandColors`).
+- **Statistical levels draw the trees' statistics:**
+  - Cover and top come from the trees' own field, in the stand the trees pick (`forestStandAt`, shared with
+    `forestTreeAt`).
+  - Crowns hide the cover's share of the ground (more at a slant), blended over the terrain. The terrain shades the ground
+    under a stand by its cover at every distance.
+  - The patch noise is gone everywhere.
+- **The grain of a coarser forest** (`crownGrain`):
+  - While a clump of crowns spans more than about 1.5 pixels: procedural domes. They lie on a jittered grid fixed to the
+    planet's cube face, so every level and rebuild draws the same ones, at the density that hides the cover. Each is lit
+    through its normal, darker to its rim, and casts its shadow on the ground between.
+  - Past that: world cells of one to two pixels, each varying about the mean as a count of the crowns in it would
+    (spread sqrt(p(1 - p)) over the crowns across the cell), blended between octaves.
+  - The forest keeps its grain far off and smooths only where a pixel holds hundreds of crowns.
+- **Hand-overs:** L2 to L3 by dither over L2's last 30 %. The crown levels still morph onto each other, keeping the
+  coarser level's relief.
+- **One light and one air for forest and land:**
+  - The land light is read per fragment.
+  - The ground's slope to the sun scales the crowns' sunlight.
+  - The canopy's sun march covers only its own relief.
+  - The haze takes the terrain's sun on the air (`sunOnPath`; for the trees, the atmosphere's sun over the scene's).
+- **Stable grids:** in-place rebuilds keep their anchor; moved, a level goes by whole quads.
+- **Less waste:** fine-level blocks out of 3D reach are not drawn.
+
+### Band check (`tools/perf/forest/bandMatch.mjs`)
+
+- **Method:** each hand-over is seen where it happens. Both sides are drawn alone over the same ground
+  (`ForestCanopyLayer.soloLevel`).
+  - Views: straight down from 0.9 of the hand-over distance, and 50° down at 0.75-1.0 of it.
+  - The trees: rows at 200-300 m.
+- **Measures:** mean luminance; coverage (between opaque levels); grain (each pixel's luminance against its 3 x 3
+  neighbourhood's).
+- **Sites:** boreal conifers, birch-alder, and the user's sparse pine heath.
+
+| Hand-over | Conifers | Birch-alder | Pine heath |
+| --- | --- | --- | --- |
+| Trees to L0 | -4.2 / +0.6 | -2.7 / -13.8 | +17.9 / +22.7 |
+| L0 to L1 | -3.2 / -3.9 | -0.4 / -0.5 | -6.1 / -7.0 |
+| L1 to L2 | -0.7 / -0.9 | +1.2 / +1.7 | +0.2 / +1.1 |
+| L2 to L3 | +3.6 / +2.4 | +3.8 / +4.6 | +1.9 / +3.1 |
+| L3 to L4, L4 to L5, L5 to L6 | within 0.2 | within 0.2 | within 0.2 |
+
+Values are % mean luminance (straight down / 50° down); a negative value means the far side is brighter.
+
+- **Before (main, conifers):** L2 to L3 -3.7 / -9.0, forest pixels -15 / -22. Its openings and the crowns' gaps also lay
+  in different places.
+- **Grain, L2 to L3:** L2 13.8 / 15.0 against L3 12.9 / 13.0 (conifers). It was about 3 times apart with the first
+  statistical texture.
+- **Grain further off:** about 5-7 at 4 km, 4.5 at 8 km, 4 at 17 km (was 3, 2, 1.8 when the spread fell with the pixel's
+  size).
+- **The worst cases:**
+  - Trees to L0 at the heath: the pines as drawn are skeletons (see Open).
+  - Birch-alder trees against L0 at a slant: their look there depends on view and sun more than one factor per crown
+    shape can follow.
+- **When measured:** before the last cost changes (dome shadows within a cell, cells at grazing views), which leave
+  these views alike.
+
+### Third pass: granules, the lens, the pop
+
+The user's review of the second pass (2400-pixel-high screen):
+- a visible pop moving forward, where a large area turns granular at once;
+- a faint circular "lens" (slightly lighter) that grows and shrinks with altitude;
+- the coarse forest still a smooth carpet from about 1 to 5 km. Fine far off, where the forest is a few pixels a grove.
+
+- **Granules a few pixels wide:**
+  - The grain cells were one to two pixels: from 1-5 km that reads as grass, not forest.
+  - The domes now come in scales: a few crowns, groups of trees, groves (6.5 m x 2^k, k up to 3). Each pixel takes the
+    scale whose clumps are about three to four pixels across, with the next scale blended over the middle fifth of the
+    step.
+  - The one-to-two-pixel cells take over only past groves of about 50 m (pixels of about 30 m), where the user found
+    the carpet good.
+- **The lens:**
+  - L0 hands over to L1 on a sphere about the camera, so its edge grows and shrinks with altitude.
+  - L1 was 4-7 % lighter there: its coverage was short.
+  - The crown occupancy cuts are now 0.5, 0.34, 0.31 for L0, L1, L2.
+- **The pop:**
+  - At a tall screen L2 reaches its square's edge (4 km), not its distance end. Its square recentred in 512 m jumps,
+    and each jump swapped a strip between L2's crowns and L3's texture.
+  - L2 now recentres by an eighth of its half span (256 m), and L3's granules now match L2's crowns.
+  - Not verified in motion here.
+
+Band check after these (near hand-overs, two sites):
+- L0 to L1: -2.3 / -2.6 (conifers), -3.9 / -4.0 (pine heath).
+- L1 to L2: within 1.2.
+- L2 to L3: +1.4 to +3.0.
+- L3 to L4: within 0.3.
+- Grain from L3 is now 11 (was 4-5), against L2's 14-15.
+
+### Fourth pass: trees that change while rising, streaked crowns
+
+The user's review: the near band still flickers when rising or sinking (thinning, also deciduous trees), and close
+trees show streaks.
+
+`tools/perf/forest/treeLods.mjs` draws the same view (50° down, rows at 150-290 m) with every tree forced to LOD1, LOD2
+or impostor, and compares coverage and colour. A tree changes to the next level at its own distance, so rising sweeps
+a band of trees across each step: any difference between levels is a flicker.
+
+- **The impostors were baked from LOD0 but stand in for LOD2.** Their needles were also cut as if seen from 2 cm away,
+  where in fact they are seen at 0.4 m texels.
+  - Pine heath, LOD2 to impostor: coverage 0.52 to 0.40, colour (48, 63, 44) to (73, 73, 48). The green crown became an
+    orange skeleton of limbs.
+  - Birch-alder: the impostor was 20 % darker (its leaf clusters differ from LOD2's merged ones).
+- **Impostors read their sun shadow on the billboard.** That is a plane through the crown's middle, under the tree's own
+  top, so they read their own shadow. It made them a fifth darker, and banded where the plane cut through the shadow
+  map's depths: the streaks (main shows them; this branch does not).
+- **A fixed coverage cut (0.42)** drops every texel of a porous crown under it.
+- **The canopy's crowns were smooth domes** two to four times smoother than the speckled trees beside them (grain 4-10
+  against 15-19). Each tree turned to a blob where it handed over.
+
+Changes:
+- **Impostor bake:** from LOD2, with needles cut at the frame's texel size (`ForestImpostors.js`).
+- **Impostor draw:**
+  - A texel is drawn with the chance of its coverage (hashed alpha testing, Wyman and McGuire 2017). The hash is fixed
+    to the tree's reconstructed surface point, and two levels blend with the distribution kept uniform, so it holds
+    still and does not pop (`forestDraw.wgsl.js coverageCut`).
+  - The sun's shadow is read at that surface point, a little out along the normal.
+- **Crown sizes:** from the impostors' summed coverage seen from above, as they are now drawn.
+- **Leaf speckle for every canopy level:** cells fixed to the world, the impostors' texel or the pixel (whichever is
+  larger), a quarter of them looking into the dark inside, brightness 1 on average (`leafSpeckle`).
+- **Cost:**
+  - The ground's slope to the sun is made with the level (canopy slopes alpha), not read per vertex.
+  - The crown levels draw without blending: they are opaque, and blending cost 1.4 ms at 70 m.
+
+Results:
+
+| Step | Pine heath | Conifers | Birch-alder |
+| --- | --- | --- | --- |
+| LOD1 to LOD2 | +1.8 % | +4.7 % | +5.8 % |
+| LOD2 to impostor, before | -11.5 % | +3.4 % | +20.3 % |
+| LOD2 to impostor, now | -5.2 % | -0.7 % | +5.4 % |
+| Trees to L0, grain (trees / L0), before | 18 / 10 | 15 / 7 | 17 / 5 |
+| Trees to L0, grain, now | 18 / 14 | (not rerun) | 17 / 16 |
+| L1 to L2, brightness / grain, now | +0.8 / +4 % | (not rerun) | +1.3 / -0.2 % |
+| L2 to L3, brightness / grain, now | +2.0 / +6 % | (not rerun) | +2.6 / +4 % |
+| L3 to L4, now | within 0.1 / 1 % | (not rerun) | within 0.1 / 1.3 % |
+
+At 50° down the pine heath's L1 covers 0.42 against L2's 0.51; its brightness differs by 2 %.
+
+Still open:
+- **Pine heath impostors** cover 0.44 against the meshes' 0.52.
+- **Pine heath trees against L0** differ by about 8 % in brightness.
+- **Not seen in motion.** The flicker fix is checked level against level in still frames, not while flying.
+
+### Fifth pass: the band that boiled while moving, a sparser and more varied forest
+
+The user's sequence of five frames, 5-10 m apart, showed the forest changing in a band at mid distance.
+
+**The cause** was my first pass's hand-over from the last crown level (L2) to the first statistical one (L3): a
+screen-space dither decided each pixel.
+- Moving even a few metres slid the world under the pattern, so every pixel of a band hundreds of metres wide flipped
+  between the two levels.
+- Still frames could not show it. `.claude/tmp/ditherProbe.mjs` (not committed) found it: shifting the dither pattern
+  by a few pixels changed 2.6-5 % of the frame, all of it that band.
+- **Ruled out by a motion probe:** nothing changed while standing still after a 5 m step, and returning to the start
+  reproduced the first frame exactly. So it was neither streaming, nor rebuilds, nor history.
+
+**The fix:** L2 now hands over crown by crown, as the trees hand over to the crown levels.
+- A crown goes when the blend passes its rank, which is fixed to its tree.
+- L3 comes in by coverage only over the share of the ground the departed crowns leave.
+- Pixels depending on the screen dither: 0 % (was 2.6-5 %).
+
+**Density (the user: too dense and homogeneous for a game; sparser, varying inside, ragged and sparser toward the
+edges):**
+- **Stand cover ranges lowered** (`wizard_game/world/ecology.json`):
+
+| Stand | Was | Now |
+| --- | --- | --- |
+| Spruce | 0.6-0.9 | 0.4-0.68 |
+| Pine heath | 0.3-0.6 | 0.14-0.38 |
+| Mixed (boreal) | 0.5-0.85 | 0.3-0.6 |
+| Birch-alder | 0.38-0.7 | 0.22-0.48 |
+| Broadleaf | 0.7-0.95 | 0.45-0.72 |
+
+  The others are lowered alike; bogs and rainforest are as they were.
+- **Groves and glades inside a stand** (`forestField.wgsl.js forestCanopy`): noise at 75 and 210 m from 0.45 to 1.2 of
+  the stand's cover.
+- **Ragged edges that thin out:**
+  - The stand's outline is moved by noise at 55 and 160 m.
+  - The mask thins over a wide margin, 0.12 outward and 0.05 inward in noise units (was 0.035 both ways).
+  - The cover falls faster than the mask, so the margin is groups and single trees.
+- **Every representation takes this field** (trees, crown and statistical levels, the baked canopy, the realized cover
+  and the shade under it), so they stay one forest.
+- **Density is a live setting:**
+  - Settings panel, "Forest": sparse 0.5×, open 0.75×, as authored 1×, dense 1.3×.
+  - Any value from 0.05 to 2: `gameEngine.renderer.quadtreeTerrainRenderer.forest.setDensity(x)` (`ForestPass.js`,
+    `FOREST_DENSITY_TIERS`).
+  - It scales every stand's cover range for the trees (stand table), the canopy mesh (rebuilt at once), and through
+    `EcologyField.setCoverScale` the ecology's realized field (made again), the baked canopy and the shade under it.
+    The change shows within a few seconds.
+- **The statistical crowns' brightness** (`FOREST_STAT_CROWNS`) is now 0.72, re-matched for sparser stands, whose
+  ground shows more between the crowns.
+- **Band check after these:**
+  - As authored (pine heath, birch-alder): trees to L0 +5 / +9 %, L0 to L1 within 2.6 %, L2 to L3 +2.8 to +5.5 %, L3 to
+    L4 within 0.2 %.
+  - At 0.5× (`BAND_DENSITY=0.5`): within 5.8 %.
+
+### Sixth pass: the bubbling, a forest you can walk under, first person
+
+The user's review: the mid-distance flicker was as bad as ever, "bubbling" at the bottom of the screen; one tree was a
+ring from one place and a full crown 10-20 m away. Sparse density breaks down at the coarse levels. They want:
+- a nearly closed canopy with clearings rather than scattered trees;
+- an airy floor to walk and see through, crowns high on thick trunks, as in the GrassWorks forest;
+- the pine forest left as it is;
+- a first-person mode.
+
+**The bubbling** was mine, from the fourth pass.
+- The impostors' cut by chance was keyed on the reconstructed surface point. That point jumps whenever the view crosses
+  from one baked frame to the next, so moving reshuffled which texels were drawn.
+- The shadow lookup at that point flipped crown patches between lit and shaded the same way.
+- The LOD2 bake hollowed broadleaf crowns into rings seen from some frames.
+- **The probe** (`.claude/tmp/flipProbe.mjs`, not committed): the camera stepped 0.5 m along the user's path, and the
+  share of the lower screen changing between steps is counted.
+
+| Version | Lower screen changing per step |
+| --- | --- |
+| With the cut by chance | 7.8 % |
+| A fixed cut (main's) | 4.6 % |
+| Now | 3.2 % |
+| Trees off (parallax alone) | 1.4-1.8 % |
+
+**Impostor changes:**
+- A fixed cut, scaled up by mip level (coverage-preserving).
+- Baked from LOD1, whose leaf clusters are whole.
+- The shadow read at the billboard moved toward the sun by the crown's radius, with the crown's own shade from its
+  baked normal.
+- Albedo matched to LOD2: the step is now within 3.4 % (heath), 1.1 % and 0.2 %.
+
+**The forest's structure:**
+- **Trees are placed by the area their crowns hide as drawn** (the impostors' top view), not the radius their foliage
+  fills. A spruce's drawn crown is half again as wide as its fill radius, so a spruce wood had half as many trees again
+  as its cover needed.
+- **Forest-grown forms** (`species.js FOREST_GROWN`): mature and old trees of broadleaves and spruce shed their lower
+  branches.
+  - Crowns start at 0.42-0.52 of the height (oak 0.34), on trunks 1.15-1.25 times as stout.
+  - A spruce's second mature form keeps its branches low, so some spruces still branch to the ground.
+  - Pine is not touched.
+- **Trees in closed stands spread 1.25 times wider** (crown and trunk). The same roof comes from fewer, stouter stems.
+  The canopy mesh and the trunk obstacles take the same width.
+- **Under a closed canopy only a quarter of the saplings stay**; they stand in its gaps and at its edges.
+- **Closed stands keep a roof:**
+  - Cover 0.6-0.82: spruce 0.62-0.82, mixed and birch-alder about 0.6-0.8, oak woods 0.6-0.85.
+  - A ragged but defined edge, and clearings of tens of metres (about a tenth of the stand).
+- **Open stands thin out to groves and single trees** at their edges, as in the fifth pass.
+- **The pine heath keeps its density:** its cover is reset to 0.116-0.324, which gives the same trees per area under
+  the new crown measure.
+
+**First person:**
+- F in the game: walk the floor at 1.7 m eye height. WASD walks (1.6 m/s), Shift runs (4.5 m/s). Click the view to
+  capture the mouse and look; Esc releases it. F again returns to the free camera.
+- In `wizard_game/FirstPersonWalker.js`. The ground comes from the terrain's height function; the walker follows the
+  forest tour's teleports.
+- Checked in the game: 4.9 m in 3 s, eye 1.7 m over the ground.
+
+**Band check after these** (three woods):
+- Brightness: trees to L0 within 7.3 % (heath) and 3.3 % elsewhere; L0 to L1 within 2.8 %; L2 to L3 within 2.9 %; L3
+  to L4 within 0.2 %.
+- Grain: the canopy's leaf speckle is softened (`LEAF_SPECKLE` 0.6), since the fixed cut leaves the impostors smoother.
+  Trees to L0 is now within 2-23 %.
+
+**Open:**
+- Open stands (bogs, carrs, the heath's neighbours) still end in scattered single trees, which the coarse levels draw
+  less well than closed woods.
+- The flicker fix is checked in still frames 0.5 m apart, not in a real flight.
+- The forest-grown forms raise the crowns of broadleaves and spruce; low spruce branches stay on one mature form in two.
+
+### Cost
+
+- **Method:** whole GPU frame with the forest on, ms, interleaved with main twice. Pine site dir [-0.94617, 0.14510,
+  -0.28903].
+
+| Pose | main | Branch |
+| --- | --- | --- |
+| Floor | 17.2-17.8 | 16.8 |
+| 70 m | 19.5-20.5 | 22.4-23.4 |
+| 600 m | 8.8 | 9.5-9.7 |
+| 4 km | 7.2-7.6 | 8.3-8.4 |
+
+- **What costs:**
+  - The granular coarse forest (clump domes) from 600 m to 4 km.
+  - At 70 m, the impostors' cut by chance (0.9 ms; it reconstructs each pixel's point) and the canopy's crown levels.
+- **Ways tried to bring it down:**
+  - Separate pipelines for crown and statistical levels.
+  - No blending on the crown levels (1.4 ms at 70 m).
+  - Slope-to-sun made with the level (0.6 ms).
+  - Crown occupancy as one filtered sample.
+  - Dome shadows from the same cells.
+  - A narrower dome blend.
+- **Next if needed:**
+  - Bake the clumps into the statistical levels' textures at build time.
+  - Draw the impostors' cut by chance only past LOD2's reach, keeping the fixed cut where impostors are few pixels.
+
+### Open
+
+- **Pines from a few hundred metres** are near-bare skeletons (the needle brushes are thinner than the impostors'
+  texels). The canopy now matches them, so there is no step, but the pine forest itself looks thinner and more orange
+  than a real one.
+  - The fix belongs in the trees: needle pads as wider cards at LOD2 and in the impostor bake.
+- **Ecosystem boundaries:** the long straight lines between a lighter and a darker wood are boundaries in the climate
+  field (ecology debug view 3), not LOD.
+- **Realized-cover seams:** the ecology's realized cover still has tile seams (debug view 2), and the terrain's shade
+  under a stand reads it.
+- **The 17 km straight-down views** of the band check change the reference frame itself (coverage 1): read them as
+  noise.
+
 ## Still short of the reference
 
 - **Silhouettes:**

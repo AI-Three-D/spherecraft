@@ -393,17 +393,10 @@ fn main(in: In) -> @location(0) vec4<f32> {
     let eco = ecologyAtLayer(layer, in.uv.xy);
     if (frame.pad2 > 0.5) { return vec4<f32>(ecologyDebugColour(eco, u32(frame.pad2 + 0.5)), 1.0); }
     // The sun under the canopy: where the forest's cascades hold every tree (nearShadowCoverage), its own shadows with
-    // their sun flecks; elsewhere flecks of the canopy (canopyDapple). The sky by its cover. Past the individual crowns
-    // (about a kilometre), the canopy only inside the patches the forest's mesh and baked canopy draw (forestPatchRank):
-    // the field's area-average cover would shade the open gaps between them too.
-    var ecoLocal = eco;
-    if (eco.status != ECO_UNKNOWN && eco.cover > 0.001) {
-        let fpx = distance * 0.0018 / max(dot(vec3<f32>(toEye), up32), 0.05);
-        let rk = forestPatchRank(up32 * frame.planetRadius, fpx);
-        let sf = clamp(fpx / 1500.0, 0.03, 0.25);
-        let inPatch = smoothstep(rk - sf, rk + sf, fpExtent(eco.cover, up32 * frame.planetRadius, fpx) * 1.08);
-        ecoLocal.cover = mix(eco.cover, eco.cover * inPatch, smoothstep(900.0, 1800.0, distance));
-    }
+    // their sun flecks; elsewhere flecks of the canopy (canopyDapple). The sky by its cover. At every distance by the
+    // stand's own cover: the canopy mesh draws its crowns over that share of this ground and shows the rest between them,
+    // as the trees do near.
+    let ecoLocal = eco;
     let sunUpEco = dot(up32, frame.sunDir);
     let footprint = max(length(dpdx(in.rel)), length(dpdy(in.rel)));
     let dapple = canopyDappleBlur(canopyGap(ecoLocal), canopyCrownTransmission(ecoLocal, sunUpEco), up32, frame.planetRadius, frame.sunDir, footprint);
@@ -971,7 +964,7 @@ ${grassLook ? `
         let world = up32 * frame.planetRadius;
         let footprint = distance * 0.0018 / max(dot(vec3<f32>(toEye), up32), 0.05);
         color = h3(forestCanopyOver(vec3<f32>(color), eco, distance, vec3<f32>(toEye), up32, frame.sunDir, frame.sun, frame.ambient,
-            vec2<f32>(land), world, footprint, dot(tileNormal32, up32)));
+            vec2<f32>(land), world, footprint, tileNormal32));
     }` : ''}
     ${rain ? `
     if (wetness > 0.0) {

@@ -4,7 +4,7 @@
 // LOD0 is for the nearest trees (a few tens of metres), LOD1 to about 60 m, LOD2 to the impostors.
 import { BARK_STYLES, DensityGrid, KIND, MeshBuilder, bakeOcclusionGrid, makeRandom, perpendicular, rotate, v3 } from './treeMesh.js';
 import { growSkeleton } from './treeSkeleton.js';
-import { FORMS, SPECIES } from './species.js';
+import { FOREST_GROWN, FORMS, SPECIES } from './species.js';
 
 export const TREE_LODS = 3;
 const UP = [0, 1, 0];
@@ -284,7 +284,7 @@ function meshFoliage(mesh, sk, lod) {
 export function buildArchetype(key, variant = 0) {
     const species = SPECIES[key];
     if (!species) throw new Error(`Unknown species ${key}`);
-    const sk = growSkeleton(species, hashString(`${key}/${variant}`), FORMS[variant] ?? 'mature');
+    const sk = growSkeleton(species, hashString(`${key}/${variant}`), FORMS[variant] ?? 'mature', { variant, grown: FOREST_GROWN[key] ?? null });
     bakeOcclusion(sk);
     const lods = [];
     for (let lod = 0; lod < 3; lod++) {

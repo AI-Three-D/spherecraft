@@ -27,7 +27,7 @@
             { "species": "forest:grey-alder", "share": 0.6 },
             { "species": "forest:birch", "share": 0.4 }
           ],
-          "canopy": { "cover": [0.22, 0.45], "top": [9, 15], "crownLAI": [2, 3.5] },
+          "canopy": { "cover": [0.3, 0.5], "top": [9, 15], "crownLAI": [2, 3.5] },
           "deadfall": { "bark": ["birch", "bleached"] }
         }
       ],
@@ -92,7 +92,7 @@
             { "species": "forest:norway-spruce", "share": 0.85 },
             { "species": "forest:birch", "share": 0.15 }
           ],
-          "canopy": { "cover": [0.6, 0.9], "top": [16, 28], "crownLAI": [4, 7] }
+          "canopy": { "cover": [0.62, 0.82], "top": [16, 28], "crownLAI": [4, 7] }
         },
         {
           "id": "pine-heath",
@@ -100,7 +100,7 @@
           "trees": [
             { "species": "forest:scots-pine", "share": 1.0 }
           ],
-          "canopy": { "cover": [0.3, 0.6], "top": [14, 24], "crownLAI": [2, 4] }
+          "canopy": { "cover": [0.116, 0.324], "top": [14, 24], "crownLAI": [2, 4] }
         },
         {
           "id": "mixed",
@@ -111,7 +111,7 @@
             { "species": "forest:birch", "share": 0.3 },
             { "species": "forest:grey-alder", "share": 0.1 }
           ],
-          "canopy": { "cover": [0.5, 0.85], "top": [16, 26], "crownLAI": [3, 6] },
+          "canopy": { "cover": [0.6, 0.8], "top": [16, 26], "crownLAI": [3, 6] },
           "deadfall": { "bark": ["spruce", "pine", "birch"] }
         },
         {
@@ -122,7 +122,7 @@
             { "species": "forest:grey-alder", "share": 0.28 },
             { "species": "forest:norway-maple", "share": 0.07 }
           ],
-          "canopy": { "cover": [0.38, 0.7], "top": [15, 24], "crownLAI": [2.5, 4.5] },
+          "canopy": { "cover": [0.58, 0.78], "top": [15, 24], "crownLAI": [2.5, 4.5] },
           "deadfall": { "bark": ["birch", "bleached"] }
         },
         { "id": "clearing", "share": 0.08, "trees": [] }
@@ -171,7 +171,7 @@
             { "species": "forest:birch", "share": 0.08 },
             { "species": "forest:hazel", "share": 0.1 }
           ],
-          "canopy": { "cover": [0.5, 0.82], "top": [20, 28], "crownLAI": [3, 5] },
+          "canopy": { "cover": [0.65, 0.85], "top": [20, 28], "crownLAI": [3, 5] },
           "deadfall": { "bark": ["oak", "birch"] }
         },
         {
@@ -183,7 +183,7 @@
             { "species": "forest:grey-alder", "share": 0.08 },
             { "species": "forest:hazel", "share": 0.14 }
           ],
-          "canopy": { "cover": [0.42, 0.75], "top": [18, 26], "crownLAI": [2.5, 4.5] },
+          "canopy": { "cover": [0.6, 0.8], "top": [18, 26], "crownLAI": [2.5, 4.5] },
           "deadfall": { "bark": ["oak"] }
         },
         {
@@ -194,7 +194,7 @@
             { "species": "forest:birch", "share": 0.15 },
             { "species": "forest:hazel", "share": 0.15 }
           ],
-          "canopy": { "cover": [0.35, 0.62], "top": [13, 19], "crownLAI": [2.5, 4] },
+          "canopy": { "cover": [0.45, 0.65], "top": [13, 19], "crownLAI": [2.5, 4] },
           "deadfall": { "bark": ["birch", "bleached"] }
         },
         { "id": "glade", "share": 0.1, "trees": [] }
@@ -232,7 +232,7 @@
             { "species": "forest:beech", "share": 0.6 },
             { "species": "forest:oak", "share": 0.4 }
           ],
-          "canopy": { "cover": [0.7, 0.95], "top": [20, 32], "crownLAI": [4, 6] }
+          "canopy": { "cover": [0.68, 0.88], "top": [20, 32], "crownLAI": [4, 6] }
         },
         {
           "id": "mixed",
@@ -241,7 +241,7 @@
             { "species": "forest:oak", "share": 0.5 },
             { "species": "forest:scots-pine", "share": 0.5 }
           ],
-          "canopy": { "cover": [0.42, 0.72], "top": [18, 30], "crownLAI": [3, 5] },
+          "canopy": { "cover": [0.6, 0.8], "top": [18, 30], "crownLAI": [3, 5] },
           "deadfall": { "bark": ["oak", "pine"] }
         },
         { "id": "glade", "share": 0.1, "trees": [] }
@@ -290,7 +290,7 @@
           "trees": [
             { "species": "forest:palm", "share": 1.0 }
           ],
-          "canopy": { "cover": [0.5, 0.75], "top": [12, 22], "crownLAI": [2.5, 4] }
+          "canopy": { "cover": [0.45, 0.65], "top": [12, 22], "crownLAI": [2.5, 4] }
         },
         { "id": "gap", "share": 0.15, "trees": [] }
       ],

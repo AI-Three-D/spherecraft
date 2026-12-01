@@ -13,7 +13,7 @@ struct Bake { boxMin: vec4<f32>, boxSize: vec4<f32>, sphere: vec4<f32>, cell: ve
 @group(0) @binding(0) var<uniform> bake: Bake;
 struct Out {
     @builtin(position) clip: vec4<f32>, @location(0) n: vec3<f32>, @location(1) color: vec4<f32>, @location(2) params: vec4<f32>,
-    @location(3) uv: vec2<f32>, @location(4) height: f32, @location(5) depth: f32,
+    @location(3) uv: vec2<f32>, @location(4) height: f32, @location(5) depth: f32, @location(6) pix: f32,
 };
 @vertex fn vs(v: TreeVertexIn) -> Out {
     let local = bake.boxMin.xyz + v.position.xyz * bake.boxSize.xyz;
@@ -24,6 +24,8 @@ struct Out {
     o.depth = (R - dot(q, B.z)) / (2.0 * R);
     o.clip = vec4<f32>(dot(q, B.x) / R, dot(q, B.y) / R, o.depth, 1.0);
     o.n = v.normal.xyz; o.color = v.color; o.params = v.params; o.uv = vec2<f32>(v.uv.x, v.uv.y * 64.0); o.height = local.y;
+    // The size of a texel of the frame (m): needles are cut as the camera cuts them where impostors are drawn.
+    o.pix = 2.0 * R / ${IMPOSTOR_FRAME_PX}.0;
     return o;
 }
 struct Targets { @location(0) color: vec4<f32>, @location(1) shape: vec4<f32> };
@@ -36,8 +38,9 @@ struct Targets { @location(0) color: vec4<f32>, @location(1) shape: vec4<f32> };
         albedo = b.albedo; ao *= b.cavity;
     }
     if (kind == 2u) {
-        // The bake's frames are coarse: the needles' outline, their mean colour.
-        let nf = treeNeedleFace(albedo, i.uv, 0.02, i.params.w > 0.375);
+        // At the frame's texel size, as the camera draws them that far off: the needles' outline, their mean colour. (Cut at
+        // 2 cm, a pine's needle pads lost most of their cover and its impostor was an orange skeleton of limbs.)
+        let nf = treeNeedleFace(albedo, i.uv, i.pix, i.params.w > 0.375);
         if (nf.alpha < 0.5) { discard; }
         albedo = nf.albedo;
     }
@@ -65,12 +68,16 @@ fn main(@builtin(global_invocation_id) id: vec3<u32>) {
 export class ForestImpostors {
     constructor(device) { this.device = device; }
 
-    /** assets: uploadForestArchetypes' result. Bakes every archetype from its LOD0 mesh. */
+    /**
+     * assets: uploadForestArchetypes' result. Bakes every archetype from its LOD1 mesh: full leaf clusters (LOD2 merges a
+     * broadleaf's clusters into a few big shells, which seen from above baked as hollow rings), branches simplified as
+     * the LOD2 mesh before the impostor has them.
+     */
     async bake(assets) {
         const d = this.device, N = IMPOSTOR_GRID, S = IMPOSTOR_FRAME_PX, size = N * S;
         const layers = assets.archetypes.length;
         const usage = GPUTextureUsage.RENDER_ATTACHMENT | GPUTextureUsage.TEXTURE_BINDING | GPUTextureUsage.STORAGE_BINDING;
-        this.color = d.createTexture({ label: 'Forest impostor colour', size: [size, size, layers], format: 'rgba8unorm', mipLevelCount: IMPOSTOR_MIPS, usage });
+        this.color = d.createTexture({ label: 'Forest impostor colour', size: [size, size, layers], format: 'rgba8unorm', mipLevelCount: IMPOSTOR_MIPS, usage: usage | GPUTextureUsage.COPY_SRC });
         this.shape = d.createTexture({ label: 'Forest impostor shape', size: [size, size, layers], format: 'rgba8unorm', mipLevelCount: IMPOSTOR_MIPS, usage });
         this.colorView = this.color.createView({ dimension: '2d-array' });
         this.shapeView = this.shape.createView({ dimension: '2d-array' });
@@ -90,7 +97,7 @@ export class ForestImpostors {
         const frames = N * N;
         const uniform = d.createBuffer({ label: 'Forest impostor bake frames', size: frames * 256 * layers, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST });
         const data = new Float32Array(frames * 64 * layers);
-        const lod0 = assets.meshes.filter((_, i) => i % assets.lods === 0);
+        const lod0 = assets.meshes.filter((_, i) => i % assets.lods === Math.min(1, assets.lods - 1));
         lod0.forEach((mesh, a) => {
             const arch = assets.archetypes[a];
             for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) {
@@ -152,6 +159,40 @@ export class ForestImpostors {
         for (const t of [msaaColor, msaaShape, depth, uniform]) t.destroy();
         this.bytes = 2 * size * size * 4 * layers * 1.33;
         return this;
+    }
+
+    /**
+     * Each archetype seen from above as drawn, from the four frames about the zenith: { radii, colors }. radii: the disc
+     * (archetype metres) with the area of the texels the camera's cut keeps; colors: their mean albedo (linear). The trees as drawn (a pine's thin needles mostly lost to the cut, its orange limbs showing), not their
+     * triangles: what the canopy mesh's crowns stand for, in size and colour.
+     */
+    async topView(assets, cut) {
+        const d = this.device, N = IMPOSTOR_GRID, S = IMPOSTOR_FRAME_PX, layers = assets.archetypes.length;
+        const x0 = (N / 2 - 1) * S, side = 2 * S, bytesPerRow = side * 4;
+        const buffer = d.createBuffer({ label: 'Forest impostor cover', size: bytesPerRow * side * layers, usage: GPUBufferUsage.COPY_DST | GPUBufferUsage.MAP_READ });
+        const encoder = d.createCommandEncoder();
+        encoder.copyTextureToBuffer({ texture: this.color, mipLevel: 0, origin: { x: x0, y: x0, z: 0 } }, { buffer, bytesPerRow, rowsPerImage: side }, [side, side, layers]);
+        d.queue.submit([encoder.finish()]);
+        await buffer.mapAsync(GPUMapMode.READ);
+        const px = new Uint8Array(buffer.getMappedRange().slice(0));
+        buffer.destroy();
+        const limit = Math.round(cut * 255);
+        const radii = [], colors = [];
+        assets.archetypes.forEach((arch, a) => {
+            let n = 0;
+            const sum = [0, 0, 0];
+            for (let i = a * side * side * 4; i < (a + 1) * side * side * 4; i += 4) {
+                if (px[i + 3] < limit) continue;
+                n++;
+                // Colour premultiplied by coverage, sqrt-encoded.
+                for (let c = 0; c < 3; c++) { const v = px[i + c] / px[i + 3]; sum[c] += v * v; }
+            }
+            // Each frame spans the bounding sphere's diameter in S texels; four frames counted.
+            const texel = 2 * arch.sphere / S;
+            radii.push(Math.sqrt(n / 4 * texel * texel / Math.PI));
+            colors.push(n ? sum.map(x => x / n) : null);
+        });
+        return { radii, colors };
     }
 
     destroy() { this.color?.destroy(); this.shape?.destroy(); }

@@ -32,6 +32,20 @@ const isRange = r => Array.isArray(r) && r.length === 2 && r.every(Number.isFini
  * json: the game's ecology.json. forestSpecies: the forest system's species ids (a Set), or null to accept any.
  * Returns { ecosystems, stands, standById, errors, warnings, table: Float32Array (ECO_TABLE_VEC4S x 4) }.
  */
+/**
+ * The registry's table with every stand's canopy cover range scaled by k (the forest's density: 1 as authored), kept
+ * under 0.98. For EcologyField.setCoverScale; the compiled table itself is left as it was.
+ */
+export function scaleStandCovers(compiled, k) {
+    const table = compiled.table.slice();
+    compiled.stands.forEach((s, i) => {
+        const o = 4 + ECO_MAX_ECOSYSTEMS * 8 + i * 12;
+        table[o + 2] = Math.min(0.98, s.canopy.cover[0] * k);
+        table[o + 3] = Math.min(0.98, s.canopy.cover[1] * k);
+    });
+    return table;
+}
+
 export function compileEcologyRegistry(json, { forestSpecies = null } = {}) {
     const errors = [], warnings = [];
     const ecosystems = [], stands = [], standById = new Map();
