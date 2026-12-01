@@ -36,6 +36,52 @@ describe('forest', () => {
     it('declares a Hi-Z test other systems can bind', () => {
         valid(`${buildHiZWGSL({ frame: [0, 0], map: [0, 1] })}\n@compute @workgroup_size(1) fn main() { _ = hizOccluded(vec3<f32>(0.0, 0.0, -10.0), 1.0); }`);
     });
+    it('keeps the shadow cascades\' texels on the ground as the camera walks and the sun turns', () => {
+        const pass = new ForestPass({ config: {}, device: { queue: { writeBuffer() {} } } });
+        Object.assign(pass, { _shadowSize: 2048, _shadowFarSize: 2048, _shadowBuffer: {}, _shadowRects: [[0, 0, 0.5, 1], [0.5, 0, 0.5, 1]] });
+        const unit = a => { const l = Math.hypot(...a); return a.map(x => x / l); };
+        const R = 130000, up0 = unit([-0.94, 0.15, -0.29]);
+        // Across the sun: the old frame (from the camera's up) never snapped this way.
+        let sun = unit([0.2, 0.9, 0.4]);
+        const across = unit([up0[1] * sun[2] - up0[2] * sun[1], up0[2] * sun[0] - up0[0] * sun[2], up0[0] * sun[1] - up0[1] * sun[0]]);
+        const cam0 = up0.map(v => v * (R + 2));
+        const P = cam0.map((v, i) => v + across[i] * 7 + up0[i] * 0.5);
+        // P's place in a cascade's map, in texels (from the matrix the shaders get).
+        const texelOf = (m, cam, size) => {
+            const rel = P.map((v, i) => v - cam[i]);
+            const clip = [0, 1].map(r => m[r] * rel[0] + m[4 + r] * rel[1] + m[8 + r] * rel[2] + m[12 + r]);
+            // Map columns and rows (rows run down, against the light's up), as the shaders read them.
+            return [(clip[0] * 0.5 + 0.5) * size, (0.5 - clip[1] * 0.5) * size];
+        };
+        const fractionOff = v => Math.abs(v - Math.round(v));
+        // The foliage's hole cell at P (forestDraw.wgsl.js shadowHole): its map texel plus the cascade's grid offsets.
+        const holeOf = (at, grid) => [0, 1].map(c => Math.floor((((Math.floor(at[c]) + grid[c]) % (grid[3] * 256)) + grid[3] * 256) % (grid[3] * 256) / grid[3]));
+        let first = null, firstHole = null;
+        for (let k = 0; k < 40; k++) {
+            const cam = cam0.map((v, i) => v + across[i] * 0.013 * k);
+            const near = pass._cascades(cam, unit(cam), sun).near;
+            const at = texelOf(near.m, cam, 2048);
+            first ??= at;
+            firstHole ??= holeOf(at, near.grid);
+            // The camera moved; P stays on the same spot of a texel (the map moved by whole texels), in the same hole cell.
+            for (const c of [0, 1]) expect(fractionOff(at[c] - first[c])).toBeLessThan(2e-3);
+            expect(holeOf(at, near.grid)).toEqual(firstHole);
+        }
+        // Back where it started: the same texel of the world and the same hole, wherever the map now lies.
+        const back = pass._cascades(cam0, up0, sun).near, atBack = texelOf(back.m, cam0, 2048);
+        for (const c of [0, 1]) expect(fractionOff(atBack[c] - first[c])).toBeLessThan(2e-3);
+        expect(holeOf(atBack, back.grid)).toEqual(firstHole);
+        // A turning sun swings the grid about a point near the camera, not about the planet's centre: P (7 m off)
+        // moves a hair a frame, not a random part of a texel.
+        const cam = cam0.map((v, i) => v + across[i] * 0.52);
+        let last = texelOf(pass._cascades(cam, unit(cam), sun).near.m, cam, 2048);
+        for (let k = 0; k < 20; k++) {
+            sun = unit(sun.map((v, i) => v + across[i] * 1.75e-3));
+            const at = texelOf(pass._cascades(cam, unit(cam), sun).near.m, cam, 2048);
+            expect(Math.hypot(at[0] - last[0], at[1] - last[1])).toBeLessThan(0.5);
+            last = at;
+        }
+    });
     it('builds repeatable archetypes with three LODs of falling cost', () => {
         for (const key of ['palm', 'birch']) {
             const a = buildArchetype(key, 0), b = buildArchetype(key, 0);
