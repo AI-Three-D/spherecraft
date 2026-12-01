@@ -8,8 +8,8 @@
 import { SPECIES, SPECIES_BY_ID } from './trees/species.js';
 
 /**
- * Each stand's canopy colour seen from above (linear), from a compiled registry: its species' foliage by their shares,
- * the lighter young shoots that top their crowns included. [{ id, color }] for buildForestPatchWGSL.
+ * Each stand's canopy colour seen from above (linear), from a compiled registry: its species' (speciesSeenColor) by
+ * their shares. [{ id, color }] for buildForestPatchWGSL.
  */
 export function forestStandColors(compiled) {
     const out = [];
@@ -17,11 +17,11 @@ export function forestStandColors(compiled) {
         let total = 0;
         const sum = [0, 0, 0];
         for (const t of stand.trees ?? []) {
-            const s = SPECIES[SPECIES_BY_ID[t.species]];
+            const key = SPECIES_BY_ID[t.species], s = SPECIES[key];
             if (!s) continue;
             const w = Number.isFinite(t.share) ? Math.max(0, t.share) : 1;
-            const tip = s.params.tipColor ?? s.params.leafColor;
-            for (let j = 0; j < 3; j++) sum[j] += w * (s.params.leafColor[j] * 0.65 + tip[j] * 0.35);
+            const seen = speciesSeenColor(key);
+            for (let j = 0; j < 3; j++) sum[j] += w * seen[j];
             total += w;
         }
         if (total > 0 && Number.isInteger(stand.numericId)) out.push({ id: stand.numericId, color: sum.map(x => x / total) });
@@ -34,7 +34,13 @@ export function forestStandColors(compiled) {
  * place: a smooth surface has no crowns of their own to shade one another, so this stands for their shaded flanks and
  * the shade between them (matched with tools/perf/forest/bandMatch.mjs where the crown levels hand over).
  */
-export const FOREST_STAT_CROWNS = 0.6;
+/** A species' crowns seen from above (linear): its foliage and the lighter young shoots that top them. */
+export function speciesSeenColor(key) {
+    const p = SPECIES[key].params, tip = p.tipColor ?? p.leafColor;
+    return p.leafColor.map((c, j) => c * 0.65 + tip[j] * 0.35);
+}
+
+export const FOREST_STAT_CROWNS = 0.66;
 export const FOREST_CANOPY_NEAR = 38000;
 export const FOREST_CANOPY_FULL = 48000;
 

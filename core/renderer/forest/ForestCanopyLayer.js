@@ -16,12 +16,13 @@ import { ECOLOGY_LATTICE_WGSL } from '../../world/ecology/ecologyLattice.wgsl.js
 import { buildDrawnGroundWGSL } from '../../world/ecology/drawnGround.wgsl.js';
 import { buildEcologyReadWGSL } from '../../world/ecology/ecologyField.wgsl.js';
 import { buildForestFieldWGSL } from '../../world/forest/forestField.wgsl.js';
-import { AIR_FRAME_WGSL, AIR_READ_WGSL } from '../terrain/draw/TerrainAir.js';
+import { AIR_FRAME_WGSL, AIR_READ_WGSL, AIR_SUN_WGSL } from '../terrain/draw/TerrainAir.js';
+import { getAerialPerspectiveWGSL } from '../atmosphere/shaders/aerialPerspectiveCommon.js';
 import { buildForestTreeWGSL } from './forestPlace.wgsl.js';
 import { TREE_SHADE_WGSL } from './forestShading.wgsl.js';
 import { buildHiZWGSL } from './ForestHiZ.js';
 import { buildTerrainLightWGSL } from '../terrain/light/terrainLight.wgsl.js';
-import { FOREST_STAT_CROWNS, buildForestPatchWGSL, forestStandColors } from './forestCanopy.wgsl.js';
+import { FOREST_STAT_CROWNS, buildForestPatchWGSL, forestStandColors, speciesSeenColor } from './forestCanopy.wgsl.js';
 import { SPECIES, SPECIES_KEYS } from './trees/species.js';
 
 export const CANOPY_LEVELS = 8;
@@ -82,10 +83,7 @@ function buildBuildWGSL({ field, speciesAges, variants, standColors = [] }) {
     // darker and bluer than the trees beside them and the levels after them.)
     // Broad crowns (domes, ovoids, umbrellas) splat as smooth domes lit over their whole flank; the trees' leaf clusters
     // shade one another inside the crown: darker by CROWN_SHADE (measured at a birch-alder wood, bandMatch.mjs).
-    const colors = SPECIES_KEYS.map(k => {
-        const p = SPECIES[k].params, tip = p.tipColor ?? p.leafColor, shade = CROWN_SHADE[SPECIES[k].crownShape] ?? 1;
-        return p.leafColor.map((c, j) => (c * 0.65 + tip[j] * 0.35) * shade);
-    });
+    const colors = SPECIES_KEYS.map(k => speciesSeenColor(k).map(c => c * (CROWN_SHADE[SPECIES[k].crownShape] ?? 1)));
     return /* wgsl */`
 ${ECOLOGY_LATTICE_WGSL}
 ${buildForestFieldWGSL(field)}
@@ -107,7 +105,7 @@ struct BuildFrame { level: LevelFrame, range: vec4<u32>, misc: vec4<f32>, sun: v
 @group(0) @binding(15) var outShade: texture_storage_2d<rgba8unorm, write>;
 @group(0) @binding(16) var outSlope: texture_storage_2d<rgba8unorm, write>;
 const N: u32 = ${CANOPY_SIZE}u;
-const CROWN_REACH: f32 = 1.08;
+const CROWN_REACH: f32 = 1.0;
 const SHAPES = array<vec2<f32>, ${shapes.length}>(${shapes.map(([a, b]) => `vec2<f32>(${a}, ${b})`).join(', ')});
 const COLORS = array<vec3<f32>, ${colors.length}>(${colors.map(c => `vec3<f32>(${c.join(', ')})`).join(', ')});
 
@@ -145,11 +143,11 @@ fn splat(@builtin(global_invocation_id) id: vec3<u32>) {
         let uv = (vec2<f32>(t.c.patchCoord) + t.c.fraction) / f32(1u << patchLevel);
         let d = normalize(ecoFaceDirection(face, uv));
         let at = levelTexel(L, d);
-        let A0 = archetypes[t.archetype * 2u];
         let width = mix(0.85, 1.15, u01(ecoDraw(t.c.hash, 7u)));
-        // The crown's visible radius (as far as its leaves reach: matched to the trees seen from above and at a slant,
-        // tools/perf/forest/bandMatch.mjs).
-        let rc = max(A0.y * t.scale * width * CROWN_REACH, 0.6);
+        // The crown's radius: the disc with the area the tree hides from above as drawn (its impostor's frames about the
+        // zenith: ForestImpostors coverRadii), so a porous pine's crown is drawn as small as the ground it hides and a
+        // dense spruce's as wide, whatever the stand's density.
+        let rc = max(archetypes[t.archetype * 2u + 1u].w * t.scale * width * CROWN_REACH, 0.6);
         let r = rc / L.east.w;
         if (any(at < vec2<f32>(-r)) || any(at > vec2<f32>(f32(N) + r))) { continue; }
         let shape = SHAPES[min(t.species, ${shapes.length - 1}u)];
@@ -305,7 +303,10 @@ fn shade(@builtin(global_invocation_id) id: vec3<u32>) {
     // Coarse levels: the realized cover, so the fragment can cut the stand's outline below the texel (organic, not stepped).
     var cover = 0.0;
     if (build.misc.y < 0.5) { cover = bitcast<f32>(atomicLoad(&crowns[id.y * N + id.x])); }
-    textureStore(outShade, vec2<i32>(id.xy), vec4<f32>(lit, rank, saturate(cover), 1.0));
+    // Crown levels: whether a crown stands on this texel (alpha), so the fragment cuts crowns at their texels' bilinear
+    // occupancy with one filtered sample.
+    let occupied = select(1.0, select(0.0, 1.0, reliefAt(id.y * N + id.x) >= 0.5), build.misc.y > 0.5);
+    textureStore(outShade, vec2<i32>(id.xy), vec4<f32>(lit, rank, saturate(cover), occupied));
     // The surface's slope over the neighbouring texels (the drawn canopy's tops), and the highest crown about the texel
     // (fine levels; the fragment shader cuts what lies far under it): one texel for the fragment shader's normal.
     let c = vec2<i32>(id.xy);
@@ -356,16 +357,19 @@ struct LevelDraw { level: LevelFrame, span: vec4<f32>, finer: LevelFrame, grid: 
 @group(0) @binding(6) var shades: texture_2d_array<f32>;
 @group(0) @binding(8) var slopes: texture_2d_array<f32>;
 ${buildTerrainLightWGSL(0, 9, 10)}
+@group(0) @binding(11) var transmittanceLUT: texture_2d<f32>;
 @group(1) @binding(0) var<uniform> lvl: LevelDraw;
 @group(1) @binding(1) var<storage, read> blockList: array<u32>;
 ${AIR_READ_WGSL}
+${getAerialPerspectiveWGSL()}
+${AIR_SUN_WGSL.replaceAll('landSampler', 'clampSampler')}
 const N: i32 = ${CANOPY_SIZE};
 const BLOCK: u32 = ${BLOCK}u;
 const STEP: u32 = ${STEP}u;
 struct VOut {
     @builtin(position) clip: vec4<f32>, @location(0) rel: vec3<f32>, @location(1) texel: vec2<f32>,
     @location(2) up: vec3<f32>, @location(3) sun: f32, @location(4) canopyH: f32, @location(5) ground: f32,
-    @location(6) morph: f32, @location(7) groundSlope: vec2<f32>,
+    @location(6) morph: f32, @location(7) groundSlope: vec2<f32>, @location(8) airSun: vec3<f32>,
 };
 fn heightBilinear(layer: i32, tc: vec2<f32>) -> vec2<f32> {
     let p = tc - 0.5;
@@ -447,6 +451,9 @@ fn heightAt(t: vec2<i32>) -> vec2<f32> {
     let gE = heightAt(t + vec2<i32>(sx, 0)).x - heightAt(t - vec2<i32>(sx, 0)).x;
     let gN = heightAt(t + vec2<i32>(0, sx)).x - heightAt(t - vec2<i32>(0, sx)).x;
     o.groundSlope = vec2<f32>(gE, gN) / (2.0 * f32(sx) * L.east.w);
+    // The sun's light on the air before it, as the terrain's vertices carry it (TerrainAir sunOnPath): the same haze
+    // over the forest as over the ground beside it. (The scene's sun, a sixth of it, left far woods dark and unhazed.)
+    o.airSun = sunOnPath(canopy.camPlanet.xyz + o.rel, canopy.camPlanet.xyz, canopy.sunDir.xyz);
     return o;
 }
 fn dither(p: vec2<f32>) -> f32 { return fract(52.9829189 * fract(dot(p, vec2<f32>(0.06711056, 0.00583715)))); }
@@ -519,6 +526,13 @@ fn coverAt(tc: vec2<f32>, layer: i32) -> f32 {
     let d = textureLoad(shades, clamp(i0 + vec2<i32>(1, 1), vec2<i32>(0), m), layer, 0).b;
     return mix(mix(a, b, f.x), mix(c, d, f.x), f.y);
 }
+const OCCUPANCY_CUT = array<f32, 3>(0.5, 0.45, 0.38);
+fn crownOccupancy(tc: vec2<f32>, layer: i32) -> f32 {
+    return textureSampleLevel(shades, clampSampler, tc / f32(N), layer, 0.0).a;
+}
+// The crown levels and the statistical ones draw with their own pipelines (this constant): each compiles only its own
+// work, so neither carries the other's registers (as one shader, the canopy cost twice as much from 600 m).
+override STATISTICAL: bool = false;
 const BAND: f32 = 48.0;
 // The last crown level hands over to the first statistical one over a wider band, by dither (they draw the forest in
 // different ways, so one cannot morph onto the other): the last 160 texels of its square, the last 30 % of its reach.
@@ -533,6 +547,142 @@ const STAT_CROWNS: f32 = ${FOREST_STAT_CROWNS};
 // The crown pattern's value (0.75 of a 2.8 m value noise, 0.25 of a 9 m one) as its rank: the share of the ground under
 // that value, so cutting the pattern at a share leaves that share.
 fn crownPatternRank(v: f32) -> f32 { return smoothstep(0.18, 0.815, v); }
+fn grainHash(c: vec3<f32>, k: u32) -> vec2<f32> {
+    let q = vec3<u32>(vec3<i32>(c) + vec3<i32>(1 << 22));
+    let h = fpHashFast(q.x, q.y ^ (k * 0x2c1b3c6du), q.z);
+    return vec2<f32>(f32(h & 0xFFFFu), f32(h >> 16u)) / 65535.0;
+}
+// Crowns and the ground between them as the trees show them at this distance (x: the share of the pixel the crowns
+// hide, y: their brightness against the mean). While a crown spans a pixel or more: crowns as domes on a jittered grid
+// fixed to the planet (its cube face, so every level and every rebuild draws the same crowns), as many as leave "seen"
+// of the ground hidden, each lit on its sun side. Past that, world cells of one to two pixels, each with the share and
+// the light a count of the crowns in it gives: about the mean, spread by sqrt(share (1 - share)) over the crowns across
+// the cell, so the forest keeps its grain far off and smooths out only where a pixel holds hundreds of crowns (from
+// orbit). Levels blend, so neither crowns nor cells pop.
+// A dome stands for a clump of crowns as the crown levels show them where they hand over (crowns of neighbouring
+// trees merge in their 4 m texels): about 7 m across.
+const CROWN_R: f32 = 3.6;
+const CROWN_CELL: f32 = 6.5;    // the grid's spacing (m)
+const GRAIN_GAIN: f32 = 1.8;
+const CROWN_LIGHT: f32 = 0.55;  // the far cells' brightness spread (lit and shaded crowns), as the domes' near
+const CROWN_SHADOW: f32 = 0.7;  // how dark a crown's shadow on the ground between crowns is (the sky still lights it)
+// A planet-fixed plane about a direction: its cube face's (u, v) in metres at the face's middle, and the face's axes.
+struct FacePlane { p: vec2<f32>, ax: vec3<f32>, ay: vec3<f32>, face: u32 };
+fn facePlane(d: vec3<f32>, radius: f32) -> FacePlane {
+    let a = abs(d);
+    var f: FacePlane;
+    if (a.x >= a.y && a.x >= a.z) { f.ax = vec3<f32>(0.0, 1.0, 0.0); f.ay = vec3<f32>(0.0, 0.0, 1.0); f.face = select(1u, 0u, d.x > 0.0); f.p = d.yz / a.x; }
+    else if (a.y >= a.z) { f.ax = vec3<f32>(1.0, 0.0, 0.0); f.ay = vec3<f32>(0.0, 0.0, 1.0); f.face = select(3u, 2u, d.y > 0.0); f.p = d.xz / a.y; }
+    else { f.ax = vec3<f32>(1.0, 0.0, 0.0); f.ay = vec3<f32>(0.0, 1.0, 0.0); f.face = select(5u, 4u, d.z > 0.0); f.p = d.xy / a.z; }
+    f.p = f.p * radius;
+    return f;
+}
+// What a pixel of the crowns shows: the share the crowns hide, their brightness against the mean, the highest dome's
+// slope (along the face's axes), its occlusion, and the share of the ground between them in a crown's shadow.
+struct Crowns { cover: f32, bright: f32, slope: vec2<f32>, ao: f32, shade: f32 };
+fn crownDomes(F: FacePlane, seen: f32, sun: vec3<f32>, up: vec3<f32>, pixel: f32, top: f32) -> Crowns {
+    // Crowns a cell: as many as hide "seen" of the ground (discs of CROWN_R on CROWN_CELL, overlapping at random).
+    let disc = 3.14159 * CROWN_R * CROWN_R / (CROWN_CELL * CROWN_CELL);
+    let q = saturate(-log(max(1.0 - seen, 0.02)) / disc);
+    let sT = vec2<f32>(dot(sun, F.ax), dot(sun, F.ay));
+    let sU = max(dot(sun, up), 0.05);
+    // A crown's shadow on the ground: its disc moved away from the sun by its middle's height over the sun's slope.
+    let away = -sT / max(length(sT), 1e-4) * min(0.6 * top * length(sT) / sU, 0.9 * CROWN_CELL);
+    var c: Crowns;
+    c.cover = 0.0; c.bright = 0.0; c.slope = vec2<f32>(0.0); c.ao = 1.0; c.shade = 0.0;
+    var best = -1.0;
+    // The domes about the pixel (3 x 3 cells), and their shadows (cast at most about a cell, so the same cells hold the
+    // crowns whose shadows reach it).
+    let c0 = floor(F.p / CROWN_CELL);
+    for (var j = -1; j <= 1; j++) {
+        for (var i = -1; i <= 1; i++) {
+            let cell = c0 + vec2<f32>(f32(i), f32(j));
+            let h2 = grainHash(vec3<f32>(cell, f32(F.face) + 9.0), 5u);
+            if (h2.y >= q) { continue; }
+            let h = grainHash(vec3<f32>(cell, f32(F.face)), 3u);
+            let centre = (cell + 0.5 + (h - 0.5) * 0.7) * CROWN_CELL;
+            let r = CROWN_R * mix(0.75, 1.25, h2.x);
+            let edge = 0.5 * pixel / r;
+            c.shade = max(c.shade, 1.0 - smoothstep(1.0 - edge, 1.0 + edge, length(F.p - centre - away) / r));
+            let o = (F.p - centre) / r;
+            let d = length(o);
+            let inside = 1.0 - smoothstep(1.0 - edge, 1.0 + edge, d);
+            if (inside <= 0.0) { continue; }
+            // The highest dome here is the one seen.
+            let hgt = sqrt(max(1.0 - d * d, 0.0)) * r;
+            if (hgt > best) {
+                best = hgt;
+                c.slope = o / max(sqrt(max(1.0 - min(d, 0.97) * min(d, 0.97), 0.0)), 0.25) * 0.8;
+                // Darker to the rim, about its mean over the dome (0.78): domes and the cells past them alike bright.
+                c.ao = mix(0.35, 1.0, sqrt(max(1.0 - d * d, 0.0))) / 0.78;
+            }
+            c.cover = max(c.cover, inside);
+        }
+    }
+    c.shade = c.shade * (1.0 - c.cover);
+    return c;
+}
+// The forest's density at a pixel against its texel's: what the texels lost (the field's patterns finer than about
+// two texels: clumps, gaps, thinner and denser parts at 40-360 m) put back where the pixel resolves them. Nothing on the
+// first statistical level (its 8 m texels keep them, as the crown levels' trees do), more on every coarser one. A
+// factor about 1 on average.
+fn densityAt(wpos: vec3<f32>, texel: f32, pixel: f32) -> f32 {
+    var lg = 0.0; var v = 0.0;
+    let scales = array<f32, 3>(40.0, 120.0, 360.0);
+    let amps = array<f32, 3>(0.9, 0.7, 0.5);
+    for (var k = 0; k < 3; k++) {
+        let s = scales[k];
+        let w = (1.0 - smoothstep(2.0 * texel, 4.0 * texel, s)) * smoothstep(pixel, 3.0 * pixel, s);
+        if (w <= 0.0) { continue; }
+        let n = (fpNoiseFast(wpos / s, 0xD1u + u32(k) * 2u) - 0.5) * 2.0;
+        lg += w * amps[k] * n;
+        v += w * w * amps[k] * amps[k] * 0.12;
+    }
+    return exp(lg - 0.5 * v);
+}
+// The crowns' cover and light about their mean in a cell of the pixel's size. A count of crowns scattered at random
+// would spread by sqrt(c (1 - c)) over the crowns across the cell; woods grow in clumps and gaps at every scale, so the
+// spread falls more slowly (the square root of that): grain to far off, smooth only from orbit.
+fn grainOctave(wpos: vec3<f32>, cover: f32, size: f32, k: u32) -> vec2<f32> {
+    let h = grainHash(floor(wpos / size), k);
+    let h2 = grainHash(floor(wpos / size) + 0.5, k ^ 7u);
+    // Unit variance from two uniforms (a triangle distribution).
+    let z = (h.x + h.y - 1.0) * 2.449;
+    let zb = (h2.x + h2.y - 1.0) * 2.449;
+    let crowns = sqrt(CROWN_CELL / size);
+    return vec2<f32>(z * sqrt(cover * (1.0 - cover)) * crowns * GRAIN_GAIN, zb * CROWN_LIGHT * 0.5 * crowns * sqrt(cover));
+}
+// cover: the crowns' share of the ground here (density put back); slantK: how many times the ground's share hides at
+// this view's slant (crowns with sides: the gaps' share is (1 - cover)^slantK).
+fn crownGrain(wpos: vec3<f32>, cover: f32, slantK: f32, pixel: f32, sun: vec3<f32>, top: f32) -> Crowns {
+    let up = normalize(wpos);
+    let u = log2(max(pixel, 1e-3) / CROWN_CELL);
+    let seen = 1.0 - pow(1.0 - min(cover, 0.98), slantK);
+    // Crowns while a crown spans more than about a pixel and a half; cells of one to two pixels past that, the next
+    // octave blended in (the blend's loss of spread made up).
+    // (At a grazing view the clumps overlap on screen: cells there.)
+    let toCells = max(smoothstep(-0.6, 0.2, u), smoothstep(3.5, 5.0, (slantK - 1.0) / CROWN_SIDE));
+    var c: Crowns;
+    c.cover = seen; c.bright = 1.0; c.slope = vec2<f32>(0.0); c.ao = 1.0; c.shade = 0.0;
+    if (toCells < 1.0) { c = crownDomes(facePlane(up, length(wpos)), seen, sun, up, pixel, top); c.bright = 1.0; }
+    if (toCells > 0.0) {
+        let uu = max(u + 1.0, 0.0);
+        let o = floor(uu);
+        let w = fract(uu);
+        let a = grainOctave(wpos, cover, CROWN_CELL * exp2(o), u32(o));
+        let b = grainOctave(wpos, cover, CROWN_CELL * exp2(o + 1.0), u32(o) + 1u);
+        let far = mix(a, b, w) / sqrt(w * w + (1.0 - w) * (1.0 - w));
+        // The cell's cover varies before the slant hides its ground: a sparse cell still shows ground at a slant.
+        let cellSeen = 1.0 - pow(1.0 - saturate(cover + far.x), slantK);
+        c.cover = mix(c.cover, cellSeen, toCells);
+        c.bright = mix(c.bright, max(1.0 + far.y, 0.2), toCells);
+        c.slope = c.slope * (1.0 - toCells);
+        c.ao = mix(c.ao, 1.0, toCells);
+        // The crowns' shadows between them on average: about their own share of the open ground.
+        c.shade = mix(c.shade, cellSeen, toCells);
+    }
+    return c;
+}
 // How far into a level's hand-over band a point is (0 inside, 1 at its square's edge or its reach).
 fn levelBlend(L: LevelFrame, t: vec2<f32>, dist: f32, end: f32) -> f32 {
     let edge = max(abs(t.x - f32(N) * 0.5), abs(t.y - f32(N) * 0.5));
@@ -574,11 +724,16 @@ fn levelBlend(L: LevelFrame, t: vec2<f32>, dist: f32, end: f32) -> f32 {
     let t = vec2<i32>(i.texel);
     // A stand's edge: where the interpolated canopy falls under a metre and a half (crown outlines, not a wall).
     if (i.canopyH < 1.5) { discard; }
+    // Crown levels: only where crowns were splatted (the texels' occupancy, bilinear, cut at a half). The surface between
+    // a crown's texels and its gap's slopes over a whole quad; without this its slopes widened every crown by about
+    // half a quad, and sparse stands (small crowns, wide gaps) drew half as much again as their trees hide.
+    // (Cut lower on coarser texels: a crown a texel wide is a bilinear tent, whose area at a cut of 0.38 is the texel's.)
+    if (!STATISTICAL && crownOccupancy(i.texel, i32(lvl.level.rel.w)) < OCCUPANCY_CUT[min(u32(lvl.level.rel.w), 2u)]) { discard; }
     // The texel's slope and the highest crown about it (made with the level: canopy slopes).
     let sl = textureLoad(slopes, clamp(t, vec2<i32>(0), vec2<i32>(N - 1)), i32(L.rel.w), 0);
     // Fine levels (single crowns): no wall under a crown's base down to the ground (a heightfield cannot overhang; a
     // trunk is under a pixel this far off): fragments far under the crowns about them are cut.
-    if (lvl.level.rel.w < ${CANOPY_SPLAT_LEVELS}.0 && i.canopyH < 0.55 * sl.b * 64.0) { discard; }
+    if (!STATISTICAL && i.canopyH < 0.55 * sl.b * 64.0) { discard; }
     let toEye = -i.rel / dist;
     // The ground's normal under the canopy, and the canopy's own relief over it (its slope less the ground's): the
     // crowns' shading is about level ground, the ground's slope to the sun scales their sunlight (below).
@@ -600,7 +755,7 @@ fn levelBlend(L: LevelFrame, t: vec2<f32>, dist: f32, end: f32) -> f32 {
     // Crowns and leaf clumps finer than the level's texels, as relief in the light (crownRelief): octaves dropped as
     // the pixel's footprint passes them; the finest levels have their crowns as geometry and take the clumps only.
     let footprint = dist * canopy.misc.x / max(abs(dot(toEye, i.up)), 0.2);
-    let relief = crownRelief(canopy.camPlanet.xyz + i.rel, L.east.xyz, L.north.xyz, footprint, L.rel.w < ${CANOPY_SPLAT_LEVELS}.0);
+    let relief = crownRelief(canopy.camPlanet.xyz + i.rel, L.east.xyz, L.north.xyz, footprint, !STATISTICAL);
     n = normalize(n - (L.east.xyz * relief.x + L.north.xyz * relief.y));
     // Statistical levels (no crowns of their own) draw the trees' statistics: the stand's crowns over the share of the
     // ground their cover hides, the ground between them seen through (blended: the terrain under them is drawn), so
@@ -608,27 +763,29 @@ fn levelBlend(L: LevelFrame, t: vec2<f32>, dist: f32, end: f32) -> f32 {
     // crown-scale pattern cut at that share (ragged crown outlines at the stand's edge); past that, the share itself.
     var gaps = 1.0;
     var alpha = 1.0;
-    if (L.rel.w >= ${CANOPY_SPLAT_LEVELS}.0) {
-        let cov = coverAt(i.texel, i32(L.rel.w));
+    var crowns: Crowns;
+    crowns.shade = 0.0;
+    if (STATISTICAL) {
+        let wpos = canopy.camPlanet.xyz + i.rel;
+        let pixel = dist * canopy.misc.x;
+        let cov = saturate(coverAt(i.texel, i32(L.rel.w)) * densityAt(wpos, L.east.w, pixel));
         // Seen at a slant, crowns hide more of the ground between them.
         let mu = clamp(dot(toEye, i.up), 0.05, 1.0);
         let slant = min(sqrt(1.0 - mu * mu) / mu, 8.0);
-        let seen = 1.0 - pow(1.0 - min(cov, 0.98), 1.0 + CROWN_SIDE * slant);
-        alpha = seen;
-        let kc = 1.0 - smoothstep(2.0, 7.0, footprint);
-        if (kc > 0.0) {
-            let wpos = canopy.camPlanet.xyz + i.rel;
-            let rankC = crownPatternRank(fpNoiseFast(wpos / 2.8, 0xC7u) * 0.75 + fpNoiseFast(wpos / 9.0, 0xC9u) * 0.25);
-            alpha = mix(seen, smoothstep(rankC - 0.06, rankC + 0.06, seen), kc);
-            // A crown's rim (the pattern near the cut) in the shade of its neighbours.
-            gaps = mix(1.0, mix(0.7, 1.0, smoothstep(0.0, 0.25, seen - rankC)), kc);
-        }
-        if (alpha < 0.02) { discard; }
+        crowns = crownGrain(wpos, cov, 1.0 + CROWN_SIDE * slant, pixel, canopy.sunDir.xyz, max(i.canopyH, 2.0));
+        alpha = crowns.cover;
+        gaps = crowns.bright * crowns.ao;
+        if (alpha + crowns.shade < 0.02) { discard; }
+        // The domes' slopes into the normal (the face's axes laid on the ground here).
+        let F = facePlane(normalize(wpos), 1.0);
+        let ax = normalize(F.ax - i.up * dot(F.ax, i.up));
+        let ay = normalize(F.ay - i.up * dot(F.ay, i.up));
+        n = normalize(n - ax * crowns.slope.x - ay * crowns.slope.y);
     }
     // A canopy reflects less than its leaves (the shade inside crowns), deepened by the texel's occlusion.
     // CANOPY_TINT: the trees' branches, bark and yellowed leaves that show among their crowns (measured against the
     // trees drawn alone over the same ground: tools/perf/forest/bench.mjs FOREST_COMPARE).
-    let albedo = look.rgb * look.rgb * 0.8 * mix(0.6, 1.0, look.a) * relief.z * gaps * CANOPY_TINT * select(1.0, STAT_CROWNS, L.rel.w >= ${CANOPY_SPLAT_LEVELS}.0);
+    let albedo = look.rgb * look.rgb * 0.8 * mix(0.6, 1.0, look.a) * relief.z * gaps * CANOPY_TINT * select(1.0, STAT_CROWNS, STATISTICAL);
     var Li: TreeLightIn;
     Li.sunDir = canopy.sunDir.xyz; Li.sun = canopy.sun.rgb; Li.ambient = canopy.ambient.rgb; Li.up = i.up;
     // The land's light (TerrainLightMap: sun over the hills, open sky), as the terrain under the canopy and the trees
@@ -653,7 +810,13 @@ fn levelBlend(L: LevelFrame, t: vec2<f32>, dist: f32, end: f32) -> f32 {
         color = mix(color, shade, under);
     }
     let altitude = length(canopy.camPlanet.xyz + i.rel) - canopy.camPlanet.w;
-    return vec4<f32>(throughAir(color, altitude, dist, toEye, canopy.sunDir.xyz, canopy.sun.rgb), alpha);
+    // The ground between crowns in their shadow: drawn as the air alone over it, so the ground there is darkened under
+    // its own haze (the terrain's colour is behind: blending keeps its share).
+    let shadowA = crowns.shade * CROWN_SHADOW * (1.0 - alpha);
+    let crownC = throughAir(color, altitude, dist, toEye, canopy.sunDir.xyz, i.airSun);
+    let airOnly = throughAir(vec3<f32>(0.0), altitude, dist, toEye, canopy.sunDir.xyz, i.airSun);
+    let total = alpha + shadowA;
+    return vec4<f32>((crownC * alpha + airOnly * shadowA) / max(total, 1e-4), total);
 }
 `;
 }
@@ -781,7 +944,8 @@ export class ForestCanopyLayer {
         // Each level its own build uniforms: two levels built in one frame must not overwrite each other's before the
         // commands run (queue writes land before the frame's commands).
         for (const L of this.levels) L.buildFrames = Array.from({ length: 8 }, () => d.createBuffer({ label: `Canopy build frame ${L.k}`, size: 256, usage: U.UNIFORM | U.COPY_DST }));
-        const code = buildBuildWGSL({ field: this.forest.fieldConfig, speciesAges: this.speciesAges, variants: this.variants, standColors: forestStandColors(this.ecology.compiled) });
+        const code = buildBuildWGSL({ field: this.forest.fieldConfig, speciesAges: this.speciesAges, variants: this.variants,
+            standColors: forestStandColors(this.ecology.compiled) });
         const module = d.createShaderModule({ label: 'Canopy build', code });
         const drawModule = d.createShaderModule({ label: 'Canopy draw', code: buildDrawWGSL(this.forest.fieldConfig.seed ?? 0, forestStandColors(this.ecology.compiled)) });
         const errors = (await Promise.all([module, drawModule].map(m => m.getCompilationInfo()))).flatMap(i => i.messages.filter(m => m.type === 'error'));
@@ -800,9 +964,9 @@ export class ForestCanopyLayer {
         [this._base, this._splat, this._resolve, this._shade] = await Promise.all(['base', 'splat', 'resolve', 'shade'].map(entryPoint =>
             d.createComputePipelineAsync({ label: `Canopy ${entryPoint}`, layout: buildLayout, compute: { module, entryPoint } })));
         this._drawLayout = d.createBindGroupLayout({ label: 'Canopy draw', entries: [
-            b(0, V | F, uniform), b(1, V | F, array('unfilterable-float')), b(2, F, array('float')), b(3, F, uniform), b(4, F, array('float')),
-            b(5, F, { sampler: { type: 'filtering' } }), b(6, V | F, array('float')), b(7, V, array('unfilterable-float')), b(8, F, array('float')),
-            b(9, F, uniform), b(10, F, array('float'))] });
+            b(0, V | F, uniform), b(1, V | F, array('unfilterable-float')), b(2, F, array('float')), b(3, V | F, uniform), b(4, F, array('float')),
+            b(5, V | F, { sampler: { type: 'filtering' } }), b(6, V | F, array('float')), b(7, V, array('unfilterable-float')), b(8, F, array('float')),
+            b(9, F, uniform), b(10, F, array('float')), b(11, V, { texture: { sampleType: 'float' } })] });
         this._levelLayout = d.createBindGroupLayout({ label: 'Canopy level', entries: [b(0, V | F, uniform), b(1, V, ro)] });
         this._groundLayout = d.createBindGroupLayout({ label: 'Canopy ground now', entries: [
             b(0, C, uniform), b(1, C, ro), b(2, C, ro), b(3, C, array('unfilterable-float')), b(4, C, uniform),
@@ -822,12 +986,14 @@ export class ForestCanopyLayer {
         if (cErr.length) throw new Error(cErr.map(m => `${m.lineNum}:${m.linePos} ${m.message}`).join('\n'));
         this._cullPipeline = await d.createComputePipelineAsync({ label: 'Canopy cull',
             layout: d.createPipelineLayout({ bindGroupLayouts: [this._cullLayout0, this._cullLayout1] }), compute: { module: cullModule, entryPoint: 'cull' } });
-        this._pipeline = await d.createRenderPipelineAsync({ label: 'Canopy mesh',
+        // The crown levels' pipeline and the statistical levels' (blended: they show the ground between their crowns).
+        const meshPipeline = (label, statistical) => d.createRenderPipelineAsync({ label,
             layout: d.createPipelineLayout({ bindGroupLayouts: [this._drawLayout, this._levelLayout] }),
-            // Blended: the statistical levels show the ground between their crowns (the crown levels write alpha 1).
-            vertex: { module: drawModule, entryPoint: 'vs' }, fragment: { module: drawModule, entryPoint: 'fs', targets: [{ format: this.format, blend: CANOPY_BLEND }] },
+            vertex: { module: drawModule, entryPoint: 'vs' },
+            fragment: { module: drawModule, entryPoint: 'fs', constants: { STATISTICAL: statistical ? 1 : 0 }, targets: [{ format: this.format, blend: CANOPY_BLEND }] },
             primitive: { topology: 'triangle-list', cullMode: 'none' },
             depthStencil: { format: 'depth24plus', depthWriteEnabled: true, depthCompare: 'less' } });
+        [this._pipeline, this._statPipeline] = await Promise.all([meshPipeline('Canopy crowns', false), meshPipeline('Canopy statistics', true)]);
         // One block's indices (shared by every block and level).
         const idx = new Uint32Array(BLOCK * BLOCK * 6);
         let o = 0;
@@ -1108,22 +1274,26 @@ export class ForestCanopyLayer {
             }
             pass.end();
         }
-        const land = this.forest.landLight?.resources;
-        if (!this._drawGroup && this.air?.frame && this.air?.view && land?.frame && land?.map) {
+        const land = this.forest.landLight?.resources, lut = this.air?._lutView;
+        if (this._drawLut !== lut) this._drawGroup = null;
+        if (!this._drawGroup && this.air?.frame && this.air?.view && land?.frame && land?.map && lut) {
+            this._drawLut = lut;
             this._drawGroup = this.device.createBindGroup({ layout: this._drawLayout, entries: [
                 { buffer: this._frameBuffer }, this._heightsView, this._looksView, { buffer: this.air.frame }, this.air.view, this._sampler, this._shadesView,
-                this._groundNowView, this._slopesView, { buffer: land.frame }, land.map,
+                this._groundNowView, this._slopesView, { buffer: land.frame }, land.map, lut,
             ].map((resource, binding) => ({ binding, resource })) });
         }
     }
 
     draw(pass) {
         if (!this.ready || !this._drawGroup) return;
-        pass.setPipeline(this._pipeline);
         pass.setBindGroup(0, this._drawGroup);
         pass.setIndexBuffer(this._indices, 'uint32');
+        let current = null;
         for (const L of this.levels) {
             if (!L.visible) continue;
+            const pipeline = L.k < CANOPY_SPLAT_LEVELS ? this._pipeline : this._statPipeline;
+            if (pipeline !== current) { pass.setPipeline(pipeline); current = pipeline; }
             pass.setBindGroup(1, L.group);
             pass.drawIndexedIndirect(L.args, 0);
         }

@@ -36,7 +36,7 @@ struct ForestFrame {
     camPlanet: vec4<f32>,    // the camera from the planet's centre (m), radius
     sunDir: vec4<f32>, sun: vec4<f32>, ambient: vec4<f32>,
     lod: vec4<f32>,          // radians a pixel spans, projected-radius pixels for LOD0, LOD1, LOD2 (less: impostor)
-    bands: vec4<f32>,        // trees' reach (m), where they start to dither into the canopy mesh (m), unused, meshes' farthest (m)
+    bands: vec4<f32>,        // trees' reach (m), where they start to dither into the canopy mesh (m), air's sun over the scene's, meshes' farthest (m)
     misc: vec4<f32>,         // sea level (m), density scale, time (s), wind strength
     counts: vec4<u32>,       // archetypes, variants, tree capacity, bucket count
 };
@@ -332,8 +332,11 @@ fn place(@builtin(global_invocation_id) id: vec3<u32>) {
         if (mainBucket != NO_BUCKET) {
             let altitude = length(forest.camPlanet.xyz + center) - forest.camPlanet.w;
             let toEye = -center / max(distC, 1e-3);
-            scattered = throughAir(vec3<f32>(0.0), altitude, distC, toEye, forest.sunDir.xyz, forest.sun.rgb);
-            through = throughAir(vec3<f32>(1.0), altitude, distC, toEye, forest.sunDir.xyz, forest.sun.rgb) - scattered;
+            // The sun's light on the air as the terrain's haze takes it (TerrainAir sunOnPath: the atmosphere's sun, not
+            // the scene's): the scene's sun times bands.z.
+            let airSun = forest.sun.rgb * forest.bands.z;
+            scattered = throughAir(vec3<f32>(0.0), altitude, distC, toEye, forest.sunDir.xyz, airSun);
+            through = throughAir(vec3<f32>(1.0), altitude, distC, toEye, forest.sunDir.xyz, airSun) - scattered;
         }
         let yaw = u01(ecoDraw(c.hash, 9u)) * 6.2831853;
         var t: Tree;

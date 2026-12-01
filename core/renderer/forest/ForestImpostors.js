@@ -70,7 +70,7 @@ export class ForestImpostors {
         const d = this.device, N = IMPOSTOR_GRID, S = IMPOSTOR_FRAME_PX, size = N * S;
         const layers = assets.archetypes.length;
         const usage = GPUTextureUsage.RENDER_ATTACHMENT | GPUTextureUsage.TEXTURE_BINDING | GPUTextureUsage.STORAGE_BINDING;
-        this.color = d.createTexture({ label: 'Forest impostor colour', size: [size, size, layers], format: 'rgba8unorm', mipLevelCount: IMPOSTOR_MIPS, usage });
+        this.color = d.createTexture({ label: 'Forest impostor colour', size: [size, size, layers], format: 'rgba8unorm', mipLevelCount: IMPOSTOR_MIPS, usage: usage | GPUTextureUsage.COPY_SRC });
         this.shape = d.createTexture({ label: 'Forest impostor shape', size: [size, size, layers], format: 'rgba8unorm', mipLevelCount: IMPOSTOR_MIPS, usage });
         this.colorView = this.color.createView({ dimension: '2d-array' });
         this.shapeView = this.shape.createView({ dimension: '2d-array' });
@@ -152,6 +152,41 @@ export class ForestImpostors {
         for (const t of [msaaColor, msaaShape, depth, uniform]) t.destroy();
         this.bytes = 2 * size * size * 4 * layers * 1.33;
         return this;
+    }
+
+    /**
+     * Each archetype seen from above as drawn, from the four frames about the zenith: { radii, colors }. radii: the disc
+     * (archetype metres) with the area of the texels whose coverage passes the camera's cut; colors: their mean albedo
+     * (linear). The trees as drawn (a pine's thin needles mostly lost to the cut, its orange limbs showing), not their
+     * triangles: what the canopy mesh's crowns stand for, in size and colour.
+     */
+    async topView(assets, cut) {
+        const d = this.device, N = IMPOSTOR_GRID, S = IMPOSTOR_FRAME_PX, layers = assets.archetypes.length;
+        const x0 = (N / 2 - 1) * S, side = 2 * S, bytesPerRow = side * 4;
+        const buffer = d.createBuffer({ label: 'Forest impostor cover', size: bytesPerRow * side * layers, usage: GPUBufferUsage.COPY_DST | GPUBufferUsage.MAP_READ });
+        const encoder = d.createCommandEncoder();
+        encoder.copyTextureToBuffer({ texture: this.color, mipLevel: 0, origin: { x: x0, y: x0, z: 0 } }, { buffer, bytesPerRow, rowsPerImage: side }, [side, side, layers]);
+        d.queue.submit([encoder.finish()]);
+        await buffer.mapAsync(GPUMapMode.READ);
+        const px = new Uint8Array(buffer.getMappedRange().slice(0));
+        buffer.destroy();
+        const limit = Math.round(cut * 255);
+        const radii = [], colors = [];
+        assets.archetypes.forEach((arch, a) => {
+            let n = 0;
+            const sum = [0, 0, 0];
+            for (let i = a * side * side * 4; i < (a + 1) * side * side * 4; i += 4) {
+                if (px[i + 3] < limit) continue;
+                n++;
+                // Colour premultiplied by coverage, sqrt-encoded.
+                for (let c = 0; c < 3; c++) { const v = px[i + c] / px[i + 3]; sum[c] += v * v; }
+            }
+            // Each frame spans the bounding sphere's diameter in S texels; four frames counted.
+            const texel = 2 * arch.sphere / S;
+            radii.push(Math.sqrt(n / 4 * texel * texel / Math.PI));
+            colors.push(n ? sum.map(x => x / n) : null);
+        });
+        return { radii, colors };
     }
 
     destroy() { this.color?.destroy(); this.shape?.destroy(); }

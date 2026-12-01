@@ -14,8 +14,8 @@ import { PNG } from 'pngjs';
 
 const out = process.argv[2];
 const url = new URL('/wizard_game/standalone.html?forest=1', process.env.FOREST_REVIEW_URL ?? 'http://127.0.0.1:8780');
-// Boreal woods near the forest tour's first place (HUD positions over them).
-const sites = JSON.parse(process.env.BAND_SITES ?? '[[-130930,-20814,18786],[-133162,17511,-38121]]');
+// Boreal woods near the forest tour's first place (HUD positions over them): conifers, birch-alder, a sparse pine heath.
+const sites = JSON.parse(process.env.BAND_SITES ?? '[[-130930,-20814,18786],[-133162,17511,-38121],[-125876.5,19610.6,-38667.4]]');
 const levels = (process.env.BAND_LEVELS ?? '-1,0,1,2,3,4,5').split(',').map(Number);
 const SIZE = 900, FOV = 60, PITCH = 50;
 if (out) await mkdir(out, { recursive: true });
@@ -92,12 +92,20 @@ try {
     });
     const shot = async () => decode(await page.screenshot({ type: 'png' }));
     const lum = c => 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2];
+    // Grain: how far a pixel's luminance stands from its 3 x 3 neighbourhood's, on average (the forest's texture at the
+    // pixel scale: crowns against the ground between them, lit sides against shaded ones).
+    const grainOf = (img, y, x) => {
+        const L = (yy, xx) => { const i = (yy * img.width + xx) * 4; return 0.2126 * img.data[i] + 0.7152 * img.data[i + 1] + 0.0722 * img.data[i + 2]; };
+        let s = 0;
+        for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) s += L(y + dy, x + dx);
+        return Math.abs(L(y, x) - s / 9);
+    };
     // Coverage and mean colours over the rows `rows` (a predicate on the row).
     const compare = (A, B, O, rows) => {
-        const acc = { n: 0, a: [0, 0, 0], b: [0, 0, 0], o: [0, 0, 0], ca: 0, cb: 0, fa: [0, 0, 0], fb: [0, 0, 0] };
-        for (let y = 0; y < O.height; y++) {
+        const acc = { n: 0, a: [0, 0, 0], b: [0, 0, 0], o: [0, 0, 0], ca: 0, cb: 0, fa: [0, 0, 0], fb: [0, 0, 0], ga: 0, gb: 0, gn: 0 };
+        for (let y = 1; y < O.height - 1; y++) {
             if (!rows(y)) continue;
-            for (let x = 0; x < O.width; x++) {
+            for (let x = 1; x < O.width - 1; x++) {
                 const i = (y * O.width + x) * 4;
                 const inA = Math.max(...[0, 1, 2].map(c => Math.abs(A.data[i + c] - O.data[i + c]))) > 8;
                 const inB = Math.max(...[0, 1, 2].map(c => Math.abs(B.data[i + c] - O.data[i + c]))) > 8;
@@ -108,6 +116,7 @@ try {
                     if (inB) acc.fb[c] += B.data[i + c];
                 }
                 acc.ca += inA; acc.cb += inB;
+                if (inA || inB) { acc.ga += grainOf(A, y, x); acc.gb += grainOf(B, y, x); acc.gn++; }
             }
         }
         const mean = (s, n) => s.map(x => +(x / Math.max(n, 1)).toFixed(1));
@@ -116,6 +125,9 @@ try {
             rows: acc.n / O.width, coverage: [+(acc.ca / acc.n).toFixed(3), +(acc.cb / acc.n).toFixed(3)],
             mean: [a, b], ground: mean(acc.o, acc.n), meanDiff: +((lum(a) - lum(b)) / Math.max(lum(b), 1) * 100).toFixed(1),
             forest: [fa, fb], forestDiff: +((lum(fa) - lum(fb)) / Math.max(lum(fb), 1) * 100).toFixed(1),
+            // Over the pixels where either draws forest.
+            grain: [+(acc.ga / Math.max(acc.gn, 1)).toFixed(2), +(acc.gb / Math.max(acc.gn, 1)).toFixed(2)],
+            grainDiff: +((acc.ga - acc.gb) / Math.max(acc.gb, 1e-6) * 100).toFixed(1),
         };
     };
     const report = [];
@@ -164,6 +176,7 @@ try {
     // Coverage only between opaque representations (the trees, the crown levels): a statistical level blends its crowns
     // over the ground, so its faint pixels count as forest too; there the mean colour is the measure.
     const worst = report.reduce((m, r) => Math.max(m, Math.abs(r.meanDiff), r.level + 1 < 3 ? 100 * Math.abs(r.coverage[0] - r.coverage[1]) : 0), 0);
-    console.log(`worst: ${worst.toFixed(1)} % (mean luminance, or coverage points between opaque levels)`);
+    const grainWorst = report.reduce((m, r) => Math.max(m, Math.abs(r.grainDiff)), 0);
+    console.log(`worst: ${worst.toFixed(1)} % (mean luminance, or coverage points between opaque levels); grain ${grainWorst.toFixed(1)} %`);
     if (out) await writeFile(path.join(out, 'report.json'), JSON.stringify(report, null, 1));
 } finally { await browser.close(); }

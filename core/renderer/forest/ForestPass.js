@@ -82,6 +82,15 @@ export class ForestPass {
         const list = await buildForestArchetypes({ keys: SPECIES_KEYS, variants: VARIANTS });
         this.assets = uploadForestArchetypes(d, list);
         this.impostors = await new ForestImpostors(d).bake(this.assets);
+        // Each archetype seen from above as drawn (its impostor's frames about the zenith, through the camera's cut): the
+        // canopy mesh's crowns take that size, so its crown levels hide as much ground as the trees.
+        // (Its colour too, ForestPass.topColors, is not used: a pine as drawn from a few hundred metres is mostly orange
+        // limbs, its needles thinner than the impostors' texels, and pine woods turned brown far off. Until the trees'
+        // far forms keep their needles, the canopy keeps its species' foliage colour.)
+        const top = await this.impostors.topView(this.assets, this.config.impostorAlpha);
+        top.radii.forEach((r, a) => { if (r > 0) d.queue.writeBuffer(this.assets.archetypeTable, (a * 8 + 7) * 4, new Float32Array([r])); });
+        this.coverRadii = top.radii;
+        this.topColors = top.colors;
         this.archetypeCount = list.length;
         this.bucketCount = A_BUCKETS * this.archetypeCount;
         if (this.bucketCount > FOREST_ENCLOSURE_BASE) throw new Error('too many forest buckets');
@@ -421,7 +430,9 @@ export class ForestPass {
         f.set([...camRel, R], 64);
         f.set([...sun, 0], 68); f.set([...sunColor, 0], 72); f.set([...ambient, 0], 76);
         f.set([pixelAngle, ...c.lodPixels], 80);
-        f.set([c.reach, c.fadeStart, 0, c.geometryEnd], 84);
+        // The haze's sun: the atmosphere's (the terrain's sunOnPath: transmittance times its intensity) against the scene's.
+        const airScale = (u.atmosphereSunIntensity?.value ?? si) / Math.max(si, 1e-3);
+        f.set([c.reach, c.fadeStart, airScale, c.geometryEnd], 84);
         f.set([seaLevel ?? -1e9, c.density, this._time, this._wind.speed ?? 0], 88);
         this._frameU.set([this.archetypeCount, VARIANTS, c.treeCapacity, this.bucketCount], 92);
         this.device.queue.writeBuffer(this._frameBuffer, 0, f);
