@@ -35,7 +35,7 @@ fn main(@builtin(workgroup_id) wg: vec3<u32>, @builtin(local_invocation_index) t
         let cell = vec2<u32>(job.z * n + ci % n, job.w * n + ci / n);
         let tree = forestTreeAt(job.y, cell, i & 1u, patchLevel, trunkFrame.params.y, trunkFrame.params.x);
         if (!tree.ok) { continue; }
-        let trunk = archetypes[tree.archetype * 2u + 1u].x * tree.scale * 1.3;
+        let trunk = archetypes[tree.archetype * 2u + 1u].x * tree.scale * tree.width * 1.3;
         let inCell = (vec2<f32>(tree.c.patchCoord - origin) + tree.c.fraction) / f32(1u << s);
         obstacleAppend(job.x, obstacleRecord(tree.c.id.x, inCell, trunk, tree.height, ${OBSTACLE_KINDS.TRUNK}u, 0u, ${OBSTACLE_PRIORITY.TREES}u));
     }

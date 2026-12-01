@@ -69,9 +69,9 @@ export class ForestImpostors {
     constructor(device) { this.device = device; }
 
     /**
-     * assets: uploadForestArchetypes' result. Bakes every archetype from its LOD2 mesh: an impostor takes over from that
-     * mesh, so it shows what that mesh shows (baked from LOD0, a broadleaf's leaf clusters and a pine's pads differed
-     * from the LOD2 mesh beside it, and each tree changed look as it crossed to its impostor).
+     * assets: uploadForestArchetypes' result. Bakes every archetype from its LOD1 mesh: full leaf clusters (LOD2 merges a
+     * broadleaf's clusters into a few big shells, which seen from above baked as hollow rings), branches simplified as
+     * the LOD2 mesh before the impostor has them.
      */
     async bake(assets) {
         const d = this.device, N = IMPOSTOR_GRID, S = IMPOSTOR_FRAME_PX, size = N * S;
@@ -97,7 +97,7 @@ export class ForestImpostors {
         const frames = N * N;
         const uniform = d.createBuffer({ label: 'Forest impostor bake frames', size: frames * 256 * layers, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST });
         const data = new Float32Array(frames * 64 * layers);
-        const lod0 = assets.meshes.filter((_, i) => i % assets.lods === Math.min(2, assets.lods - 1));
+        const lod0 = assets.meshes.filter((_, i) => i % assets.lods === Math.min(1, assets.lods - 1));
         lod0.forEach((mesh, a) => {
             const arch = assets.archetypes[a];
             for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) {
@@ -163,11 +163,10 @@ export class ForestImpostors {
 
     /**
      * Each archetype seen from above as drawn, from the four frames about the zenith: { radii, colors }. radii: the disc
-     * (archetype metres) with the area the camera's impostors hide (the coverage summed: they are cut by chance);
-     * colors: their mean albedo (linear). The trees as drawn (a pine's thin needles mostly lost to the cut, its orange limbs showing), not their
+     * (archetype metres) with the area of the texels the camera's cut keeps; colors: their mean albedo (linear). The trees as drawn (a pine's thin needles mostly lost to the cut, its orange limbs showing), not their
      * triangles: what the canopy mesh's crowns stand for, in size and colour.
      */
-    async topView(assets) {
+    async topView(assets, cut) {
         const d = this.device, N = IMPOSTOR_GRID, S = IMPOSTOR_FRAME_PX, layers = assets.archetypes.length;
         const x0 = (N / 2 - 1) * S, side = 2 * S, bytesPerRow = side * 4;
         const buffer = d.createBuffer({ label: 'Forest impostor cover', size: bytesPerRow * side * layers, usage: GPUBufferUsage.COPY_DST | GPUBufferUsage.MAP_READ });
@@ -177,18 +176,16 @@ export class ForestImpostors {
         await buffer.mapAsync(GPUMapMode.READ);
         const px = new Uint8Array(buffer.getMappedRange().slice(0));
         buffer.destroy();
-        // The camera's cut draws a texel with the chance of its coverage (forestDraw.wgsl.js coverageCut): the area
-        // hidden is the coverage summed.
+        const limit = Math.round(cut * 255);
         const radii = [], colors = [];
         assets.archetypes.forEach((arch, a) => {
             let n = 0;
             const sum = [0, 0, 0];
             for (let i = a * side * side * 4; i < (a + 1) * side * side * 4; i += 4) {
-                const alpha = px[i + 3] / 255;
-                if (alpha < 0.02) continue;
-                n += alpha;
+                if (px[i + 3] < limit) continue;
+                n++;
                 // Colour premultiplied by coverage, sqrt-encoded.
-                for (let c = 0; c < 3; c++) { const v = px[i + c] / px[i + 3]; sum[c] += v * v * alpha; }
+                for (let c = 0; c < 3; c++) { const v = px[i + c] / px[i + 3]; sum[c] += v * v; }
             }
             // Each frame spans the bounding sphere's diameter in S texels; four frames counted.
             const texel = 2 * arch.sphere / S;

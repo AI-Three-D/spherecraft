@@ -754,6 +754,75 @@ edges):**
     L4 within 0.2 %.
   - At 0.5× (`BAND_DENSITY=0.5`): within 5.8 %.
 
+### Sixth pass: the bubbling, a forest you can walk under, first person
+
+The user's review: the mid-distance flicker was as bad as ever, "bubbling" at the bottom of the screen; one tree was a
+ring from one place and a full crown 10-20 m away. Sparse density breaks down at the coarse levels. They want:
+- a nearly closed canopy with clearings rather than scattered trees;
+- an airy floor to walk and see through, crowns high on thick trunks, as in the GrassWorks forest;
+- the pine forest left as it is;
+- a first-person mode.
+
+**The bubbling** was mine, from the fourth pass.
+- The impostors' cut by chance was keyed on the reconstructed surface point. That point jumps whenever the view crosses
+  from one baked frame to the next, so moving reshuffled which texels were drawn.
+- The shadow lookup at that point flipped crown patches between lit and shaded the same way.
+- The LOD2 bake hollowed broadleaf crowns into rings seen from some frames.
+- **The probe** (`.claude/tmp/flipProbe.mjs`, not committed): the camera stepped 0.5 m along the user's path, and the
+  share of the lower screen changing between steps is counted.
+
+| Version | Lower screen changing per step |
+| --- | --- |
+| With the cut by chance | 7.8 % |
+| A fixed cut (main's) | 4.6 % |
+| Now | 3.2 % |
+| Trees off (parallax alone) | 1.4-1.8 % |
+
+**Impostor changes:**
+- A fixed cut, scaled up by mip level (coverage-preserving).
+- Baked from LOD1, whose leaf clusters are whole.
+- The shadow read at the billboard moved toward the sun by the crown's radius, with the crown's own shade from its
+  baked normal.
+- Albedo matched to LOD2: the step is now within 3.4 % (heath), 1.1 % and 0.2 %.
+
+**The forest's structure:**
+- **Trees are placed by the area their crowns hide as drawn** (the impostors' top view), not the radius their foliage
+  fills. A spruce's drawn crown is half again as wide as its fill radius, so a spruce wood had half as many trees again
+  as its cover needed.
+- **Forest-grown forms** (`species.js FOREST_GROWN`): mature and old trees of broadleaves and spruce shed their lower
+  branches.
+  - Crowns start at 0.42-0.52 of the height (oak 0.34), on trunks 1.15-1.25 times as stout.
+  - A spruce's second mature form keeps its branches low, so some spruces still branch to the ground.
+  - Pine is not touched.
+- **Trees in closed stands spread 1.25 times wider** (crown and trunk). The same roof comes from fewer, stouter stems.
+  The canopy mesh and the trunk obstacles take the same width.
+- **Under a closed canopy only a quarter of the saplings stay**; they stand in its gaps and at its edges.
+- **Closed stands keep a roof:**
+  - Cover 0.6-0.82: spruce 0.62-0.82, mixed and birch-alder about 0.6-0.8, oak woods 0.6-0.85.
+  - A ragged but defined edge, and clearings of tens of metres (about a tenth of the stand).
+- **Open stands thin out to groves and single trees** at their edges, as in the fifth pass.
+- **The pine heath keeps its density:** its cover is reset to 0.116-0.324, which gives the same trees per area under
+  the new crown measure.
+
+**First person:**
+- F in the game: walk the floor at 1.7 m eye height. WASD walks (1.6 m/s), Shift runs (4.5 m/s). Click the view to
+  capture the mouse and look; Esc releases it. F again returns to the free camera.
+- In `wizard_game/FirstPersonWalker.js`. The ground comes from the terrain's height function; the walker follows the
+  forest tour's teleports.
+- Checked in the game: 4.9 m in 3 s, eye 1.7 m over the ground.
+
+**Band check after these** (three woods):
+- Brightness: trees to L0 within 7.3 % (heath) and 3.3 % elsewhere; L0 to L1 within 2.8 %; L2 to L3 within 2.9 %; L3
+  to L4 within 0.2 %.
+- Grain: the canopy's leaf speckle is softened (`LEAF_SPECKLE` 0.6), since the fixed cut leaves the impostors smoother.
+  Trees to L0 is now within 2-23 %.
+
+**Open:**
+- Open stands (bogs, carrs, the heath's neighbours) still end in scattered single trees, which the coarse levels draw
+  less well than closed woods.
+- The flicker fix is checked in still frames 0.5 m apart, not in a real flight.
+- The forest-grown forms raise the crowns of broadleaves and spruce; low spruce branches stay on one mature form in two.
+
 ### Cost
 
 - **Method:** whole GPU frame with the forest on, ms, interleaved with main twice. Pine site dir [-0.94617, 0.14510,

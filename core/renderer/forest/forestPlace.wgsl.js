@@ -68,6 +68,10 @@ const AGES = array<vec3<f32>, ${speciesAges.length}>(${speciesAges.map(a => `vec
 // Per species: 1 for a shrub (hazel): sized by itself, not by the stand's canopy top, and denser by its own crown.
 const SHRUB = array<u32, ${speciesShrubs().length}>(${speciesShrubs().map(x => `${x}u`).join(', ')});
 const FORM_YOUNG: u32 = 2u;
+// The widest spread of a tree in a closed stand (forestTreeAt), and the stand's mean over its trees (mature trees, the
+// cover's makers, spread; young ones do not).
+const FOREST_SPREAD: f32 = 1.25;
+fn forestSpreadMean(cover: f32) -> f32 { return mix(1.0, FOREST_SPREAD, smoothstep(0.45, 0.8, cover)); }
 const FORM_OLD: u32 = 3u;
 const FORM_SNAG: u32 = 4u;
 const FOREST_STAND_ROWS: u32 = ${FOREST_STAND_ROWS}u;
@@ -119,7 +123,7 @@ fn ecologyAtPatchDepth(face: u32, p: vec2<u32>, f: vec2<f32>, maxDepth: u32) -> 
 }
 // Tiles four levels above the deepest (32 m texels at the game's planet): stands are hundreds of metres across.
 const FOREST_ECO_UP: u32 = 4u;
-struct ForestTree { ok: bool, c: ForestCandidate, archetype: u32, species: u32, scale: f32, height: f32, under: bool, cover: f32, eco: EcologySample, form: u32 };
+struct ForestTree { ok: bool, c: ForestCandidate, archetype: u32, species: u32, scale: f32, height: f32, under: bool, cover: f32, eco: EcologySample, form: u32, width: f32 };
 fn forestTreeAt(face: u32, cell: vec2<u32>, k: u32, patchLevel: u32, radius: f32, density: f32) -> ForestTree {
     var t: ForestTree;
     t.ok = false;
@@ -156,20 +160,30 @@ fn forestTreeAt(face: u32, cell: vec2<u32>, k: u32, patchLevel: u32, radius: f32
         else if (sv < 0.35 * stunted) { form = FORM_YOUNG; heightFactor = mix(0.55, 1.05, hu); stuntedTree = true; }
     }
     let shrub = SHRUB[min(species, ${speciesShrubs().length - 1}u)] == 1u;
+    // Under a closed canopy few saplings make it: young trees stand mostly in its gaps and at its edges, and the floor
+    // under the roof stays open (they come on top of the canopy's density, which is left as it is).
+    if (form == FORM_YOUNG && !stuntedTree && !shrub && u01(ecoDraw(c.hash, 19u)) >= mix(1.0, 0.25, smoothstep(0.45, 0.8, canopy.x))) { return t; }
     let under = (form == FORM_YOUNG && !stuntedTree) || form == FORM_SNAG || shrub;
     let archetype = species * VARIANTS + form;
     let A0 = archetypes[archetype * 2u];
     // A shrub stands its own height (its form's), under the canopy; a tree's is a share of the stand's top.
     let height = select(canopy.y * heightFactor, A0.x * mix(0.8, 1.2, hu), shrub);
     // Boolean-model density realizing the cover with the mature crowns: lambda = -ln(1 - cover) / crown area; young
-    // trees and snags come on top of it. (A shrub by its own crown, a little widened: a thicket, not a carpet.)
+    // trees and snags come on top of it. The crown is the area the mature tree hides seen from above as drawn (its
+    // impostor's: ForestPass topView), so the trees hide the cover with as few stems as their crowns allow. (With the
+    // radius the foliage fills, half that area for a spruce, and half as many trees again, a spruce wood stood a stem
+    // every three square metres.) A shrub by its own crown, a little widened: a thicket, not a carpet.
     let M0 = archetypes[species * VARIANTS * 2u];
-    let crown = select(M0.y * canopy.y / M0.x, M0.y * 1.4, shrub);
+    // A tree grown in a closed stand spreads wider (crown and trunk alike, the draw's width): the stand's roof from fewer,
+    // stouter stems, the floor between them open.
+    let spread = select(mix(1.0, FOREST_SPREAD, smoothstep(0.45, 0.8, canopy.x)), 1.0, shrub || form == FORM_YOUNG);
+    let crown = select(archetypes[species * VARIANTS * 2u + 1u].w * canopy.y / M0.x * forestSpreadMean(canopy.x), M0.y * 1.4, shrub);
     let lambda = -log(1.0 - min(canopy.x, 0.97)) / (3.14159 * crown * crown) / (1.0 - ages.x - ages.z) * density;
     let area = forestCellArea(cell, 2u, patchLevel, radius);
     if (u01(ecoDraw(c.hash, 5u)) >= lambda * area / 2.0) { return t; }
     t.ok = true; t.archetype = archetype; t.species = species; t.height = height; t.scale = height / A0.x; t.under = under; t.cover = canopy.x;
     t.form = form;
+    t.width = mix(0.85, 1.15, u01(ecoDraw(c.hash, 7u))) * spread;
     return t;
 }
 `;
@@ -281,7 +295,7 @@ fn place(@builtin(global_invocation_id) id: vec3<u32>) {
                 atomicAdd(&counters.buckets[ENCLOSURE_BASE + ring * 8u + sector], 1u);
             }
         }
-        let width = mix(0.85, 1.15, u01(ecoDraw(c.hash, 7u)));
+        let width = tree.width;
         let A1 = archetypes[archetype * 2u + 1u];
         let radius = A0.w * scale * max(width, 1.0);
         let center = place.rel + up * (A0.z * scale);

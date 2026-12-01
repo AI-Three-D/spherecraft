@@ -175,6 +175,22 @@ export const SPECIES = Object.freeze({
 export const SPECIES_BY_ID = Object.freeze(Object.fromEntries(Object.entries(SPECIES).map(([key, s]) => [s.id, key])));
 export const SPECIES_KEYS = Object.freeze(Object.keys(SPECIES));
 /**
+ * Forest-grown forms (treeSkeleton.js growSkeleton): trees grown in a closed stand shed their lower branches, so the
+ * crown starts high on a clear, stouter bole and the floor beneath is open to walk and see through. Per species: the
+ * crown's base (share of the height) and the trunk's radius factor for its mature and old forms, and which mature
+ * variants take it (a spruce's second keeps its branches low: some spruces branch to the ground). Pine is not listed:
+ * its crown is high already.
+ */
+export const FOREST_GROWN = Object.freeze({
+    spruce: { crownBase: 0.46, trunk: 1.2, variants: [0] },
+    birch: { crownBase: 0.52, trunk: 1.25, variants: [0, 1] },
+    alder: { crownBase: 0.46, trunk: 1.25, variants: [0, 1] },
+    maple: { crownBase: 0.42, trunk: 1.2, variants: [0, 1] },
+    beech: { crownBase: 0.46, trunk: 1.2, variants: [0, 1] },
+    oak: { crownBase: 0.34, trunk: 1.15, variants: [0, 1] },
+    lime: { crownBase: 0.42, trunk: 1.2, variants: [0, 1] },
+});
+/**
  * Archetypes per species, by form: two mature trees, a young one (sapling to pole: branches low, a narrow crown), an old
  * one (a thick, crooked trunk, a wide crown of heavy limbs) and a dead snag (a broken trunk, stubs, no foliage).
  */
