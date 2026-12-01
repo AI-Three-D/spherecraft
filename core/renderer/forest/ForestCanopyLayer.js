@@ -1,12 +1,17 @@
 // The forest as one mesh past its individual trees: a clipmap of the canopy over the ground (levels of 1, 2, 4 ... 128 m
 // texels about the camera, to about 50 km), drawn as a displaced, terrain-following grid. A level draws where the finer
 // one has no data (outside its square, or past where its texel is under a pixel), so a level that has not re-centred
-// yet never leaves a hole: the coarser one covers it. Levels by distance so a texel stays about one to two pixels: the finest levels carry every tree's crown (splatted from the same forestTreeAt the trees are placed
-// by, so a crown stands where its tree stood), the coarse ones the realized canopy (cover, top) of the ecology field.
+// yet never leaves a hole: the coarser one covers it. Levels by distance so a texel stays about one to two pixels: the
+// finest levels carry every tree's crown (splatted from the same forestTreeAt the trees are placed by, so a crown stands
+// where its tree stood), the coarse ones the trees' statistics (their field's cover and top, their stand picked as they
+// pick it): crowns over the cover's share of the ground, the ground between them blended through. Every level is lit
+// as the trees and the terrain are (the land light, the ground's slope to the sun), so levels and the trees agree where
+// one hands over to the next (tools/perf/forest/bandMatch.mjs measures it).
 // It dithers in where the individual trees dither out (ForestPass reach) and out where the terrain's baked canopy takes
 // over (forestCanopy.wgsl.js), and writes depth, so it hides the ground and what stands behind it (Hi-Z).
 //
-// A level is rebuilt when the camera has gone a quarter of its half span from its anchor, or as the ecology fills in.
+// A level is rebuilt when the camera has gone a quarter of its half span from its anchor (it moves by whole quads), or
+// in place as the ecology fills in or the sun turns.
 import { ECOLOGY_LATTICE_WGSL } from '../../world/ecology/ecologyLattice.wgsl.js';
 import { buildDrawnGroundWGSL } from '../../world/ecology/drawnGround.wgsl.js';
 import { buildEcologyReadWGSL } from '../../world/ecology/ecologyField.wgsl.js';
@@ -15,7 +20,8 @@ import { AIR_FRAME_WGSL, AIR_READ_WGSL } from '../terrain/draw/TerrainAir.js';
 import { buildForestTreeWGSL } from './forestPlace.wgsl.js';
 import { TREE_SHADE_WGSL } from './forestShading.wgsl.js';
 import { buildHiZWGSL } from './ForestHiZ.js';
-import { buildForestPatchWGSL, forestStandColors } from './forestCanopy.wgsl.js';
+import { buildTerrainLightWGSL } from '../terrain/light/terrainLight.wgsl.js';
+import { FOREST_STAT_CROWNS, buildForestPatchWGSL, forestStandColors } from './forestCanopy.wgsl.js';
 import { SPECIES, SPECIES_KEYS } from './trees/species.js';
 
 export const CANOPY_LEVELS = 8;
@@ -44,9 +50,11 @@ const BLOCKS = CANOPY_SIZE / (BLOCK * STEP);
 /** Texels a quad side by level: crowns need every other texel; the smooth patches of coarse levels, every fourth. */
 const levelStep = k => (k < CANOPY_SPLAT_LEVELS ? 2 : 4);
 const FRAME_FLOATS = 64;
+const CANOPY_BLEND = { color: { srcFactor: 'src-alpha', dstFactor: 'one-minus-src-alpha', operation: 'add' }, alpha: { srcFactor: 'zero', dstFactor: 'one', operation: 'add' } };
 
 // Crown profile by species shape: (depth of the crown as a share of the tree's height, exponent of the profile).
 const SHAPES = { cone: [0.75, 1.0], pine: [0.3, 2.0], ovoid: [0.45, 2.0], dome: [0.32, 2.0], umbrella: [0.18, 3.0], palm: [0.12, 2.0] };
+const CROWN_SHADE = { ovoid: 0.88, dome: 0.88, umbrella: 0.88 };
 
 const COMMON = /* wgsl */`
 struct LevelFrame {
@@ -69,7 +77,15 @@ fn texelXZ(L: LevelFrame, t: vec2<f32>) -> vec2<f32> { return (t - L.north.w * 0
 
 function buildBuildWGSL({ field, speciesAges, variants, standColors = [] }) {
     const shapes = SPECIES_KEYS.map(k => SHAPES[SPECIES[k].crownShape] ?? SHAPES.dome);
-    const colors = SPECIES_KEYS.map(k => SPECIES[k].params.leafColor);
+    // Each species' crown seen from above: its foliage and the lighter young shoots that top it, as the statistical
+    // levels and the baked canopy take a stand's (forestStandColors). (The bare foliage colour made the crown levels
+    // darker and bluer than the trees beside them and the levels after them.)
+    // Broad crowns (domes, ovoids, umbrellas) splat as smooth domes lit over their whole flank; the trees' leaf clusters
+    // shade one another inside the crown: darker by CROWN_SHADE (measured at a birch-alder wood, bandMatch.mjs).
+    const colors = SPECIES_KEYS.map(k => {
+        const p = SPECIES[k].params, tip = p.tipColor ?? p.leafColor, shade = CROWN_SHADE[SPECIES[k].crownShape] ?? 1;
+        return p.leafColor.map((c, j) => (c * 0.65 + tip[j] * 0.35) * shade);
+    });
     return /* wgsl */`
 ${ECOLOGY_LATTICE_WGSL}
 ${buildForestFieldWGSL(field)}
@@ -91,6 +107,7 @@ struct BuildFrame { level: LevelFrame, range: vec4<u32>, misc: vec4<f32>, sun: v
 @group(0) @binding(15) var outShade: texture_storage_2d<rgba8unorm, write>;
 @group(0) @binding(16) var outSlope: texture_storage_2d<rgba8unorm, write>;
 const N: u32 = ${CANOPY_SIZE}u;
+const CROWN_REACH: f32 = 1.08;
 const SHAPES = array<vec2<f32>, ${shapes.length}>(${shapes.map(([a, b]) => `vec2<f32>(${a}, ${b})`).join(', ')});
 const COLORS = array<vec3<f32>, ${colors.length}>(${colors.map(c => `vec3<f32>(${c.join(', ')})`).join(', ')});
 
@@ -130,8 +147,9 @@ fn splat(@builtin(global_invocation_id) id: vec3<u32>) {
         let at = levelTexel(L, d);
         let A0 = archetypes[t.archetype * 2u];
         let width = mix(0.85, 1.15, u01(ecoDraw(t.c.hash, 7u)));
-        // The crown's visible radius (its leaf area's 85 % reach, a little in from the outermost leaves).
-        let rc = max(A0.y * t.scale * width * 0.85, 0.6);
+        // The crown's visible radius (as far as its leaves reach: matched to the trees seen from above and at a slant,
+        // tools/perf/forest/bandMatch.mjs).
+        let rc = max(A0.y * t.scale * width * CROWN_REACH, 0.6);
         let r = rc / L.east.w;
         if (any(at < vec2<f32>(-r)) || any(at > vec2<f32>(f32(N) + r))) { continue; }
         let shape = SHAPES[min(t.species, ${shapes.length - 1}u)];
@@ -199,34 +217,36 @@ fn resolve(@builtin(global_invocation_id) id: vec3<u32>) {
         let patchLevel = ground.tables.y + GROUND_LEVELS;
         let gp = clamp(fuv.yz, vec2<f32>(0.0), vec2<f32>(0.999999)) * f32(1u << patchLevel);
         let e = ecologyAtPatchDepth(u32(fuv.x), vec2<u32>(floor(gp)), fract(gp), u32(build.misc.z));
-        // A colour even outside the forest: coarse quads span texels the patches do not, and the surface over them
+        let world = d * L.anchor.w;
+        // The trees' own field here (forestTreeAt): their stand, picked at this place, and the cover their crowns realize,
+        // its patterns finer than the texel at their means. (Not the tiles' realized texels: tiles of different depths
+        // disagree, and their seams showed as straight-edged patches of another shade.) The surface stands over the
+        // whole stand; the fragment shows its crowns over that cover's share of the ground and the ground between
+        // them, as the crown levels' trees do, so the levels agree where they hand over (tools/perf/forest/bandMatch.mjs).
+        var stand = 0u;
+        var cover = 0.0;
+        var top = 0.0;
+        if (e.status != ECO_UNKNOWN && e.suitability > 0.0 && e.standHint != 0u && e.standHint < 65535u) {
+            stand = forestStandAt(e.standHint, world);
+            if (stands[stand * FOREST_STAND_ROWS].x != 0xFFFFFFFFu) {
+                let field = forestCanopy(d, L.anchor.w, e.suitability, bitcast<vec4<f32>>(stands[stand * FOREST_STAND_ROWS + 2u]), L.east.w);
+                cover = field.x;
+                top = field.y;
+            }
+        }
+        // Variation smooth over a few texels (a per-texel hash is pixel noise at 32-128 m texels).
+        let nv = ecoNoise3(world / (L.east.w * 2.5), FOREST_SEED ^ 0xA1u);
+        let nb = ecoNoise3(world / max(60.0, L.east.w * 3.0), FOREST_SEED ^ 5u);
+        // A colour even outside the forest: coarse quads span texels the stand does not, and the surface over them
         // takes this texel's colour.
-        albedo = forestStandAlbedo(select(e.stand, e.standHint, e.stand == 0u), 0.5);
-        if (e.status != ECO_UNKNOWN && e.cover > 0.04) {
-            let n = u01(ecoCellHash(u32(fuv.x), u32(gp.x / 4.0), u32(gp.y / 4.0), 1u, FOREST_SEED ^ 0x77u));
-            let n2 = ecoNoise3(d * L.anchor.w / 60.0, FOREST_SEED ^ 5u);
-            // Crowns gathered into patches (no salt and pepper at coarse texels): the same patches every coarse level and
-            // the terrain's baked canopy use (forestPatchRank), finer octaves dropped at coarser texels.
-            let world = d * L.anchor.w;
-            let rank = forestPatchRank(world, L.east.w);
-            // Patches by the stand's extent (stocking undone, at the ecology texel's footprint: 32 texels a tile);
-            // thinner stocking lightens the canopy rather than shrinking the forest.
-            let fpE = 2.0 * L.anchor.w / f32(1u << u32(build.misc.z)) / 32.0;
-            let extent = forestExtent(e.cover, world, fpE);
-            let thin = saturate(e.cover / max(extent, 1e-3));
-            // A soft edge (the height falls off over the patch's margin), so the cut at the crowns' outline follows a
-            // smooth contour across the coarse quads instead of stepping texel by texel.
-            let edge = smoothstep(rank - 0.05, rank + 0.05, extent * 1.08);
-            // Variation smooth over a few texels (a per-texel hash is pixel noise at 32-128 m texels).
-            let nv = ecoNoise3(world / (L.east.w * 2.5), FOREST_SEED ^ 0xA1u);
-            let nb = ecoNoise3(world / max(60.0, L.east.w * 3.0), FOREST_SEED ^ 5u);
-            if (edge > 0.0) { h = e.top * mix(0.78, 1.02, nb) * mix(0.85, 1.0, nv) * mix(1.0, 0.85, rank) * edge; }
-            atomicStore(&crowns[i], bitcast<u32>(extent));
-            albedo = forestStandAlbedo(e.stand, nv) * mix(1.12, 1.0, thin);
-            // As the crown levels' tops (their occlusion is ~0.9-1 where crowns are seen from above): no darker band where
-            // the per-tree levels hand over to these.
+        albedo = forestStandAlbedo(select(stand, e.standHint, stand == 0u), nv);
+        if (cover > 0.02) {
+            // The crowns' tops: the trees stand 0.8-1.1 of the stand's top, their crowns' upper parts a little under.
+            h = top * mix(0.8, 1.0, nb) * mix(0.9, 1.0, nv);
+            // As the crown levels' tops (their occlusion is ~0.9-1 where crowns are seen from above).
             ao = mix(0.86, 1.0, nb);
         }
+        atomicStore(&crowns[i], bitcast<u32>(cover));
     }
     // No forest on cliffs: the ground's slope over two texels.
     let gx = groundH[id.y * N + min(id.x + 1u, N - 1u)] - groundH[id.y * N + max(id.x, 1u) - 1u];
@@ -239,6 +259,10 @@ fn resolve(@builtin(global_invocation_id) id: vec3<u32>) {
     textureStore(outLook, vec2<i32>(id.xy), vec4<f32>(sqrt(saturate(albedo)), ao));
     topH[i] = g + max(h, 0.0);
 }
+fn reliefAt(i: u32) -> f32 {
+    let g = groundH[i];
+    return select(0.0, topH[i] - g, g > -1.0e8);
+}
 // 4) Every texel: how much of the sun reaches it over the canopy's own relief (a march toward the sun).
 @compute @workgroup_size(8, 8)
 fn shade(@builtin(global_invocation_id) id: vec3<u32>) {
@@ -249,13 +273,16 @@ fn shade(@builtin(global_invocation_id) id: vec3<u32>) {
     let ls = max(length(sx), 1e-4);
     let up = levelDirection(L, texelXZ(L, vec2<f32>(id.xy) + 0.5));
     let sy = max(dot(s, up), 0.02);
-    let base = topH[id.y * N + id.x];
+    // Over the canopy's own relief (crowns over their ground): the land's shade (hills, mountains) is the land light's,
+    // which the terrain under it reads too. (Marched over the ground as well, it gave hill shadows of its own, coarse
+    // and per vertex: stair-stepped lit and shaded triangles that did not meet the terrain's, and jumped at rebuilds.)
+    let base = reliefAt(id.y * N + id.x);
     var lit = 1.0;
     for (var k = 1; k <= 8; k++) {
         let dist = f32(k * k) * 1.2 * L.east.w;
         let at = vec2<i32>(vec2<f32>(id.xy) + sx / ls * dist / L.east.w);
         if (any(at < vec2<i32>(0)) || any(at >= vec2<i32>(i32(N)))) { break; }
-        let rise = topH[u32(at.y) * N + u32(at.x)] - base;
+        let rise = reliefAt(u32(at.y) * N + u32(at.x)) - base;
         lit = min(lit, saturate(1.0 - (rise - dist * sy / ls) / (2.0 + 0.03 * dist)));
     }
     // The crown's tree's rank (the 4 bits forestPlace fades it by), so the mesh shows a crown exactly where its tree
@@ -328,6 +355,7 @@ struct LevelDraw { level: LevelFrame, span: vec4<f32>, finer: LevelFrame, grid: 
 @group(0) @binding(5) var clampSampler: sampler;
 @group(0) @binding(6) var shades: texture_2d_array<f32>;
 @group(0) @binding(8) var slopes: texture_2d_array<f32>;
+${buildTerrainLightWGSL(0, 9, 10)}
 @group(1) @binding(0) var<uniform> lvl: LevelDraw;
 @group(1) @binding(1) var<storage, read> blockList: array<u32>;
 ${AIR_READ_WGSL}
@@ -337,7 +365,7 @@ const STEP: u32 = ${STEP}u;
 struct VOut {
     @builtin(position) clip: vec4<f32>, @location(0) rel: vec3<f32>, @location(1) texel: vec2<f32>,
     @location(2) up: vec3<f32>, @location(3) sun: f32, @location(4) canopyH: f32, @location(5) ground: f32,
-    @location(6) morph: f32,
+    @location(6) morph: f32, @location(7) groundSlope: vec2<f32>,
 };
 fn heightBilinear(layer: i32, tc: vec2<f32>) -> vec2<f32> {
     let p = tc - 0.5;
@@ -413,6 +441,12 @@ fn heightAt(t: vec2<i32>) -> vec2<f32> {
     let lit = textureLoad(shades, clamp(t, vec2<i32>(0), vec2<i32>(N - 1)), i32(L.rel.w), 0).r;
     o.sun = mix(lit, coarseSun, blendV);
     o.morph = blendV;
+    // The ground's slope under the canopy (east, north): the land's own shading of the crowns over it (hills lit and
+    // shaded as the terrain beside them is).
+    let sx = i32(lvl.grid.x);
+    let gE = heightAt(t + vec2<i32>(sx, 0)).x - heightAt(t - vec2<i32>(sx, 0)).x;
+    let gN = heightAt(t + vec2<i32>(0, sx)).x - heightAt(t - vec2<i32>(0, sx)).x;
+    o.groundSlope = vec2<f32>(gE, gN) / (2.0 * f32(sx) * L.east.w);
     return o;
 }
 fn dither(p: vec2<f32>) -> f32 { return fract(52.9829189 * fract(dot(p, vec2<f32>(0.06711056, 0.00583715)))); }
@@ -486,10 +520,25 @@ fn coverAt(tc: vec2<f32>, layer: i32) -> f32 {
     return mix(mix(a, b, f.x), mix(c, d, f.x), f.y);
 }
 const BAND: f32 = 48.0;
-const CANOPY_TINT: vec3<f32> = vec3<f32>(0.79, 0.65, 0.76);
+// The last crown level hands over to the first statistical one over a wider band, by dither (they draw the forest in
+// different ways, so one cannot morph onto the other): the last 160 texels of its square, the last 30 % of its reach.
+const SPLAT_LAST: f32 = ${CANOPY_SPLAT_LEVELS - 1}.0;
+const DITHER_BAND: f32 = 160.0;
+// How far crowns seen at a slant hide the ground between them: the gaps' share is (1 - cover)^(1 + CROWN_SIDE tan),
+// crowns as discs with sides (Boolean model; a crown's depth about its width).
+const CROWN_SIDE: f32 = 0.9;
+const CANOPY_TINT: vec3<f32> = vec3<f32>(0.95, 0.92, 0.91);
+// The statistical levels' crowns against the crown levels' (forestCanopy.wgsl.js FOREST_STAT_CROWNS).
+const STAT_CROWNS: f32 = ${FOREST_STAT_CROWNS};
+// The crown pattern's value (0.75 of a 2.8 m value noise, 0.25 of a 9 m one) as its rank: the share of the ground under
+// that value, so cutting the pattern at a share leaves that share.
+fn crownPatternRank(v: f32) -> f32 { return smoothstep(0.18, 0.815, v); }
 // How far into a level's hand-over band a point is (0 inside, 1 at its square's edge or its reach).
 fn levelBlend(L: LevelFrame, t: vec2<f32>, dist: f32, end: f32) -> f32 {
     let edge = max(abs(t.x - f32(N) * 0.5), abs(t.y - f32(N) * 0.5));
+    if (L.rel.w == SPLAT_LAST) {
+        return max(smoothstep(f32(N) * 0.5 - DITHER_BAND, f32(N) * 0.5 - 3.0, edge), smoothstep(end * 0.7, end, dist));
+    }
     return max(smoothstep(f32(N) * 0.5 - BAND, f32(N) * 0.5 - 3.0, edge), smoothstep(end * 0.88, end, dist));
 }
 @fragment fn fs(i: VOut) -> @location(0) vec4<f32> {
@@ -507,12 +556,16 @@ fn levelBlend(L: LevelFrame, t: vec2<f32>, dist: f32, end: f32) -> f32 {
     // keeps the pixels whose dither is over the blend, the coarser the rest, so the change is spread, not a seam.
     let dirW = normalize(canopy.camPlanet.xyz + i.rel);
     let own = select(levelBlend(lvl.level, levelTexel(lvl.level, dirW), dist, lvl.span.y), 0.0, lvl.level.rel.w >= ${CANOPY_LEVELS - 1}.0);
-    // Each level draws until its band's end; the coarser one from there (the finer has morphed onto it by then).
-    if (own >= 1.0) { discard; }
+    // Each level draws until its band's end; the coarser one from there (the finer has morphed onto it by then). The
+    // last crown level keeps the pixels whose dither is over its blend, the first statistical one the rest.
+    if (lvl.level.rel.w == SPLAT_LAST) { if (dz < own) { discard; } }
+    else if (own >= 1.0) { discard; }
     if (lvl.span.z > 0.5 && dist < lvl.span.x) {
         let tf = levelTexel(lvl.finer, dirW);
         if (all(tf > vec2<f32>(lvl.span.w)) && all(tf < vec2<f32>(f32(N) - lvl.span.w))) {
-            if (levelBlend(lvl.finer, tf, dist, lvl.span.x) < 1.0) { discard; }
+            let finerBlend = levelBlend(lvl.finer, tf, dist, lvl.span.x);
+            if (lvl.finer.rel.w == SPLAT_LAST) { if (dz >= finerBlend) { discard; } }
+            else if (finerBlend < 1.0) { discard; }
         }
     }
     let tOut = smoothstep(canopy.fade.z, canopy.fade.w, dist);
@@ -526,52 +579,73 @@ fn levelBlend(L: LevelFrame, t: vec2<f32>, dist: f32, end: f32) -> f32 {
     // Fine levels (single crowns): no wall under a crown's base down to the ground (a heightfield cannot overhang; a
     // trunk is under a pixel this far off): fragments far under the crowns about them are cut.
     if (lvl.level.rel.w < ${CANOPY_SPLAT_LEVELS}.0 && i.canopyH < 0.55 * sl.b * 64.0) { discard; }
-    let gx = (sl.r - 0.5) * 8.0;
-    let gz = (sl.g - 0.5) * 8.0;
+    let toEye = -i.rel / dist;
+    // The ground's normal under the canopy, and the canopy's own relief over it (its slope less the ground's): the
+    // crowns' shading is about level ground, the ground's slope to the sun scales their sunlight (below).
+    let Ng = normalize(i.up - L.east.xyz * i.groundSlope.x - L.north.xyz * i.groundSlope.y);
+    let gx = (sl.r - 0.5) * 8.0 - i.groundSlope.x;
+    let gz = (sl.g - 0.5) * 8.0 - i.groundSlope.y;
     var n = normalize(i.up - L.east.xyz * gx - L.north.xyz * gz);
     var look = textureLoad(looks, clamp(t, vec2<i32>(0), vec2<i32>(N - 1)), i32(L.rel.w), 0);
     if (i.morph > 0.0) {
-        // Colour and shape onto the coarser level's as the surface morphs.
-        let lookC = textureLoad(looks, clamp(vec2<i32>(levelTexel(lvl.coarser, dirW)), vec2<i32>(0), vec2<i32>(N - 1)), i32(L.rel.w) + 1, 0);
+        // Colour and shape onto the coarser level's as the surface morphs (its relief, not a level surface: flattened,
+        // the band caught the sun and showed as a bright strip moving with the camera).
+        let tcC = clamp(vec2<i32>(levelTexel(lvl.coarser, dirW)), vec2<i32>(0), vec2<i32>(N - 1));
+        let lookC = textureLoad(looks, tcC, i32(L.rel.w) + 1, 0);
         look = mix(look, lookC, i.morph);
-        n = normalize(mix(n, i.up, 0.4 * i.morph));
+        let slC = textureLoad(slopes, tcC, i32(L.rel.w) + 1, 0);
+        let nC = normalize(i.up - lvl.coarser.east.xyz * ((slC.r - 0.5) * 8.0 - i.groundSlope.x) - lvl.coarser.north.xyz * ((slC.g - 0.5) * 8.0 - i.groundSlope.y));
+        n = normalize(mix(n, nC, i.morph));
     }
     // Crowns and leaf clumps finer than the level's texels, as relief in the light (crownRelief): octaves dropped as
     // the pixel's footprint passes them; the finest levels have their crowns as geometry and take the clumps only.
-    let footprint = dist * canopy.misc.x / max(abs(dot(-i.rel / dist, i.up)), 0.2);
+    let footprint = dist * canopy.misc.x / max(abs(dot(toEye, i.up)), 0.2);
     let relief = crownRelief(canopy.camPlanet.xyz + i.rel, L.east.xyz, L.north.xyz, footprint, L.rel.w < ${CANOPY_SPLAT_LEVELS}.0);
     n = normalize(n - (L.east.xyz * relief.x + L.north.xyz * relief.y));
-    // Statistical levels (no crowns of their own): the shaded gaps between crowns, as the crown levels show them (their
-    // occlusion between crowns), as a crown-scale pattern that filters to its mean with the pixel's footprint; and the
-    // outline ragged at crown scale near, smooth far (the same pattern), so stands end in crowns, not blob outlines.
-    // (The stand's outline, from the same patch field the build and the baked canopy use at the pixel's own footprint
-    // against the bilinear cover, so edges are smooth curves at any texel size: one test with the crown pattern.)
+    // Statistical levels (no crowns of their own) draw the trees' statistics: the stand's crowns over the share of the
+    // ground their cover hides, the ground between them seen through (blended: the terrain under them is drawn), so
+    // they agree with the crown levels where those hand over. While a crown spans a few pixels, crowns and gaps as a
+    // crown-scale pattern cut at that share (ragged crown outlines at the stand's edge); past that, the share itself.
     var gaps = 1.0;
+    var alpha = 1.0;
     if (L.rel.w >= ${CANOPY_SPLAT_LEVELS}.0) {
-        let wpos = canopy.camPlanet.xyz + i.rel;
+        let cov = coverAt(i.texel, i32(L.rel.w));
+        // Seen at a slant, crowns hide more of the ground between them.
+        let mu = clamp(dot(toEye, i.up), 0.05, 1.0);
+        let slant = min(sqrt(1.0 - mu * mu) / mu, 8.0);
+        let seen = 1.0 - pow(1.0 - min(cov, 0.98), 1.0 + CROWN_SIDE * slant);
+        alpha = seen;
         let kc = 1.0 - smoothstep(2.0, 7.0, footprint);
-        var crowns = 0.5;
-        if (kc > 0.0) { crowns = smoothstep(0.38, 0.62, fpNoiseFast(wpos / 2.8, 0xC7u) * 0.75 + fpNoiseFast(wpos / 9.0, 0xC9u) * 0.25); }
-        gaps = mix(0.68, mix(0.38, 1.0, crowns), kc);
-        let cov = coverAt(i.texel, i32(lvl.level.rel.w));
-        let wp = normalize(wpos) * canopy.camPlanet.w;
-        if (forestPatchRank(wp, max(dist * canopy.misc.x, 1.0)) + 0.12 * kc * (0.5 - crowns) >= cov * 1.08) { discard; }
+        if (kc > 0.0) {
+            let wpos = canopy.camPlanet.xyz + i.rel;
+            let rankC = crownPatternRank(fpNoiseFast(wpos / 2.8, 0xC7u) * 0.75 + fpNoiseFast(wpos / 9.0, 0xC9u) * 0.25);
+            alpha = mix(seen, smoothstep(rankC - 0.06, rankC + 0.06, seen), kc);
+            // A crown's rim (the pattern near the cut) in the shade of its neighbours.
+            gaps = mix(1.0, mix(0.7, 1.0, smoothstep(0.0, 0.25, seen - rankC)), kc);
+        }
+        if (alpha < 0.02) { discard; }
     }
-    // A canopy reflects less than its leaves (the shade inside crowns), deepened by the texel's occlusion and the
-    // hollows between crowns.
+    // A canopy reflects less than its leaves (the shade inside crowns), deepened by the texel's occlusion.
     // CANOPY_TINT: the trees' branches, bark and yellowed leaves that show among their crowns (measured against the
     // trees drawn alone over the same ground: tools/perf/forest/bench.mjs FOREST_COMPARE).
-    let albedo = look.rgb * look.rgb * 0.8 * mix(0.6, 1.0, look.a) * relief.z * gaps * CANOPY_TINT;
+    let albedo = look.rgb * look.rgb * 0.8 * mix(0.6, 1.0, look.a) * relief.z * gaps * CANOPY_TINT * select(1.0, STAT_CROWNS, L.rel.w >= ${CANOPY_SPLAT_LEVELS}.0);
     var Li: TreeLightIn;
     Li.sunDir = canopy.sunDir.xyz; Li.sun = canopy.sun.rgb; Li.ambient = canopy.ambient.rgb; Li.up = i.up;
-    Li.land = vec2<f32>(1.0); Li.canopySky = mix(0.6, 1.0, look.a);
-    let toEye = -i.rel / dist;
-    var color = treeLight(albedo, normalize(mix(n, i.up, 0.25)), 1u, look.a, 0.35, toEye, i.sun, Li);
-    // A stand's edge seen from the side: under the crowns, trunks in their shade, not a hedge.
+    // The land's light (TerrainLightMap: sun over the hills, open sky), as the terrain under the canopy and the trees
+    // read it: forest and ground shaded by the same hills.
+    Li.land = landLightAt(canopy.camPlanet.xyz + i.rel, clampSampler);
+    Li.canopySky = mix(0.6, 1.0, look.a);
+    // The ground's slope to the sun: crowns on a slope toward it take more of its light, on one away less, as the ground
+    // beside them does (wrapped round their own relief, the crowns' light hardly followed the hills: a flat green).
+    let sunUp = dot(i.up, canopy.sunDir.xyz);
+    let slopeSun = clamp(max(dot(Ng, canopy.sunDir.xyz), 0.0) / max(sunUp, 0.1), 0.0, 3.0);
+    var color = treeLight(albedo, normalize(mix(n, i.up, 0.25)), 1u, look.a, 0.35, toEye, i.sun * slopeSun, Li);
+    // A stand's edge seen from the side: under the crowns, trunks in their shade, not a hedge. (From the side only:
+    // from above, every crown's lower flank took it, and the crown levels read as dark grey blobs.)
     let steep = 1.0 - smoothstep(0.35, 0.7, dot(n, i.up));
     let above = length(canopy.camPlanet.xyz + i.rel) - canopy.camPlanet.w - i.ground;
     let crownTop = max(i.canopyH, 1.0);
-    let under = steep * (1.0 - smoothstep(0.35, 0.6, above / crownTop));
+    let under = steep * (1.0 - smoothstep(0.35, 0.6, above / crownTop)) * (1.0 - smoothstep(0.15, 0.4, dot(toEye, i.up)));
     if (under > 0.0) {
         let stripes = 0.55 + 0.45 * fract(sin(floor(dot(i.texel, vec2<f32>(0.71, 0.71)) * 3.0) * 43758.5) * 1.7);
         let bark = vec3<f32>(0.09, 0.08, 0.065) * stripes;
@@ -579,7 +653,7 @@ fn levelBlend(L: LevelFrame, t: vec2<f32>, dist: f32, end: f32) -> f32 {
         color = mix(color, shade, under);
     }
     let altitude = length(canopy.camPlanet.xyz + i.rel) - canopy.camPlanet.w;
-    return vec4<f32>(throughAir(color, altitude, dist, toEye, canopy.sunDir.xyz, canopy.sun.rgb), 1.0);
+    return vec4<f32>(throughAir(color, altitude, dist, toEye, canopy.sunDir.xyz, canopy.sun.rgb), alpha);
 }
 `;
 }
@@ -686,6 +760,8 @@ export class ForestCanopyLayer {
         this._frame = new Float32Array(FRAME_FLOATS);
         /** A level hands over where its texel is this many pixels (quads are two texels). */
         this.texelPixels = 1.0;
+        /** Tools (tools/perf/forest/bandMatch.mjs): this level drawn alone, over all of its square (-1: every level). */
+        this.soloLevel = -1;
         this.ready = false;
     }
 
@@ -725,7 +801,8 @@ export class ForestCanopyLayer {
             d.createComputePipelineAsync({ label: `Canopy ${entryPoint}`, layout: buildLayout, compute: { module, entryPoint } })));
         this._drawLayout = d.createBindGroupLayout({ label: 'Canopy draw', entries: [
             b(0, V | F, uniform), b(1, V | F, array('unfilterable-float')), b(2, F, array('float')), b(3, F, uniform), b(4, F, array('float')),
-            b(5, F, { sampler: { type: 'filtering' } }), b(6, V | F, array('float')), b(7, V, array('unfilterable-float')), b(8, F, array('float'))] });
+            b(5, F, { sampler: { type: 'filtering' } }), b(6, V | F, array('float')), b(7, V, array('unfilterable-float')), b(8, F, array('float')),
+            b(9, F, uniform), b(10, F, array('float'))] });
         this._levelLayout = d.createBindGroupLayout({ label: 'Canopy level', entries: [b(0, V | F, uniform), b(1, V, ro)] });
         this._groundLayout = d.createBindGroupLayout({ label: 'Canopy ground now', entries: [
             b(0, C, uniform), b(1, C, ro), b(2, C, ro), b(3, C, array('unfilterable-float')), b(4, C, uniform),
@@ -747,7 +824,8 @@ export class ForestCanopyLayer {
             layout: d.createPipelineLayout({ bindGroupLayouts: [this._cullLayout0, this._cullLayout1] }), compute: { module: cullModule, entryPoint: 'cull' } });
         this._pipeline = await d.createRenderPipelineAsync({ label: 'Canopy mesh',
             layout: d.createPipelineLayout({ bindGroupLayouts: [this._drawLayout, this._levelLayout] }),
-            vertex: { module: drawModule, entryPoint: 'vs' }, fragment: { module: drawModule, entryPoint: 'fs', targets: [{ format: this.format }] },
+            // Blended: the statistical levels show the ground between their crowns (the crown levels write alpha 1).
+            vertex: { module: drawModule, entryPoint: 'vs' }, fragment: { module: drawModule, entryPoint: 'fs', targets: [{ format: this.format, blend: CANOPY_BLEND }] },
             primitive: { topology: 'triangle-list', cullMode: 'none' },
             depthStencil: { format: 'depth24plus', depthWriteEnabled: true, depthCompare: 'less' } });
         // One block's indices (shared by every block and level).
@@ -783,12 +861,30 @@ export class ForestCanopyLayer {
 
     _levelFrame(L, camRel) {
         const R = this.planetConfig.radius;
-        const A = L.anchor;
-        const pole = Math.abs(A[1]) < 0.9 ? [0, 1, 0] : [1, 0, 0];
-        const E = unit(cross(pole, A)), Nn = cross(A, E);
-        L.east = E; L.north = Nn;
+        const A = L.anchor, E = L.east, Nn = L.north;
         const rel = A.map((a, i) => a * R - camRel[i]);
         return [...A, R, ...E, L.texel, ...Nn, CANOPY_SIZE, ...rel, L.k];
+    }
+
+    /**
+     * Where a level is anchored when it is rebuilt. Rebuilt in place (the ecology or the sun changed), it keeps its
+     * anchor; moved, it goes by whole quads in its own plane and keeps its axes, so the same places keep (nearly) the
+     * same texels. (Anchored at the camera at every rebuild, the grid slid by a fraction of a texel each time, and the
+     * stands' outlines, heights and colours shimmered every second or two while tiles streamed in.)
+     */
+    _anchor(L, up, moved) {
+        if (L.anchor && !moved) return;
+        if (!L.anchor || dot(up, L.anchor) < 0.9) {
+            const pole = Math.abs(up[1]) < 0.9 ? [0, 1, 0] : [1, 0, 0];
+            L.anchor = [...up]; L.east = unit(cross(pole, up)); L.north = cross(up, L.east);
+            return;
+        }
+        const R = this.planetConfig.radius, quad = L.texel * levelStep(L.k);
+        const a = dot(up, L.anchor);
+        const x = Math.round(dot(up, L.east) / a * R / quad) * quad, z = Math.round(dot(up, L.north) / a * R / quad) * quad;
+        const A = unit(A_plus(L.anchor, L.east, L.north, x / R, z / R));
+        const E = unit(L.east.map((v, i) => v - A[i] * dot(L.east, A)));
+        L.anchor = A; L.east = E; L.north = cross(A, E);
     }
 
     /** Faces and cell ranges the level's square covers (conservative): [{ face, x0, y0, side }]. */
@@ -842,11 +938,13 @@ export class ForestCanopyLayer {
                 const a = dot(up, L.anchor);
                 const off = Math.hypot(dot(up, L.east) / a, dot(up, L.north) / a) * R;
                 const turned = this._sun && L.sun && dot(this._sun, L.sun) < Math.cos(1.5 * Math.PI / 180);
-                due = off > half / 4 || turned || (version !== L.version && now - L.rebuildAt > 1500 + 500 * L.k);
+                L.moved = off > half / 4;
+                due = L.moved || turned || (version !== L.version && now - L.rebuildAt > 1500 + 500 * L.k);
             }
             if (!due || built >= 2) continue;
             if (!this._sourcesReady()) return;
-            L.anchor = [...up];
+            this._anchor(L, up, L.moved);
+            L.moved = false;
             L.version = version; L.rebuildAt = now;
             this._build(encoder, L, camRel);
             built++;
@@ -898,9 +996,11 @@ export class ForestCanopyLayer {
         if (!this.ready) return;
         const R = this.planetConfig.radius;
         const f = this._frame;
+        const solo = this.soloLevel >= 0;
         f.fill(0);
         f.set(clip, 0); f.set([...camRel, R], 16); f.set([...sun, 0], 20); f.set([...sunColor, 0], 24); f.set([...ambient, 0], 28);
-        f.set([fadeStart, reach, bakedFrom, bakedTo], 32); f.set([pixelAngle, 0, 0, 0], 36);
+        // (A level drawn alone for tools also stands where the trees do: no hand-over to them.)
+        f.set([solo ? 0 : fadeStart, solo ? 1e-3 : reach, bakedFrom, bakedTo], 32); f.set([pixelAngle, 0, 0, 0], 36);
         this.device.queue.writeBuffer(this._frameBuffer, 0, f);
         const row = r => [clip[r], clip[4 + r], clip[8 + r], clip[12 + r]];
         const r0 = row(0), r1 = row(1), r3 = row(3);
@@ -910,13 +1010,16 @@ export class ForestCanopyLayer {
         const camUp = unit(camRel);
         const altitude = Math.hypot(...camRel) - R;
         const vertical = Math.max(Math.abs(altitude + 500), Math.abs(altitude - this.planetConfig.maxTerrainHeight - 60));
+        // The least height between the camera and any canopy: from high up the fine levels' blocks are all beyond their
+        // reach (drawn, every fragment was discarded: hundreds of thousands of triangles from a few kilometres up).
+        const above = Math.max(0, altitude - this.planetConfig.maxTerrainHeight - 60);
         for (const L of this.levels) {
             L.visible = 0;
-            if (!L.anchor || L.built < 0) continue;
+            if (!L.anchor || L.built < 0 || (solo && L.k !== this.soloLevel)) continue;
             const half = CANOPY_SIZE * L.texel / 2;
             // Its end: where its texel would be under texelPixels (the last level: where the baked canopy has taken over).
             const last = L.k === CANOPY_LEVELS - 1;
-            const end = last ? bakedTo : Math.max(reach, L.texel / (this.texelPixels * pixelAngle));
+            const end = solo ? 1e7 : last ? bakedTo : Math.max(reach, L.texel / (this.texelPixels * pixelAngle));
             L.span = [finer ? finer.end : 0, end];
             const data = L.data;
             data.fill(0);
@@ -925,7 +1028,8 @@ export class ForestCanopyLayer {
             const step = levelStep(L.k), blocks = CANOPY_SIZE / (BLOCK * step);
             new Uint32Array(data.buffer).set([step, blocks, 0, 0], 36);
             const coarser = this.levels[L.k + 1];
-            const morph = !!(coarser?.anchor && coarser.built >= 0);
+            // (The last crown level does not morph onto the first statistical one: it hands over by dither.)
+            const morph = !solo && L.k !== CANOPY_SPLAT_LEVELS - 1 && !!(coarser?.anchor && coarser.built >= 0);
             if (morph) data.set(this._levelFrame(coarser, camRel), 40);
             data.set([morph ? 1 : 0, 0, 0, 0], 56);
             if (finer) data.set(this._levelFrame(finer.L, camRel), 20);
@@ -940,14 +1044,16 @@ export class ForestCanopyLayer {
                 const rad = bs * 0.75 + 60;
                 const along = p.reduce((a, x, i) => a + x * camUp[i], 0);
                 const horiz = Math.hypot(...p.map((x, i) => x - camUp[i] * along));
-                if (horiz - rad > end + 50) continue;
+                if (Math.hypot(Math.max(0, horiz - rad), above) > end + 50) continue;
                 // Wholly where the finer level draws (inside its square, clear of its hand-over band, within its reach).
                 // Spans are 3D distances: bound the block's farthest 3D distance with the height between camera and ground.
-                if (finer && Math.hypot(horiz + rad, vertical) < finer.end * 0.85 && [[-1, -1], [1, -1], [-1, 1], [1, 1]].every(([sx, sz]) => {
+                // (The last crown level's band is wider: the last 30 % of its reach, 160 texels of its square.)
+                const dithered = finer?.L.k === CANOPY_SPLAT_LEVELS - 1;
+                if (finer && Math.hypot(horiz + rad, vertical) < finer.end * (dithered ? 0.68 : 0.85) && [[-1, -1], [1, -1], [-1, 1], [1, 1]].every(([sx, sz]) => {
                     const c = unit(A_plus(L.anchor, L.east, L.north, (cx + sx * bs / 2) / R, (cz + sz * bs / 2) / R));
                     const a = dot(c, finer.L.anchor);
                     const tx = dot(c, finer.L.east) / a * R / finer.L.texel, tz = dot(c, finer.L.north) / a * R / finer.L.texel;
-                    return Math.max(Math.abs(tx), Math.abs(tz)) < CANOPY_SIZE / 2 - 56;
+                    return Math.max(Math.abs(tx), Math.abs(tz)) < CANOPY_SIZE / 2 - (dithered ? 168 : 56);
                 })) continue;
                 // In the frustum: the block stands somewhere between the sea floor and the highest ground (its point
                 // above is at sea level only), so it is culled only when that whole column lies outside one plane. (Tested
@@ -1002,10 +1108,11 @@ export class ForestCanopyLayer {
             }
             pass.end();
         }
-        if (!this._drawGroup && this.air?.frame && this.air?.view) {
+        const land = this.forest.landLight?.resources;
+        if (!this._drawGroup && this.air?.frame && this.air?.view && land?.frame && land?.map) {
             this._drawGroup = this.device.createBindGroup({ layout: this._drawLayout, entries: [
                 { buffer: this._frameBuffer }, this._heightsView, this._looksView, { buffer: this.air.frame }, this.air.view, this._sampler, this._shadesView,
-                this._groundNowView, this._slopesView,
+                this._groundNowView, this._slopesView, { buffer: land.frame }, land.map,
             ].map((resource, binding) => ({ binding, resource })) });
         }
     }

@@ -82,6 +82,22 @@ fn speciesPick(stand: u32, u: f32) -> u32 {
     }
     return last;
 }
+// The stand at a place (the ecology writer's pick, ecologyWriter.wgsl.js) within the ecosystem the field names (hint),
+// picked at the place itself: a tile's texels choose at their middles, so coarse and fine tiles would disagree. Trees and
+// the canopy mesh's coarse levels pick alike, so a wood keeps its colour from its trees to kilometres.
+fn forestStandAt(hint: u32, world: vec3<f32>) -> u32 {
+    var stand = hint;
+    if (stands[hint * FOREST_STAND_ROWS + 3u].x != 0xFFFFFFFFu) {
+        let pick = u32(ecoStandPick(world) * 65535.0);
+        for (var i = 0u; i < 8u; i++) {
+            let e = stands[hint * FOREST_STAND_ROWS + 3u + i / 4u][i % 4u];
+            if (e == 0xFFFFFFFFu) { break; }
+            stand = e >> 16u;
+            if (pick < (e & 0xFFFFu)) { break; }
+        }
+    }
+    return stand;
+}
 // The ecology field at a point from tiles no deeper than \`maxDepth\` (the finest made at or above it). Trees decide
 // from one depth, so a tile refining near the camera never changes them (ecologyAtPatch takes the finest loaded).
 fn ecologyAtPatchDepth(face: u32, p: vec2<u32>, f: vec2<f32>, maxDepth: u32) -> EcologySample {
@@ -114,20 +130,7 @@ fn forestTreeAt(face: u32, cell: vec2<u32>, k: u32, patchLevel: u32, radius: f32
     if (eco.status == ECO_UNKNOWN || eco.suitability <= 0.0 || eco.standHint == 0u || eco.standHint >= 65535u) { return t; }
     let uv = (vec2<f32>(c.patchCoord) + c.fraction) / f32(1u << patchLevel);
     let dir = normalize(ecoFaceDirection(face, uv));
-    // The stand at the tree's own place (the ecology writer's pick, ecologyWriter.wgsl.js), within the ecosystem the
-    // field names: a tile's texels choose at their middles, so coarse and fine tiles would disagree.
-    var stand = eco.standHint;
-    let hinted = stand;
-    if (stands[hinted * FOREST_STAND_ROWS + 3u].x != 0xFFFFFFFFu) {
-        let world = dir * radius;
-        let pick = u32(ecoStandPick(world) * 65535.0);
-        for (var i = 0u; i < 8u; i++) {
-            let e = stands[hinted * FOREST_STAND_ROWS + 3u + i / 4u][i % 4u];
-            if (e == 0xFFFFFFFFu) { break; }
-            stand = e >> 16u;
-            if (pick < (e & 0xFFFFu)) { break; }
-        }
-    }
+    let stand = forestStandAt(eco.standHint, dir * radius);
     let species = speciesPick(stand, u01(ecoDraw(c.hash, 2u)));
     if (species == 0xFFFFu) { return t; }
     let canopy = forestCanopy(dir, radius, eco.suitability, bitcast<vec4<f32>>(stands[stand * FOREST_STAND_ROWS + 2u]), 0.0);

@@ -1,11 +1,10 @@
-// The forest past its canopy mesh (ForestCanopyLayer.js, to about 48 km), baked on the terrain: the same patches of
-// crowns the mesh's coarse levels draw (forestPatchRank: one octave set, finer octaves dropped by footprint, so the mesh
-// and this agree where one hands over to the other), lit as the mesh lights its canopy (wrapped sun on leaves, sky
-// through the crowns' occlusion, a hotspot with the sun behind the viewer), in the mesh's colours.
+// The forest past its canopy mesh (ForestCanopyLayer.js, to about 48 km), baked on the terrain: the trees' statistics as
+// the mesh's statistical levels draw them (crowns over their cover's share of the ground, the ground between them), lit
+// as the mesh lights its canopy (wrapped sun on leaves scaled by the ground's slope to the sun, sky through the crowns'
+// occlusion, a hotspot with the sun behind the viewer), in the mesh's colours.
 // buildForestPatchWGSL is self-contained (its own copy of the lattice's value noise, bit for bit ecoNoise3), so the
 // terrain shader can include it without the lattice's names.
 
-import { buildForestStockingWGSL } from '../../world/forest/forestField.wgsl.js';
 import { SPECIES, SPECIES_BY_ID } from './trees/species.js';
 
 /**
@@ -30,6 +29,12 @@ export function forestStandColors(compiled) {
     return out;
 }
 
+/**
+ * The statistical canopy's crowns (the mesh's coarse levels, the baked canopy) against the crown levels' at the same
+ * place: a smooth surface has no crowns of their own to shade one another, so this stands for their shaded flanks and
+ * the shade between them (matched with tools/perf/forest/bandMatch.mjs where the crown levels hand over).
+ */
+export const FOREST_STAT_CROWNS = 0.6;
 export const FOREST_CANOPY_NEAR = 38000;
 export const FOREST_CANOPY_FULL = 48000;
 
@@ -56,17 +61,6 @@ fn fpNoise3(p: vec3<f32>, seed: u32) -> f32 {
     return mix(mix(a, b, w.y), mix(c, e, w.y), w.z);
 }
 const FP_SEED: u32 = ${seed >>> 0}u;
-// Where crowns gather within a stand, 0..1 (a point is canopy where this is under its cover): octaves of 420, 150 and
-// 45 m; an octave finer than the footprint (m) is replaced by its mean.
-fn forestPatchRank(world: vec3<f32>, footprint: f32) -> f32 {
-    let w2 = 1.0 - smoothstep(50.0, 150.0, footprint);
-    let w3 = 1.0 - smoothstep(12.0, 40.0, footprint);
-    let o1 = fpNoise3(world / 420.0, FP_SEED ^ 0x91u);
-    let o2 = mix(0.5, fpNoise3(world / 150.0, FP_SEED ^ 0x93u), w2);
-    let o3 = mix(0.5, fpNoise3(world / 45.0, FP_SEED ^ 0x95u), w3);
-    return smoothstep(0.24, 0.76, o1 * 0.6 + o2 * 0.28 + o3 * 0.12);
-}
-${buildForestStockingWGSL({ noise: 'fpNoise3', seed: 'FP_SEED', name: 'fp' })}
 // The canopy's colour for a stand (the mesh's coarse levels and the baked canopy alike), linear.
 fn forestStandColor(stand: u32) -> vec3<f32> {
     switch (stand) {
@@ -84,33 +78,34 @@ fn forestStandAlbedo(stand: u32, n: f32) -> vec3<f32> {
 /** The baked canopy for the terrain's fragment shader. Needs EcologySample and buildForestPatchWGSL. */
 export const FOREST_CANOPY_WGSL = /* wgsl */`
 // ground: the lit ground colour; world: the point at sea level (m, from the planet's centre); footprint: metres a pixel
-// spans there; level: the ground normal's cosine to up.
+// spans there; groundNormal: the ground's normal.
 fn forestCanopyOver(ground: vec3<f32>, e: EcologySample, distance: f32, toEye: vec3<f32>, up: vec3<f32>, sunDir: vec3<f32>,
-                    sun: vec3<f32>, ambient: vec3<f32>, land: vec2<f32>, world: vec3<f32>, footprint: f32, level: f32) -> vec3<f32> {
+                    sun: vec3<f32>, ambient: vec3<f32>, land: vec2<f32>, world: vec3<f32>, footprint: f32, groundNormal: vec3<f32>) -> vec3<f32> {
     if (e.status == ECO_UNKNOWN || e.cover <= 0.001) { return ground; }
     let fade = smoothstep(${FOREST_CANOPY_NEAR}.0, ${FOREST_CANOPY_FULL}.0, distance);
     if (fade <= 0.0) { return ground; }
-    // The mesh's patches, as a share of the pixel (soft over its footprint), off cliffs.
-    let rank = forestPatchRank(world, footprint);
-    let soft = clamp(footprint / 1500.0, 0.03, 0.25);
-    // Where the forest is: its extent (stocking undone); thinner stocking only lightens it (sun on what is between crowns).
-    let extent = fpExtent(e.cover, world, footprint);
-    let seen = smoothstep(rank - soft, rank + soft, extent * 1.08) * smoothstep(0.72, 0.88, level);
+    // As the mesh's statistical levels draw the trees: crowns over their cover's share of the ground (more of it seen
+    // at a slant), the ground between them; off cliffs.
+    let mu = clamp(dot(toEye, up), 0.05, 1.0);
+    let slant = min(sqrt(1.0 - mu * mu) / mu, 8.0);
+    let seen = (1.0 - pow(1.0 - min(e.cover, 0.98), 1.0 + 0.9 * slant)) * smoothstep(0.72, 0.88, dot(groundNormal, up));
     let cs = dot(sunDir, up);
     let day = smoothstep(-0.1, 0.2, cs);
-    // As the mesh: wrapped sun on leaves through the crowns' occlusion (ao ~0.8), the sky through them, a hotspot.
+    // As the mesh: wrapped sun on leaves through the crowns' occlusion (ao ~0.8), scaled by the ground's slope to the
+    // sun (as the ground beside it is lit); the sky through them, a hotspot.
     let ao = 0.8;
-    let direct = max((cs + 0.45) / 1.45, 0.0) * mix(0.45, 1.0, ao);
+    let slopeSun = clamp(max(dot(groundNormal, sunDir), 0.0) / max(cs, 0.1), 0.0, 3.0);
+    let direct = max((cs + 0.45) / 1.45, 0.0) * mix(0.45, 1.0, ao) * slopeSun;
     let hot = exp(-(1.0 - saturate(dot(toEye, sunDir))) * 22.0);
     let skyTint = ambient / max(dot(ambient, vec3<f32>(0.333)), 1.0e-4);
     let sky = (ambient + dot(sun, vec3<f32>(0.333)) * 0.34 * day * mix(vec3<f32>(1.0), skyTint, 0.8)) * land.y * pow(ao, 1.4) * mix(0.6, 1.0, ao);
-    // Mottled as the mesh's patches are: brighter crowns at their middles, groves differing (octaves dropped by footprint).
+    // Mottled as the mesh's coarse levels are: groves differing (octaves dropped by footprint). 0.87: the mesh's crown
+    // relief at its mean; FOREST_STAT_CROWNS: its crowns' own shade.
     let wm = 1.0 - smoothstep(60.0, 220.0, footprint);
     let mottle = mix(0.5, fpNoise3(world / 150.0, FP_SEED ^ 0x97u), wm) * 0.6 + fpNoise3(world / 700.0, FP_SEED ^ 0x99u) * 0.4;
-    let albedo = forestStandAlbedo(e.stand, mottle) * 0.8 * mix(0.6, 1.0, ao) * mix(0.8, 1.1, saturate(e.cover * 1.08 - rank + 0.5));
+    let albedo = forestStandAlbedo(e.stand, mottle) * 0.8 * mix(0.6, 1.0, ao) * 0.87 * ${FOREST_STAT_CROWNS};
     // The mesh's tint for what shows among the crowns (ForestCanopyLayer CANOPY_TINT).
-    let thin = saturate(e.cover / max(extent, 1e-3));
-    let canopy = albedo * mix(1.12, 1.0, thin) * vec3<f32>(0.79, 0.65, 0.76) * (sun * land.x * direct * (1.0 + 0.4 * hot) + sky);
+    let canopy = albedo * vec3<f32>(0.95, 0.92, 0.91) * (sun * land.x * direct * (1.0 + 0.4 * hot) + sky);
     return mix(ground, canopy, seen * fade);
 }
 `;
