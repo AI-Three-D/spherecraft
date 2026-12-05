@@ -61,6 +61,17 @@ function compile(code) {
 }
 
 describe('terrain generation compute shader', () => {
+    it('validates each optional planet cut mode with the live lake and river height paths', () => {
+        for (const planetCutMode of [1, 2, 3]) {
+            for (const preparedLakeTile of [false, true]) {
+                const source = createAdvancedTerrainComputeShader({ ...base, baseGenerator: 'lakeLand',
+                    regionalTerrain: true, planetCutMode, lakeTable: 'read', preparedLakeTile, waterCarve: true });
+                expect(source).toContain('planetCutAtlas');
+                expect(compile(source)).toBeNull();
+            }
+        }
+        expect(createAdvancedTerrainComputeShader(base)).not.toContain('planetCutAtlas');
+    });
     it('compiles the river field, and the shore materials only when selected',()=>{
         for(const shape of [false,true])for(const inputs of [{},{hasHeightBindings:true},{hasHeightBindings:true,hasTileBindings:true}]) {
             const src=createAdvancedTerrainComputeShader({...base,waterCarve:true,riverBankDetail:true,

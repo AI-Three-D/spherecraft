@@ -1,0 +1,57 @@
+<!doctype html>
+<html lang="en">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <link rel="icon" href="data:,">
+    <link rel="stylesheet" href="oracle.css">
+    <style>
+        #gallery { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+        @media (max-width: 700px) { #gallery { grid-template-columns: 1fr; } }
+    </style>
+    <script type="module" src="cascade.js"></script>
+    <title>Planet drainage and valley forms · SphereCraft</title>
+</head>
+<body>
+    <header>
+        <nav aria-label="Valley sites">
+            <a href="cascade.html">Lake district</a> ·
+            <a href="?site=coast">Coast</a> ·
+            <a href="?site=alpine">Dry massif</a> ·
+            <a href="?site=plateau">Arid plateau</a> ·
+            <a href="?site=lowland">Cold lowland</a>
+        </nav>
+        <h1 id="site">Planet drainage and valley forms</h1>
+        <p id="climate"></p>
+    </header>
+    <fieldset>
+        <legend>Terrain comparison</legend>
+        <label for="variant">Terrain</label>
+        <select id="variant"></select>
+        <label for="view">View</label>
+        <select id="view">
+            <option value="ground">Ground materials</option>
+            <option value="detail">4.3 km hillshade</option>
+            <option value="overhead">8.2 km hillshade</option>
+            <option value="overview">Whole domain</option>
+        </select>
+    </fieldset>
+    <section id="gallery" aria-label="Terrain and reference images"></section>
+    <section>
+        <h2>Planet route agreement</h2>
+        <div class="table">
+            <table>
+                <thead><tr><th>Handoff</th><th>Within 2 km</th><th>Mean offset</th><th>Outlet offset</th></tr></thead>
+                <tbody id="routes"></tbody>
+            </table>
+        </div>
+    </section>
+    <footer>
+        <a id="measurements">Run data</a> ·
+        <a href="../PLANET_TOP_SOLVE.md#11-planet-to-valley-teacher">Experiment notes</a> ·
+        <a href="network.html">Previous networks</a> ·
+        <a href="gallery/cascade/game/mode-0.jpg">Game baseline</a> ·
+        <a href="gallery/cascade/game/mode-3.jpg">Game shader preview</a>
+    </footer>
+</body>
+</html>

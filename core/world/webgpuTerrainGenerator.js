@@ -315,6 +315,7 @@ export class WebGPUTerrainGenerator {
             // its own inputs rather than receiving the preceding request's data.
             const pending = await this._regionalTerrainPreparing;
             if (!this._regionalTerrainDirty && pending.cells === opts.cells && pending.seamCells === opts.seamCells
+                && (pending.planetCutMode ?? 0) === opts.planetCutMode
                 && JSON.stringify(pending.basinsConfig??null)===JSON.stringify(opts.basins)
                 && JSON.stringify(pending.drainageConfig??null)===JSON.stringify(opts.drainage)
                 && JSON.stringify(pending.placementConfig??null)===JSON.stringify(opts.placement)
@@ -324,6 +325,7 @@ export class WebGPUTerrainGenerator {
         }
         if (!regenerate && !this._regionalTerrainDirty && this.regionalTerrain && this.regionalTerrain.cells === opts.cells
             && this.regionalTerrain.seamCells === opts.seamCells
+            && (this.regionalTerrain.planetCutMode ?? 0) === opts.planetCutMode
             && JSON.stringify(this.regionalTerrain.basinsConfig??null)===JSON.stringify(opts.basins)
             && JSON.stringify(this.regionalTerrain.drainageConfig??null)===JSON.stringify(opts.drainage)
             && JSON.stringify(this.regionalTerrain.placementConfig??null)===JSON.stringify(opts.placement)

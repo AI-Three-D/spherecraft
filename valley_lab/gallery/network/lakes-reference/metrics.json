@@ -1,0 +1,168 @@
+{
+  "site": "Spawn lake district",
+  "siteId": "lakes",
+  "biome": {
+    "preset": "earth",
+    "enabled": true,
+    "temperatureOffsetC": 0,
+    "temperatureContrastC": 48,
+    "temperatureNoiseC": 6,
+    "humidityOffset": 0,
+    "humidityContrast": 0.38,
+    "humidityRegionM": 23000,
+    "humidityLocalM": 3100,
+    "elevationDrying": 0.09,
+    "desertHumidity": 0.35,
+    "forestHumidity": 0.64,
+    "marshHumidity": 0.69,
+    "transitionWidth": 0.095,
+    "snowTemperatureC": -1,
+    "glacierTemperatureC": -10,
+    "treelineTemperatureC": 9,
+    "erosion": 1,
+    "weatheringContrast": 0.16,
+    "bedrockRegionM": 19000,
+    "bedrockContrast": 1,
+    "graniteBias": 0,
+    "sandstoneBias": 0,
+    "rockReliefM": 12,
+    "beddingThicknessM": 125,
+    "duneHeightM": 0,
+    "duneSpacingM": 205,
+    "duneFieldM": 4600,
+    "duneWindDegrees": 32
+  },
+  "radius": 131072,
+  "series": {
+    "proto": {
+      "render": {
+        "size": 513,
+        "spacing": 16
+      }
+    },
+    "floor": {
+      "render": {
+        "size": 513,
+        "spacing": 16
+      }
+    },
+    "water": {
+      "render": {
+        "size": 513,
+        "spacing": 16
+      }
+    }
+  },
+  "measures": {
+    "junctions": 7,
+    "lakeInletEdges": 0,
+    "lakeSpillEdges": 2,
+    "lakesWithInflow": 0,
+    "seaOutlets": 0,
+    "lakeTerminals": 0,
+    "boundaryOutlets": 10,
+    "interiorLandTerminals": 0,
+    "uphillEdges": 0,
+    "networkLengthM": 28887.864919958363,
+    "newWaterKm2": 1.425664,
+    "riverComponents": 10,
+    "largestWaterComponentShare": 0.8775363620039505,
+    "gentleDryFloorKm2In8KmView": [
+      4.975872,
+      5.995776
+    ],
+    "maxCutM": 66.02934242045535,
+    "modifiedLandCut95M": 35.167537111073784,
+    "maxFillM": 15.550566186486833,
+    "wetHeightChangeM": 0,
+    "authoredLakeFootprintChanges": 0,
+    "spillwayFilmCells": 49,
+    "wetLakeInlets": [
+      0,
+      0
+    ],
+    "wetLakeSpills": [
+      2,
+      2
+    ],
+    "wetSeaMouths": [
+      0,
+      0
+    ],
+    "wetJunctions": [
+      7,
+      7
+    ],
+    "wetInteriorReaches": [
+      16,
+      16
+    ],
+    "lakeSpillBefore": {
+      "sampledLakes": 3,
+      "lakesNeedingOverHalfMetreOfRoutingFill": 0,
+      "maxRoutingFillAboveAuthoredLevelM": 0.010009765631252776
+    },
+    "lakeSpillAfter": {
+      "sampledLakes": 3,
+      "lakesNeedingOverHalfMetreOfRoutingFill": 0,
+      "maxRoutingFillAboveAuthoredLevelM": 4.661160346586257e-12
+    },
+    "seconds": 1.259467041993048,
+    "dischargeThresholdM3PerYear": 3000000,
+    "floorScale": 1,
+    "meander": 1
+  },
+  "overviewWidth": 8160,
+  "domainWidthM": 8192,
+  "solve": {
+    "model": "irregular",
+    "years": 1600000,
+    "dt": 500,
+    "parentDt": 8000,
+    "k": 0.0000017,
+    "slopeExponent": 12,
+    "diffusivity": 0.003,
+    "settling": 0.7,
+    "inheritedTextureMaxM": 0,
+    "paleoupliftMPerYr": 0,
+    "massifGrowthFraction": 0,
+    "geology": 0.85,
+    "initialReliefM": 0,
+    "upliftContrastMPerYr": 0,
+    "layeredRock": true,
+    "channelSourceKm2": 0,
+    "regionalTransport": true,
+    "fineRouting": "multiple",
+    "incisionWidthM": 16,
+    "incisionSupportM": 24,
+    "hydraulicSpacingM": 16,
+    "upliftByRelief": false,
+    "stormEpochYears": null,
+    "rockFailureM2PerYr": 0.0025,
+    "incisionThreshold": 0,
+    "forcingSeed": 5501,
+    "spaceRouting": null,
+    "seconds": 832.0483079159749,
+    "peakRSSMiB": 1419.703125,
+    "parentSpacing": 64,
+    "fineSpacing": 16,
+    "parentSize": 769,
+    "fineSize": 513,
+    "externalRunoffMedianM3PerYr": 399077313.496799,
+    "externalRunoffMaxM3PerYr": 404971828.59681267,
+    "parentAuthoredWet": 14027,
+    "fineAuthoredWet": 3143,
+    "parentLakeCells": 14027,
+    "fineLakeCells": 3143,
+    "parentLakeFootprintChanges": 0,
+    "fineLakeFootprintChanges": 0,
+    "parentWetHeightMaxDelta": 0,
+    "fineWetHeightMaxDelta": 0,
+    "maxParentUpliftM": 87.35517024993896,
+    "maxFineUpliftM": 0,
+    "parentSPLCorrections": 0,
+    "fineSPLCorrections": 0,
+    "waterSedimentRemovedM3": null,
+    "creepBedrockRemovalM3": null
+  }
+}

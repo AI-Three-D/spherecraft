@@ -1,0 +1,449 @@
+{
+  "site": "Alpine massif",
+  "siteId": "alpine",
+  "radius": 131072,
+  "biome": {
+    "preset": "earth",
+    "enabled": true,
+    "temperatureOffsetC": 0,
+    "temperatureContrastC": 48,
+    "temperatureNoiseC": 6,
+    "humidityOffset": 0,
+    "humidityContrast": 0.38,
+    "humidityRegionM": 23000,
+    "humidityLocalM": 3100,
+    "elevationDrying": 0.09,
+    "desertHumidity": 0.35,
+    "forestHumidity": 0.64,
+    "marshHumidity": 0.69,
+    "transitionWidth": 0.095,
+    "snowTemperatureC": -1,
+    "glacierTemperatureC": -10,
+    "treelineTemperatureC": 9,
+    "erosion": 1,
+    "weatheringContrast": 0.16,
+    "bedrockRegionM": 19000,
+    "bedrockContrast": 1,
+    "graniteBias": 0,
+    "sandstoneBias": 0,
+    "rockReliefM": 12,
+    "beddingThicknessM": 125,
+    "duneHeightM": 0,
+    "duneSpacingM": 205,
+    "duneFieldM": 4600,
+    "duneWindDegrees": 32
+  },
+  "series": {
+    "proto": {
+      "title": "Unfiltered terrain",
+      "measures": null,
+      "render": {
+        "size": 1025,
+        "spacing": 16
+      }
+    },
+    "archive": {
+      "title": "Earlier regional teacher",
+      "measures": null,
+      "render": {
+        "size": 1025,
+        "spacing": 16
+      }
+    },
+    "candidate": {
+      "title": "Planet-routed reference",
+      "measures": null,
+      "render": {
+        "size": 1025,
+        "spacing": 16
+      }
+    },
+    "washes": {
+      "title": "Washes",
+      "measures": {
+        "junctions": 14,
+        "lakeInletEdges": 0,
+        "lakeSpillEdges": 0,
+        "lakesWithInflow": 0,
+        "seaOutlets": 0,
+        "lakeTerminals": 0,
+        "boundaryOutlets": 7,
+        "interiorLandTerminals": 1,
+        "uphillEdges": 0,
+        "networkLengthM": 60637.44180510861,
+        "newWaterKm2": 0,
+        "riverComponents": 0,
+        "largestWaterComponentShare": 0,
+        "gentleDryFloorKm2In8KmView": [
+          0.126208,
+          0.288
+        ],
+        "maxCutM": 25.807160170211773,
+        "modifiedLandCut95M": 16.243959965469806,
+        "maxFillM": 10.471552626759149,
+        "wetHeightChangeM": 0,
+        "authoredLakeFootprintChanges": 0,
+        "spillwayFilmCells": 0,
+        "wetLakeInlets": [
+          0,
+          0
+        ],
+        "wetLakeSpills": [
+          0,
+          0
+        ],
+        "wetSeaMouths": [
+          0,
+          0
+        ],
+        "wetJunctions": [
+          0,
+          14
+        ],
+        "wetInteriorReaches": [
+          0,
+          29
+        ],
+        "routing": {
+          "inflowM3s": 0,
+          "percentWithin2Km": 100,
+          "meanTrunkOffsetM": 128.41949596578166,
+          "outletOffsetM": 1.7486266973622173,
+          "outlet": "interior",
+          "highGroundChannelCellsJoiningTrunk": 0,
+          "entryDischargeM3s": 0.024724500067969397,
+          "downstreamDischargeM3s": 0.0924174606691708
+        },
+        "seconds": 3.8227539170184173
+      },
+      "render": {
+        "size": 1025,
+        "spacing": 16
+      }
+    },
+    "scree": {
+      "title": "Scree",
+      "measures": {
+        "junctions": 14,
+        "lakeInletEdges": 0,
+        "lakeSpillEdges": 0,
+        "lakesWithInflow": 0,
+        "seaOutlets": 0,
+        "lakeTerminals": 0,
+        "boundaryOutlets": 6,
+        "interiorLandTerminals": 1,
+        "uphillEdges": 0,
+        "networkLengthM": 60606.578890098455,
+        "newWaterKm2": 0,
+        "riverComponents": 0,
+        "largestWaterComponentShare": 0,
+        "gentleDryFloorKm2In8KmView": [
+          0.126464,
+          0.286976
+        ],
+        "maxCutM": 25.80719104833406,
+        "modifiedLandCut95M": 16.256742251328433,
+        "maxFillM": 10.471552625290997,
+        "wetHeightChangeM": 0,
+        "authoredLakeFootprintChanges": 0,
+        "spillwayFilmCells": 0,
+        "wetLakeInlets": [
+          0,
+          0
+        ],
+        "wetLakeSpills": [
+          0,
+          0
+        ],
+        "wetSeaMouths": [
+          0,
+          0
+        ],
+        "wetJunctions": [
+          0,
+          14
+        ],
+        "wetInteriorReaches": [
+          0,
+          29
+        ],
+        "routing": {
+          "inflowM3s": 0,
+          "percentWithin2Km": 100,
+          "meanTrunkOffsetM": 128.41949596578166,
+          "outletOffsetM": 1.7486266973622173,
+          "outlet": "interior",
+          "highGroundChannelCellsJoiningTrunk": 0,
+          "entryDischargeM3s": 0.024724500067969397,
+          "downstreamDischargeM3s": 0.09241782717123234
+        },
+        "seconds": 3.9752812910010107
+      },
+      "render": {
+        "size": 1025,
+        "spacing": 16
+      }
+    },
+    "badlands": {
+      "title": "Badlands",
+      "measures": {
+        "junctions": 11,
+        "lakeInletEdges": 0,
+        "lakeSpillEdges": 0,
+        "lakesWithInflow": 0,
+        "seaOutlets": 0,
+        "lakeTerminals": 0,
+        "boundaryOutlets": 9,
+        "interiorLandTerminals": 1,
+        "uphillEdges": 0,
+        "networkLengthM": 67280.96734287712,
+        "newWaterKm2": 0,
+        "riverComponents": 0,
+        "largestWaterComponentShare": 0,
+        "gentleDryFloorKm2In8KmView": [
+          0.091136,
+          0.20608
+        ],
+        "maxCutM": 25.229932651511945,
+        "modifiedLandCut95M": 13.611938752736933,
+        "maxFillM": 10.34492759181876,
+        "wetHeightChangeM": 0,
+        "authoredLakeFootprintChanges": 0,
+        "spillwayFilmCells": 0,
+        "wetLakeInlets": [
+          0,
+          0
+        ],
+        "wetLakeSpills": [
+          0,
+          0
+        ],
+        "wetSeaMouths": [
+          0,
+          0
+        ],
+        "wetJunctions": [
+          0,
+          11
+        ],
+        "wetInteriorReaches": [
+          0,
+          23
+        ],
+        "routing": {
+          "inflowM3s": 0,
+          "percentWithin2Km": 100,
+          "meanTrunkOffsetM": 128.41949596578166,
+          "outletOffsetM": 1.7486266973622173,
+          "outlet": "interior",
+          "highGroundChannelCellsJoiningTrunk": 24,
+          "entryDischargeM3s": 0.024793966346938753,
+          "downstreamDischargeM3s": 0.0912933993568989
+        },
+        "seconds": 41.35355754196644
+      },
+      "render": {
+        "size": 1025,
+        "spacing": 16
+      }
+    }
+  },
+  "overviewWidth": 16352,
+  "detailFocus": [
+    4207.310374964718,
+    3123.5346956709827
+  ],
+  "climate": {
+    "temperatureC": 10.3984375,
+    "humidity": 0.3719261586666107
+  },
+  "route": [
+    {
+      "cell": 234069,
+      "to": 234276,
+      "basin": 330,
+      "kind": 1,
+      "discharge": 0.04961257351636373,
+      "cut": -13.408782958984375,
+      "height": 1490.9090576171875,
+      "endHeight": 1496.468994140625,
+      "endWater": 0,
+      "ocean": false,
+      "core": null,
+      "a": [
+        4212.607947967437,
+        5417.527336242208
+      ],
+      "b": [
+        3171.6580377348896,
+        4251.488454103816
+      ],
+      "enters": false,
+      "leaves": false
+    },
+    {
+      "cell": 234276,
+      "to": 234481,
+      "basin": 330,
+      "kind": 1,
+      "discharge": 0.057306247148072094,
+      "cut": -8.094996452331543,
+      "height": 1496.468994140625,
+      "endHeight": 1481.85986328125,
+      "endWater": 0,
+      "ocean": false,
+      "core": {
+        "a": [
+          3314.4227385933773,
+          4096
+        ],
+        "b": [
+          4096,
+          3244.7654902925174
+        ],
+        "enters": true,
+        "leaves": true
+      },
+      "a": [
+        3171.6580377348896,
+        4251.488454103816
+      ],
+      "b": [
+        4207.310374964718,
+        3123.5346956709827
+      ],
+      "enters": false,
+      "leaves": false
+    },
+    {
+      "cell": 234481,
+      "to": 234687,
+      "basin": 330,
+      "kind": 1,
+      "discharge": 0.059990632209039975,
+      "cut": -7.879324913024902,
+      "height": 1481.85986328125,
+      "endHeight": 1385.4920654296875,
+      "endWater": 0,
+      "ocean": false,
+      "core": null,
+      "a": [
+        4207.310374964718,
+        3123.5346956709827
+      ],
+      "b": [
+        4204.666581803301,
+        1978.700626864931
+      ],
+      "enters": false,
+      "leaves": false
+    },
+    {
+      "cell": 234687,
+      "to": 234892,
+      "basin": 330,
+      "kind": 1,
+      "discharge": 0.08680857384591985,
+      "cut": -16.679725646972656,
+      "height": 1385.4920654296875,
+      "endHeight": 1273.6297607421875,
+      "endWater": 2,
+      "ocean": false,
+      "core": null,
+      "a": [
+        4204.666581803301,
+        1978.700626864931
+      ],
+      "b": [
+        5231.119396374868,
+        865.5107059879847
+      ],
+      "enters": false,
+      "leaves": false
+    }
+  ],
+  "experiments": {
+    "point": {
+      "inflowM3s": 0,
+      "percentWithin2Km": 100,
+      "meanTrunkOffsetM": 414.0894111909801,
+      "outletOffsetM": 7432.715935321645,
+      "outlet": "interior",
+      "highGroundChannelCellsJoiningTrunk": 0,
+      "entryDischargeM3s": 0.00004632343713664792,
+      "downstreamDischargeM3s": 0.19470612572321322,
+      "seconds": 1.2945917500182986
+    },
+    "edge": {
+      "inflowM3s": 0.5008793949397293,
+      "percentWithin2Km": 100,
+      "meanTrunkOffsetM": 414.0894111909801,
+      "outletOffsetM": 7432.715935321645,
+      "outlet": "interior",
+      "highGroundChannelCellsJoiningTrunk": 0,
+      "entryDischargeM3s": 0.00004632343713664792,
+      "downstreamDischargeM3s": 0.2147799633162284,
+      "seconds": 1.242908499960322
+    },
+    "corridor": {
+      "inflowM3s": 0,
+      "percentWithin2Km": 100,
+      "meanTrunkOffsetM": 128.41949596578166,
+      "outletOffsetM": 1.7486266973622173,
+      "outlet": "interior",
+      "highGroundChannelCellsJoiningTrunk": 0,
+      "entryDischargeM3s": 0.024724500067969397,
+      "downstreamDischargeM3s": 0.0924174606691708,
+      "floor": {
+        "junctions": 14,
+        "lakeInletEdges": 0,
+        "lakeSpillEdges": 0,
+        "lakesWithInflow": 0,
+        "seaOutlets": 0,
+        "lakeTerminals": 0,
+        "boundaryOutlets": 7,
+        "interiorLandTerminals": 1,
+        "uphillEdges": 0,
+        "networkLengthM": 60637.44180510861,
+        "newWaterKm2": 0,
+        "riverComponents": 0,
+        "largestWaterComponentShare": 0,
+        "gentleDryFloorKm2In8KmView": [
+          0.126464,
+          0.28928
+        ],
+        "maxCutM": 25.807160170211773,
+        "modifiedLandCut95M": 16.263340389857213,
+        "maxFillM": 10.468441431419024,
+        "wetHeightChangeM": 0,
+        "authoredLakeFootprintChanges": 0,
+        "spillwayFilmCells": 0,
+        "wetLakeInlets": [
+          0,
+          0
+        ],
+        "wetLakeSpills": [
+          0,
+          0
+        ],
+        "wetSeaMouths": [
+          0,
+          0
+        ],
+        "wetJunctions": [
+          0,
+          14
+        ],
+        "wetInteriorReaches": [
+          0,
+          29
+        ]
+      },
+      "seconds": 3.872592583007645
+    }
+  },
+  "offlineAges": {
+    "years": 360000,
+    "step": 4500
+  }
+}

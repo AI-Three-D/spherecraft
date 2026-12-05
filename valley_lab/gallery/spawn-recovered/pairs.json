@@ -1,0 +1,23 @@
+[
+  {
+    "view": "Ground view",
+    "images": [
+      { "source": "reference-beni-ground.jpg", "name": "Rio Beni reference" },
+      { "source": "fault-debris-ground-1.jpg", "name": "Fault-debris trial, historical" }
+    ]
+  },
+  {
+    "view": "Ground view",
+    "images": [
+      { "source": "shared-grade-ground-2.jpg", "name": "Shared-grade trial, historical" },
+      { "source": "reference-madre-ground.jpg", "name": "Alto Madre de Dios reference" }
+    ]
+  },
+  {
+    "view": "Ground view",
+    "images": [
+      { "source": "reference-huallaga-ground.jpg", "name": "Huallaga reference" },
+      { "source": "shared-grade-ground-3.jpg", "name": "Shared-grade trial, historical" }
+    ]
+  }
+]

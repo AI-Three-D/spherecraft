@@ -1,0 +1,106 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Spawn lake district comparison</title>
+<style>
+    :root { color-scheme: dark; font-family: system-ui, sans-serif; }
+    body { max-width: 1440px; margin: auto; padding: 1.5rem; background: #17201e; color: #edf2ea; }
+    a { color: #a6e4cf; }
+    header { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 1rem; }
+    h1, h2, figure { margin: 0; }
+    h1 { font-size: clamp(1.5rem, 3vw, 2.35rem); }
+    h2 { font-size: 1.08rem; margin-bottom: .65rem; }
+    section { margin-top: 1.8rem; }
+    button { padding: .55rem .85rem; font: inherit; cursor: pointer; }
+    .pair { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .6rem; }
+    img { display: block; width: 100%; height: auto; border-radius: .25rem; background: #25312c; }
+    .notice { padding: 1rem; background: #423b27; border-left: .3rem solid #d5ba6d; }
+    figcaption { padding-top: .4rem; }
+    footer { margin: 2rem 0 1rem; font-size: .85rem; color: #ccd8cf; }
+</style>
+<header>
+    <h1>Spawn lake district comparison</h1>
+    <button type="button" id="reveal" disabled>Reveal sources</button>
+</header>
+<div class="notice">
+    <p><strong>Recovery in progress.</strong> The saved teacher runs were lost when the temporary directory was cleared. The board and blind pairs below were recovered from the earlier work; their candidate heightfields are not available.</p>
+    <p>The blind pairs show <strong>historical trials</strong>, not a complete reconstruction of the proposed v1. Their source names are hidden until you reveal them.</p>
+    <p>The new overhead pairs below show an unfinished rebuilt teacher across three sites. Its gullies and water connections still need work; these are not production-ready results.</p>
+</div>
+<section>
+    <h2>Rebuilt teacher: provisional blind pairs</h2>
+    <p>Each pair compares a provisional terrain with a real landscape. All views cover 16.384 km and use the same overhead lighting; the real data has been resampled to the same 64 m pitch.</p>
+</section>
+<div id="rebuilt-pairs" aria-live="polite"></div>
+<section>
+    <h2>Latest surviving regional terrain board</h2>
+    <figure>
+        <img src="../docs/erosion_review/teacher-loop-board.jpg" alt="Four regional terrain trials, with an enlarged view of each beneath. The rightmost trial is fault-corrected late debris.">
+        <figcaption>Four historical hillshades, including the proposed v1 regional surface at the right. Lake rims and straight ridges remain visible. These are not the completed water-bed comparisons.</figcaption>
+    </figure>
+</section>
+<section>
+    <h2>Recovered blind pairs</h2>
+    <p>Each pair shows a historical SphereCraft trial and a real river landscape. The ground views use the same lens, distance and clearance.</p>
+</section>
+<main id="pairs" aria-live="polite"></main>
+<footer>
+    <p>Real elevation data from Copernicus GLO-30. Water outlines from the JRC Global Surface Water dataset.
+    <a href="https://registry.opendata.aws/copernicus-dem/">Elevation data</a> ·
+    <a href="https://global-surface-water.appspot.com/download">Water data</a></p>
+    <p>Produced using Copernicus WorldDEM-30 © DLR e.V. 2010–2014 and © Airbus Defence and Space GmbH 2014–2018 provided under COPERNICUS by the European Union and ESA. All rights reserved.</p>
+</footer>
+<script type="module">
+    const reveal = document.querySelector('#reveal');
+    try {
+        const labels = [];
+        const galleries = [
+            { selector: '#rebuilt-pairs', path: './gallery/rebuilt-provisional/' },
+            { selector: '#pairs', path: './gallery/spawn-recovered/' },
+        ];
+        for (const gallery of galleries) {
+        const main = document.querySelector(gallery.selector);
+        const folder = new URL(gallery.path, import.meta.url);
+        const response = await fetch(new URL('pairs.json', folder));
+        if (!response.ok) throw new Error('The matched gallery is unavailable.');
+        const pairs = await response.json();
+        for (const [index, record] of pairs.entries()) {
+            const section = document.createElement('section');
+            const title = document.createElement('h2');
+            title.textContent = `Pair ${index + 1} · ${record.view}`;
+            const pair = document.createElement('div');
+            pair.className = 'pair';
+            for (const [side, item] of record.images.entries()) {
+                const figure = document.createElement('figure');
+                const image = document.createElement('img');
+                const label = document.createElement('figcaption');
+                const letter = side === 0 ? 'A' : 'B';
+                image.src = new URL(item.source, folder);
+                image.alt = `Pair ${index + 1}, ${letter}`;
+                image.loading = index === 0 ? 'eager' : 'lazy';
+                image.width = record.view === 'Hillshade' ? 760 : 1200;
+                image.height = record.view === 'Hillshade' ? 760 : 720;
+                label.textContent = letter;
+                labels.push({ label, letter, name: item.name });
+                figure.append(image, label);
+                pair.append(figure);
+            }
+            section.append(title, pair);
+            main.append(section);
+        }
+        }
+        let revealed = false;
+        reveal.disabled = false;
+        reveal.addEventListener('click', () => {
+            revealed = !revealed;
+            reveal.textContent = revealed ? 'Hide sources' : 'Reveal sources';
+            for (const { label, letter, name } of labels) {
+                label.textContent = revealed ? `${letter} · ${name}` : letter;
+            }
+        });
+    } catch (error) {
+        document.querySelector('#pairs').textContent = error.message;
+    }
+</script>
+</html>

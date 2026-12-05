@@ -1,0 +1,252 @@
+{
+  "site": "Highland plateau",
+  "siteId": "plateau",
+  "heldOut": true,
+  "biome": {
+    "preset": "earth",
+    "enabled": true,
+    "temperatureOffsetC": 0,
+    "temperatureContrastC": 48,
+    "temperatureNoiseC": 6,
+    "humidityOffset": 0,
+    "humidityContrast": 0.38,
+    "humidityRegionM": 23000,
+    "humidityLocalM": 3100,
+    "elevationDrying": 0.09,
+    "desertHumidity": 0.35,
+    "forestHumidity": 0.64,
+    "marshHumidity": 0.69,
+    "transitionWidth": 0.095,
+    "snowTemperatureC": -1,
+    "glacierTemperatureC": -10,
+    "treelineTemperatureC": 9,
+    "erosion": 1,
+    "weatheringContrast": 0.16,
+    "bedrockRegionM": 19000,
+    "bedrockContrast": 1,
+    "graniteBias": 0,
+    "sandstoneBias": 0,
+    "rockReliefM": 12,
+    "beddingThicknessM": 125,
+    "duneHeightM": 0,
+    "duneSpacingM": 205,
+    "duneFieldM": 4600,
+    "duneWindDegrees": 32
+  },
+  "radius": 131072,
+  "reference": "earth-canyonlands",
+  "comparison": "Canyonlands supplies a comparison for plateau rims and branching side canyons.",
+  "earth": {
+    "product": "Copernicus DEM GLO-30 Public, 2021 release",
+    "source": "https://registry.opendata.aws/copernicus-dem/",
+    "credit": "Produced using Copernicus WorldDEM-30 \u00a9 DLR e.V. 2010-2014 and \u00a9 Airbus Defence and Space GmbH 2014-2018 provided under COPERNICUS by the European Union and ESA; all rights reserved."
+  },
+  "series": {
+    "proto": {
+      "stats": {
+        "areaKm2": 67.5072,
+        "reliefM": [
+          1.3344545574995417,
+          5.583011455211099,
+          22.726934273321135
+        ],
+        "densityKmPerKm2": 1.8955027813881762,
+        "incisedDensityKmPerKm2": 0.5548092246489457,
+        "nearGridDirectionShare": 0.16343825665859565,
+        "gullySpacing": {
+          "medianM": 296.0,
+          "cvMedian": 0.3095104760910976,
+          "transects": 4
+        },
+        "offChannelShortReliefM": 0.8668978372620408,
+        "slopeMedianDegrees": 9.881346382495035,
+        "gentleShare": 0.25903678422449755,
+        "wallShare": 0.13031475161167994,
+        "steepShare": 0.057444065225635194
+      },
+      "solve": {
+        "model": "irregular",
+        "years": 1600000,
+        "dt": 8000,
+        "parentDt": 32000,
+        "k": 2.05e-06,
+        "slopeExponent": 8.0,
+        "diffusivity": 0.0035,
+        "settling": 0.7,
+        "inheritedTextureMaxM": 0.0,
+        "paleoupliftMPerYr": 0.0,
+        "massifGrowthFraction": 0.0,
+        "geology": 0.62,
+        "initialReliefM": 0.0,
+        "upliftContrastMPerYr": 0.0,
+        "layeredRock": false,
+        "channelSourceKm2": 0.02,
+        "upliftByRelief": false,
+        "stormEpochYears": null,
+        "rockFailureM2PerYr": 0.0,
+        "incisionThreshold": 0.0,
+        "forcingSeed": 5501,
+        "spaceRouting": null,
+        "seconds": 890.8570995419868,
+        "peakRSSMiB": 2173.875,
+        "parentSpacing": 64,
+        "fineSpacing": 16,
+        "parentSize": 769,
+        "fineSize": 1025,
+        "externalRunoffMedianM3PerYr": 151639543.26091605,
+        "externalRunoffMaxM3PerYr": 151684364.57895064,
+        "parentAuthoredWet": 6489,
+        "fineAuthoredWet": 7144,
+        "parentLakeCells": 1314,
+        "fineLakeCells": 7144,
+        "parentLakeFootprintChanges": 0,
+        "fineLakeFootprintChanges": 0,
+        "parentWetHeightMaxDelta": 0.0,
+        "fineWetHeightMaxDelta": 0.0,
+        "maxParentUpliftM": 447.99999999999994,
+        "maxFineUpliftM": 0.0,
+        "parentSPLCorrections": 0,
+        "fineSPLCorrections": 0,
+        "waterSedimentRemovedM3": null,
+        "creepBedrockRemovalM3": null
+      },
+      "render": {
+        "size": 513,
+        "spacing": 16
+      },
+      "initialLakeSpillCheck": {
+        "sampledLakes": 3,
+        "lakesNeedingOverHalfMetreOfRoutingFill": 3,
+        "maxRoutingFillAboveAuthoredLevelM": 48.13262939455558
+      },
+      "lakeSpillCheck": {
+        "sampledLakes": 3,
+        "lakesNeedingOverHalfMetreOfRoutingFill": 1,
+        "maxRoutingFillAboveAuthoredLevelM": 25.421752929710806
+      }
+    },
+    "earth-canyonlands": {
+      "source": {
+        "name": "Canyonlands National Park, Utah",
+        "lat": 38.43,
+        "lon": -109.811,
+        "crs": "EPSG:32612",
+        "tile": "Copernicus_DSM_COG_10_N38_00_W110_00_DEM",
+        "sha256": "ac4e244ae1ea28edcc09ba968e44fa25ad26106d8038a1899a70826bc5f95cc3"
+      },
+      "stats": {
+        "areaKm2": 67.634176,
+        "reliefM": [
+          4.0762505531311035,
+          13.769424438476562,
+          30.619115829467773
+        ],
+        "densityKmPerKm2": 2.4196798992984276,
+        "incisedDensityKmPerKm2": 1.1314633235210025,
+        "nearGridDirectionShare": 0.1820289855072464,
+        "gullySpacing": {
+          "medianM": 272.0,
+          "cvMedian": 0.45191731307033167,
+          "transects": 32
+        },
+        "offChannelShortReliefM": 4.004504680633545,
+        "slopeMedianDegrees": 11.83021354675293,
+        "gentleShare": 0.29499311117503674,
+        "wallShare": 0.13845781162470286,
+        "steepShare": 0.06791927205559509
+      },
+      "render": {
+        "size": 257,
+        "spacing": 32
+      }
+    }
+  },
+  "initial": {
+    "areaKm2": 67.5072,
+    "reliefM": [
+      1.073157851661267,
+      5.990710176864182,
+      24.126087946570262
+    ],
+    "densityKmPerKm2": 2.7514584587283117,
+    "incisedDensityKmPerKm2": 0.1568575263611813,
+    "nearGridDirectionShare": 0.28780487804878047,
+    "gullySpacing": {
+      "medianM": null,
+      "cvMedian": null,
+      "transects": 0
+    },
+    "offChannelShortReliefM": 1.0558274824295961,
+    "slopeMedianDegrees": 10.271921085689796,
+    "gentleShare": 0.23419036784224498,
+    "wallShare": 0.11962078119074707,
+    "steepShare": 0.062191884717481986
+  },
+  "audit": {
+    "meshStartMAEM": 0.06647452567880804,
+    "offChannelInitialM": 1.0719697928941732,
+    "offChannelFinalM": 0.8598563552340299,
+    "offChannelErosionResidualM": 0.9311144243719454,
+    "middleInitialM": 5.990710176864182,
+    "middleFinalM": 5.583011455211099,
+    "middleErosionResidualM": 3.8516271092817163
+  },
+  "timestep": {
+    "solve": {
+      "model": "irregular",
+      "years": 1600000,
+      "dt": 4000,
+      "parentDt": 16000,
+      "k": 2.05e-06,
+      "slopeExponent": 8.0,
+      "diffusivity": 0.0035,
+      "settling": 0.7,
+      "inheritedTextureMaxM": 0.0,
+      "paleoupliftMPerYr": 0.0,
+      "massifGrowthFraction": 0.0,
+      "geology": 0.62,
+      "initialReliefM": 0.0,
+      "upliftContrastMPerYr": 0.0,
+      "layeredRock": false,
+      "channelSourceKm2": 0.02,
+      "upliftByRelief": false,
+      "stormEpochYears": null,
+      "rockFailureM2PerYr": 0.0,
+      "incisionThreshold": 0.0,
+      "forcingSeed": 5501,
+      "spaceRouting": null,
+      "seconds": 1168.2915399170015,
+      "peakRSSMiB": 2251.375,
+      "parentSpacing": 64,
+      "fineSpacing": 16,
+      "parentSize": 769,
+      "fineSize": 1025,
+      "externalRunoffMedianM3PerYr": 151604409.2345856,
+      "externalRunoffMaxM3PerYr": 151655209.05663392,
+      "parentAuthoredWet": 6489,
+      "fineAuthoredWet": 7144,
+      "parentLakeCells": 1314,
+      "fineLakeCells": 7144,
+      "parentLakeFootprintChanges": 0,
+      "fineLakeFootprintChanges": 0,
+      "parentWetHeightMaxDelta": 0.0,
+      "fineWetHeightMaxDelta": 0.0,
+      "maxParentUpliftM": 447.99999999999994,
+      "maxFineUpliftM": 0.0,
+      "parentSPLCorrections": 0,
+      "fineSPLCorrections": 0,
+      "waterSedimentRemovedM3": null,
+      "creepBedrockRemovalM3": null
+    },
+    "heightMAEM": 0.14651423692703247,
+    "heightP95M": 0.65576171875,
+    "halfDensity": 0.5598945119362787,
+    "exactF1": 0.9118387909319899,
+    "nearF1": 0.9722612738984513,
+    "lakeSpillCheck": {
+      "sampledLakes": 3,
+      "lakesNeedingOverHalfMetreOfRoutingFill": 1,
+      "maxRoutingFillAboveAuthoredLevelM": 24.09869384767933
+    }
+  }
+}

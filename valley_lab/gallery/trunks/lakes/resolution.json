@@ -1,0 +1,81 @@
+{
+  "profileMatches": true,
+  "coincidentHeightMaxDifferenceM": 0.0,
+  "coincidentWaterStagesAndMasksMatch": true,
+  "results": [
+    {
+      "spacing": 16,
+      "measures": {
+        "trunkLengthM": 2480.7234867311586,
+        "longitudinalGradeRange": [
+          0.00014999999998917905,
+          0.04800000000000837
+        ],
+        "floorWidthMRange": [
+          327.30271970090604,
+          484.35792729410974
+        ],
+        "waterWidthMRange": [
+          47.36392045780598,
+          63.1548007204965
+        ],
+        "footprintKm2": 2.185984,
+        "newWaterKm2": 0.071168,
+        "connectedWaterShare": 1.0,
+        "gentleDryFloorKm2": [
+          0.706304,
+          0.706304
+        ],
+        "positiveChangeM3": 1664685.0228869207,
+        "negativeChangeM3": 225282.21533065982,
+        "lakeSpillBefore": {
+          "sampledLakes": 3,
+          "lakesNeedingOverHalfMetreOfRoutingFill": 0,
+          "maxRoutingFillAboveAuthoredLevelM": 0.010009765631252776
+        },
+        "lakeSpillAfter": {
+          "sampledLakes": 3,
+          "lakesNeedingOverHalfMetreOfRoutingFill": 0,
+          "maxRoutingFillAboveAuthoredLevelM": 0.010009765631252776
+        }
+      }
+    },
+    {
+      "spacing": 8,
+      "measures": {
+        "trunkLengthM": 2480.7234867311586,
+        "longitudinalGradeRange": [
+          0.00014999999998917905,
+          0.04800000000000837
+        ],
+        "floorWidthMRange": [
+          327.30271970090604,
+          484.35792729410974
+        ],
+        "waterWidthMRange": [
+          47.36392045780598,
+          63.1548007204965
+        ],
+        "footprintKm2": 2.182976,
+        "newWaterKm2": 0.06976,
+        "connectedWaterShare": 1.0,
+        "gentleDryFloorKm2": [
+          0.707968,
+          0.707968
+        ],
+        "positiveChangeM3": 1663889.6051681256,
+        "negativeChangeM3": 224661.7499690443,
+        "lakeSpillBefore": {
+          "sampledLakes": 3,
+          "lakesNeedingOverHalfMetreOfRoutingFill": 0,
+          "maxRoutingFillAboveAuthoredLevelM": 0.010009765635231815
+        },
+        "lakeSpillAfter": {
+          "sampledLakes": 3,
+          "lakesNeedingOverHalfMetreOfRoutingFill": 0,
+          "maxRoutingFillAboveAuthoredLevelM": 0.010009765637164492
+        }
+      }
+    }
+  ]
+}

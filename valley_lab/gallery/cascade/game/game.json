@@ -1,0 +1,88 @@
+{
+  "0": {
+    "pose": {
+      "position": {
+        "x": -123121.31049637993,
+        "y": -21442.52020917141,
+        "z": 45566.29140859808
+      },
+      "target": {
+        "x": -122775.67529087477,
+        "y": -19095.740416931392,
+        "z": 43830.79121803362
+      },
+      "up": {
+        "x": -0.9334870451020627,
+        "y": -0.13741899484264192,
+        "z": 0.33123700953102675
+      },
+      "fov": 53
+    },
+    "runtimeMode": 0,
+    "initialTerrain": {
+      "detail": "Initial load timed out; revealing with current terrain residency.",
+      "stats": {
+        "hasVisibleReadback": true,
+        "visibleTiles": 167,
+        "residentVisibleTiles": 167,
+        "exactVisibleTiles": 167,
+        "ancestorVisibleTiles": 0,
+        "residentVisibleRatio": 1,
+        "exactVisibleRatio": 1,
+        "loadedTiles": 421,
+        "freeLayers": 1627,
+        "pendingGenerations": 0,
+        "activeGenerations": 0,
+        "pendingCopies": 1,
+        "dirtySlots": 0,
+        "visibleReadbackAgeMs": 36.59999996423721
+      }
+    },
+    "wallSeconds": 31.597,
+    "errors": [
+      "Failed to load resource: the server responded with a status of 404 (File not found)"
+    ]
+  },
+  "3": {
+    "pose": {
+      "position": {
+        "x": -123121.31049637993,
+        "y": -21442.52020917141,
+        "z": 45566.29140859808
+      },
+      "target": {
+        "x": -122775.67529087477,
+        "y": -19095.740416931392,
+        "z": 43830.79121803362
+      },
+      "up": {
+        "x": -0.9334870451020627,
+        "y": -0.13741899484264192,
+        "z": 0.33123700953102675
+      },
+      "fov": 53
+    },
+    "runtimeMode": 3,
+    "initialTerrain": {
+      "detail": "Initial load timed out; revealing with current terrain residency.",
+      "stats": {
+        "hasVisibleReadback": true,
+        "visibleTiles": 218,
+        "residentVisibleTiles": 218,
+        "exactVisibleTiles": 54,
+        "ancestorVisibleTiles": 164,
+        "residentVisibleRatio": 1,
+        "exactVisibleRatio": 0.24770642201834864,
+        "loadedTiles": 70,
+        "freeLayers": 1978,
+        "pendingGenerations": 409,
+        "activeGenerations": 0,
+        "pendingCopies": 1,
+        "dirtySlots": 1,
+        "visibleReadbackAgeMs": 35452.799999952316
+      }
+    },
+    "wallSeconds": 78.014,
+    "errors": []
+  }
+}

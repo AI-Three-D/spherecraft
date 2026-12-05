@@ -1,0 +1,80 @@
+[
+  {
+    "view": "Hillshade",
+    "images": [
+      {
+        "source": "1-a.jpg",
+        "name": "Rio Beni below Rurrenabaque"
+      },
+      {
+        "source": "1-b.jpg",
+        "name": "SphereCraft teacher"
+      }
+    ]
+  },
+  {
+    "view": "Ground view",
+    "images": [
+      {
+        "source": "2-a.jpg",
+        "name": "SphereCraft teacher"
+      },
+      {
+        "source": "2-b.jpg",
+        "name": "Rio Beni below Rurrenabaque"
+      }
+    ]
+  },
+  {
+    "view": "Hillshade",
+    "images": [
+      {
+        "source": "3-a.jpg",
+        "name": "Alto Madre de Dios at Shintuya"
+      },
+      {
+        "source": "3-b.jpg",
+        "name": "SphereCraft teacher"
+      }
+    ]
+  },
+  {
+    "view": "Ground view",
+    "images": [
+      {
+        "source": "4-a.jpg",
+        "name": "SphereCraft teacher"
+      },
+      {
+        "source": "4-b.jpg",
+        "name": "Alto Madre de Dios at Shintuya"
+      }
+    ]
+  },
+  {
+    "view": "Hillshade",
+    "images": [
+      {
+        "source": "5-a.jpg",
+        "name": "Huallaga below Tocache"
+      },
+      {
+        "source": "5-b.jpg",
+        "name": "SphereCraft teacher"
+      }
+    ]
+  },
+  {
+    "view": "Ground view",
+    "images": [
+      {
+        "source": "6-a.jpg",
+        "name": "SphereCraft teacher"
+      },
+      {
+        "source": "6-b.jpg",
+        "name": "Huallaga below Tocache"
+      }
+    ]
+  }
+]

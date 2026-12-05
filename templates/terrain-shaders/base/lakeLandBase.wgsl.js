@@ -208,10 +208,15 @@ fn landBands_d(seed: i32, unitDir: vec3<f32>) -> LandBands {
 fn calculateTerrainHeightBaseD(seed: i32, unitDir: vec3<f32>) -> vec4<f32> {
     let B = landBands_d(seed, unitDir);
     var land = B.b0 + B.b1 + B.b2 + B.b3;
+    ${options.planetCutMode ? 'var cutKeep = dConst(1.0);' : ''}
     if (B.landBlend.x > 0.0 && terrainFeatureOn(TF_LAKE_BASINS)) {
         let lake = lakeFind(seed, unitDir, B);
-        if (lake.any) { land = lakeCellsApply_d(land, B, lake); }
+        if (lake.any) {
+            land = lakeCellsApply_d(land, B, lake);
+            ${options.planetCutMode ? 'cutKeep -= lake.cutHold;' : ''}
+        }
     }
+    ${options.planetCutMode ? 'if (cutKeep.x > 0.0) { land = dMix(land, planetCutApply_d(land, unitDir), cutKeep); }' : ''}
     ${biomeLandscape?.enabled ? `gLandscapeSeaClimate = B.seaClimate;
     gLandscapeSeaClimateValid = B.landBlend.x > 0.0;` : ''}
     if (B.landBlend.x >= 1.0) {
@@ -225,6 +230,7 @@ fn terrainSurfaceGradient(hd: vec4<f32>, unitDir: vec3<f32>) -> vec3<f32> {
     let g = hd.yzw;
     return (g - unitDir * dot(unitDir, g)) / noiseReferenceRadiusM();
 }
-${createLakeCellsWgsl(undefined, { table: options?.lakeTable ?? null, preparedTile: options?.preparedLakeTile === true })}
+${createLakeCellsWgsl(undefined, { table: options?.lakeTable ?? null, preparedTile: options?.preparedLakeTile === true,
+        protectPlanetCut: Boolean(options.planetCutMode) })}
 `;
 }

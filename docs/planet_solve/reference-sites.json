@@ -1,0 +1,99 @@
+[
+  {
+    "site": "alpine",
+    "tempC": 10.4,
+    "humidity": 0.37,
+    "riversEnteringDomain": []
+  },
+  {
+    "site": "plateau",
+    "tempC": 12.7,
+    "humidity": 0.25,
+    "riversEnteringDomain": [
+      {
+        "entersAt": [
+          -3713,
+          -3555
+        ],
+        "dischargeM3s": 0.028,
+        "catchmentKm2": 111,
+        "perennial": false
+      }
+    ]
+  },
+  {
+    "site": "lowland",
+    "tempC": -4.5,
+    "humidity": 0.55,
+    "riversEnteringDomain": [
+      {
+        "entersAt": [
+          2199,
+          3896
+        ],
+        "dischargeM3s": 0.461,
+        "catchmentKm2": 31,
+        "perennial": true
+      }
+    ]
+  },
+  {
+    "site": "coast",
+    "tempC": -13.6,
+    "humidity": 0.74,
+    "riversEnteringDomain": [
+      {
+        "entersAt": [
+          3702,
+          3090
+        ],
+        "dischargeM3s": 2.656,
+        "catchmentKm2": 56,
+        "perennial": true
+      }
+    ]
+  },
+  {
+    "site": "lakes",
+    "tempC": 27.3,
+    "humidity": 0.64,
+    "riversEnteringDomain": [
+      {
+        "entersAt": [
+          1172,
+          -3980
+        ],
+        "dischargeM3s": 0.133,
+        "catchmentKm2": 48,
+        "perennial": false
+      },
+      {
+        "entersAt": [
+          -2163,
+          -3782
+        ],
+        "dischargeM3s": 0.166,
+        "catchmentKm2": 64,
+        "perennial": false
+      },
+      {
+        "entersAt": [
+          -3266,
+          -2559
+        ],
+        "dischargeM3s": 0.157,
+        "catchmentKm2": 31,
+        "perennial": false
+      },
+      {
+        "entersAt": [
+          -3266,
+          -2559
+        ],
+        "dischargeM3s": 6.281,
+        "catchmentKm2": 1143,
+        "perennial": true
+      }
+    ]
+  }
+]

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { bakeRiverField, extendRiverEnds, riverWidthFactor, fieldCoords, fieldDir, pageKey, pageOf, riverFieldLayout, riverFieldPageDirections, riverFieldTexelSdf, sampleRiverField, toHalf, RIVER_FIELD } from './riverField.js';
+import { bakeRiverField, prepareRiverFieldBake, finishRiverFieldBake, extendRiverEnds, riverWidthFactor, fieldCoords, fieldDir, pageKey, pageOf, riverFieldLayout, riverFieldPageDirections, riverFieldTexelSdf, sampleRiverField, toHalf, RIVER_FIELD } from './riverField.js';
 import { buildRiverFieldTable, riverFieldHash } from './riverField.wgsl.js';
 
 const R = 131000;
@@ -55,6 +55,42 @@ it('generates the same directions on every face, including cube edges', () => {
             for (let k = 0; k < 3; k++) expect(dirs[offset + k]).toBe(Math.fround(expected[k]));
         }
     }
+});
+
+it('optionally preserves supplied submerged texels during a river bake', () => {
+    const L=riverFieldLayout(R),n=11,stride=20,points=new Float32Array(n*stride);
+    for(let i=0;i<n;i++){
+        const d=at(-100+20*i,0),w=99;
+        points.set([d[0],d[1],d[2],w,5,1,1,1,w,0,0,0,0,w,-1e4,-1e4,w,1,-1e20,0],i*stride);
+    }
+    const river={rec:{points,stride,mouths:[]},arc:Float64Array.from({length:n},(_,i)=>20*i),levels:new Float64Array(n).fill(99),rid:7};
+    const o={...RIVER_FIELD,meanderAmp:0},prep=prepareRiverFieldBake({rivers:[river],L,o});
+    const count=prep.dirs4.length/4,nat=new Float32Array(count).fill(100),lakeCand=new Float32Array(count).fill(NaN),protectedWet=new Uint8Array(count);
+    for(let i=0;i<count;i++){
+        const [x]=planeXY(prep.dirs4.subarray(i*4,i*4+3));
+        if(x>0){lakeCand[i]=101;protectedWet[i]=1;}
+    }
+    const args={rivers:[river],L,...prep,nat,lakeCand,o,debug:true};
+    const original=finishRiverFieldBake(args),protectedBake=finishRiverFieldBake({...args,protectedWet});
+    let changed=0,dryCut=0;
+    for(let i=0;i<count;i++){
+        if(protectedWet[i]){
+            if(Math.abs(original.delta[i])>.05)changed++;
+            expect(protectedBake.delta[i]).toBe(0);
+            expect(protectedBake.level[i]).toBe(101);
+        }else if(protectedBake.delta[i]<-.05)dryCut++;
+    }
+    expect(changed).toBeGreaterThan(0);
+    expect(dryCut).toBeGreaterThan(0);
+    const protectedGround=new Uint8Array(count);
+    const dryIndex=protectedBake.delta.findIndex((v,i)=>!protectedWet[i]&&v<-.05);
+    protectedGround[dryIndex]=1;
+    const protectedBoth=finishRiverFieldBake({...args,protectedWet,protectedGround});
+    expect(protectedBoth.delta[dryIndex]).toBe(0);
+    expect(()=>finishRiverFieldBake({...args,protectedWet:new Uint8Array(1)})).toThrow(/matching/);
+    expect(()=>finishRiverFieldBake({...args,protectedGround:new Uint8Array(1)})).toThrow(/matching/);
+    const bad=protectedWet.slice();bad[0]=2;
+    expect(()=>finishRiverFieldBake({...args,protectedWet:bad})).toThrow(/submerged/);
 });
 
 it('cuts a channel under its level, keeps the water connected and only cuts', async () => {

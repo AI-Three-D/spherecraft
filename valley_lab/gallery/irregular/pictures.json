@@ -1,0 +1,216 @@
+{
+  "pictures": [
+    {
+      "file": "alpine-soft-ground.jpg",
+      "label": "Alpine massif · Soft profile · Ground materials"
+    },
+    {
+      "file": "alpine-soft-hillshade.jpg",
+      "label": "Alpine massif · Soft profile · Overhead hillshade"
+    },
+    {
+      "file": "alpine-soft-materials.jpg",
+      "label": "Alpine massif · Soft profile · Overhead materials"
+    },
+    {
+      "file": "plateau-soft-ground.jpg",
+      "label": "Highland plateau · Soft profile · Ground materials"
+    },
+    {
+      "file": "plateau-soft-hillshade.jpg",
+      "label": "Highland plateau · Soft profile · Overhead hillshade"
+    },
+    {
+      "file": "plateau-soft-materials.jpg",
+      "label": "Highland plateau · Soft profile · Overhead materials"
+    },
+    {
+      "file": "lowland-soft-ground.jpg",
+      "label": "Continental lowland · Soft profile · Ground materials"
+    },
+    {
+      "file": "lowland-soft-hillshade.jpg",
+      "label": "Continental lowland · Soft profile · Overhead hillshade"
+    },
+    {
+      "file": "lowland-soft-materials.jpg",
+      "label": "Continental lowland · Soft profile · Overhead materials"
+    },
+    {
+      "file": "coast-soft-ground.jpg",
+      "label": "Steep coast · Soft profile · Ground materials"
+    },
+    {
+      "file": "coast-soft-hillshade.jpg",
+      "label": "Steep coast · Soft profile · Overhead hillshade"
+    },
+    {
+      "file": "coast-soft-materials.jpg",
+      "label": "Steep coast · Soft profile · Overhead materials"
+    },
+    {
+      "file": "lakes-soft-ground.jpg",
+      "label": "Spawn lake district · Soft profile · Ground materials"
+    },
+    {
+      "file": "lakes-soft-hillshade.jpg",
+      "label": "Spawn lake district · Soft profile · Overhead hillshade"
+    },
+    {
+      "file": "lakes-soft-materials.jpg",
+      "label": "Spawn lake district · Soft profile · Overhead materials"
+    }
+  ],
+  "summary": {
+    "alpine-soft": {
+      "timings": {
+        "coarseSampleMs": 107.39999997615814,
+        "routeMs": 422.60000002384186,
+        "fineSampleMs": 144.80000001192093,
+        "prepareMs": 635.5999999642372,
+        "refineMs": 0
+      },
+      "method": "screened",
+      "metrics": {
+        "relief": [
+          3.993675227091739,
+          10.770795660995418,
+          39.85617421008002
+        ],
+        "ringing": 0.02290743201118915,
+        "steepShare": 0.3815304994129248,
+        "wetSamples": 0,
+        "wetMax": 0,
+        "landUnderSea": 0,
+        "meanCut": 6.558126866504241,
+        "meanFill": 0.49004751723598355,
+        "depth": 27.460995087715673,
+        "depth90": 85.42461406951224,
+        "lowerSideShare": 0.22870662460567823,
+        "alignedLengthShare": 0.4846056355155246,
+        "reachSamples": 634
+      },
+      "passes": 8
+    },
+    "plateau-soft": {
+      "timings": {
+        "coarseSampleMs": 124.30000001192093,
+        "routeMs": 454.80000001192093,
+        "fineSampleMs": 138.19999998807907,
+        "prepareMs": 369.89999997615814,
+        "refineMs": 0
+      },
+      "method": "screened",
+      "metrics": {
+        "relief": [
+          1.9463933765545929,
+          8.271972244432977,
+          31.856599618165156
+        ],
+        "ringing": 0.03988488747148261,
+        "steepShare": 0.09222734278433108,
+        "wetSamples": 1045,
+        "wetMax": 0,
+        "landUnderSea": 0,
+        "meanCut": 1.5622018608976571,
+        "meanFill": 0.16689028325677327,
+        "depth": 12.888953266987642,
+        "depth90": 28.617313062203948,
+        "lowerSideShare": 0.10032362459546926,
+        "alignedLengthShare": 0.3752105993081428,
+        "reachSamples": 309
+      },
+      "passes": 8
+    },
+    "lowland-soft": {
+      "timings": {
+        "coarseSampleMs": 117.39999997615814,
+        "routeMs": 470.69999998807907,
+        "fineSampleMs": 134.20000004768372,
+        "prepareMs": 1342.7999999523163,
+        "refineMs": 0
+      },
+      "method": "screened",
+      "metrics": {
+        "relief": [
+          2.174266550336505,
+          3.90854757017613,
+          12.155549834909001
+        ],
+        "ringing": 0.027202114612791213,
+        "steepShare": 0.005201980476423895,
+        "wetSamples": 0,
+        "wetMax": 0,
+        "landUnderSea": 0,
+        "meanCut": 23.04144531788991,
+        "meanFill": 0.0003164623532965034,
+        "depth": 1.0159217302667969,
+        "depth90": 21.481561340513963,
+        "lowerSideShare": 0.35528942115768464,
+        "alignedLengthShare": 0.48845496465607563,
+        "reachSamples": 501
+      },
+      "passes": 8
+    },
+    "coast-soft": {
+      "timings": {
+        "coarseSampleMs": 109.30000001192093,
+        "routeMs": 386.39999997615814,
+        "fineSampleMs": 137.10000002384186,
+        "prepareMs": 1220.3999999761581,
+        "refineMs": 0
+      },
+      "method": "screened",
+      "metrics": {
+        "relief": [
+          2.9774601296188576,
+          8.689388904225419,
+          31.883130657296604
+        ],
+        "ringing": 0.0233450449130424,
+        "steepShare": 0.05870620430193923,
+        "wetSamples": 51590,
+        "wetMax": 0,
+        "landUnderSea": 0,
+        "meanCut": 23.52381162182153,
+        "meanFill": 0.0006936350139624969,
+        "depth": 18.040260989971387,
+        "depth90": 46.510500926938235,
+        "lowerSideShare": 0.16637478108581435,
+        "alignedLengthShare": 0.3728396372746629,
+        "reachSamples": 571
+      },
+      "passes": 8
+    },
+    "lakes-soft": {
+      "timings": {
+        "coarseSampleMs": 122.40000003576279,
+        "routeMs": 401.69999998807907,
+        "fineSampleMs": 140.69999998807907,
+        "prepareMs": 2097,
+        "refineMs": 0
+      },
+      "method": "screened",
+      "metrics": {
+        "relief": [
+          2.300180312554637,
+          5.42130704777366,
+          17.409751209249155
+        ],
+        "ringing": 0.015285278380319473,
+        "steepShare": 0.15452324053512015,
+        "wetSamples": 2891,
+        "wetMax": 0,
+        "landUnderSea": 0,
+        "meanCut": 19.582361609659912,
+        "meanFill": 0.026905886455794982,
+        "depth": 14.50609961704697,
+        "depth90": 29.131012662489866,
+        "lowerSideShare": 0.1391509433962264,
+        "alignedLengthShare": 0.45877050793902163,
+        "reachSamples": 1272
+      },
+      "passes": 8
+    }
+  }
+}

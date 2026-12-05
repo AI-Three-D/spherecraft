@@ -1,0 +1,45 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="icon" href="data:,">
+<title>Valley review · SphereCraft</title>
+<link rel="stylesheet" href="../neural_terrain_lab/style.css">
+<link rel="stylesheet" href="./style.css">
+<script type="module" src="./report.js"></script>
+</head>
+<body>
+<main>
+    <header class="masthead">
+        <div><a class="brand" href="./">SphereCraft valley lab</a><h1>Valley review</h1></div>
+        <nav><a class="lab-link" href="oracle.html">Research reference</a> · <a class="lab-link" href="./">Live comparison</a></nav>
+    </header>
+    <div class="controls">
+        <label>Region <select id="site"></select></label>
+        <label>Style <select id="preset"></select></label>
+        <label>Knob sweep <select id="knob"></select></label>
+    </div>
+    <output id="status" role="status" aria-live="polite"></output>
+    <div id="pictures" class="review-pictures"></div>
+    <section class="results">
+        <h2>Filter trials</h2>
+        <div class="table-scroll"><table>
+            <thead><tr><th scope="col">Surface</th><th scope="col">130–350 m relief</th><th scope="col">350–900 m relief</th><th scope="col">Median depth</th>
+                <th scope="col">Lower valley side</th><th scope="col">Ringing</th><th scope="col">Half-step change</th><th scope="col">Tile GPU</th><th scope="col">Overlap</th></tr></thead>
+            <tbody id="methods"></tbody>
+        </table></div>
+        <p>Depth is measured 160 m to each side of sampled reaches, using the lower side. A negative value indicates lower ground beside the reach. Tile timings include the method’s dependency border. RuneVision and unfiltered are references sampled first.</p>
+    </section>
+    <section class="results">
+        <h2>Context, depth and detail trials</h2>
+        <div class="table-scroll"><table>
+            <thead><tr><th scope="col">Variant</th><th scope="col">130–350 m relief</th><th scope="col">350–900 m relief</th><th scope="col">Median depth</th>
+                <th scope="col">Lower valley side</th><th scope="col">Ringing</th><th scope="col">Tile GPU</th></tr></thead>
+            <tbody id="alternatives"></tbody>
+        </table></div>
+        <p id="projection"></p>
+    </section>
+</main>
+</body>
+</html>

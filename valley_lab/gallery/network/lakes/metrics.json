@@ -1,0 +1,164 @@
+{
+  "site": "Spawn lake district",
+  "siteId": "lakes",
+  "biome": {
+    "preset": "earth",
+    "enabled": true,
+    "temperatureOffsetC": 0,
+    "temperatureContrastC": 48,
+    "temperatureNoiseC": 6,
+    "humidityOffset": 0,
+    "humidityContrast": 0.38,
+    "humidityRegionM": 23000,
+    "humidityLocalM": 3100,
+    "elevationDrying": 0.09,
+    "desertHumidity": 0.35,
+    "forestHumidity": 0.64,
+    "marshHumidity": 0.69,
+    "transitionWidth": 0.095,
+    "snowTemperatureC": -1,
+    "glacierTemperatureC": -10,
+    "treelineTemperatureC": 9,
+    "erosion": 1,
+    "weatheringContrast": 0.16,
+    "bedrockRegionM": 19000,
+    "bedrockContrast": 1,
+    "graniteBias": 0,
+    "sandstoneBias": 0,
+    "rockReliefM": 12,
+    "beddingThicknessM": 125,
+    "duneHeightM": 0,
+    "duneSpacingM": 205,
+    "duneFieldM": 4600,
+    "duneWindDegrees": 32
+  },
+  "radius": 131072,
+  "series": {
+    "proto": {
+      "render": {
+        "size": 1025,
+        "spacing": 16
+      }
+    },
+    "floor": {
+      "render": {
+        "size": 1025,
+        "spacing": 16
+      }
+    },
+    "water": {
+      "render": {
+        "size": 1025,
+        "spacing": 16
+      }
+    }
+  },
+  "measures": {
+    "junctions": 27,
+    "lakeInletEdges": 6,
+    "lakeSpillEdges": 6,
+    "lakesWithInflow": 5,
+    "seaOutlets": 0,
+    "lakeTerminals": 0,
+    "boundaryOutlets": 12,
+    "interiorLandTerminals": 0,
+    "uphillEdges": 0,
+    "networkLengthM": 117932.14884283446,
+    "newWaterKm2": 5.83808,
+    "riverComponents": 11,
+    "largestWaterComponentShare": 0.7726375794781846,
+    "gentleDryFloorKm2In8KmView": [
+      13.699328,
+      13.865728
+    ],
+    "maxCutM": 36.18072570437562,
+    "modifiedLandCut95M": 11.02241081487134,
+    "maxFillM": 14.922343544227601,
+    "wetHeightChangeM": 0,
+    "authoredLakeFootprintChanges": 0,
+    "spillwayFilmCells": 285,
+    "wetLakeInlets": [
+      6,
+      6
+    ],
+    "wetLakeSpills": [
+      6,
+      6
+    ],
+    "wetSeaMouths": [
+      0,
+      0
+    ],
+    "wetJunctions": [
+      27,
+      27
+    ],
+    "wetInteriorReaches": [
+      66,
+      66
+    ],
+    "lakeSpillBefore": {
+      "sampledLakes": 8,
+      "lakesNeedingOverHalfMetreOfRoutingFill": 0,
+      "maxRoutingFillAboveAuthoredLevelM": 0.010498046884549694
+    },
+    "lakeSpillAfter": {
+      "sampledLakes": 8,
+      "lakesNeedingOverHalfMetreOfRoutingFill": 0,
+      "maxRoutingFillAboveAuthoredLevelM": 0.01000976562716005
+    },
+    "seconds": 3.98852141702082,
+    "dischargeThresholdM3PerYear": 3000000,
+    "floorScale": 1,
+    "meander": 1
+  },
+  "overviewWidth": 16352,
+  "domainWidthM": 16384,
+  "solve": {
+    "model": "irregular",
+    "years": 1600000,
+    "dt": 8000,
+    "parentDt": 32000,
+    "k": 0.0000017,
+    "slopeExponent": 12,
+    "diffusivity": 0.003,
+    "settling": 0.7,
+    "inheritedTextureMaxM": 0,
+    "paleoupliftMPerYr": 0,
+    "massifGrowthFraction": 0,
+    "geology": 0.85,
+    "initialReliefM": 0,
+    "upliftContrastMPerYr": 0,
+    "layeredRock": true,
+    "channelSourceKm2": 0,
+    "regionalTransport": true,
+    "upliftByRelief": false,
+    "stormEpochYears": null,
+    "rockFailureM2PerYr": 0.0025,
+    "incisionThreshold": 0,
+    "forcingSeed": 5501,
+    "spaceRouting": null,
+    "seconds": 748.660074666026,
+    "peakRSSMiB": 2505.3125,
+    "parentSpacing": 64,
+    "fineSpacing": 16,
+    "parentSize": 769,
+    "fineSize": 1025,
+    "externalRunoffMedianM3PerYr": 245897274.04923052,
+    "externalRunoffMaxM3PerYr": 246803993.68547994,
+    "parentAuthoredWet": 14027,
+    "fineAuthoredWet": 8688,
+    "parentLakeCells": 14027,
+    "fineLakeCells": 8688,
+    "parentLakeFootprintChanges": 0,
+    "fineLakeFootprintChanges": 0,
+    "parentWetHeightMaxDelta": 0,
+    "fineWetHeightMaxDelta": 0,
+    "maxParentUpliftM": 87.35517024993896,
+    "maxFineUpliftM": 0,
+    "parentSPLCorrections": 0,
+    "fineSPLCorrections": 0,
+    "waterSedimentRemovedM3": null,
+    "creepBedrockRemovalM3": null
+  }
+}

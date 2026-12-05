@@ -6,6 +6,7 @@ import { createTerrainFeatureToggleWgsl } from '../../terrain-generator/terrainF
 import { createBiomeScoringWGSL } from "./biomeScoring.wgsl.js";
 import { createRiverCarveWgsl } from '../../water/riverCarve.wgsl.js';
 import { createRegionalTerrainWgsl } from '../../terrain-generator/regionalTerrain.wgsl.js';
+import { planetCutPreviewWgsl } from '../../terrain-generator/planetCutPreview.wgsl.js';
 import { createRegionalShapeWgsl } from '../../terrain-generator/regionalShape.wgsl.js';
 
 function wgslFloat(value, fallback) {
@@ -19,14 +20,28 @@ const wgslNum = (v) => {
 };
 const wgslVec = (arr) => `vec${arr.length}<f32>(${arr.map(wgslNum).join(', ')})`;
 
-// terrain.erosionFilter: the RuneVision filter applied to the land height in
-// calculateTerrainHeightD (sphere). Always on; cfg holds its parameters
-// (TerrainGenerationConfig.erosionFilter).
-function createErosionFilterLandWgsl(cfg, createFeature, biomeLandscape) {
+// The game applies the configured RuneVision filter to the spherical land height.
+// The lab can compile it out to sample the proto-planet.
+function createErosionFilterLandWgsl(cfg, createFeature, biomeLandscape, enabled) {
   if (!cfg || !Number.isFinite(cfg.strength)) {
     throw new Error('createAdvancedTerrainComputeShader requires options.erosionFilter (TerrainGenerationConfig.erosionFilter)');
   }
-  return createFeature() + `
+  const result = `
+struct ErosionLandResult {
+    // Dual-number height change and local filter amount.
+    delta: vec4<f32>,
+    amount: vec4<f32>,
+}
+`;
+  // The lab samples the same planet with this filter compiled out. The
+  // remaining synthesis bands still run with their regular terrain options.
+  if (!enabled) return result + `
+const EROSION_MESO_KEEP: f32 = 1.0;
+fn erosionFilterLand_d(unitDir: vec3f, land: vec4f, reliefNorm: vec4f, variationFloor: vec4f${biomeLandscape ? ', humidity: vec4f, province: vec4f' : ''}) -> ErosionLandResult {
+    return ErosionLandResult(vec4f(0.0), vec4f(0.0));
+}
+`;
+  return result + createFeature() + `
 fn erosionConfiguredParams() -> ErosionParams {
     var prm: ErosionParams;
     prm.strength = ${wgslNum(cfg.strength)};
@@ -61,14 +76,6 @@ fn terrainStyle_d(unitDir: vec3<f32>) -> vec4<f32> {
 // height of the large landforms) from reliefStartM to reliefFullM.
 fn erosionReliefRamp_d(reliefNorm: vec4<f32>) -> vec4<f32> {
     return dSmoothstep(${wgslNum(cfg.reliefStartM)}, ${wgslNum(cfg.reliefFullM)}, reliefNorm * maxTerrainHeightM());
-}
-
-struct ErosionLandResult {
-    // Height change (dual, normalized) to add to the terrain.
-    delta: vec4<f32>,
-    // Local erosion amount (dual, 0 .. styleStrength[1]): regional
-    // variation x relief x style strength x steepness.
-    amount: vec4<f32>,
 }
 
 // Erodes a slope-continuous landform (dual: normalized height + gradient
@@ -204,7 +211,9 @@ export function createAdvancedTerrainComputeShader(options = {}) {
   const maxBiomes = options?.maxBiomes ?? 16;
   const useFixedMaterialFamilySplats = options?.fixedMaterialFamiliesEnabled === true;
   const landscape = usesBiomeLandscape(options, baseId) ? options.biomeLandscape : null;
-  const erosionFilterWgsl = createErosionFilterLandWgsl(options?.erosionFilter, createTerrainFeatureErosionFilter, landscape);
+  const erosionFilterWgsl = createErosionFilterLandWgsl(
+    options.erosionFilter, createTerrainFeatureErosionFilter, landscape, options.proceduralErosion !== false
+  );
   const authoredSplatSourceMinProbability = Math.max(
     0.0,
     Math.min(1.0, Number.isFinite(options?.authoredSplatSourceMinProbability)
@@ -698,9 +707,11 @@ fn computeNormalSlopeFromHeightMapFlat(coordC: vec2<i32>) -> NormalSlope {
     // bindings 1-2 and 4-6, riverCarve.wgsl.js; with riverBankDetail the shore
     // materials add the lakes, 7-9); otherwise pass-through stubs.
     createRiverCarveWgsl({ enabled: options?.waterCarve === true, bankDetail: options?.riverBankDetail === true }),
-    createRegionalTerrainWgsl({ enabled: options.regionalTerrain === true, valleyFeature: options.regionalValleyFeature === true, shape: options.regionalShape === true }),
+    createRegionalTerrainWgsl({ enabled: options.regionalTerrain === true, valleyFeature: options.regionalValleyFeature === true, shape: options.regionalShape === true,
+      directMacro: !!options.planetCutMode }),
     options.regionalShape===true?createRegionalShapeWgsl():'',
-    base.base({ ...options, biomeLandscape: landscape }),
+    planetCutPreviewWgsl(options.regionalTerrain && options.planetCutMode),
+    base.base({ ...options, biomeLandscape: landscape, planetCutMode: options.regionalTerrain && options.planetCutMode }),
     `
 const WATER_1: u32 = SURFACE_WATER;
 const GRASS_SHORT_1: u32 = SURFACE_GRASS_BASE;

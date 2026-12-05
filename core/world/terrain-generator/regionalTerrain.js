@@ -10,6 +10,7 @@ import { createRegionalValleyFeature } from './regionalValleyFeature.js';
 import {acquireRegionalTerrainFoundation} from './regionalTerrainFoundation.js';
 import {regionalShapeOptions,createRegionalShapeData} from './regionalShape.js';
 import {planetWaterOptions,createPlanetWaterShapes,isPlanetWaterSiteRejection} from './planetWaterPlacement.js';
+import { loadPlanetCutPreview } from './planetCutPreview.js';
 
 export const REGIONAL_TERRAIN_VERSION = 'regional-macro-v17-scaled-water';
 
@@ -71,7 +72,8 @@ export function regionalTerrainOptions(options = {}) {
     const shape=regionalShapeOptions(options.shape);
     if(world&&(!basins||shape||placement||valley))throw new Error('Planet placement requires basins and exclusive ownership of shape regions');
     if(shape&&(!basins||placement||valley||(drainage&&drainage.profile!=='terrain'))) throw new Error('Regional shape requires basins and a terrain-following drainage profile, without legacy survey/valley');
-    return { enabled: options.enabled === true, cells, seamCells, basins, drainage, placement, valley, shape,world };
+    const planetCutMode = [1, 2, 3].includes(options.planetCutMode) ? options.planetCutMode : 0;
+    return { enabled: options.enabled === true, cells, seamCells, basins, drainage, placement, valley, shape, world, planetCutMode };
 }
 
 /**
@@ -83,7 +85,8 @@ export function regionalTerrainOptions(options = {}) {
  */
 export async function createRegionalTerrainData({ device, terrainGenerator: gen, options, version = 1, previousFoundation = null }) {
     const t0 = performance.now();
-    const { cells, seamCells, basins:basinsConfig, drainage:drainageConfig, placement:placementConfig, valley:valleyConfig,shape:shapeConfig,world:worldConfig } = regionalTerrainOptions(options);
+    const { cells, seamCells, basins:basinsConfig, drainage:drainageConfig, placement:placementConfig,
+        valley:valleyConfig, shape:shapeConfig, world:worldConfig, planetCutMode } = regionalTerrainOptions(options);
     if(basinsConfig && Math.abs(gen.noiseReferenceRadiusM-gen.planetConfig.radius)>1e-3) {
         throw new Error('Basin preview currently requires noise reference radius equal to planet radius');
     }
@@ -103,6 +106,7 @@ export async function createRegionalTerrainData({ device, terrainGenerator: gen,
         regionM: (disableMask & 2) ? 0 : maxHeightM };
     const budgets = terrainDisplacementBudgets({ erosionFilter: gen.erosionFilter,
         microGain: uniformView.getFloat32(220, true), features: gen.terrainFeatures, biomeLandscape: gen.terrainConfig?.biomeLandscape });
+    if (planetCutMode) budgets.planetCutM = 96;
     const source = createAdvancedTerrainComputeShader(gen._getAdvancedTerrainShaderOptions({
         regionalTerrain: false, regionalShape:false,regionalValleyFeature:false, waterCarve: false,
     })) + createRegionalTerrainBakeWgsl() + createRegionalTerrainBoundsWgsl(budgets, seamCells);
@@ -113,9 +117,12 @@ export async function createRegionalTerrainData({ device, terrainGenerator: gen,
     const {fields,lowerBounds}=foundation;
     // Feature versions depend on the immutable terrain phase, but do not own
     // duplicate copies of it. Changed source/contracts get a new foundation.
-    let sourceKey=hashParts([REGIONAL_TERRAIN_VERSION,foundation.key,basinsConfig,drainageConfig,placementConfig,valleyConfig,shapeConfig,worldConfig]);
+    let sourceKey=hashParts([REGIONAL_TERRAIN_VERSION,foundation.key,basinsConfig,drainageConfig,placementConfig,valleyConfig,shapeConfig,worldConfig,
+        ...(planetCutMode ? [planetCutMode] : [])]);
     let inputParams,basinBuffer,valleyBuffer,shapeData=null,placementData=null;
+    let planetCut;
     try {
+        if (planetCutMode) planetCut = await loadPlanetCutPreview(device, gen);
         inputParams = device.createBuffer({ label: 'Regional macro input params', size: 16,
             usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST });
         const basinBytes=176*(worldConfig?worldConfig.maxLakes+worldConfig.maxRivers:drainageConfig?2:1);
@@ -138,6 +145,8 @@ export async function createRegionalTerrainData({ device, terrainGenerator: gen,
             ...(valleyBuffer?[{binding:4,visibility:GPUShaderStage.COMPUTE,buffer:{type:'read-only-storage'}}]:[]),
             ...(shapeData?[{binding:4,visibility:GPUShaderStage.COMPUTE,buffer:{type:'uniform'}},
                 {binding:5,visibility:GPUShaderStage.COMPUTE,texture:{sampleType:'unfilterable-float',viewDimension:'2d'}}]:[]),
+            ...(planetCut ? [{ binding: 6, visibility: GPUShaderStage.COMPUTE,
+                texture: { sampleType: 'uint', viewDimension: '2d-array' } }] : []),
         ] });
         const bindGroupEntries = [
             ...fields.map((texture, binding) => ({ binding, resource: texture.createView({ dimension: '2d-array' }) })),
@@ -145,6 +154,7 @@ export async function createRegionalTerrainData({ device, terrainGenerator: gen,
             { binding: 3, resource: { buffer: basinBuffer } },
             ...(valleyBuffer?[{binding:4,resource:{buffer:valleyBuffer}}]:[]),
             ...(shapeData?[{binding:4,resource:{buffer:shapeData.params}},{binding:5,resource:shapeData.texture.createView()}]:[]),
+            ...(planetCut ? [{ binding: 6, resource: planetCut.texture.createView({ dimension: '2d-array' }) }] : []),
         ];
         const bindGroup = device.createBindGroup({ label: `Regional macro inputs v${version}`, layout: bindGroupLayout, entries: bindGroupEntries });
         let basinPlan = {basins:[],candidates:[],timings:{totalMs:0}};
@@ -222,10 +232,12 @@ export async function createRegionalTerrainData({ device, terrainGenerator: gen,
         let destroying=null;
         return {
             sourceKey, version, cells, seamCells, size, fields, lowerBounds, foundation, budgets, bindGroupLayout, bindGroup, bindGroupEntries, lodFoundation,
+            planetCutMode,
             basinsConfig,basins:basinsConfig?.carve===false||valleyFeature?.wet===false?[]:basinPlan.basins,basinPlan,drainageConfig,drainagePlan,placementConfig,placementData,valleyConfig,valleyFeature,shapeConfig,shapeData,worldConfig,
             boundStage: 'natural-final-with-micro-before-intentional-water-excavation',
             regions: Array.from({ length: 6 }, (_, face) => new TileAddress(face, 0, 0, 0)),
-            byteLength: foundation.byteLength + 16 + basinBytes + (placementData?.byteLength??0)+(valleyBuffer?96:0)+(shapeData?.byteLength??0),
+            byteLength: foundation.byteLength + 16 + basinBytes + (placementData?.byteLength??0)+(valleyBuffer?96:0)+(shapeData?.byteLength??0)
+                + (planetCut?.byteLength ?? 0),
             cpuPlanningBytes:foundation.cpuBytes+(drainagePlan?.cpuBytes??0)+(placementData?.values.byteLength??0)+(valleyFeature?.parameters.byteLength??0)+(shapeData?.cpuBytes??0),
             timings: { sourceSetupMs, foundation:foundationTimings,compileMs:foundationTimings.compileMs,
                 pipelineCacheHit:foundationTimings.pipelineCacheHit,encodeMs:foundationTimings.encodeMs,
@@ -240,7 +252,7 @@ export async function createRegionalTerrainData({ device, terrainGenerator: gen,
                     try {await device.queue.onSubmittedWorkDone();}
                     finally {
                         inputParams.destroy();basinBuffer.destroy();placementData?.buffer.destroy();
-                        valleyBuffer?.destroy();shapeData?.destroy();await foundation.release();
+                        valleyBuffer?.destroy();shapeData?.destroy();planetCut?.texture.destroy();await foundation.release();
                     }
                 })();
                 return destroying;
@@ -250,7 +262,7 @@ export async function createRegionalTerrainData({ device, terrainGenerator: gen,
         try {await device.queue.onSubmittedWorkDone();}
         finally {
             inputParams?.destroy();basinBuffer?.destroy();placementData?.buffer.destroy();
-            valleyBuffer?.destroy();shapeData?.destroy();await foundation.release();
+            valleyBuffer?.destroy();shapeData?.destroy();planetCut?.texture.destroy();await foundation.release();
         }
         throw error;
     }

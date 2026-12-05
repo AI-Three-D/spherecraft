@@ -1,0 +1,73 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="icon" href="data:,">
+<title>Cached terrain · Spherecraft</title>
+<link rel="stylesheet" href="./style.css">
+<script type="module" src="./detail.js"></script>
+</head>
+<body>
+<main>
+    <header class="masthead">
+        <div><a class="brand" href="../wizard_game/standalone.html">Spherecraft</a><h1>Cached terrain</h1></div>
+        <a class="lab-link" href="./">Live erosion experiment</a>
+    </header>
+    <form class="controls" id="detailControls">
+        <label>Region <select id="site"></select></label>
+        <label>Offline source <select id="source">
+            <option value="teacher">Erosion teacher · 1.6 million years</option>
+            <option value="runevision">Current game height · RuneVision and noise</option>
+        </select></label>
+        <button id="run" class="primary">Compare</button>
+    </form>
+    <div class="viewbar">
+        <label>View <select id="mode">
+            <option value="terrain">Terrain</option><option value="drainage">Drainage map</option><option value="change">Height error</option>
+        </select></label>
+        <label class="check"><input id="water" type="checkbox" checked> Water overlay</label>
+        <button type="button" id="orbit">Reset view</button>
+        <output id="status" role="status" aria-live="polite">Starting WebGPU…</output>
+    </div>
+    <div class="comparisons">
+        <section class="panel" id="coarse">
+            <header><h2>64 m cubic cache</h2><span class="time" id="coarse-time"></span></header>
+            <div class="viewport"><canvas class="terrain"></canvas><canvas class="map" hidden></canvas></div>
+            <footer><span id="coarse-error"></span></footer>
+        </section>
+        <section class="panel" id="reference">
+            <header><h2 id="reference-name">Erosion teacher</h2></header>
+            <div class="viewport"><canvas class="terrain"></canvas><canvas class="map" hidden></canvas></div>
+            <footer><span>Full 32 m reference</span></footer>
+        </section>
+        <section class="panel student" id="neural">
+            <header><label class="baseline">Decoder <select id="decoder">
+                <option value="learned">128 m anchors + neural codes</option>
+                <option value="upsampled64">64 m anchors + neural interpolation</option>
+                <option value="cubic128">128 m cubic cache</option>
+            </select></label><span class="time" id="neural-time"></span></header>
+            <div class="viewport"><canvas class="terrain"></canvas><canvas class="map" hidden></canvas></div>
+            <footer><span id="neural-error"></span></footer>
+        </section>
+    </div>
+    <div class="mapnote"><span id="legend">Drag to orbit · Scroll to zoom</span><span>4.1 km visible · 32 m samples</span></div>
+    <section class="results" aria-labelledby="scores-title">
+        <h2 id="scores-title">Runtime and reconstruction</h2>
+        <div class="table-scroll"><table>
+            <thead><tr><th scope="col">Height reconstruction</th><th scope="col">Region bytes</th><th scope="col">GPU time</th><th scope="col">Mean height error</th><th scope="col">Slope error</th><th scope="col">River F1 · 64 m</th><th scope="col">Lake overlap</th></tr></thead>
+            <tbody id="scores"></tbody>
+        </table></div>
+        <p id="runtime"></p>
+    </section>
+    <section class="results" aria-labelledby="architecture-title">
+        <h2 id="architecture-title">Architecture selection</h2>
+        <div class="table-scroll"><table>
+            <thead><tr><th scope="col">Decoder</th><th scope="col">Region bytes</th><th scope="col">Mean height error</th><th scope="col">Slope error · m per sample</th><th scope="col">95th percentile error</th></tr></thead>
+            <tbody id="architectures"></tbody>
+        </table></div>
+        <p id="split"></p>
+    </section>
+</main>
+</body>
+</html>

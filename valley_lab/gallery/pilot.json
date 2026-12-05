@@ -1,0 +1,4160 @@
+{
+  "adapter": "apple metal-3",
+  "sites": {
+    "alpine": {
+      "times": {
+        "coarseSampleMs": 133.9000000357628,
+        "routeMs": 426.80000001192093,
+        "fineSampleMs": 150.89999997615814,
+        "prepareMs": 617.3000000119209,
+        "refineMs": 0
+      },
+      "results": {
+        "raw": {
+          "metrics": {
+            "relief": [
+              1.6286237352032384,
+              9.089779355477878,
+              38.77239368620494
+            ],
+            "ringing": 0.0013451439635509099,
+            "steepShare": 0.3366201946277867,
+            "wetSamples": 0,
+            "wetMax": 0,
+            "landUnderSea": 0,
+            "meanCut": 0,
+            "meanFill": 0,
+            "depth": -21.54129123263874,
+            "depth90": 15.590001808459874,
+            "lowerSideShare": 0.7365269461077845,
+            "alignedLengthShare": 0.9292910460470902,
+            "reachSamples": 501
+          },
+          "seam": null,
+          "convergence": null,
+          "time": {
+            "halo": 0,
+            "gpuMs": 0,
+            "passes": 0,
+            "wallMs": 15.600000023841858
+          }
+        },
+        "runev": {
+          "metrics": {
+            "relief": [
+              7.516103562605259,
+              20.51076375311628,
+              53.1264660782723
+            ],
+            "ringing": 0.050940008741255254,
+            "steepShare": 0.4151362812489313,
+            "wetSamples": 0,
+            "wetMax": 0,
+            "landUnderSea": 0,
+            "meanCut": 24.189530383458443,
+            "meanFill": 24.747043357387504,
+            "depth": -25.25,
+            "depth90": 27.75914785879604,
+            "lowerSideShare": 0.688622754491018,
+            "alignedLengthShare": 0.9292910460470902,
+            "reachSamples": 501
+          },
+          "seam": null,
+          "convergence": null,
+          "time": {
+            "halo": 0,
+            "gpuMs": 0,
+            "passes": 0,
+            "wallMs": 19.400000035762787
+          }
+        },
+        "single": {
+          "metrics": {
+            "relief": [
+              2.0482099801202174,
+              9.524669641293821,
+              39.48078222780291
+            ],
+            "ringing": 0.19962728362105828,
+            "steepShare": 0.3480805110024357,
+            "wetSamples": 0,
+            "wetMax": 0,
+            "landUnderSea": 0,
+            "meanCut": 5.274605868126506,
+            "meanFill": 0.0010070757875345786,
+            "depth": -5.24862123842513,
+            "depth90": 28.781696231829756,
+            "lowerSideShare": 0.5548902195608783,
+            "alignedLengthShare": 0.9292910460470902,
+            "reachSamples": 501
+          },
+          "seam": {
+            "max": 0,
+            "different": 0,
+            "mean": 0,
+            "count": 8600,
+            "halo": 24,
+            "tileSize": 177,
+            "gpuMs": 1.09221675,
+            "passes": 26,
+            "wallMs": 3.400000035762787,
+            "uploadAndEncodeMs": 0.20000004768371582
+          },
+          "convergence": {
+            "mean": 0.5203667856632466,
+            "max": 26.969970703125,
+            "p95": 2.699951171875,
+            "count": 263169
+          },
+          "time": {
+            "halo": 24,
+            "gpuMs": 21.068232,
+            "passes": 26,
+            "uploadAndEncodeMs": 5.299999952316284,
+            "wallMs": 61.19999998807907
+          }
+        },
+        "split": {
+          "metrics": {
+            "relief": [
+              1.9736575109786942,
+              9.520969119481448,
+              39.480699070850214
+            ],
+            "ringing": 0.02124590739500859,
+            "steepShare": 0.3470013565427539,
+            "wetSamples": 0,
+            "wetMax": 0,
+            "landUnderSea": 0,
+            "meanCut": 5.296260255800604,
+            "meanFill": 0.0008000837901749921,
+            "depth": -5.095779079861131,
+            "depth90": 28.01255642361093,
+            "lowerSideShare": 0.5489021956087824,
+            "alignedLengthShare": 0.9292910460470902,
+            "reachSamples": 501
+          },
+          "seam": {
+            "max": 0,
+            "different": 0,
+            "mean": 0,
+            "count": 8600,
+            "halo": 24,
+            "tileSize": 177,
+            "gpuMs": 1.05553625,
+            "passes": 26,
+            "wallMs": 3.800000011920929,
+            "uploadAndEncodeMs": 0.19999998807907104
+          },
+          "convergence": {
+            "mean": 0.42084185133813135,
+            "max": 10.8837890625,
+            "p95": 2.028564453125,
+            "count": 263169
+          },
+          "time": {
+            "halo": 24,
+            "gpuMs": 20.561413,
+            "passes": 26,
+            "uploadAndEncodeMs": 1.699999988079071,
+            "wallMs": 54.09999996423721
+          }
+        },
+        "droplets": {
+          "metrics": {
+            "relief": [
+              1.6152331340684487,
+              9.046396929188484,
+              38.7233865144144
+            ],
+            "ringing": 0.05724855804299443,
+            "steepShare": 0.3354384444976422,
+            "wetSamples": 0,
+            "wetMax": 0,
+            "landUnderSea": 0,
+            "meanCut": 0.637274877776525,
+            "meanFill": 0.007575962765074439,
+            "depth": -21.727826605902465,
+            "depth90": 15.304931640625,
+            "lowerSideShare": 0.7365269461077845,
+            "alignedLengthShare": 0.9292910460470902,
+            "reachSamples": 501
+          },
+          "seam": {
+            "max": 0,
+            "different": 0,
+            "mean": 0,
+            "count": 8600,
+            "halo": 78,
+            "tileSize": 285,
+            "gpuMs": 3.157962,
+            "passes": 8,
+            "wallMs": 8,
+            "uploadAndEncodeMs": 0.6000000238418579
+          },
+          "convergence": {
+            "mean": 0.08778925110415028,
+            "max": 1.013671875,
+            "p95": 0.251220703125,
+            "count": 263169
+          },
+          "time": {
+            "halo": 78,
+            "gpuMs": 24.709998,
+            "passes": 8,
+            "uploadAndEncodeMs": 1.399999976158142,
+            "wallMs": 54.09999996423721
+          }
+        },
+        "profile": {
+          "metrics": {
+            "relief": [
+              6.533892210925763,
+              13.908008613618852,
+              42.36828636844492
+            ],
+            "ringing": 0.09083383500677127,
+            "steepShare": 0.4345990599196714,
+            "wetSamples": 0,
+            "wetMax": 0,
+            "landUnderSea": 0,
+            "meanCut": 17.836566117881507,
+            "meanFill": 1.3312426496851833e-7,
+            "depth": 65.037109375,
+            "depth90": 112.37444440782974,
+            "lowerSideShare": 0.24151696606786427,
+            "alignedLengthShare": 0.9292910460470902,
+            "reachSamples": 501
+          },
+          "seam": {
+            "max": 0,
+            "different": 0,
+            "mean": 0,
+            "count": 8600,
+            "halo": 2,
+            "tileSize": 133,
+            "gpuMs": 0.11036275,
+            "passes": 7,
+            "wallMs": 1.600000023841858,
+            "uploadAndEncodeMs": 0
+          },
+          "convergence": null,
+          "time": {
+            "halo": 2,
+            "gpuMs": 3.161535,
+            "passes": 7,
+            "uploadAndEncodeMs": 1.399999976158142,
+            "wallMs": 31.69999998807907
+          }
+        },
+        "hybrid": {
+          "metrics": {
+            "relief": [
+              6.1129333213737365,
+              14.332725884455215,
+              42.91288033506869
+            ],
+            "ringing": 0.05257031442683903,
+            "steepShare": 0.4355490198313631,
+            "wetSamples": 0,
+            "wetMax": 0,
+            "landUnderSea": 0,
+            "meanCut": 19.773126785646326,
+            "meanFill": 0,
+            "depth": 66.43803159104118,
+            "depth90": 117.61508101849904,
+            "lowerSideShare": 0.24550898203592814,
+            "alignedLengthShare": 0.9292910460470902,
+            "reachSamples": 501
+          },
+          "seam": {
+            "max": 0,
+            "different": 0,
+            "mean": 0,
+            "count": 8600,
+            "halo": 26,
+            "tileSize": 181,
+            "gpuMs": 2.1394255,
+            "passes": 31,
+            "wallMs": 3.699999988079071,
+            "uploadAndEncodeMs": 0.19999998807907104
+          },
+          "convergence": {
+            "mean": 0.12945764977780438,
+            "max": 3.9732666015625,
+            "p95": 0.697998046875,
+            "count": 263169
+          },
+          "time": {
+            "halo": 26,
+            "gpuMs": 22.964483,
+            "passes": 31,
+            "uploadAndEncodeMs": 1.5,
+            "wallMs": 52.19999998807907
+          }
+        },
+        "screened": {
+          "metrics": {
+            "relief": [
+              2.802132271872381,
+              9.997557741698508,
+              39.54258166808678
+            ],
+            "ringing": 0.01282967548395502,
+            "steepShare": 0.3650733939027773,
+            "wetSamples": 0,
+            "wetMax": 0,
+            "landUnderSea": 0,
+            "meanCut": 4.782571852982453,
+            "meanFill": 0.0028907094573733987,
+            "depth": 20.81135199652772,
+            "depth90": 60.61032949942137,
+            "lowerSideShare": 0.31137724550898205,
+            "alignedLengthShare": 0.9292910460470902,
+            "reachSamples": 501
+          },
+          "seam": {
+            "max": 0,
+            "different": 0,
+            "mean": 0,
+            "count": 8600,
+            "halo": 2,
+            "tileSize": 133,
+            "gpuMs": 0.2139135,
+            "passes": 7,
+            "wallMs": 1.7999999523162842,
+            "uploadAndEncodeMs": 0.09999996423721313
+          },
+          "convergence": null,
+          "time": {
+            "halo": 2,
+            "gpuMs": 3.015163,
+            "passes": 7,
+            "uploadAndEncodeMs": 1.4000000357627869,
+            "wallMs": 31.400000035762787
+          }
+        }
+      },
+      "alternatives": {
+        "Sampled 64 m": {
+          "metrics": {
+            "relief": [
+              3.946798174254599,
+              11.005666010559342,
+              39.41840711570961
+            ],
+            "ringing": 0.022770220229254103,
+            "steepShare": 0.36960280276172347,
+            "wetSamples": 0,
+            "wetMax": 0,
+            "landUnderSea": 0,
+            "meanCut": 11.524489612143837,
+            "meanFill": 7.788001424464888e-7,
+            "depth": -9.596746541267748,
+            "depth90": 40.07663519964353,
+            "lowerSideShare": 0.5603864734299517,
+            "alignedLengthShare": 0.941849924043779,
+            "reachSamples": 414
+          },
+          "timing": {
+            "halo": 26,
+            "gpuMs": 28.815894,
+            "passes": 31,
+            "uploadAndEncodeMs": 1.399999976158142,
+            "wallMs": 56.80000001192093
+          },
+          "tile": null
+        },
+        "Evolved 64 m": {
+          "metrics": {
+            "relief": [
+              5.813796266325841,
+              13.59906371528463,
+              42.52866941685809
+            ],
+            "ringing": 0.05095332248037529,
+            "steepShare": 0.42447628710068436,
+            "wetSamples": 0,
+            "wetMax": 0,
+            "landUnderSea": 0,
+            "meanCut": 17.722310003063768,
+            "meanFill": 0,
+            "depth": 58.228665002893194,
+            "depth90": 113.5178761574075,
+            "lowerSideShare": 0.3093812375249501,
+            "alignedLengthShare": 0.9292910460470902,
+            "reachSamples": 501
+          },
+          "timing": {
+            "halo": 26,
+            "gpuMs": 27.626286,
+            "passes": 31,
+            "uploadAndEncodeMs": 1.600000023841858,
+            "wallMs": 57.89999997615814
+          },
+          "tile": null
+        },
+        "Evolved 128 m": {
+          "metrics": {
+            "relief": [
+              5.142328915098671,
+              14.089033877337194,
+              43.2579353654159
+            ],
+            "ringing": 0.036651619242432015,
+            "steepShare": 0.42813933252016767,
+            "wetSamples": 0,
+            "wetMax": 0,
+            "landUnderSea": 0,
+            "meanCut": 22.23404850091205,
+            "meanFill": 0,
+            "depth": 55.004690550576925,
+            "depth90": 108.6820048466343,
+            "lowerSideShare": 0.2793522267206478,
+            "alignedLengthShare": 0.9021671329791949,
+            "reachSamples": 247
+          },
+          "timing": {
+            "halo": 26,
+            "gpuMs": 26.688218,
+            "passes": 31,
+            "uploadAndEncodeMs": 1.5,
+            "wallMs": 57.09999996423721
+          },
+          "tile": null
+        },
+        "Nearest reach": {
+          "metrics": {
+            "relief": [
+              4.800792309649733,
+              13.926159202604719,
+              42.71421742722822
+            ],
+            "ringing": 0.03484102712371794,
+            "steepShare": 0.4209576355877782,
+            "wetSamples": 0,
+            "wetMax": 0,
+            "landUnderSea": 0,
+            "meanCut": 16.187243444029786,
+            "meanFill": 0,
+            "depth": 58.79502495659699,
+            "depth90": 120.59194023342025,
+            "lowerSideShare": 0.2654690618762475,
+            "alignedLengthShare": 0.9292910460470902,
+            "reachSamples": 501
+          },
+          "timing": {
+            "halo": 26,
+            "gpuMs": 27.620078,
+            "passes": 31,
+            "uploadAndEncodeMs": 1.2999999523162842,
+            "wallMs": 55.19999998807907
+          },
+          "tile": null
+        },
+        "Unpolished": {
+          "metrics": {
+            "relief": [
+              6.91699457052056,
+              14.405486660158672,
+              42.921809790017036
+            ],
+            "ringing": 0.3836140820163806,
+            "steepShare": 0.4352564321785621,
+            "wetSamples": 0,
+            "wetMax": 0,
+            "landUnderSea": 0,
+            "meanCut": 19.767388709116396,
+            "meanFill": 0,
+            "depth": 66.89098177277583,
+            "depth90": 117.96184208623527,
+            "lowerSideShare": 0.24550898203592814,
+            "alignedLengthShare": 0.9292910460470902,
+            "reachSamples": 501
+          },
+          "timing": {
+            "halo": 24,
+            "gpuMs": 26.128143,
+            "passes": 29,
+            "uploadAndEncodeMs": 1.5,
+            "wallMs": 55
+          },
+          "tile": null
+        },
+        "Broad only": {
+          "metrics": {
+            "relief": [
+              2.2057399574348704,
+              9.879569353275485,
+              39.7983270896394
+            ],
+            "ringing": 0.018911860854377394,
+            "steepShare": 0.36031219482537835,
+            "wetSamples": 0,
+            "wetMax": 0,
+            "landUnderSea": 0,
+            "meanCut": 8.534093351079921,
+            "meanFill": 1.3729889348669486e-7,
+            "depth": -9.457763310197606,
+            "depth90": 29.043701171886823,
+            "lowerSideShare": 0.5588822355289421,
+            "alignedLengthShare": 0.9292910460470902,
+            "reachSamples": 501
+          },
+          "timing": {
+            "halo": 2,
+            "gpuMs": 3.278408,
+            "passes": 5,
+            "uploadAndEncodeMs": 1.2999999523162842,
+            "wallMs": 33.39999997615814
+          },
+          "tile": {
+            "max": 0,
+            "different": 0,
+            "mean": 0,
+            "count": 8600,
+            "halo": 2,
+            "tileSize": 133,
+            "gpuMs": 0.10408175,
+            "passes": 5,
+            "wallMs": 1.800000011920929,
+            "uploadAndEncodeMs": 0.10000002384185791
+          }
+        },
+        "Broad and floor": {
+          "metrics": {
+            "relief": [
+              6.121586812717197,
+              14.360861596150468,
+              42.92474225011679
+            ],
+            "ringing": 0.052552519030495584,
+            "steepShare": 0.43532102945255713,
+            "wetSamples": 0,
+            "wetMax": 0,
+            "landUnderSea": 0,
+            "meanCut": 19.792402853592744,
+            "meanFill": 0,
+            "depth": 66.65461624712202,
+            "depth90": 117.73811704280433,
+            "lowerSideShare": 0.2435129740518962,
+            "alignedLengthShare": 0.9292910460470902,
+            "reachSamples": 501
+          },
+          "timing": {
+            "halo": 26,
+            "gpuMs": 27.277876,
+            "passes": 30,
+            "uploadAndEncodeMs": 1.600000023841858,
+            "wallMs": 54.89999997615814
+          },
+          "tile": {
+            "max": 0,
+            "different": 0,
+            "mean": 0,
+            "count": 8600,
+            "halo": 26,
+            "tileSize": 181,
+            "gpuMs": 1.22162725,
+            "passes": 30,
+            "wallMs": 4,
+            "uploadAndEncodeMs": 0.19999998807907104
+          }
+        },
+        "Four transport steps": {
+          "metrics": {
+            "relief": [
+              6.142240178300463,
+              14.293334500128218,
+              42.83074979770756
+            ],
+            "ringing": 0.05116812329147582,
+            "steepShare": 0.4371031542468908,
+            "wetSamples": 0,
+            "wetMax": 0,
+            "landUnderSea": 0,
+            "meanCut": 19.59207546558723,
+            "meanFill": 0,
+            "depth": 69.01732454044145,
+            "depth90": 117.91774450231469,
+            "lowerSideShare": 0.24151696606786427,
+            "alignedLengthShare": 0.9292910460470902,
+            "reachSamples": 501
+          },
+          "timing": {
+            "halo": 10,
+            "gpuMs": 12.399477,
+            "passes": 15,
+            "uploadAndEncodeMs": 1.699999988079071,
+            "wallMs": 43.19999998807907
+          },
+          "tile": {
+            "max": 0,
+            "different": 0,
+            "mean": 0,
+            "count": 8600,
+            "halo": 10,
+            "tileSize": 149,
+            "gpuMs": 0.580491,
+            "passes": 15,
+            "wallMs": 2.600000023841858,
+            "uploadAndEncodeMs": 0.19999998807907104
+          }
+        },
+        "Fine RuneVision": {
+          "metrics": {
+            "relief": [
+              6.274047331749729,
+              14.41396741895888,
+              42.93311598029339
+            ],
+            "ringing": 0.054570309566772085,
+            "steepShare": 0.43904487230638867,
+            "wetSamples": 0,
+            "wetMax": 0,
+            "landUnderSea": 0,
+            "meanCut": 20.078735221221322,
+            "meanFill": 0.3244503556071028,
+            "depth": 66.7391192893665,
+            "depth90": 119.80957031251683,
+            "lowerSideShare": 0.2435129740518962,
+            "alignedLengthShare": 0.9292910460470902,
+            "reachSamples": 501
+          },
+          "timing": {
+            "halo": 32,
+            "gpuMs": 29.215095,
+            "passes": 32,
+            "uploadAndEncodeMs": 1.199999988079071,
+            "wallMs": 57
+          },
+          "tile": {
+            "max": 0,
+            "different": 0,
+            "mean": 0,
+            "count": 8600,
+            "halo": 32,
+            "tileSize": 193,
+            "gpuMs": 2.05856225,
+            "passes": 32,
+            "wallMs": 4,
+            "uploadAndEncodeMs": 0.19999998807907104
+          }
+        },
+        "Stronger fine RuneVision": {
+          "metrics": {
+            "relief": [
+              6.754335418594984,
+              14.607344538861593,
+              42.95988046764698
+            ],
+            "ringing": 0.060595553734211965,
+            "steepShare": 0.4407282012699064,
+            "wetSamples": 0,
+            "wetMax": 0,
+            "landUnderSea": 0,
+            "meanCut": 20.52569656357865,
+            "meanFill": 0.7913617633958894,
+            "depth": 66.97159830730743,
+            "depth90": 119.08954680266197,
+            "lowerSideShare": 0.24151696606786427,
+            "alignedLengthShare": 0.9292910460470902,
+            "reachSamples": 501
+          },
+          "timing": {
+            "halo": 32,
+            "gpuMs": 21.37934,
+            "passes": 32,
+            "uploadAndEncodeMs": 1.4000000357627869,
+            "wallMs": 49.200000047683716
+          },
+          "tile": {
+            "max": 0,
+            "different": 0,
+            "mean": 0,
+            "count": 8600,
+            "halo": 32,
+            "tileSize": 193,
+            "gpuMs": 1.2018045,
+            "passes": 32,
+            "wallMs": 4,
+            "uploadAndEncodeMs": 0.20000004768371582
+          }
+        },
+        "Soft profiles + fine RuneVision": {
+          "metrics": {
+            "relief": [
+              3.391429339538827,
+              10.171572462374359,
+              39.565506023405675
+            ],
+            "ringing": 0.02439546927637206,
+            "steepShare": 0.370343771492843,
+            "wetSamples": 0,
+            "wetMax": 0,
+            "landUnderSea": 0,
+            "meanCut": 5.47988704891302,
+            "meanFill": 0.7268062658361286,
+            "depth": 22.357907986110604,
+            "depth90": 60.73071289063728,
+            "lowerSideShare": 0.31137724550898205,
+            "alignedLengthShare": 0.9292910460470902,
+            "reachSamples": 501
+          },
+          "timing": {
+            "halo": 8,
+            "gpuMs": 4.029897,
+            "passes": 8,
+            "uploadAndEncodeMs": 1.300000011920929,
+            "wallMs": 30.899999976158142
+          },
+          "tile": {
+            "max": 0,
+            "different": 0,
+            "mean": 0,
+            "count": 8600,
+            "halo": 8,
+            "tileSize": 145,
+            "gpuMs": 0.31972425,
+            "passes": 8,
+            "wallMs": 3,
+            "uploadAndEncodeMs": 0.09999996423721313
+          }
+        },
+        "Irregular routing + soft profiles": {
+          "metrics": {
+            "relief": [
+              3.33872345927184,
+              10.127708773839757,
+              39.51190163552297
+            ],
+            "ringing": 0.02349309578417227,
+            "steepShare": 0.3660841512488173,
+            "wetSamples": 0,
+            "wetMax": 0,
+            "landUnderSea": 0,
+            "meanCut": 5.503903042029908,
+            "meanFill": 0.7014817252055713,
+            "depth": 15.08711196889817,
+            "depth90": 62.1644844823295,
+            "lowerSideShare": 0.3217665615141956,
+            "alignedLengthShare": 0.4846056355155246,
+            "reachSamples": 634
+          },
+          "timing": {
+            "halo": 8,
+            "gpuMs": 7.388137,
+            "passes": 8,
+            "uploadAndEncodeMs": 1.399999976158142,
+            "wallMs": 37.30000001192093
+          },
+          "tile": {
+            "max": 0,
+            "different": 0,
+            "mean": 0,
+            "count": 8600,
+            "halo": 8,
+            "tileSize": 145,
+            "gpuMs": 0.17111175,
+            "passes": 8,
+            "wallMs": 2.199999988079071,
+            "uploadAndEncodeMs": 0.09999996423721313
+          }
+        },
+        "Stronger droplets": {
+          "metrics": {
+            "relief": [
+              1.5733363149472301,
+              8.90327113985295,
+              38.54544206935538
+            ],
+            "ringing": 0.09415450321889614,
+            "steepShare": 0.33319653910604974,
+            "wetSamples": 0,
+            "wetMax": 0,
+            "landUnderSea": 0,
+            "meanCut": 2.1092952052228084,
+            "meanFill": 0.04607141044956497,
+            "depth": -21.446289062492042,
+            "depth90": 14.743952184606314,
+            "lowerSideShare": 0.7345309381237525,
+            "alignedLengthShare": 0.9292910460470902,
+            "reachSamples": 501
+          },
+          "timing": {
+            "halo": 240,
+            "gpuMs": 75.323641,
+            "passes": 18,
+            "uploadAndEncodeMs": 1.4000000357627869,
+            "wallMs": 104.19999998807907
+          },
+          "tile": null
+        },
+        "16 m working grid": {
+          "metrics": {
+            "relief": [
+              5.638728137920149,
+              14.35593808539535,
+              43.161992479635025
+            ],
+            "ringing": 0.12775592676505323,
+            "steepShare": 0.43305727565898045,
+            "wetSamples": 0,
+            "wetMax": 0,
+            "landUnderSea": 0,
+            "meanCut": 19.938659413844267,
+            "meanFill": 0,
+            "depth": 63.80028410736418,
+            "depth90": 116.291259765625,
+            "lowerSideShare": 0.24801587301587302,
+            "alignedLengthShare": 0.9297318845622581,
+            "reachSamples": 504
+          },
+          "timing": {
+            "halo": 26,
+            "gpuMs": 8.281083,
+            "passes": 31,
+            "uploadAndEncodeMs": 0.40000003576278687,
+            "wallMs": 17
+          },
+          "tile": {
+            "max": 0,
+            "different": 0,
+            "mean": 0,
+            "count": 8600,
+            "halo": 26,
+            "tileSize": 181,
+            "gpuMs": 1.5633825,
+            "passes": 31,
+            "wallMs": 3.900000035762787,
+            "uploadAndEncodeMs": 0.10000002384185791
+          }
+        }
+      }
+    },
+    "plateau": {
+      "times": {
+        "coarseSampleMs": 109.39999997615814,
+        "routeMs": 386.2000000476837,
+        "fineSampleMs": 140.5,
+        "prepareMs": 354.10000002384186,
+        "refineMs": 0
+      },
+      "results": {
+        "raw": {
+          "metrics": {
+            "relief": [
+              1.6937694091071493,
+              8.193704303917809,
+              31.690726574822996
+            ],
+            "ringing": 0.01593551416847455,
+            "steepShare": 0.09116296104133921,
+            "wetSamples": 1045,
+            "wetMax": 0,
+            "landUnderSea": 0,
+            "meanCut": 0,
+            "meanFill": 0,
+            "depth": 0.20871008415110737,
+            "depth90": 15.63872515116168,
+            "lowerSideShare": 0.4290909090909091,
+            "alignedLengthShare": 0.8925375613405278,
+            "reachSamples": 275
+          },
+          "seam": null,
+          "convergence": null,
+          "time": {
+            "halo": 0,
+            "gpuMs": 0,
+            "passes": 0,
+            "wallMs": 18.80000001192093
+          }
+        },
+        "runev": {
+          "metrics": {
+            "relief": [
+              4.279440454512162,
+              11.892373667971645,
+              33.968238130785615
+            ],
+            "ringing": 0.13714263057058854,
+            "steepShare": 0.10489310402710168,
+            "wetSamples": 1045,
+            "wetMax": 0,
+            "landUnderSea": 0,
+            "meanCut": 5.388838606568659,
+            "meanFill": 4.985650454401248,
+            "depth": 0.2512964657810244,
+            "depth90": 15.743408203125,
+            "lowerSideShare": 0.4290909090909091,
+            "alignedLengthShare": 0.8925375613405278,
+            "reachSamples": 275
+          },
+          "seam": null,
+          "convergence": null,
+          "time": {
+            "halo": 0,
+            "gpuMs": 0,
+            "passes": 0,
+            "wallMs": 19.30000001192093
+          }
+        },
+        "single": {
+          "metrics": {
+            "relief": [
+              1.7013847494274261,
+              8.169469545110646,
+              31.707155915834136
+            ],
+            "ringing": 0.09951055342460194,
+            "steepShare": 0.09142619523584258,
+            "wetSamples": 1045,
+            "wetMax": 0,
+            "landUnderSea": 0,
+            "meanCut": 1.1020391127505493,
+            "meanFill": 0.01016726941122689,
+            "depth": 4.892986901547488,
+            "depth90": 15.461171513310092,
+            "lowerSideShare": 0.2581818181818182,
+            "alignedLengthShare": 0.8925375613405278,
+            "reachSamples": 275
+          },
+          "seam": {
+            "max": 0,
+            "different": 0,
+            "mean": 0,
+            "count": 8600,
+            "halo": 24,
+            "tileSize": 177,
+            "gpuMs": 0.9824015,
+            "passes": 26,
+            "wallMs": 3.600000023841858,
+            "uploadAndEncodeMs": 0.30000001192092896
+          },
+          "convergence": {
+            "mean": 0.1551210610079247,
+            "max": 9.9403076171875,
+            "p95": 0.88629150390625,
+            "count": 263169
+          },
+          "time": {
+            "halo": 24,
+            "gpuMs": 27.475123,
+            "passes": 26,
+            "uploadAndEncodeMs": 1.399999976158142,
+            "wallMs": 55.39999997615814
+          }
+        },
+        "split": {
+          "metrics": {
+            "relief": [
+              1.6940626960669516,
+              8.169167481982484,
+              31.7068658176978
+            ],
+            "ringing": 0.05668785140445337,
+            "steepShare": 0.09148723504906076,
+            "wetSamples": 1045,
+            "wetMax": 0,
+            "landUnderSea": 0,
+            "meanCut": 1.093789290607615,
+            "meanFill": 0.008442244342208386,
+            "depth": 4.859466074653028,
+            "depth90": 15.4881591796875,
+            "lowerSideShare": 0.26181818181818184,
+            "alignedLengthShare": 0.8925375613405278,
+            "reachSamples": 275
+          },
+          "seam": {
+            "max": 0,
+            "different": 0,
+            "mean": 0,
+            "count": 8600,
+            "halo": 24,
+            "tileSize": 177,
+            "gpuMs": 1.49222725,
+            "passes": 26,
+            "wallMs": 3.200000047683716,
+            "uploadAndEncodeMs": 0.10000002384185791
+          },
+          "convergence": {
+            "mean": 0.13847837447431594,
+            "max": 3.57220458984375,
+            "p95": 0.751708984375,
+            "count": 263169
+          },
+          "time": {
+            "halo": 24,
+            "gpuMs": 26.33439,
+            "passes": 26,
+            "uploadAndEncodeMs": 1.5,
+            "wallMs": 55
+          }
+        },
+        "droplets": {
+          "metrics": {
+            "relief": [
+              1.664811505672722,
+              8.154785770708772,
+              31.652364268231437
+            ],
+            "ringing": 0.01854418079101998,
+            "steepShare": 0.09129648563275396,
+            "wetSamples": 1045,
+            "wetMax": 0,
+            "landUnderSea": 0,
+            "meanCut": 0.13111123315265388,
+            "meanFill": 0.02953683133909786,
+            "depth": 0.18679947010821252,
+            "depth90": 15.432286159114483,
+            "lowerSideShare": 0.4254545454545455,
+            "alignedLengthShare": 0.8925375613405278,
+            "reachSamples": 275
+          },
+          "seam": {
+            "max": 0,
+            "different": 0,
+            "mean": 0,
+            "count": 8600,
+            "halo": 78,
+            "tileSize": 285,
+            "gpuMs": 4.23614375,
+            "passes": 8,
+            "wallMs": 8.200000047683716,
+            "uploadAndEncodeMs": 0.7000000476837158
+          },
+          "convergence": {
+            "mean": 0.020116518538972342,
+            "max": 0.465087890625,
+            "p95": 0.078125,
+            "count": 263169
+          },
+          "time": {
+            "halo": 78,
+            "gpuMs": 30.982861,
+            "passes": 8,
+            "uploadAndEncodeMs": 2,
+            "wallMs": 60.19999998807907
+          }
+        },
+        "profile": {
+          "metrics": {
+            "relief": [
+              1.9119205020941947,
+              8.599727122148472,
+              32.64994618619477
+            ],
+            "ringing": 0.01632201519413917,
+            "steepShare": 0.09348247394362973,
+            "wetSamples": 1045,
+            "wetMax": 0,
+            "landUnderSea": 0,
+            "meanCut": 6.557142296896281,
+            "meanFill": 9.057803093669408e-8,
+            "depth": 21.247992372991803,
+            "depth90": 40.978017872882674,
+            "lowerSideShare": 0.06181818181818182,
+            "alignedLengthShare": 0.8925375613405278,
+            "reachSamples": 275
+          },
+          "seam": {
+            "max": 0,
+            "different": 0,
+            "mean": 0,
+            "count": 8600,
+            "halo": 2,
+            "tileSize": 133,
+            "gpuMs": 0.2145385,
+            "passes": 7,
+            "wallMs": 2,
+            "uploadAndEncodeMs": 0
+          },
+          "convergence": null,
+          "time": {
+            "halo": 2,
+            "gpuMs": 5.425293,
+            "passes": 7,
+            "uploadAndEncodeMs": 1.4000000357627869,
+            "wallMs": 33.40000003576279
+          }
+        },
+        "hybrid": {
+          "metrics": {
+            "relief": [
+              1.872684763359299,
+              8.618983149408539,
+              32.69590954152309
+            ],
+            "ringing": 0.015628681301335864,
+            "steepShare": 0.09344050907204224,
+            "wetSamples": 1045,
+            "wetMax": 0,
+            "landUnderSea": 0,
+            "meanCut": 6.973362396329183,
+            "meanFill": 0.0005842399419621057,
+            "depth": 19.58060620708534,
+            "depth90": 42.1295166015625,
+            "lowerSideShare": 0.05454545454545454,
+            "alignedLengthShare": 0.8925375613405278,
+            "reachSamples": 275
+          },
+          "seam": {
+            "max": 0,
+            "different": 0,
+            "mean": 0,
+            "count": 8600,
+            "halo": 26,
+            "tileSize": 181,
+            "gpuMs": 0.979589,
+            "passes": 31,
+            "wallMs": 3.800000011920929,
+            "uploadAndEncodeMs": 0.20000004768371582
+          },
+          "convergence": {
+            "mean": 0.041649898807375796,
+            "max": 1.196044921875,
+            "p95": 0.24591064453125,
+            "count": 263169
+          },
+          "time": {
+            "halo": 26,
+            "gpuMs": 26.7693,
+            "passes": 31,
+            "uploadAndEncodeMs": 1.300000011920929,
+            "wallMs": 53.40000003576279
+          }
+        },
+        "screened": {
+          "metrics": {
+            "relief": [
+              1.7588445236830335,
+              8.304631584388668,
+              31.894160512608643
+            ],
+            "ringing": 0.01601723796440157,
+            "steepShare": 0.09141093528253803,
+            "wetSamples": 1045,
+            "wetMax": 0,
+            "landUnderSea": 0,
+            "meanCut": 1.6269140383675909,
+            "meanFill": 0.0013754874746631127,
+            "depth": 14.982261626827267,
+            "depth90": 32.33050537109375,
+            "lowerSideShare": 0.05090909090909091,
+            "alignedLengthShare": 0.8925375613405278,
+            "reachSamples": 275
+          },
+          "seam": {
+            "max": 0,
+            "different": 0,
+            "mean": 0,
+            "count": 8600,
+            "halo": 2,
+            "tileSize": 133,
+            "gpuMs": 0.2111425,
+            "passes": 7,
+            "wallMs": 1.899999976158142,
+            "uploadAndEncodeMs": 0.19999998807907104
+          },
+          "convergence": null,
+          "time": {
+            "halo": 2,
+            "gpuMs": 5.819369,
+            "passes": 7,
+            "uploadAndEncodeMs": 1.399999976158142,
+            "wallMs": 34
+          }
+        }
+      },
+      "alternatives": {
+        "Sampled 64 m": {
+          "metrics": {
+            "relief": [
+              1.8275125658261948,
+              8.498932072303216,
+              32.408837742148435
+            ],
+            "ringing": 0.015749699736197036,
+            "steepShare": 0.09366177839495811,
+            "wetSamples": 1045,
+            "wetMax": 0,
+            "landUnderSea": 0,
+            "meanCut": 6.090693197992425,
+            "meanFill": 0.00034769273641423046,
+            "depth": 14.918209767902681,
+            "depth90": 28.354588900346016,
+            "lowerSideShare": 0.11764705882352941,
+            "alignedLengthShare": 0.8462537100451106,
+            "reachSamples": 306
+          },
+          "timing": {
+            "halo": 26,
+            "gpuMs": 25.838981,
+            "passes": 31,
+            "uploadAndEncodeMs": 1.800000011920929,
+            "wallMs": 56.90000003576279
+          },
+          "tile": null
+        },
+        "Evolved 64 m": {
+          "metrics": {
+            "relief": [
+              1.8551160167677165,
+              8.572845276621601,
+              32.504018031737054
+            ],
+            "ringing": 0.015566193934055656,
+            "steepShare": 0.09240283224733332,
+            "wetSamples": 1045,
+            "wetMax": 0,
+            "landUnderSea": 0,
+            "meanCut": 5.903366987662045,
+            "meanFill": 0.0005847824787540915,
+            "depth": 19.600183262226437,
+            "depth90": 42.1295166015625,
+            "lowerSideShare": 0.04727272727272727,
+            "alignedLengthShare": 0.8925375613405278,
+            "reachSamples": 275
+          },
+          "timing": {
+            "halo": 26,
+            "gpuMs": 30.080457,
+            "passes": 31,
+            "uploadAndEncodeMs": 1.300000011920929,
+            "wallMs": 59
+          },
+          "tile": null
+        },
+        "Evolved 128 m": {
+          "metrics": {
+            "relief": [
+              1.898922605374222,
+              8.833027788996455,
+              33.05502981707097
+            ],
+            "ringing": 0.015525677488217617,
+            "steepShare": 0.09339091422380248,
+            "wetSamples": 1045,
+            "wetMax": 0,
+            "landUnderSea": 0,
+            "meanCut": 7.960272382957499,
+            "meanFill": 0.0002571903812103241,
+            "depth": 24.980351214558937,
+            "depth90": 45.94285409432882,
+            "lowerSideShare": 0.028169014084507043,
+            "alignedLengthShare": 0.8941754085843621,
+            "reachSamples": 142
+          },
+          "timing": {
+            "halo": 26,
+            "gpuMs": 28.947725,
+            "passes": 31,
+            "uploadAndEncodeMs": 1.5,
+            "wallMs": 57.700000047683716
+          },
+          "tile": null
+        },
+        "Nearest reach": {
+          "metrics": {
+            "relief": [
+              2.060442437538976,
+              8.689274778641717,
+              32.73470625044188
+            ],
+            "ringing": 0.018554220915232924,
+            "steepShare": 0.09516869878378172,
+            "wetSamples": 1045,
+            "wetMax": 0,
+            "landUnderSea": 0,
+            "meanCut": 6.924095477351457,
+            "meanFill": 0.0006185131320690542,
+            "depth": 20.642560536459087,
+            "depth90": 43.194418760339204,
+            "lowerSideShare": 0.06545454545454546,
+            "alignedLengthShare": 0.8925375613405278,
+            "reachSamples": 275
+          },
+          "timing": {
+            "halo": 26,
+            "gpuMs": 22.782153,
+            "passes": 31,
+            "uploadAndEncodeMs": 1.399999976158142,
+            "wallMs": 51.69999998807907
+          },
+          "tile": null
+        },
+        "Unpolished": {
+          "metrics": {
+            "relief": [
+              1.889045430905578,
+              8.62401748282945,
+              32.6972982458342
+            ],
+            "ringing": 0.0158244666998077,
+            "steepShare": 0.09359310860508767,
+            "wetSamples": 1045,
+            "wetMax": 0,
+            "landUnderSea": 0,
+            "meanCut": 6.9733739491029745,
+            "meanFill": 0.000767042009235729,
+            "depth": 19.632461059647312,
+            "depth90": 42.2073974609375,
+            "lowerSideShare": 0.05454545454545454,
+            "alignedLengthShare": 0.8925375613405278,
+            "reachSamples": 275
+          },
+          "timing": {
+            "halo": 24,
+            "gpuMs": 20.376564,
+            "passes": 29,
+            "uploadAndEncodeMs": 1.5,
+            "wallMs": 48.5
+          },
+          "tile": null
+        },
+        "Broad only": {
+          "metrics": {
+            "relief": [
+              1.7384581930003498,
+              8.342073701631753,
+              32.12292883790755
+            ],
+            "ringing": 0.016004262768466972,
+            "steepShare": 0.09233416245746288,
+            "wetSamples": 1045,
+            "wetMax": 0,
+            "landUnderSea": 0,
+            "meanCut": 3.4798509929267136,
+            "meanFill": 9.104372775384932e-8,
+            "depth": 8.709525544433518,
+            "depth90": 21.413728976200332,
+            "lowerSideShare": 0.14181818181818182,
+            "alignedLengthShare": 0.8925375613405278,
+            "reachSamples": 275
+          },
+          "timing": {
+            "halo": 2,
+            "gpuMs": 2.780208,
+            "passes": 5,
+            "uploadAndEncodeMs": 1.300000011920929,
+            "wallMs": 31.30000001192093
+          },
+          "tile": {
+            "max": 0,
+            "different": 0,
+            "mean": 0,
+            "count": 8600,
+            "halo": 2,
+            "tileSize": 133,
+            "gpuMs": 0.173987,
+            "passes": 5,
+            "wallMs": 2,
+            "uploadAndEncodeMs": 0.30000001192092896
+          }
+        },
+        "Broad and floor": {
+          "metrics": {
+            "relief": [
+              1.8756752085747972,
+              8.627098360989896,
+              32.70951619307164
+            ],
+            "ringing": 0.015567572060924397,
+            "steepShare": 0.09344050907204224,
+            "wetSamples": 1045,
+            "wetMax": 0,
+            "landUnderSea": 0,
+            "meanCut": 7.022979764502782,
+            "meanFill": 0.0005817484639903252,
+            "depth": 19.84235343485625,
+            "depth90": 42.257568359375,
+            "lowerSideShare": 0.05454545454545454,
+            "alignedLengthShare": 0.8925375613405278,
+            "reachSamples": 275
+          },
+          "timing": {
+            "halo": 26,
+            "gpuMs": 22.067788,
+            "passes": 30,
+            "uploadAndEncodeMs": 1.5,
+            "wallMs": 50.10000002384186
+          },
+          "tile": {
+            "max": 0,
+            "different": 0,
+            "mean": 0,
+            "count": 8600,
+            "halo": 26,
+            "tileSize": 181,
+            "gpuMs": 0.98043325,
+            "passes": 30,
+            "wallMs": 3.699999988079071,
+            "uploadAndEncodeMs": 0.09999996423721313
+          }
+        },
+        "Four transport steps": {
+          "metrics": {
+            "relief": [
+              1.8842674706412408,
+              8.61836460484178,
+              32.688484299577304
+            ],
+            "ringing": 0.015483193845959232,
+            "steepShare": 0.09349391890860814,
+            "wetSamples": 1045,
+            "wetMax": 0,
+            "landUnderSea": 0,
+            "meanCut": 6.946824144883034,
+            "meanFill": 0.0004890307890272114,
+            "depth": 20.775131384964652,
+            "depth90": 42.110191745412294,
+            "lowerSideShare": 0.05454545454545454,
+            "alignedLengthShare": 0.8925375613405278,
+            "reachSamples": 275
+          },
+          "timing": {
+            "halo": 10,
+            "gpuMs": 10.083013,
+            "passes": 15,
+            "uploadAndEncodeMs": 1.2999999523162842,
+            "wallMs": 38.39999997615814
+          },
+          "tile": {
+            "max": 0,
+            "different": 0,
+            "mean": 0,
+            "count": 8600,
+            "halo": 10,
+            "tileSize": 149,
+            "gpuMs": 0.43486825,
+            "passes": 15,
+            "wallMs": 2.600000023841858,
+            "uploadAndEncodeMs": 0.10000002384185791
+          }
+        },
+        "Fine RuneVision": {
+          "metrics": {
+            "relief": [
+              2.065680297432593,
+              8.630930681681955,
+              32.69761042682887
+            ],
+            "ringing": 0.03980326275495337,
+            "steepShare": 0.09432177137537959,
+            "wetSamples": 1045,
+            "wetMax": 0,
+            "landUnderSea": 0,
+            "meanCut": 7.095431643780562,
+            "meanFill": 0.1304460634864129,
+            "depth": 19.58060620708534,
+            "depth90": 42.1812744140625,
+            "lowerSideShare": 0.05454545454545454,
+            "alignedLengthShare": 0.8925375613405278,
+            "reachSamples": 275
+          },
+          "timing": {
+            "halo": 32,
+            "gpuMs": 29.719297,
+            "passes": 32,
+            "uploadAndEncodeMs": 1.2000000476837158,
+            "wallMs": 56.40000003576279
+          },
+          "tile": {
+            "max": 0,
+            "different": 0,
+            "mean": 0,
+            "count": 8600,
+            "halo": 32,
+            "tileSize": 193,
+            "gpuMs": 1.1790965,
+            "passes": 32,
+            "wallMs": 4.100000023841858,
+            "uploadAndEncodeMs": 0.19999998807907104
+          }
+        },
+        "Stronger fine RuneVision": {
+          "metrics": {
+            "relief": [
+              2.6153018332333278,
+              8.687179136992958,
+              32.70145119611126
+            ],
+            "ringing": 0.07840228924682267,
+            "steepShare": 0.09554638262806915,
+            "wetSamples": 1045,
+            "wetMax": 0,
+            "landUnderSea": 0,
+            "meanCut": 7.258428672074169,
+            "meanFill": 0.3016939493998278,
+            "depth": 19.580592048826475,
+            "depth90": 42.22435398671155,
+            "lowerSideShare": 0.05454545454545454,
+            "alignedLengthShare": 0.8925375613405278,
+            "reachSamples": 275
+          },
+          "timing": {
+            "halo": 32,
+            "gpuMs": 23.377894,
+            "passes": 32,
+            "uploadAndEncodeMs": 1.4000000357627869,
+            "wallMs": 51.40000003576279
+          },
+          "tile": {
+            "max": 0,
+            "different": 0,
+            "mean": 0,
+            "count": 8600,
+            "halo": 32,
+            "tileSize": 193,
+            "gpuMs": 1.1223265,
+            "passes": 32,
+            "wallMs": 4.099999964237213,
+            "uploadAndEncodeMs": 0.30000001192092896
+          }
+        },
+        "Soft profiles + fine RuneVision": {
+          "metrics": {
+            "relief": [
+              2.152441210411673,
+              8.332984634242258,
+              31.897085535539745
+            ],
+            "ringing": 0.054592624478165895,
+            "steepShare": 0.09280722100990371,
+            "wetSamples": 1045,
+            "wetMax": 0,
+            "landUnderSea": 0,
+            "meanCut": 1.8515091039014901,
+            "meanFill": 0.2369718716812582,
+            "depth": 15.18984689744616,
+            "depth90": 32.33050537109375,
+            "lowerSideShare": 0.05090909090909091,
+            "alignedLengthShare": 0.8925375613405278,
+            "reachSamples": 275
+          },
+          "timing": {
+            "halo": 8,
+            "gpuMs": 3.938273,
+            "passes": 8,
+            "uploadAndEncodeMs": 1.399999976158142,
+            "wallMs": 30.899999976158142
+          },
+          "tile": {
+            "max": 0,
+            "different": 0,
+            "mean": 0,
+            "count": 8600,
+            "halo": 8,
+            "tileSize": 145,
+            "gpuMs": 0.3179325,
+            "passes": 8,
+            "wallMs": 2.300000011920929,
+            "uploadAndEncodeMs": 0.10000002384185791
+          }
+        },
+        "Irregular routing + soft profiles": {
+          "metrics": {
+            "relief": [
+              2.149159589052149,
+              8.307018285111603,
+              31.877704279451553
+            ],
+            "ringing": 0.054592919120093834,
+            "steepShare": 0.09285681585814347,
+            "wetSamples": 1045,
+            "wetMax": 0,
+            "landUnderSea": 0,
+            "meanCut": 1.724253792660958,
+            "meanFill": 0.23630384403365035,
+            "depth": 14.038799946405788,
+            "depth90": 29.282369440192156,
+            "lowerSideShare": 0.09385113268608414,
+            "alignedLengthShare": 0.3752105993081428,
+            "reachSamples": 309
+          },
+          "timing": {
+            "halo": 8,
+            "gpuMs": 7.442594,
+            "passes": 8,
+            "uploadAndEncodeMs": 1.300000011920929,
+            "wallMs": 34.90000003576279
+          },
+          "tile": {
+            "max": 0,
+            "different": 0,
+            "mean": 0,
+            "count": 8600,
+            "halo": 8,
+            "tileSize": 145,
+            "gpuMs": 0.31887025,
+            "passes": 8,
+            "wallMs": 2.399999976158142,
+            "uploadAndEncodeMs": 0.09999996423721313
+          }
+        },
+        "Stronger droplets": {
+          "metrics": {
+            "relief": [
+              1.5930423530426756,
+              8.0335169018729,
+              31.530100969528018
+            ],
+            "ringing": 0.02642128119410472,
+            "steepShare": 0.09112862614640399,
+            "wetSamples": 1045,
+            "wetMax": 0,
+            "landUnderSea": 0,
+            "meanCut": 0.4613483412248205,
+            "meanFill": 0.13016685891811045,
+            "depth": 0.15273869130396633,
+            "depth90": 14.668642260796787,
+            "lowerSideShare": 0.43272727272727274,
+            "alignedLengthShare": 0.8925375613405278,
+            "reachSamples": 275
+          },
+          "timing": {
+            "halo": 240,
+            "gpuMs": 73.860831,
+            "passes": 18,
+            "uploadAndEncodeMs": 1.5999999642372131,
+            "wallMs": 103.5
+          },
+          "tile": null
+        },
+        "16 m working grid": {
+          "metrics": {
+            "relief": [
+              2.1577282837788974,
+              8.915913274966215,
+              32.98382411309993
+            ],
+            "ringing": 0.04313047885210479,
+            "steepShare": 0.09340224992398906,
+            "wetSamples": 269,
+            "wetMax": 0,
+            "landUnderSea": 0,
+            "meanCut": 7.015092458519105,
+            "meanFill": 0.0003245904910307084,
+            "depth": 18.871403188741624,
+            "depth90": 41.31448945447596,
+            "lowerSideShare": 0.06093189964157706,
+            "alignedLengthShare": 0.8941381119405533,
+            "reachSamples": 279
+          },
+          "timing": {
+            "halo": 26,
+            "gpuMs": 7.282347,
+            "passes": 31,
+            "uploadAndEncodeMs": 0.3999999761581421,
+            "wallMs": 15.799999952316284
+          },
+          "tile": {
+            "max": 0,
+            "different": 0,
+            "mean": 0,
+            "count": 8600,
+            "halo": 26,
+            "tileSize": 181,
+            "gpuMs": 1.23596025,
+            "passes": 31,
+            "wallMs": 3.399999976158142,
+            "uploadAndEncodeMs": 0.09999996423721313
+          }
+        }
+      }
+    },
+    "lowland": {
+      "times": {
+        "coarseSampleMs": 109.69999998807907,
+        "routeMs": 362.60000002384186,
+        "fineSampleMs": 134.69999998807907,
+        "prepareMs": 826,
+        "refineMs": 0
+      },
+      "results": {
+        "raw": {
+          "metrics": {
+            "relief": [
+              0.39858594170403533,
+              2.4254031841508046,
+              12.041834098114
+            ],
+            "ringing": 0.0006302663940499489,
+            "steepShare": 0,
+            "wetSamples": 0,
+            "wetMax": 0,
+            "landUnderSea": 0,
+            "meanCut": 0,
+            "meanFill": 0,
+            "depth": -8.289671540436899,
+            "depth90": 2.7053390888186755,
+            "lowerSideShare": 0.7072649572649573,
+            "alignedLengthShare": 0.8960658152049843,
+            "reachSamples": 468
+          },
+          "seam": null,
+          "convergence": null,
+          "time": {
+            "halo": 0,
+            "gpuMs": 0,
+            "passes": 0,
+            "wallMs": 18.5
+          }
+        },
+        "runev": {
+          "metrics": {
+            "relief": [
+              0.4036647614994535,
+              2.4424250596739223,
+              12.075173991669258
+            ],
+            "ringing": 0.0006336335220099758,
+            "steepShare": 0,
+            "wetSamples": 0,
+            "wetMax": 0,
+            "landUnderSea": 0,
+            "meanCut": 0.25046679880008355,
+            "meanFill": 0.147873381607615,
+            "depth": -8.28480364764178,
+            "depth90": 2.7053495191601087,
+            "lowerSideShare": 0.7072649572649573,
+            "alignedLengthShare": 0.8960658152049843,
+            "reachSamples": 468
+          },
+          "seam": null,
+          "convergence": null,
+          "time": {
+            "halo": 0,
+            "gpuMs": 0,
+            "passes": 0,
+            "wallMs": 18.69999998807907
+          }
+        },
+        "single": {
+          "metrics": {
+            "relief": [
+              0.7528907151087032,
+              2.702688903026802,
+              12.318453002760888
+            ],
+            "ringing": 0.06205208388450879,
+            "steepShare": 0.0012691464420201467,
+            "wetSamples": 0,
+            "wetMax": 0,
+            "landUnderSea": 0,
+            "meanCut": 1.9622394125794307,
+            "meanFill": 0.00034294502250154456,
+            "depth": -4.887897274535987,
+            "depth90": 3.8414747342667397,
+            "lowerSideShare": 0.6004273504273504,
+            "alignedLengthShare": 0.8960658152049843,
+            "reachSamples": 468
+          },
+          "seam": {
+            "max": 0,
+            "different": 0,
+            "mean": 0,
+            "count": 8600,
+            "halo": 24,
+            "tileSize": 177,
+            "gpuMs": 0.97912025,
+            "passes": 26,
+            "wallMs": 3.200000047683716,
+            "uploadAndEncodeMs": 0
+          },
+          "convergence": {
+            "mean": 0.7919042737951024,
+            "max": 15.842315673828125,
+            "p95": 4.905525207519531,
+            "count": 263169
+          },
+          "time": {
+            "halo": 24,
+            "gpuMs": 26.068561,
+            "passes": 26,
+            "uploadAndEncodeMs": 1.399999976158142,
+            "wallMs": 53.59999996423721
+          }
+        },
+        "split": {
+          "metrics": {
+            "relief": [
+              0.74167318896558,
+              2.7035960242002965,
+              12.316254415855148
+            ],
+            "ringing": 0.02608167737863949,
+            "steepShare": 0.001253947083433079,
+            "wetSamples": 0,
+            "wetMax": 0,
+            "landUnderSea": 0,
+            "meanCut": 1.9578256965921517,
+            "meanFill": 0.00011817783378774814,
+            "depth": -4.7734068641560725,
+            "depth90": 4.0195975501076475,
+            "lowerSideShare": 0.5897435897435898,
+            "alignedLengthShare": 0.8960658152049843,
+            "reachSamples": 468
+          },
+          "seam": {
+            "max": 0,
+            "different": 0,
+            "mean": 0,
+            "count": 8600,
+            "halo": 24,
+            "tileSize": 177,
+            "gpuMs": 1.217669,
+            "passes": 26,
+            "wallMs": 3.099999964237213,
+            "uploadAndEncodeMs": 0.09999996423721313
+          },
+          "convergence": {
+            "mean": 0.746972673548617,
+            "max": 15.836250305175781,
+            "p95": 4.71197509765625,
+            "count": 263169
+          },
+          "time": {
+            "halo": 24,
+            "gpuMs": 24.595792,
+            "passes": 26,
+            "uploadAndEncodeMs": 1.300000011920929,
+            "wallMs": 54.09999996423721
+          }
+        },
+        "droplets": {
+          "metrics": {
+            "relief": [
+              0.407490796325011,
+              2.415355990055618,
+              12.010495763163378
+            ],
+            "ringing": 0.029008619503651637,
+            "steepShare": 0,
+            "wetSamples": 0,
+            "wetMax": 0,
+            "landUnderSea": 0,
+            "meanCut": 0.23020704437909073,
+            "meanFill": 0.01014771638383076,
+            "depth": -8.218243666238124,
+            "depth90": 2.708192138671876,
+            "lowerSideShare": 0.7029914529914529,
+            "alignedLengthShare": 0.8960658152049843,
+            "reachSamples": 468
+          },
+          "seam": {
+            "max": 0,
+            "different": 0,
+            "mean": 0,
+            "count": 8600,
+            "halo": 78,
+            "tileSize": 285,
+            "gpuMs": 3.82657675,
+            "passes": 8,
+            "wallMs": 7.700000047683716,
+            "uploadAndEncodeMs": 0.40000003576278687
+          },
+          "convergence": {
+            "mean": 0.03696633873190078,
+            "max": 0.9292373657226562,
+            "p95": 0.1338043212890625,
+            "count": 263169
+          },
+          "time": {
+            "halo": 78,
+            "gpuMs": 30.506119,
+            "passes": 8,
+            "uploadAndEncodeMs": 1.300000011920929,
+            "wallMs": 58.90000003576279
+          }
+        },
+        "profile": {
+          "metrics": {
+            "relief": [
+              7.14321039780534,
+              11.525858776222789,
+              19.60031101434573
+            ],
+            "ringing": 0.11171968202499212,
+            "steepShare": 0.020716725754173174,
+            "wetSamples": 0,
+            "wetMax": 0,
+            "landUnderSea": 0,
+            "meanCut": 65.62960952782502,
+            "meanFill": 4.319580897279885e-9,
+            "depth": 1.035790468575179,
+            "depth90": 39.93194580078125,
+            "lowerSideShare": 0.28205128205128205,
+            "alignedLengthShare": 0.8960658152049843,
+            "reachSamples": 468
+          },
+          "seam": {
+            "max": 0,
+            "different": 0,
+            "mean": 0,
+            "count": 8600,
+            "halo": 2,
+            "tileSize": 133,
+            "gpuMs": 0.10220675,
+            "passes": 7,
+            "wallMs": 1.800000011920929,
+            "uploadAndEncodeMs": 0.19999998807907104
+          },
+          "convergence": null,
+          "time": {
+            "halo": 2,
+            "gpuMs": 2.777957,
+            "passes": 7,
+            "uploadAndEncodeMs": 1.399999976158142,
+            "wallMs": 30.69999998807907
+          }
+        },
+        "hybrid": {
+          "metrics": {
+            "relief": [
+              6.622765000447652,
+              11.347540448664699,
+              19.650686616312875
+            ],
+            "ringing": 0.061352745179341854,
+            "steepShare": 0.020655928319824903,
+            "wetSamples": 0,
+            "wetMax": 0,
+            "landUnderSea": 0,
+            "meanCut": 66.66113754114308,
+            "meanFill": 8.66989169892968e-7,
+            "depth": 1.0226462663568014,
+            "depth90": 38.92341117477679,
+            "lowerSideShare": 0.31196581196581197,
+            "alignedLengthShare": 0.8960658152049843,
+            "reachSamples": 468
+          },
+          "seam": {
+            "max": 0,
+            "different": 0,
+            "mean": 0,
+            "count": 8600,
+            "halo": 26,
+            "tileSize": 181,
+            "gpuMs": 1.17511725,
+            "passes": 31,
+            "wallMs": 3.700000047683716,
+            "uploadAndEncodeMs": 0.20000004768371582
+          },
+          "convergence": {
+            "mean": 0.1741921348352879,
+            "max": 7.693155288696289,
+            "p95": 0.9671897888183594,
+            "count": 263169
+          },
+          "time": {
+            "halo": 26,
+            "gpuMs": 28.038697,
+            "passes": 31,
+            "uploadAndEncodeMs": 1.300000011920929,
+            "wallMs": 54.40000003576279
+          }
+        },
+        "screened": {
+          "metrics": {
+            "relief": [
+              1.6434237451744005,
+              4.050314410406511,
+              13.560239461559084
+            ],
+            "ringing": 0.019637091892513628,
+            "steepShare": 0.003545250390433524,
+            "wetSamples": 0,
+            "wetMax": 0,
+            "landUnderSea": 0,
+            "meanCut": 23.27789229231706,
+            "meanFill": 3.8122475704181535e-9,
+            "depth": 4.874466578978414,
+            "depth90": 25.709406670464432,
+            "lowerSideShare": 0.24786324786324787,
+            "alignedLengthShare": 0.8960658152049843,
+            "reachSamples": 468
+          },
+          "seam": {
+            "max": 0,
+            "different": 0,
+            "mean": 0,
+            "count": 8600,
+            "halo": 2,
+            "tileSize": 133,
+            "gpuMs": 0.213653,
+            "passes": 7,
+            "wallMs": 1.699999988079071,
+            "uploadAndEncodeMs": 0.09999996423721313
+          },
+          "convergence": null,
+          "time": {
+            "halo": 2,
+            "gpuMs": 5.453458,
+            "passes": 7,
+            "uploadAndEncodeMs": 1.9000000357627869,
+            "wallMs": 35.700000047683716
+          }
+        }
+      },
+      "alternatives": {
+        "Sampled 64 m": {
+          "metrics": {
+            "relief": [
+              1.1509218633167402,
+              3.279920311525622,
+              14.352607273614735
+            ],
+            "ringing": 0.006185190871683782,
+            "steepShare": 0.00026598877527368346,
+            "wetSamples": 0,
+            "wetMax": 0,
+            "landUnderSea": 0,
+            "meanCut": 20.65265724598983,
+            "meanFill": 0.00000630090597676778,
+            "depth": 10.739174998051112,
+            "depth90": 26.182378867820447,
+            "lowerSideShare": 0.2631578947368421,
+            "alignedLengthShare": 0.9165658617004306,
+            "reachSamples": 171
+          },
+          "timing": {
+            "halo": 26,
+            "gpuMs": 28.099321,
+            "passes": 31,
+            "uploadAndEncodeMs": 1.399999976158142,
+            "wallMs": 54.89999997615814
+          },
+          "tile": null
+        },
+        "Evolved 64 m": {
+          "metrics": {
+            "relief": [
+              5.898868953077439,
+              10.47542246801143,
+              19.02510706111455
+            ],
+            "ringing": 0.05373449996092664,
+            "steepShare": 0.017410865261485966,
+            "wetSamples": 0,
+            "wetMax": 0,
+            "landUnderSea": 0,
+            "meanCut": 60.754747951573684,
+            "meanFill": 8.66989169892968e-7,
+            "depth": 5.738966536324966,
+            "depth90": 39.48059114418609,
+            "lowerSideShare": 0.2094017094017094,
+            "alignedLengthShare": 0.8960658152049843,
+            "reachSamples": 468
+          },
+          "timing": {
+            "halo": 26,
+            "gpuMs": 26.983963,
+            "passes": 31,
+            "uploadAndEncodeMs": 1.4000000357627869,
+            "wallMs": 56.90000003576279
+          },
+          "tile": null
+        },
+        "Evolved 128 m": {
+          "metrics": {
+            "relief": [
+              6.96670720669715,
+              12.514269891936271,
+              20.828764863159527
+            ],
+            "ringing": 0.06745471871268593,
+            "steepShare": 0.02709665652109481,
+            "wetSamples": 0,
+            "wetMax": 0,
+            "landUnderSea": 0,
+            "meanCut": 68.11819944217945,
+            "meanFill": 7.812933233670664e-9,
+            "depth": 1.5801492712257748,
+            "depth90": 49.01512635407637,
+            "lowerSideShare": 0.2971014492753623,
+            "alignedLengthShare": 0.8505868559570235,
+            "reachSamples": 276
+          },
+          "timing": {
+            "halo": 26,
+            "gpuMs": 29.382552,
+            "passes": 31,
+            "uploadAndEncodeMs": 1.399999976158142,
+            "wallMs": 57
+          },
+          "tile": null
+        },
+        "Nearest reach": {
+          "metrics": {
+            "relief": [
+              5.730904361033504,
+              8.71873957669427,
+              18.200169872920124
+            ],
+            "ringing": 0.08983698935273506,
+            "steepShare": 0.02550072386945271,
+            "wetSamples": 0,
+            "wetMax": 0,
+            "landUnderSea": 0,
+            "meanCut": 44.48856104337523,
+            "meanFill": 9.384796832667411e-7,
+            "depth": 4.510221696219212,
+            "depth90": 53.770855724192984,
+            "lowerSideShare": 0.1794871794871795,
+            "alignedLengthShare": 0.8960658152049843,
+            "reachSamples": 468
+          },
+          "timing": {
+            "halo": 26,
+            "gpuMs": 26.007853,
+            "passes": 31,
+            "uploadAndEncodeMs": 1.5,
+            "wallMs": 54.80000001192093
+          },
+          "tile": null
+        },
+        "Unpolished": {
+          "metrics": {
+            "relief": [
+              7.463910031113641,
+              11.456070514742066,
+              19.671640078982374
+            ],
+            "ringing": 0.4261529736049216,
+            "steepShare": 0.01907519502676987,
+            "wetSamples": 0,
+            "wetMax": 0,
+            "landUnderSea": 0,
+            "meanCut": 66.64805801870676,
+            "meanFill": 0.0000010993768240714616,
+            "depth": 1.1038179210673746,
+            "depth90": 39.01022243852171,
+            "lowerSideShare": 0.31196581196581197,
+            "alignedLengthShare": 0.8960658152049843,
+            "reachSamples": 468
+          },
+          "timing": {
+            "halo": 24,
+            "gpuMs": 20.209567,
+            "passes": 29,
+            "uploadAndEncodeMs": 1.5,
+            "wallMs": 47.799999952316284
+          },
+          "tile": null
+        },
+        "Broad only": {
+          "metrics": {
+            "relief": [
+              3.2394327509153995,
+              6.864770449810548,
+              15.741211572136512
+            ],
+            "ringing": 0.04416840657704056,
+            "steepShare": 0.012854857525012444,
+            "wetSamples": 0,
+            "wetMax": 0,
+            "landUnderSea": 0,
+            "meanCut": 46.6428100804684,
+            "meanFill": 4.435542800562566e-9,
+            "depth": 4.028270243934021,
+            "depth90": 23.346810948802418,
+            "lowerSideShare": 0.3482905982905983,
+            "alignedLengthShare": 0.8960658152049843,
+            "reachSamples": 468
+          },
+          "timing": {
+            "halo": 2,
+            "gpuMs": 2.708709,
+            "passes": 5,
+            "uploadAndEncodeMs": 1.4000000357627869,
+            "wallMs": 31
+          },
+          "tile": {
+            "max": 0,
+            "different": 0,
+            "mean": 0,
+            "count": 8600,
+            "halo": 2,
+            "tileSize": 133,
+            "gpuMs": 0.1790285,
+            "passes": 5,
+            "wallMs": 1.800000011920929,
+            "uploadAndEncodeMs": 0.09999996423721313
+          }
+        },
+        "Broad and floor": {
+          "metrics": {
+            "relief": [
+              6.625738749673209,
+              11.350294197174778,
+              19.679514434993408
+            ],
+            "ringing": 0.06131449482470878,
+            "steepShare": 0.020948515972625956,
+            "wetSamples": 0,
+            "wetMax": 0,
+            "landUnderSea": 0,
+            "meanCut": 66.85852361365461,
+            "meanFill": 8.66989169892968e-7,
+            "depth": 0.32549892626816757,
+            "depth90": 38.90765818833944,
+            "lowerSideShare": 0.32264957264957267,
+            "alignedLengthShare": 0.8960658152049843,
+            "reachSamples": 468
+          },
+          "timing": {
+            "halo": 26,
+            "gpuMs": 27.406749,
+            "passes": 30,
+            "uploadAndEncodeMs": 1.300000011920929,
+            "wallMs": 54.5
+          },
+          "tile": {
+            "max": 0,
+            "different": 0,
+            "mean": 0,
+            "count": 8600,
+            "halo": 26,
+            "tileSize": 181,
+            "gpuMs": 1.055713,
+            "passes": 30,
+            "wallMs": 3.5,
+            "uploadAndEncodeMs": 0.20000004768371582
+          }
+        },
+        "Four transport steps": {
+          "metrics": {
+            "relief": [
+              6.6256534550181625,
+              11.399649056432676,
+              19.636880145222506
+            ],
+            "ringing": 0.059048312311595325,
+            "steepShare": 0.020629329442297534,
+            "wetSamples": 0,
+            "wetMax": 0,
+            "landUnderSea": 0,
+            "meanCut": 66.39150189681439,
+            "meanFill": 7.160937432463788e-7,
+            "depth": 1.2885301261915032,
+            "depth90": 39.6459509963606,
+            "lowerSideShare": 0.27136752136752135,
+            "alignedLengthShare": 0.8960658152049843,
+            "reachSamples": 468
+          },
+          "timing": {
+            "halo": 10,
+            "gpuMs": 9.724101,
+            "passes": 15,
+            "uploadAndEncodeMs": 1.399999976158142,
+            "wallMs": 38.19999998807907
+          },
+          "tile": {
+            "max": 0,
+            "different": 0,
+            "mean": 0,
+            "count": 8600,
+            "halo": 10,
+            "tileSize": 149,
+            "gpuMs": 0.54305425,
+            "passes": 15,
+            "wallMs": 2.399999976158142,
+            "uploadAndEncodeMs": 0
+          }
+        },
+        "Fine RuneVision": {
+          "metrics": {
+            "relief": [
+              6.622618113376653,
+              11.347502578864283,
+              19.651626294136754
+            ],
+            "ringing": 0.06135317032992982,
+            "steepShare": 0.020655928319824903,
+            "wetSamples": 0,
+            "wetMax": 0,
+            "landUnderSea": 0,
+            "meanCut": 66.66107406316567,
+            "meanFill": 8.67032655606699e-7,
+            "depth": 1.0226489758417756,
+            "depth90": 38.92320856018455,
+            "lowerSideShare": 0.31196581196581197,
+            "alignedLengthShare": 0.8960658152049843,
+            "reachSamples": 468
+          },
+          "timing": {
+            "halo": 32,
+            "gpuMs": 31.439355,
+            "passes": 32,
+            "uploadAndEncodeMs": 1.300000011920929,
+            "wallMs": 58
+          },
+          "tile": {
+            "max": 0,
+            "different": 0,
+            "mean": 0,
+            "count": 8600,
+            "halo": 32,
+            "tileSize": 193,
+            "gpuMs": 2.65567825,
+            "passes": 32,
+            "wallMs": 4,
+            "uploadAndEncodeMs": 0.19999998807907104
+          }
+        },
+        "Stronger fine RuneVision": {
+          "metrics": {
+            "relief": [
+              6.622468340710685,
+              11.347471000429342,
+              19.652624247971712
+            ],
+            "ringing": 0.061353666663869696,
+            "steepShare": 0.020652128480178136,
+            "wetSamples": 0,
+            "wetMax": 0,
+            "landUnderSea": 0,
+            "meanCut": 66.66100593185688,
+            "meanFill": 8.671051317962507e-7,
+            "depth": 1.0226525419105243,
+            "depth90": 38.922986434388946,
+            "lowerSideShare": 0.31196581196581197,
+            "alignedLengthShare": 0.8960658152049843,
+            "reachSamples": 468
+          },
+          "timing": {
+            "halo": 32,
+            "gpuMs": 21.49138,
+            "passes": 32,
+            "uploadAndEncodeMs": 1.399999976158142,
+            "wallMs": 49.09999996423721
+          },
+          "tile": {
+            "max": 0,
+            "different": 0,
+            "mean": 0,
+            "count": 8600,
+            "halo": 32,
+            "tileSize": 193,
+            "gpuMs": 1.47244625,
+            "passes": 32,
+            "wallMs": 4.099999964237213,
+            "uploadAndEncodeMs": 0.30000001192092896
+          }
+        },
+        "Soft profiles + fine RuneVision": {
+          "metrics": {
+            "relief": [
+              1.6433072443072543,
+              4.050455561939308,
+              13.56059984043934
+            ],
+            "ringing": 0.019636800394203107,
+            "steepShare": 0.003545250390433524,
+            "wetSamples": 0,
+            "wetMax": 0,
+            "landUnderSea": 0,
+            "meanCut": 23.279307569079197,
+            "meanFill": 0.0014362205835079776,
+            "depth": 4.874837403440395,
+            "depth90": 25.709048620153396,
+            "lowerSideShare": 0.24786324786324787,
+            "alignedLengthShare": 0.8960658152049843,
+            "reachSamples": 468
+          },
+          "timing": {
+            "halo": 8,
+            "gpuMs": 3.412282,
+            "passes": 8,
+            "uploadAndEncodeMs": 1.399999976158142,
+            "wallMs": 30.69999998807907
+          },
+          "tile": {
+            "max": 0,
+            "different": 0,
+            "mean": 0,
+            "count": 8600,
+            "halo": 8,
+            "tileSize": 145,
+            "gpuMs": 0.16673725,
+            "passes": 8,
+            "wallMs": 1.800000011920929,
+            "uploadAndEncodeMs": 0
+          }
+        },
+        "Irregular routing + soft profiles": {
+          "metrics": {
+            "relief": [
+              1.658653449487438,
+              3.937386564492278,
+              13.314739629156549
+            ],
+            "ringing": 0.01829800594749104,
+            "steepShare": 0.0032298636997518705,
+            "wetSamples": 0,
+            "wetMax": 0,
+            "landUnderSea": 0,
+            "meanCut": 23.088898924214604,
+            "meanFill": 0.0009773401115329378,
+            "depth": 0.7265271677720193,
+            "depth90": 27.266115809282326,
+            "lowerSideShare": 0.38323353293413176,
+            "alignedLengthShare": 0.48845496465607563,
+            "reachSamples": 501
+          },
+          "timing": {
+            "halo": 8,
+            "gpuMs": 7.471719,
+            "passes": 8,
+            "uploadAndEncodeMs": 1.399999976158142,
+            "wallMs": 34.89999997615814
+          },
+          "tile": {
+            "max": 0,
+            "different": 0,
+            "mean": 0,
+            "count": 8600,
+            "halo": 8,
+            "tileSize": 145,
+            "gpuMs": 0.317891,
+            "passes": 8,
+            "wallMs": 2.199999988079071,
+            "uploadAndEncodeMs": 0.19999998807907104
+          }
+        },
+        "Stronger droplets": {
+          "metrics": {
+            "relief": [
+              0.4591580785131433,
+              2.385675500743694,
+              11.904877204264983
+            ],
+            "ringing": 0.09268497502636516,
+            "steepShare": 0.00002279903788060144,
+            "wetSamples": 0,
+            "wetMax": 0,
+            "landUnderSea": 0,
+            "meanCut": 0.7512368497473845,
+            "meanFill": 0.03880479077416356,
+            "depth": -8.129379272460938,
+            "depth90": 2.653385343796913,
+            "lowerSideShare": 0.6965811965811965,
+            "alignedLengthShare": 0.8960658152049843,
+            "reachSamples": 468
+          },
+          "timing": {
+            "halo": 240,
+            "gpuMs": 75.089688,
+            "passes": 18,
+            "uploadAndEncodeMs": 1.199999988079071,
+            "wallMs": 102.39999997615814
+          },
+          "tile": null
+        },
+        "16 m working grid": {
+          "metrics": {
+            "relief": [
+              5.986554677195843,
+              10.927104159235741,
+              19.503250457285557
+            ],
+            "ringing": 0.1404919943198774,
+            "steepShare": 0.02198367878393314,
+            "wetSamples": 0,
+            "wetMax": 0,
+            "landUnderSea": 0,
+            "meanCut": 66.79104977391408,
+            "meanFill": 4.3726737722065246e-7,
+            "depth": 0.6295635534907191,
+            "depth90": 36.47083137034298,
+            "lowerSideShare": 0.32127659574468087,
+            "alignedLengthShare": 0.8964748044485664,
+            "reachSamples": 470
+          },
+          "timing": {
+            "halo": 26,
+            "gpuMs": 8.33229,
+            "passes": 31,
+            "uploadAndEncodeMs": 0.5,
+            "wallMs": 16.899999976158142
+          },
+          "tile": {
+            "max": 0,
+            "different": 0,
+            "mean": 0,
+            "count": 8600,
+            "halo": 26,
+            "tileSize": 181,
+            "gpuMs": 1.8391595,
+            "passes": 31,
+            "wallMs": 3.600000023841858,
+            "uploadAndEncodeMs": 0.19999998807907104
+          }
+        }
+      }
+    },
+    "coast": {
+      "times": {
+        "coarseSampleMs": 97.60000002384186,
+        "routeMs": 329,
+        "fineSampleMs": 140.19999998807907,
+        "prepareMs": 560,
+        "refineMs": 0
+      },
+      "results": {
+        "raw": {
+          "metrics": {
+            "relief": [
+              1.5603199917486725,
+              7.610716422618412,
+              29.76612049099381
+            ],
+            "ringing": 0.002326499732314346,
+            "steepShare": 0.046223869098540024,
+            "wetSamples": 51590,
+            "wetMax": 0,
+            "landUnderSea": 0,
+            "meanCut": 0,
+            "meanFill": 0,
+            "depth": -2.3135867085838413,
+            "depth90": 16.516514622104353,
+            "lowerSideShare": 0.5113207547169811,
+            "alignedLengthShare": 0.8941634992794079,
+            "reachSamples": 530
+          },
+          "seam": null,
+          "convergence": null,
+          "time": {
+            "halo": 0,
+            "gpuMs": 0,
+            "passes": 0,
+            "wallMs": 18.80000001192093
+          }
+        },
+        "runev": {
+          "metrics": {
+            "relief": [
+              1.546135793700635,
+              7.588963028870445,
+              29.787939420012925
+            ],
+            "ringing": 0.002256750068121924,
+            "steepShare": 0.04613879449283719,
+            "wetSamples": 51590,
+            "wetMax": 0,
+            "landUnderSea": 0,
+            "meanCut": 0.3029382031444278,
+            "meanFill": 0.30847101424087076,
+            "depth": -2.6613204223018556,
+            "depth90": 17.18424084318025,
+            "lowerSideShare": 0.5169811320754717,
+            "alignedLengthShare": 0.8941634992794079,
+            "reachSamples": 530
+          },
+          "seam": null,
+          "convergence": null,
+          "time": {
+            "halo": 0,
+            "gpuMs": 0,
+            "passes": 0,
+            "wallMs": 18.400000035762787
+          }
+        },
+        "single": {
+          "metrics": {
+            "relief": [
+              2.746268273460672,
+              8.48565112693494,
+              31.011450164710833
+            ],
+            "ringing": 0.463481590289111,
+            "steepShare": 0.06577684930924146,
+            "wetSamples": 51590,
+            "wetMax": 0,
+            "landUnderSea": 0,
+            "meanCut": 6.6321357366935345,
+            "meanFill": 0.009155643613448035,
+            "depth": 9.0023193359375,
+            "depth90": 28.09926917096513,
+            "lowerSideShare": 0.2660377358490566,
+            "alignedLengthShare": 0.8941634992794079,
+            "reachSamples": 530
+          },
+          "seam": {
+            "max": 0,
+            "different": 0,
+            "mean": 0,
+            "count": 8600,
+            "halo": 24,
+            "tileSize": 177,
+            "gpuMs": 0.8970905,
+            "passes": 26,
+            "wallMs": 3.300000011920929,
+            "uploadAndEncodeMs": 0.30000001192092896
+          },
+          "convergence": {
+            "mean": 1.5262642434771772,
+            "max": 58.12727737426758,
+            "p95": 10.05963134765625,
+            "count": 263169
+          },
+          "time": {
+            "halo": 24,
+            "gpuMs": 23.436476,
+            "passes": 26,
+            "uploadAndEncodeMs": 1.5,
+            "wallMs": 51.89999997615814
+          }
+        },
+        "split": {
+          "metrics": {
+            "relief": [
+              2.637179156174805,
+              8.477089381209666,
+              31.0035766213459
+            ],
+            "ringing": 0.21483578861813604,
+            "steepShare": 0.06346565585431446,
+            "wetSamples": 51590,
+            "wetMax": 0,
+            "landUnderSea": 0,
+            "meanCut": 6.6175568675397916,
+            "meanFill": 0.003962097166886971,
+            "depth": 8.699468912748443,
+            "depth90": 27.56526413433403,
+            "lowerSideShare": 0.27358490566037735,
+            "alignedLengthShare": 0.8941634992794079,
+            "reachSamples": 530
+          },
+          "seam": {
+            "max": 0,
+            "different": 0,
+            "mean": 0,
+            "count": 8600,
+            "halo": 24,
+            "tileSize": 177,
+            "gpuMs": 1.64974575,
+            "passes": 26,
+            "wallMs": 3.200000047683716,
+            "uploadAndEncodeMs": 0.10000002384185791
+          },
+          "convergence": {
+            "mean": 1.4189746935932794,
+            "max": 44.35943603515625,
+            "p95": 9.22247314453125,
+            "count": 263169
+          },
+          "time": {
+            "halo": 24,
+            "gpuMs": 22.16162,
+            "passes": 26,
+            "uploadAndEncodeMs": 1.2999999523162842,
+            "wallMs": 49.799999952316284
+          }
+        },
+        "droplets": {
+          "metrics": {
+            "relief": [
+              1.514547183856246,
+              7.490067756849162,
+              29.636949417223978
+            ],
+            "ringing": 0.13941840521109095,
+            "steepShare": 0.04473978986572391,
+            "wetSamples": 51590,
+            "wetMax": 0,
+            "landUnderSea": 0,
+            "meanCut": 1.1542689563373858,
+            "meanFill": 0.0498560087649231,
+            "depth": -2.425058890958553,
+            "depth90": 16.17319229097336,
+            "lowerSideShare": 0.5132075471698113,
+            "alignedLengthShare": 0.8941634992794079,
+            "reachSamples": 530
+          },
+          "seam": {
+            "max": 0,
+            "different": 0,
+            "mean": 0,
+            "count": 8600,
+            "halo": 78,
+            "tileSize": 285,
+            "gpuMs": 2.91316375,
+            "passes": 8,
+            "wallMs": 7.900000035762787,
+            "uploadAndEncodeMs": 0.5
+          },
+          "convergence": {
+            "mean": 0.1695862573604213,
+            "max": 7.04522705078125,
+            "p95": 0.584991455078125,
+            "count": 263169
+          },
+          "time": {
+            "halo": 78,
+            "gpuMs": 17.562315,
+            "passes": 8,
+            "uploadAndEncodeMs": 1.399999976158142,
+            "wallMs": 45.69999998807907
+          }
+        },
+        "profile": {
+          "metrics": {
+            "relief": [
+              12.23217128152757,
+              19.07811170162488,
+              35.538207627649754
+            ],
+            "ringing": 0.23041594034349272,
+            "steepShare": 0.11210942484840178,
+            "wetSamples": 51590,
+            "wetMax": 0,
+            "landUnderSea": 0,
+            "meanCut": 104.6860102213391,
+            "meanFill": 6.7825324234083e-9,
+            "depth": 9.779705919364261,
+            "depth90": 69.22629828559013,
+            "lowerSideShare": 0.2792452830188679,
+            "alignedLengthShare": 0.8941634992794079,
+            "reachSamples": 530
+          },
+          "seam": {
+            "max": 0,
+            "different": 0,
+            "mean": 0,
+            "count": 8600,
+            "halo": 2,
+            "tileSize": 133,
+            "gpuMs": 0.213028,
+            "passes": 7,
+            "wallMs": 2.199999988079071,
+            "uploadAndEncodeMs": 0.19999998807907104
+          },
+          "convergence": null,
+          "time": {
+            "halo": 2,
+            "gpuMs": 2.757167,
+            "passes": 7,
+            "uploadAndEncodeMs": 1.4000000357627869,
+            "wallMs": 32.10000002384186
+          }
+        },
+        "hybrid": {
+          "metrics": {
+            "relief": [
+              11.377452052703607,
+              19.01225918050543,
+              35.877267485422244
+            ],
+            "ringing": 0.12851012968626535,
+            "steepShare": 0.11915643802078656,
+            "wetSamples": 51590,
+            "wetMax": 0,
+            "landUnderSea": 0,
+            "meanCut": 107.24804680149944,
+            "meanFill": 0.0000014417957875663463,
+            "depth": 9.874023299042904,
+            "depth90": 70.96932983398438,
+            "lowerSideShare": 0.2509433962264151,
+            "alignedLengthShare": 0.8941634992794079,
+            "reachSamples": 530
+          },
+          "seam": {
+            "max": 0,
+            "different": 0,
+            "mean": 0,
+            "count": 8600,
+            "halo": 26,
+            "tileSize": 181,
+            "gpuMs": 2.6670845,
+            "passes": 31,
+            "wallMs": 3.800000011920929,
+            "uploadAndEncodeMs": 0.19999998807907104
+          },
+          "convergence": {
+            "mean": 0.34174669640920186,
+            "max": 18.939224243164062,
+            "p95": 1.9810943603515625,
+            "count": 263169
+          },
+          "time": {
+            "halo": 26,
+            "gpuMs": 24.34042,
+            "passes": 31,
+            "uploadAndEncodeMs": 1.300000011920929,
+            "wallMs": 51.60000002384186
+          }
+        },
+        "screened": {
+          "metrics": {
+            "relief": [
+              3.2550834823954253,
+              9.357325555894095,
+              33.17648549912574
+            ],
+            "ringing": 0.023885172547445634,
+            "steepShare": 0.0693074454459091,
+            "wetSamples": 51590,
+            "wetMax": 0,
+            "landUnderSea": 0,
+            "meanCut": 26.969820669877468,
+            "meanFill": 9.234566075732018e-9,
+            "depth": 25.180766005839587,
+            "depth90": 54.58027619538478,
+            "lowerSideShare": 0.13773584905660377,
+            "alignedLengthShare": 0.8941634992794079,
+            "reachSamples": 530
+          },
+          "seam": {
+            "max": 0,
+            "different": 0,
+            "mean": 0,
+            "count": 8600,
+            "halo": 2,
+            "tileSize": 133,
+            "gpuMs": 0.213205,
+            "passes": 7,
+            "wallMs": 2,
+            "uploadAndEncodeMs": 0.09999996423721313
+          },
+          "convergence": null,
+          "time": {
+            "halo": 2,
+            "gpuMs": 5.246503,
+            "passes": 7,
+            "uploadAndEncodeMs": 1.399999976158142,
+            "wallMs": 33.299999952316284
+          }
+        }
+      },
+      "alternatives": {
+        "Sampled 64 m": {
+          "metrics": {
+            "relief": [
+              6.213193717720452,
+              12.101259192987879,
+              31.41406992135515
+            ],
+            "ringing": 0.05653564766096619,
+            "steepShare": 0.08239475562319512,
+            "wetSamples": 51590,
+            "wetMax": 0,
+            "landUnderSea": 0,
+            "meanCut": 53.31981035210789,
+            "meanFill": 0.000001000429730148077,
+            "depth": 4.441482284296626,
+            "depth90": 29.11910213999986,
+            "lowerSideShare": 0.3576158940397351,
+            "alignedLengthShare": 0.8967587581884092,
+            "reachSamples": 453
+          },
+          "timing": {
+            "halo": 26,
+            "gpuMs": 19.429953,
+            "passes": 31,
+            "uploadAndEncodeMs": 1.300000011920929,
+            "wallMs": 49.19999998807907
+          },
+          "tile": null
+        },
+        "Evolved 64 m": {
+          "metrics": {
+            "relief": [
+              10.326014923157915,
+              17.946023035460023,
+              36.610871882503446
+            ],
+            "ringing": 0.10992617101660683,
+            "steepShare": 0.11143828073674608,
+            "wetSamples": 51590,
+            "wetMax": 0,
+            "landUnderSea": 0,
+            "meanCut": 96.46233431142862,
+            "meanFill": 0.0000014417957875663463,
+            "depth": 11.331130737913867,
+            "depth90": 69.52193675853584,
+            "lowerSideShare": 0.2490566037735849,
+            "alignedLengthShare": 0.8941634992794079,
+            "reachSamples": 530
+          },
+          "timing": {
+            "halo": 26,
+            "gpuMs": 22.808152,
+            "passes": 31,
+            "uploadAndEncodeMs": 1.300000011920929,
+            "wallMs": 50.90000003576279
+          },
+          "tile": null
+        },
+        "Evolved 128 m": {
+          "metrics": {
+            "relief": [
+              10.296823496485997,
+              18.957435829510064,
+              35.034063239577684
+            ],
+            "ringing": 0.10412244566997822,
+            "steepShare": 0.12039001980347766,
+            "wetSamples": 51590,
+            "wetMax": 0,
+            "landUnderSea": 0,
+            "meanCut": 104.46134219309089,
+            "meanFill": 2.5674234712565993e-7,
+            "depth": 12.802745819091797,
+            "depth90": 65.87461360280349,
+            "lowerSideShare": 0.23890784982935154,
+            "alignedLengthShare": 0.878177065227874,
+            "reachSamples": 293
+          },
+          "timing": {
+            "halo": 26,
+            "gpuMs": 19.320913,
+            "passes": 31,
+            "uploadAndEncodeMs": 1.300000011920929,
+            "wallMs": 47.10000002384186
+          },
+          "tile": null
+        },
+        "Nearest reach": {
+          "metrics": {
+            "relief": [
+              9.853883933631273,
+              16.484607765850974,
+              40.49682157248137
+            ],
+            "ringing": 0.14125821484752862,
+            "steepShare": 0.13771688116495492,
+            "wetSamples": 51590,
+            "wetMax": 0,
+            "landUnderSea": 0,
+            "meanCut": 57.510584754558934,
+            "meanFill": 0.000007823718198196655,
+            "depth": 19.89318695633454,
+            "depth90": 92.4356083682637,
+            "lowerSideShare": 0.27547169811320754,
+            "alignedLengthShare": 0.8941634992794079,
+            "reachSamples": 530
+          },
+          "timing": {
+            "halo": 26,
+            "gpuMs": 24.70604,
+            "passes": 31,
+            "uploadAndEncodeMs": 1.5,
+            "wallMs": 54.69999998807907
+          },
+          "tile": null
+        },
+        "Unpolished": {
+          "metrics": {
+            "relief": [
+              13.012879079705224,
+              19.1795451240397,
+              35.90607940566757
+            ],
+            "ringing": 0.832263214012841,
+            "steepShare": 0.11840021930342803,
+            "wetSamples": 51590,
+            "wetMax": 0,
+            "landUnderSea": 0,
+            "meanCut": 107.23589708005301,
+            "meanFill": 0.000002027687593198049,
+            "depth": 10.083493310253488,
+            "depth90": 71.02490234375,
+            "lowerSideShare": 0.2528301886792453,
+            "alignedLengthShare": 0.8941634992794079,
+            "reachSamples": 530
+          },
+          "timing": {
+            "halo": 24,
+            "gpuMs": 18.11814,
+            "passes": 29,
+            "uploadAndEncodeMs": 1.4000000357627869,
+            "wallMs": 45.90000003576279
+          },
+          "tile": null
+        },
+        "Broad only": {
+          "metrics": {
+            "relief": [
+              4.105052624710475,
+              10.673292407256689,
+              33.90157557554226
+            ],
+            "ringing": 0.05576820732420859,
+            "steepShare": 0.0745962501004353,
+            "wetSamples": 51590,
+            "wetMax": 0,
+            "landUnderSea": 0,
+            "meanCut": 52.121423225298685,
+            "meanFill": 6.926769697074401e-9,
+            "depth": -0.6997069686010207,
+            "depth90": 27.650906507869422,
+            "lowerSideShare": 0.4867924528301887,
+            "alignedLengthShare": 0.8941634992794079,
+            "reachSamples": 530
+          },
+          "timing": {
+            "halo": 2,
+            "gpuMs": 3.798609,
+            "passes": 5,
+            "uploadAndEncodeMs": 1.300000011920929,
+            "wallMs": 32.5
+          },
+          "tile": {
+            "max": 0,
+            "different": 0,
+            "mean": 0,
+            "count": 8600,
+            "halo": 2,
+            "tileSize": 133,
+            "gpuMs": 0.104936,
+            "passes": 5,
+            "wallMs": 1.5999999642372131,
+            "uploadAndEncodeMs": 0.19999998807907104
+          }
+        },
+        "Broad and floor": {
+          "metrics": {
+            "relief": [
+              11.381988648951342,
+              19.02541713466889,
+              35.92124093618601
+            ],
+            "ringing": 0.12842769964809217,
+            "steepShare": 0.11969524385690451,
+            "wetSamples": 51590,
+            "wetMax": 0,
+            "landUnderSea": 0,
+            "meanCut": 107.3824670397662,
+            "meanFill": 0.0000014417957875663463,
+            "depth": 9.114456928831032,
+            "depth90": 71.11761474609375,
+            "lowerSideShare": 0.25660377358490566,
+            "alignedLengthShare": 0.8941634992794079,
+            "reachSamples": 530
+          },
+          "timing": {
+            "halo": 26,
+            "gpuMs": 22.282951,
+            "passes": 30,
+            "uploadAndEncodeMs": 1.300000011920929,
+            "wallMs": 49.30000001192093
+          },
+          "tile": {
+            "max": 0,
+            "different": 0,
+            "mean": 0,
+            "count": 8600,
+            "halo": 26,
+            "tileSize": 181,
+            "gpuMs": 1.180055,
+            "passes": 30,
+            "wallMs": 3.600000023841858,
+            "uploadAndEncodeMs": 0.10000002384185791
+          }
+        },
+        "Four transport steps": {
+          "metrics": {
+            "relief": [
+              11.370390041384342,
+              19.036191778622076,
+              35.76995915293074
+            ],
+            "ringing": 0.12404707634515241,
+            "steepShare": 0.11781887616445867,
+            "wetSamples": 51590,
+            "wetMax": 0,
+            "landUnderSea": 0,
+            "meanCut": 106.5369783152212,
+            "meanFill": 0.0000016451703434355488,
+            "depth": 11.19126958087287,
+            "depth90": 72.44583469086999,
+            "lowerSideShare": 0.25849056603773585,
+            "alignedLengthShare": 0.8941634992794079,
+            "reachSamples": 530
+          },
+          "timing": {
+            "halo": 10,
+            "gpuMs": 9.212067,
+            "passes": 15,
+            "uploadAndEncodeMs": 1.699999988079071,
+            "wallMs": 36.90000003576279
+          },
+          "tile": {
+            "max": 0,
+            "different": 0,
+            "mean": 0,
+            "count": 8600,
+            "halo": 10,
+            "tileSize": 149,
+            "gpuMs": 0.50040875,
+            "passes": 15,
+            "wallMs": 2.399999976158142,
+            "uploadAndEncodeMs": 0.10000002384185791
+          }
+        },
+        "Fine RuneVision": {
+          "metrics": {
+            "relief": [
+              11.377618114017583,
+              19.012375552731076,
+              35.87778680121131
+            ],
+            "ringing": 0.12850987992630394,
+            "steepShare": 0.11912807981888562,
+            "wetSamples": 51590,
+            "wetMax": 0,
+            "landUnderSea": 0,
+            "meanCut": 107.2485430660944,
+            "meanFill": 0.00003779737756420179,
+            "depth": 9.904384307593972,
+            "depth90": 70.95474243164062,
+            "lowerSideShare": 0.2509433962264151,
+            "alignedLengthShare": 0.8941634992794079,
+            "reachSamples": 530
+          },
+          "timing": {
+            "halo": 32,
+            "gpuMs": 25.429778,
+            "passes": 32,
+            "uploadAndEncodeMs": 2.599999964237213,
+            "wallMs": 55.19999998807907
+          },
+          "tile": {
+            "max": 0,
+            "different": 0,
+            "mean": 0,
+            "count": 8600,
+            "halo": 32,
+            "tileSize": 193,
+            "gpuMs": 1.66054775,
+            "passes": 32,
+            "wallMs": 3.899999976158142,
+            "uploadAndEncodeMs": 0.19999998807907104
+          }
+        },
+        "Stronger fine RuneVision": {
+          "metrics": {
+            "relief": [
+              11.377797885972365,
+              19.01250358573008,
+              35.87833746377886
+            ],
+            "ringing": 0.12850966154751448,
+            "steepShare": 0.11911862708491863,
+            "wetSamples": 51590,
+            "wetMax": 0,
+            "landUnderSea": 0,
+            "meanCut": 107.24913531505499,
+            "meanFill": 0.0001432509791887723,
+            "depth": 9.936534921248779,
+            "depth90": 70.93936157226562,
+            "lowerSideShare": 0.2509433962264151,
+            "alignedLengthShare": 0.8941634992794079,
+            "reachSamples": 530
+          },
+          "timing": {
+            "halo": 32,
+            "gpuMs": 18.291471,
+            "passes": 32,
+            "uploadAndEncodeMs": 1.199999988079071,
+            "wallMs": 45.39999997615814
+          },
+          "tile": {
+            "max": 0,
+            "different": 0,
+            "mean": 0,
+            "count": 8600,
+            "halo": 32,
+            "tileSize": 193,
+            "gpuMs": 1.31810475,
+            "passes": 32,
+            "wallMs": 4.400000035762787,
+            "uploadAndEncodeMs": 0.30000001192092896
+          }
+        },
+        "Soft profiles + fine RuneVision": {
+          "metrics": {
+            "relief": [
+              3.254338034643514,
+              9.356002210558286,
+              33.17693043643896
+            ],
+            "ringing": 0.023884146438131124,
+            "steepShare": 0.06931217181289258,
+            "wetSamples": 51590,
+            "wetMax": 0,
+            "landUnderSea": 0,
+            "meanCut": 26.97146682345371,
+            "meanFill": 0.0008976106985304995,
+            "depth": 25.225241233927818,
+            "depth90": 54.61588880750861,
+            "lowerSideShare": 0.13773584905660377,
+            "alignedLengthShare": 0.8941634992794079,
+            "reachSamples": 530
+          },
+          "timing": {
+            "halo": 8,
+            "gpuMs": 4.029605,
+            "passes": 8,
+            "uploadAndEncodeMs": 1.5999999642372131,
+            "wallMs": 31.399999976158142
+          },
+          "tile": {
+            "max": 0,
+            "different": 0,
+            "mean": 0,
+            "count": 8600,
+            "halo": 8,
+            "tileSize": 145,
+            "gpuMs": 0.33478625,
+            "passes": 8,
+            "wallMs": 2.100000023841858,
+            "uploadAndEncodeMs": 0.10000002384185791
+          }
+        },
+        "Irregular routing + soft profiles": {
+          "metrics": {
+            "relief": [
+              3.2187299593096914,
+              9.305715506279475,
+              32.84555499196776
+            ],
+            "ringing": 0.021507203721497895,
+            "steepShare": 0.06454799389353386,
+            "wetSamples": 51590,
+            "wetMax": 0,
+            "landUnderSea": 0,
+            "meanCut": 26.91299053546499,
+            "meanFill": 0.0010129167178610876,
+            "depth": 24.35867756604146,
+            "depth90": 55.26017759085585,
+            "lowerSideShare": 0.1436077057793345,
+            "alignedLengthShare": 0.3728396372746629,
+            "reachSamples": 571
+          },
+          "timing": {
+            "halo": 8,
+            "gpuMs": 6.609899,
+            "passes": 8,
+            "uploadAndEncodeMs": 1.5,
+            "wallMs": 35.09999996423721
+          },
+          "tile": {
+            "max": 0,
+            "different": 0,
+            "mean": 0,
+            "count": 8600,
+            "halo": 8,
+            "tileSize": 145,
+            "gpuMs": 0.21743425,
+            "passes": 8,
+            "wallMs": 2.399999976158142,
+            "uploadAndEncodeMs": 0.09999996423721313
+          }
+        },
+        "Stronger droplets": {
+          "metrics": {
+            "relief": [
+              1.9277866362735299,
+              7.167187720943394,
+              29.213028868919537
+            ],
+            "ringing": 0.5957208930995763,
+            "steepShare": 0.0492676494359081,
+            "wetSamples": 51590,
+            "wetMax": 0,
+            "landUnderSea": 0,
+            "meanCut": 3.8782699710862505,
+            "meanFill": 0.17233558848662026,
+            "depth": -2.212787640270335,
+            "depth90": 16.434722900390625,
+            "lowerSideShare": 0.5113207547169811,
+            "alignedLengthShare": 0.8941634992794079,
+            "reachSamples": 530
+          },
+          "timing": {
+            "halo": 240,
+            "gpuMs": 49.375914,
+            "passes": 18,
+            "uploadAndEncodeMs": 1.399999976158142,
+            "wallMs": 76.89999997615814
+          },
+          "tile": null
+        },
+        "16 m working grid": {
+          "metrics": {
+            "relief": [
+              10.049968971626937,
+              18.43967033087381,
+              35.705181002587366
+            ],
+            "ringing": 0.26883386155845795,
+            "steepShare": 0.1186635510496363,
+            "wetSamples": 12983,
+            "wetMax": 0,
+            "landUnderSea": 0,
+            "meanCut": 107.75237733154916,
+            "meanFill": 0,
+            "depth": 9.154234145040789,
+            "depth90": 71.28504597891346,
+            "lowerSideShare": 0.24670433145009416,
+            "alignedLengthShare": 0.8923131561191832,
+            "reachSamples": 531
+          },
+          "timing": {
+            "halo": 26,
+            "gpuMs": 6.555067,
+            "passes": 31,
+            "uploadAndEncodeMs": 0.5,
+            "wallMs": 15.300000011920929
+          },
+          "tile": {
+            "max": 0,
+            "different": 0,
+            "mean": 0,
+            "count": 8600,
+            "halo": 26,
+            "tileSize": 181,
+            "gpuMs": 1.310605,
+            "passes": 31,
+            "wallMs": 3.700000047683716,
+            "uploadAndEncodeMs": 0.10000002384185791
+          }
+        }
+      }
+    },
+    "lakes": {
+      "times": {
+        "coarseSampleMs": 105.5,
+        "routeMs": 361.5999999642372,
+        "fineSampleMs": 133.10000002384186,
+        "prepareMs": 888.3000000119209,
+        "refineMs": 0
+      },
+      "results": {
+        "raw": {
+          "metrics": {
+            "relief": [
+              0.4776287881650312,
+              3.010218689786393,
+              16.435411896931377
+            ],
+            "ringing": 0.002325147510883941,
+            "steepShare": 0.1371533514165623,
+            "wetSamples": 2891,
+            "wetMax": 0,
+            "landUnderSea": 0,
+            "meanCut": 0,
+            "meanFill": 0,
+            "depth": -0.6297607421875,
+            "depth90": 0.9118284670790899,
+            "lowerSideShare": 0.31841302136317395,
+            "alignedLengthShare": 0.9134786666976403,
+            "reachSamples": 983
+          },
+          "seam": null,
+          "convergence": null,
+          "time": {
+            "halo": 0,
+            "gpuMs": 0,
+            "passes": 0,
+            "wallMs": 19.600000023841858
+          }
+        },
+        "runev": {
+          "metrics": {
+            "relief": [
+              1.4673053209198648,
+              6.005330650517681,
+              21.63103070009404
+            ],
+            "ringing": 0.0028172306934501944,
+            "steepShare": 0.1608203536218966,
+            "wetSamples": 2891,
+            "wetMax": 0,
+            "landUnderSea": 0,
+            "meanCut": 5.589763222511348,
+            "meanFill": 6.920358897862184,
+            "depth": -0.5670061125579196,
+            "depth90": 0.9630428019771671,
+            "lowerSideShare": 0.3051881993896236,
+            "alignedLengthShare": 0.9134786666976403,
+            "reachSamples": 983
+          },
+          "seam": null,
+          "convergence": null,
+          "time": {
+            "halo": 0,
+            "gpuMs": 0,
+            "passes": 0,
+            "wallMs": 19.19999998807907
+          }
+        },
+        "single": {
+          "metrics": {
+            "relief": [
+              1.0315319694502993,
+              3.5414426878081247,
+              16.712409428948682
+            ],
+            "ringing": 0.16462311748595537,
+            "steepShare": 0.13825986061057793,
+            "wetSamples": 2891,
+            "wetMax": 0,
+            "landUnderSea": 0,
+            "meanCut": 3.8156301926243437,
+            "meanFill": 0.0005231480971487698,
+            "depth": 0.10436604817709849,
+            "depth90": 1.381618419168717,
+            "lowerSideShare": 0.254323499491353,
+            "alignedLengthShare": 0.9134786666976403,
+            "reachSamples": 983
+          },
+          "seam": {
+            "max": 0,
+            "different": 0,
+            "mean": 0,
+            "count": 8600,
+            "halo": 24,
+            "tileSize": 177,
+            "gpuMs": 0.86874725,
+            "passes": 26,
+            "wallMs": 3.400000035762787,
+            "uploadAndEncodeMs": 0.20000004768371582
+          },
+          "convergence": {
+            "mean": 0.39653672832047504,
+            "max": 33.0704345703125,
+            "p95": 1.774658203125,
+            "count": 263169
+          },
+          "time": {
+            "halo": 24,
+            "gpuMs": 25.23474,
+            "passes": 26,
+            "uploadAndEncodeMs": 1.399999976158142,
+            "wallMs": 54
+          }
+        },
+        "split": {
+          "metrics": {
+            "relief": [
+              0.9265254144891898,
+              3.5289190740923346,
+              16.710882831722724
+            ],
+            "ringing": 0.01533176581168121,
+            "steepShare": 0.13767586964706968,
+            "wetSamples": 2891,
+            "wetMax": 0,
+            "landUnderSea": 0,
+            "meanCut": 3.8006959851450453,
+            "meanFill": 0.0001513553593267343,
+            "depth": 0.10736083984375,
+            "depth90": 1.4026147523761665,
+            "lowerSideShare": 0.25127161749745675,
+            "alignedLengthShare": 0.9134786666976403,
+            "reachSamples": 983
+          },
+          "seam": {
+            "max": 0,
+            "different": 0,
+            "mean": 0,
+            "count": 8600,
+            "halo": 24,
+            "tileSize": 177,
+            "gpuMs": 1.1946485,
+            "passes": 26,
+            "wallMs": 4.300000011920929,
+            "uploadAndEncodeMs": 0.3999999761581421
+          },
+          "convergence": {
+            "mean": 0.326738161735024,
+            "max": 8.0809326171875,
+            "p95": 1.33099365234375,
+            "count": 263169
+          },
+          "time": {
+            "halo": 24,
+            "gpuMs": 21.208592,
+            "passes": 26,
+            "uploadAndEncodeMs": 1.4000000357627869,
+            "wallMs": 50.10000002384186
+          }
+        },
+        "droplets": {
+          "metrics": {
+            "relief": [
+              0.5351554607230711,
+              2.993179748781423,
+              16.394203266090678
+            ],
+            "ringing": 0.12150613134060172,
+            "steepShare": 0.13422187046158338,
+            "wetSamples": 2891,
+            "wetMax": 0,
+            "landUnderSea": 0,
+            "meanCut": 0.6080960581296578,
+            "meanFill": 0.009929055695451714,
+            "depth": -0.6302892813672543,
+            "depth90": 0.8371692537081117,
+            "lowerSideShare": 0.31943031536113936,
+            "alignedLengthShare": 0.9134786666976403,
+            "reachSamples": 983
+          },
+          "seam": {
+            "max": 0,
+            "different": 0,
+            "mean": 0,
+            "count": 8600,
+            "halo": 78,
+            "tileSize": 285,
+            "gpuMs": 2.741,
+            "passes": 8,
+            "wallMs": 8.399999976158142,
+            "uploadAndEncodeMs": 0.699999988079071
+          },
+          "convergence": {
+            "mean": 0.13367861899177075,
+            "max": 2.3310546875,
+            "p95": 0.6259765625,
+            "count": 263169
+          },
+          "time": {
+            "halo": 78,
+            "gpuMs": 20.640769,
+            "passes": 8,
+            "uploadAndEncodeMs": 1.300000011920929,
+            "wallMs": 49.30000001192093
+          }
+        },
+        "profile": {
+          "metrics": {
+            "relief": [
+              2.790498764367129,
+              7.569115918325043,
+              19.770885572634462
+            ],
+            "ringing": 0.027005715215434305,
+            "steepShare": 0.15092708565456933,
+            "wetSamples": 2891,
+            "wetMax": 0,
+            "landUnderSea": 0,
+            "meanCut": 48.88112928282208,
+            "meanFill": 3.165748197600258e-8,
+            "depth": 18.000578503058705,
+            "depth90": 36.30572509765625,
+            "lowerSideShare": 0.2461851475076297,
+            "alignedLengthShare": 0.9134786666976403,
+            "reachSamples": 983
+          },
+          "seam": {
+            "max": 0,
+            "different": 0,
+            "mean": 0,
+            "count": 8600,
+            "halo": 2,
+            "tileSize": 133,
+            "gpuMs": 0.21323625,
+            "passes": 7,
+            "wallMs": 1.800000011920929,
+            "uploadAndEncodeMs": 0
+          },
+          "convergence": null,
+          "time": {
+            "halo": 2,
+            "gpuMs": 5.472083,
+            "passes": 7,
+            "uploadAndEncodeMs": 1.399999976158142,
+            "wallMs": 34.19999998807907
+          }
+        },
+        "hybrid": {
+          "metrics": {
+            "relief": [
+              2.5832848533409862,
+              7.811943947996766,
+              20.10209740565428
+            ],
+            "ringing": 0.028086271568602876,
+            "steepShare": 0.15197596416139666,
+            "wetSamples": 2891,
+            "wetMax": 0,
+            "landUnderSea": 0,
+            "meanCut": 51.112443398626525,
+            "meanFill": 0,
+            "depth": 16.28075200065541,
+            "depth90": 37.199580562692404,
+            "lowerSideShare": 0.26042726347914547,
+            "alignedLengthShare": 0.9134786666976403,
+            "reachSamples": 983
+          },
+          "seam": {
+            "max": 0,
+            "different": 0,
+            "mean": 0,
+            "count": 8600,
+            "halo": 26,
+            "tileSize": 181,
+            "gpuMs": 1.09605625,
+            "passes": 31,
+            "wallMs": 3.5,
+            "uploadAndEncodeMs": 0.20000004768371582
+          },
+          "convergence": {
+            "mean": 0.28762223356366745,
+            "max": 4.976287841796875,
+            "p95": 1.24859619140625,
+            "count": 263169
+          },
+          "time": {
+            "halo": 26,
+            "gpuMs": 28.274943,
+            "passes": 31,
+            "uploadAndEncodeMs": 1.300000011920929,
+            "wallMs": 56.200000047683716
+          }
+        },
+        "screened": {
+          "metrics": {
+            "relief": [
+              1.427986424269365,
+              4.2987641348532515,
+              17.05297811126548
+            ],
+            "ringing": 0.009858526521564225,
+            "steepShare": 0.13925879252184203,
+            "wetSamples": 2891,
+            "wetMax": 0,
+            "landUnderSea": 0,
+            "meanCut": 14.949601218109745,
+            "meanFill": 0.0003075102274208971,
+            "depth": 8.806520100732314,
+            "depth90": 16.961487270625753,
+            "lowerSideShare": 0.17090539165818922,
+            "alignedLengthShare": 0.9134786666976403,
+            "reachSamples": 983
+          },
+          "seam": {
+            "max": 0,
+            "different": 0,
+            "mean": 0,
+            "count": 8600,
+            "halo": 2,
+            "tileSize": 133,
+            "gpuMs": 0.2122885,
+            "passes": 7,
+            "wallMs": 1.9000000357627869,
+            "uploadAndEncodeMs": 0.10000002384185791
+          },
+          "convergence": null,
+          "time": {
+            "halo": 2,
+            "gpuMs": 5.408209,
+            "passes": 7,
+            "uploadAndEncodeMs": 1.4000000357627869,
+            "wallMs": 33.60000002384186
+          }
+        }
+      },
+      "alternatives": {
+        "Sampled 64 m": {
+          "metrics": {
+            "relief": [
+              2.1024745172456156,
+              5.228755875606342,
+              17.169545147494127
+            ],
+            "ringing": 0.024489062532923603,
+            "steepShare": 0.13884385157408616,
+            "wetSamples": 2891,
+            "wetMax": 0,
+            "landUnderSea": 0,
+            "meanCut": 40.30685933282473,
+            "meanFill": 0,
+            "depth": 2.360479962384261,
+            "depth90": 26.58942102990966,
+            "lowerSideShare": 0.37710736468500444,
+            "alignedLengthShare": 0.9069806363746917,
+            "reachSamples": 1127
+          },
+          "timing": {
+            "halo": 26,
+            "gpuMs": 25.23724,
+            "passes": 31,
+            "uploadAndEncodeMs": 1.300000011920929,
+            "wallMs": 55.69999998807907
+          },
+          "tile": null
+        },
+        "Evolved 64 m": {
+          "metrics": {
+            "relief": [
+              2.5007065402918807,
+              7.576403303090626,
+              19.82429149775796
+            ],
+            "ringing": 0.028039497784250845,
+            "steepShare": 0.1511998709072607,
+            "wetSamples": 2891,
+            "wetMax": 0,
+            "landUnderSea": 0,
+            "meanCut": 50.35040489691983,
+            "meanFill": 0,
+            "depth": 16.158333960333266,
+            "depth90": 35.318183141637746,
+            "lowerSideShare": 0.2624618514750763,
+            "alignedLengthShare": 0.9134786666976403,
+            "reachSamples": 983
+          },
+          "timing": {
+            "halo": 26,
+            "gpuMs": 28.964183,
+            "passes": 31,
+            "uploadAndEncodeMs": 1.600000023841858,
+            "wallMs": 57.60000002384186
+          },
+          "tile": null
+        },
+        "Evolved 128 m": {
+          "metrics": {
+            "relief": [
+              3.245856755351235,
+              9.102951758266054,
+              21.13564993846037
+            ],
+            "ringing": 0.023760862709732457,
+            "steepShare": 0.17844381776408302,
+            "wetSamples": 2891,
+            "wetMax": 0,
+            "landUnderSea": 0,
+            "meanCut": 62.05787672831748,
+            "meanFill": 0,
+            "depth": 17.832585336494503,
+            "depth90": 52.770757740162026,
+            "lowerSideShare": 0.2292358803986711,
+            "alignedLengthShare": 0.9073871707421955,
+            "reachSamples": 602
+          },
+          "timing": {
+            "halo": 26,
+            "gpuMs": 27.295209,
+            "passes": 31,
+            "uploadAndEncodeMs": 1.300000011920929,
+            "wallMs": 55.90000003576279
+          },
+          "tile": null
+        },
+        "Nearest reach": {
+          "metrics": {
+            "relief": [
+              4.492159466619388,
+              9.61274461371591,
+              21.613407026830302
+            ],
+            "ringing": 0.049809422236853196,
+            "steepShare": 0.17263848654131353,
+            "wetSamples": 2891,
+            "wetMax": 0,
+            "landUnderSea": 0,
+            "meanCut": 44.16973133635448,
+            "meanFill": 7.269495861156149e-7,
+            "depth": 22.434640699065312,
+            "depth90": 36.5447998046875,
+            "lowerSideShare": 0.1525940996948118,
+            "alignedLengthShare": 0.9134786666976403,
+            "reachSamples": 983
+          },
+          "timing": {
+            "halo": 26,
+            "gpuMs": 25.16545,
+            "passes": 31,
+            "uploadAndEncodeMs": 1.4000000357627869,
+            "wallMs": 53.30000001192093
+          },
+          "tile": null
+        },
+        "Unpolished": {
+          "metrics": {
+            "relief": [
+              2.6884379620122014,
+              7.857120669211674,
+              20.113199063448757
+            ],
+            "ringing": 0.06251322676204697,
+            "steepShare": 0.15268290059090664,
+            "wetSamples": 2891,
+            "wetMax": 0,
+            "landUnderSea": 0,
+            "meanCut": 51.110823696440946,
+            "meanFill": 0,
+            "depth": 16.38663921909142,
+            "depth90": 37.2487177191839,
+            "lowerSideShare": 0.25940996948118006,
+            "alignedLengthShare": 0.9134786666976403,
+            "reachSamples": 983
+          },
+          "timing": {
+            "halo": 24,
+            "gpuMs": 20.730309,
+            "passes": 29,
+            "uploadAndEncodeMs": 1.4000000357627869,
+            "wallMs": 48.60000002384186
+          },
+          "tile": null
+        },
+        "Broad only": {
+          "metrics": {
+            "relief": [
+              1.1362039833840143,
+              4.316517860339159,
+              17.538395528594048
+            ],
+            "ringing": 0.010052617240544473,
+            "steepShare": 0.14045751081535895,
+            "wetSamples": 2891,
+            "wetMax": 0,
+            "landUnderSea": 0,
+            "meanCut": 24.230287162917886,
+            "meanFill": 3.165748197600258e-8,
+            "depth": 1.0201368306190943,
+            "depth90": 11.524308777559781,
+            "lowerSideShare": 0.38250254323499494,
+            "alignedLengthShare": 0.9134786666976403,
+            "reachSamples": 983
+          },
+          "timing": {
+            "halo": 2,
+            "gpuMs": 2.458171,
+            "passes": 5,
+            "uploadAndEncodeMs": 1.300000011920929,
+            "wallMs": 30.100000023841858
+          },
+          "tile": {
+            "max": 0,
+            "different": 0,
+            "mean": 0,
+            "count": 8600,
+            "halo": 2,
+            "tileSize": 133,
+            "gpuMs": 0.17246625,
+            "passes": 5,
+            "wallMs": 1.899999976158142,
+            "uploadAndEncodeMs": 0.19999998807907104
+          }
+        },
+        "Broad and floor": {
+          "metrics": {
+            "relief": [
+              2.5806986755609556,
+              7.857189722957945,
+              20.172485905984697
+            ],
+            "ringing": 0.028271299730130473,
+            "steepShare": 0.15217959258946204,
+            "wetSamples": 2891,
+            "wetMax": 0,
+            "landUnderSea": 0,
+            "meanCut": 51.606792440307366,
+            "meanFill": 0,
+            "depth": 15.154109490941437,
+            "depth90": 37.329802155671246,
+            "lowerSideShare": 0.2685656154628688,
+            "alignedLengthShare": 0.9134786666976403,
+            "reachSamples": 983
+          },
+          "timing": {
+            "halo": 26,
+            "gpuMs": 26.214933,
+            "passes": 30,
+            "uploadAndEncodeMs": 1.2999999523162842,
+            "wallMs": 52.799999952316284
+          },
+          "tile": {
+            "max": 0,
+            "different": 0,
+            "mean": 0,
+            "count": 8600,
+            "halo": 26,
+            "tileSize": 181,
+            "gpuMs": 1.96116825,
+            "passes": 30,
+            "wallMs": 3.5,
+            "uploadAndEncodeMs": 0.19999998807907104
+          }
+        },
+        "Four transport steps": {
+          "metrics": {
+            "relief": [
+              2.6604711347171177,
+              7.789715105228149,
+              20.01450374835303
+            ],
+            "ringing": 0.022752610716172916,
+            "steepShare": 0.15160712776339144,
+            "wetSamples": 2891,
+            "wetMax": 0,
+            "landUnderSea": 0,
+            "meanCut": 50.71633676797096,
+            "meanFill": 0,
+            "depth": 17.934837402643268,
+            "depth90": 37.79469862196174,
+            "lowerSideShare": 0.2380467955239064,
+            "alignedLengthShare": 0.9134786666976403,
+            "reachSamples": 983
+          },
+          "timing": {
+            "halo": 10,
+            "gpuMs": 8.809408,
+            "passes": 15,
+            "uploadAndEncodeMs": 1.4000000357627869,
+            "wallMs": 37.40000003576279
+          },
+          "tile": {
+            "max": 0,
+            "different": 0,
+            "mean": 0,
+            "count": 8600,
+            "halo": 10,
+            "tileSize": 149,
+            "gpuMs": 0.825196,
+            "passes": 15,
+            "wallMs": 2.600000023841858,
+            "uploadAndEncodeMs": 0.19999998807907104
+          }
+        },
+        "Fine RuneVision": {
+          "metrics": {
+            "relief": [
+              2.588588715476611,
+              7.811518234954404,
+              20.103369034696154
+            ],
+            "ringing": 0.0280979437527893,
+            "steepShare": 0.15224490736827545,
+            "wetSamples": 2891,
+            "wetMax": 0,
+            "landUnderSea": 0,
+            "meanCut": 51.11316966570078,
+            "meanFill": 0.002244639757027822,
+            "depth": 16.28075200065541,
+            "depth90": 37.199580562692404,
+            "lowerSideShare": 0.2614445574771109,
+            "alignedLengthShare": 0.9134786666976403,
+            "reachSamples": 983
+          },
+          "timing": {
+            "halo": 32,
+            "gpuMs": 23.474934,
+            "passes": 32,
+            "uploadAndEncodeMs": 1.300000011920929,
+            "wallMs": 51.19999998807907
+          },
+          "tile": {
+            "max": 0,
+            "different": 0,
+            "mean": 0,
+            "count": 8600,
+            "halo": 32,
+            "tileSize": 193,
+            "gpuMs": 1.335209,
+            "passes": 32,
+            "wallMs": 4,
+            "uploadAndEncodeMs": 0.19999998807907104
+          }
+        },
+        "Stronger fine RuneVision": {
+          "metrics": {
+            "relief": [
+              2.6051037235185244,
+              7.8184973582672965,
+              20.105646759839818
+            ],
+            "ringing": 0.02813782284532873,
+            "steepShare": 0.15258684944559278,
+            "wetSamples": 2891,
+            "wetMax": 0,
+            "landUnderSea": 0,
+            "meanCut": 51.13768959656576,
+            "meanFill": 0.02837210226451381,
+            "depth": 16.28075200065541,
+            "depth90": 37.199580562692404,
+            "lowerSideShare": 0.2614445574771109,
+            "alignedLengthShare": 0.9134786666976403,
+            "reachSamples": 983
+          },
+          "timing": {
+            "halo": 32,
+            "gpuMs": 22.550864,
+            "passes": 32,
+            "uploadAndEncodeMs": 1.399999976158142,
+            "wallMs": 50.5
+          },
+          "tile": {
+            "max": 0,
+            "different": 0,
+            "mean": 0,
+            "count": 8600,
+            "halo": 32,
+            "tileSize": 193,
+            "gpuMs": 1.530508,
+            "passes": 32,
+            "wallMs": 4.5,
+            "uploadAndEncodeMs": 0.20000004768371582
+          }
+        },
+        "Soft profiles + fine RuneVision": {
+          "metrics": {
+            "relief": [
+              1.4482002819135227,
+              4.309144241708158,
+              17.058965142877703
+            ],
+            "ringing": 0.009909901782837313,
+            "steepShare": 0.13967373346959788,
+            "wetSamples": 2891,
+            "wetMax": 0,
+            "landUnderSea": 0,
+            "meanCut": 15.046012134760268,
+            "meanFill": 0.09886195826553723,
+            "depth": 8.806520100732314,
+            "depth90": 16.961487270625753,
+            "lowerSideShare": 0.1698880976602238,
+            "alignedLengthShare": 0.9134786666976403,
+            "reachSamples": 983
+          },
+          "timing": {
+            "halo": 8,
+            "gpuMs": 4.625513,
+            "passes": 8,
+            "uploadAndEncodeMs": 1.5,
+            "wallMs": 32.10000002384186
+          },
+          "tile": {
+            "max": 0,
+            "different": 0,
+            "mean": 0,
+            "count": 8600,
+            "halo": 8,
+            "tileSize": 145,
+            "gpuMs": 0.32278675,
+            "passes": 8,
+            "wallMs": 2,
+            "uploadAndEncodeMs": 0.10000002384185791
+          }
+        },
+        "Irregular routing + soft profiles": {
+          "metrics": {
+            "relief": [
+              1.913773789025288,
+              4.9526052599636,
+              17.239924557200844
+            ],
+            "ringing": 0.010345189456142703,
+            "steepShare": 0.14991278556005502,
+            "wetSamples": 2891,
+            "wetMax": 0,
+            "landUnderSea": 0,
+            "meanCut": 16.991712505277935,
+            "meanFill": 0.04337932385674224,
+            "depth": 11.170041805296137,
+            "depth90": 24.616081564335445,
+            "lowerSideShare": 0.16037735849056603,
+            "alignedLengthShare": 0.45877050793902163,
+            "reachSamples": 1272
+          },
+          "timing": {
+            "halo": 8,
+            "gpuMs": 7.440261,
+            "passes": 8,
+            "uploadAndEncodeMs": 1.4000000357627869,
+            "wallMs": 34.30000001192093
+          },
+          "tile": {
+            "max": 0,
+            "different": 0,
+            "mean": 0,
+            "count": 8600,
+            "halo": 8,
+            "tileSize": 145,
+            "gpuMs": 0.3266615,
+            "passes": 8,
+            "wallMs": 2.399999976158142,
+            "uploadAndEncodeMs": 0.09999996423721313
+          }
+        },
+        "Stronger droplets": {
+          "metrics": {
+            "relief": [
+              0.857644115482442,
+              2.9413656604156357,
+              16.264573794076643
+            ],
+            "ringing": 0.3692161271473611,
+            "steepShare": 0.1303644564657789,
+            "wetSamples": 2891,
+            "wetMax": 0,
+            "landUnderSea": 0,
+            "meanCut": 1.956242401594626,
+            "meanFill": 0.05208410288372853,
+            "depth": -0.6316543395807912,
+            "depth90": 0.8237614638828745,
+            "lowerSideShare": 0.323499491353001,
+            "alignedLengthShare": 0.9134786666976403,
+            "reachSamples": 983
+          },
+          "timing": {
+            "halo": 240,
+            "gpuMs": 70.13097,
+            "passes": 18,
+            "uploadAndEncodeMs": 1.399999976158142,
+            "wallMs": 97.59999996423721
+          },
+          "tile": null
+        },
+        "16 m working grid": {
+          "metrics": {
+            "relief": [
+              2.68294176669057,
+              7.732150134542714,
+              20.217973352453047
+            ],
+            "ringing": 0.06398558208272408,
+            "steepShare": 0.15063376400710304,
+            "wetSamples": 725,
+            "wetMax": 0,
+            "landUnderSea": 0,
+            "meanCut": 51.40791252827179,
+            "meanFill": 0,
+            "depth": 14.005041357216783,
+            "depth90": 35.23056803385407,
+            "lowerSideShare": 0.28470824949698187,
+            "alignedLengthShare": 0.9126342121921057,
+            "reachSamples": 994
+          },
+          "timing": {
+            "halo": 26,
+            "gpuMs": 7.434887,
+            "passes": 31,
+            "uploadAndEncodeMs": 0.5,
+            "wallMs": 16.100000023841858
+          },
+          "tile": {
+            "max": 0,
+            "different": 0,
+            "mean": 0,
+            "count": 8600,
+            "halo": 26,
+            "tileSize": 181,
+            "gpuMs": 1.79624325,
+            "passes": 31,
+            "wallMs": 4.600000023841858,
+            "uploadAndEncodeMs": 0.10000002384185791
+          }
+        }
+      }
+    }
+  }
+}

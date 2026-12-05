@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="en">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <link rel="icon" href="data:,">
+    <link rel="stylesheet" href="oracle.css">
+    <title>Routed valley floors · SphereCraft</title>
+    <style>
+        #gallery { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+        #gallery figure:last-child { border-color: #80a58f; }
+        nav a[aria-current="page"] { color: #fff; }
+        @media (max-width: 760px) { #gallery { grid-template-columns: 1fr; } }
+    </style>
+    <script type="module" src="trunks.js"></script>
+</head>
+<body>
+    <header>
+        <nav aria-label="Trunk samples">
+            <a href="network.html">Connected network and alpine trough</a> ·
+            <a href="trunks.html" data-site="lakes">Lake district</a> ·
+            <a href="trunks.html?site=lowland" data-site="lowland">Continental lowland</a> ·
+            <a href="floors.html">Sediment study</a> ·
+            <a href="ORACLE.md#incision-convergence-and-routed-floors">Experiment notes</a>
+        </nav>
+        <h1 id="site">Routed valley floors</h1>
+        <p id="measure"></p>
+    </header>
+    <fieldset>
+        <legend>View</legend>
+        <button type="button" data-view="ground" aria-pressed="true">Ground materials</button>
+        <button type="button" data-view="detail" aria-pressed="false">4.3 km hillshade</button>
+        <button type="button" data-view="overhead" aria-pressed="false">8.2 km hillshade</button>
+        <button type="button" data-view="floor" aria-pressed="false">Ground materials without water</button>
+    </fieldset>
+    <section id="gallery" aria-label="Prior terrain, constructed floor and concept image"></section>
+    <p>The displayed water covers the constructed reach. Its ends show the transition to the surrounding terrain.</p>
+    <footer>
+        <a id="data">Stage profile and measurements</a>
+        <span id="profile-check" hidden> · <a href="gallery/trunks/lakes/resolution.json">16 m and 8 m profile check</a></span>
+    </footer>
+</body>
+</html>

@@ -2,7 +2,7 @@
 // The old features below this tier still evaluate at their original scales.
 import {createRegionalValleyFeatureWgsl} from './regionalValleyFeature.wgsl.js';
 
-export function createRegionalTerrainWgsl({ enabled = false, valleyFeature = false, shape = false } = {}) {
+export function createRegionalTerrainWgsl({ enabled = false, valleyFeature = false, shape = false, directMacro = false } = {}) {
     const direct = `
 fn terrainMacroDirect_d(dir: vec3<f32>, seed: i32, profile: TerrainProfile) -> TerrainMacroD {
     var out: TerrainMacroD;
@@ -163,6 +163,7 @@ fn regionalSplineD(t: f32) -> vec4<f32> {
 }
 
 fn terrainMacro_d(dir: vec3<f32>, seed: i32, profile: TerrainProfile) -> TerrainMacroD {
+    ${directMacro ? 'return terrainMacroDirect_d(dir, seed, profile);' : `
     let fp = mtnFacePos(dir);
     let normal = mtnCubePoint(fp.face, 0.0, 0.0);
     let axisU = mtnCubePoint(fp.face, 1.0, 0.0) - normal;
@@ -232,7 +233,7 @@ fn terrainMacro_d(dir: vec3<f32>, seed: i32, profile: TerrainProfile) -> Terrain
         out.region.height = values[6];
         out.region.rough = values[7];
     }
-    return out;
+    return out;`}
 }
 `;
 }
@@ -278,7 +279,7 @@ fn regionalNaturalLower(foundationMin: f32, fullyLand: bool, mesoM: f32, hollowM
     let mixed = select(min(land, ocean), land, fullyLand);
     let base = softClampHeight(mixed / maxH, -1.1, 1.8, 0.25);
     return softClampHeight(base - ${n(budgets.microM)} / maxH, -1.1, 1.8, 0.25) * maxH
-        - ${n(budgets.numericalAllowanceM)};
+        - ${n(budgets.numericalAllowanceM + (budgets.planetCutM ?? 0))};
 }
 
 @compute @workgroup_size(8, 8)

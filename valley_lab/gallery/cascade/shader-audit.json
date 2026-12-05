@@ -1,0 +1,27 @@
+{
+  "timestamp": true,
+  "samples": 128,
+  "measured": [
+    {
+      "mode": 0,
+      "msPerTile": 0.005688055555555556
+    },
+    {
+      "mode": 1,
+      "msPerTile": 0.009310777777777777
+    },
+    {
+      "mode": 2,
+      "msPerTile": 0.009384972222222223
+    },
+    {
+      "mode": 3,
+      "msPerTile": 0.01116863888888889
+    }
+  ],
+  "sharedBorderSamplesCompared": 4972,
+  "sharedBorderMaxDifferenceM": 0,
+  "compressedBytes": 936940,
+  "source": "isolated height evaluation, resident texture",
+  "residentBytes": 4093656
+}

@@ -1,0 +1,23 @@
+{
+  "widthScaled": {
+    "measuredLengthM": 896.0,
+    "turns": 4,
+    "medianHalfWavelengthM": 144.0,
+    "wetColumns": 57,
+    "wetWidthMedianM": 16.0
+  },
+  "migration": {
+    "measuredLengthM": 896.0,
+    "turns": 10,
+    "medianHalfWavelengthM": 64.0,
+    "wetColumns": 57,
+    "wetWidthMedianM": 32.0
+  },
+  "longerMigration": {
+    "measuredLengthM": 896.0,
+    "turns": 4,
+    "medianHalfWavelengthM": 144.0,
+    "wetColumns": 57,
+    "wetWidthMedianM": 16.0
+  }
+}

@@ -1,0 +1,107 @@
+{
+  "bed-flow-rating.py": {
+    "original": "$p/bed-flow-rating.py",
+    "transcriptOrdinal": 17623,
+    "sha256": "75b315feca60ba0111cb3a1d042f8875ce6e0685b3a64974219eb823565eb998"
+  },
+  "bind-measured-discharge.py": {
+    "original": "/private/tmp/spherecraft-spawn/bind-measured-discharge.py",
+    "transcriptOrdinal": 17881,
+    "sha256": "6cb0c2310c87ae3801111acc3702ed6c02e841d4246e8e10b067e299a348cc63"
+  },
+  "blend-regional-valleys.py": {
+    "original": "/private/tmp/spherecraft-spawn/blend-regional-valleys.py",
+    "transcriptOrdinal": 19489,
+    "sha256": "cc585e496f4b71e205b866f12a4d586e76c60645afa5b2ea21c8f3887c8f34dd"
+  },
+  "compare-regional-trials.py": {
+    "original": "/private/tmp/spherecraft-spawn/compare-regional-trials.py",
+    "transcriptOrdinal": 16904,
+    "sha256": "247510db806c30d0216f4dd4590a82c21b32242f469f112103c5b03f6d1651c3"
+  },
+  "curved-fault-warp.py": {
+    "original": "/private/tmp/spherecraft-spawn/curved-fault-warp.py",
+    "transcriptOrdinal": 19709,
+    "sha256": "033776a0de84384f5d29dfd968eec3f22e82da096d819e2a096b17202ea76f0c"
+  },
+  "folded-strata-run.py": {
+    "original": "/private/tmp/spherecraft-spawn/folded-strata-run.py",
+    "transcriptOrdinal": 20437,
+    "sha256": "9626ac336a205d1d82edf192ec6c13947c4f14c188696ebacf03e655a56ead6d"
+  },
+  "locate-visible-bank.py": {
+    "original": "/private/tmp/spherecraft-spawn/locate-visible-bank.py",
+    "transcriptOrdinal": 19129,
+    "sha256": "faa8df9116753ae496e19f28a9b6cf305e2f6dfc62bdcfa96eae6306fda919ce"
+  },
+  "lower-fault-debris-join.py": {
+    "original": "/private/tmp/spherecraft-spawn/lower-fault-debris-join.py",
+    "transcriptOrdinal": 18278,
+    "sha256": "4c85bfb4aaf50db6a2b35faa4f577e2d018cd0ab85983c57b23809cdb5a01c62"
+  },
+  "prepare-channel-detail.py": {
+    "original": "/private/tmp/spherecraft-spawn/prepare-channel-detail.py",
+    "transcriptOrdinal": 17482,
+    "sha256": "76faff8e9d95fc920a5844c001a671415d09579107d9462aa92d122320850480"
+  },
+  "prepare-shore-replay.py": {
+    "original": "/private/tmp/spherecraft-spawn/prepare-shore-replay.py",
+    "transcriptOrdinal": 17646,
+    "sha256": "cd12335293cb8eed827bed373ed87ad937e36dcc1a018aed3b814ed50866acd4"
+  },
+  "probe-major-inflow.py": {
+    "original": "/private/tmp/spherecraft-spawn/probe-major-inflow.py",
+    "transcriptOrdinal": 19797,
+    "sha256": "7b547605cdafcaf73c62affece1b524446694f9bbe4dbb76a0bb038be99acc70"
+  },
+  "probe-survey-port.py": {
+    "original": "/private/tmp/spherecraft-spawn/probe-survey-port.py",
+    "transcriptOrdinal": 20201,
+    "sha256": "7f159729807b5f2089e032d2aed634fdd61bcdd30e482863df0fdfa0a33204c9"
+  },
+  "regional-handoff-probe.py": {
+    "original": "/private/tmp/spherecraft-spawn/regional-handoff-probe.py",
+    "transcriptOrdinal": 19080,
+    "sha256": "40bce0705dfef992827ce56dc47fccf129bbeb7bacbc48c3189e3420ba4e2dc3"
+  },
+  "regional_bedload.py": {
+    "original": "/private/tmp/spherecraft-spawn/regional_bedload.py",
+    "transcriptOrdinal": 19084,
+    "sha256": "f8b28b2218ac9a7cb320d94cb3e782f48b6a846f92fdcf226cdead8c195e07e6"
+  },
+  "ridge-rotation-check.py": {
+    "original": "/private/tmp/spherecraft-spawn/ridge-rotation-check.py",
+    "transcriptOrdinal": 19240,
+    "sha256": "07d13f54075bb197660ced8f45f76cdc69da014802380d0cb57ed43c523d5563"
+  },
+  "run-spawn-wide.zsh": {
+    "original": "/private/tmp/spherecraft-spawn/run-spawn-wide.zsh",
+    "transcriptOrdinal": 19724,
+    "sha256": "fce8fe8f844a7872eea39ccf97a3e6ea73af240daca7d92a88814911f5f4a29d"
+  },
+  "run-strong-spawn.zsh": {
+    "original": "/private/tmp/spherecraft-spawn/run-strong-spawn.zsh",
+    "transcriptOrdinal": 18610,
+    "sha256": "d0c5e31ef641a5df6ae6e4fb4dafccfe53401ac3301f4afe5734ecb413061897"
+  },
+  "shore-survey.mjs": {
+    "original": "/private/tmp/spherecraft-spawn/shore-survey.mjs",
+    "transcriptOrdinal": 17161,
+    "sha256": "87c84f589327a915051c2bc030c3980b280d4b5c9c11bf5891b4c34fb8c561dc"
+  },
+  "sinuosity-support.py": {
+    "original": "/private/tmp/spherecraft-spawn/sinuosity-support.py",
+    "transcriptOrdinal": 19602,
+    "sha256": "4715a423367cc295dba500c76949cb47ad7b69bbf86359768d75437d9b8e7f7e"
+  },
+  "solve-sea-continuation.py": {
+    "original": "/private/tmp/spherecraft-spawn/solve-sea-continuation.py",
+    "transcriptOrdinal": 19874,
+    "sha256": "ff17422fdfad653d69a78fbd0ae8419bd0beb9a1395c1835bbedefb98a848f6a"
+  },
+  "survey-trunk-options.py": {
+    "original": "/private/tmp/spherecraft-spawn/survey-trunk-options.py",
+    "transcriptOrdinal": 19108,
+    "sha256": "731cd61fb5c12246643d103aa94bcd0351bfb612e55fadab3bff95a66fe28ebc"
+  }
+}

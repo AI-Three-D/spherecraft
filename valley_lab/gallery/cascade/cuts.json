@@ -1,0 +1,9 @@
+{
+  "seed": 12345,
+  "radius": 131072,
+  "span": 413,
+  "scale": 16,
+  "maxCutM": 96,
+  "sourceN": 206,
+  "segments": 12073
+}

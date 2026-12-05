@@ -829,8 +829,28 @@ export function riverFieldPageFacts(keys, pages, L) {
 }
 
 /** Step 3 (a worker, riverFieldWorker.js): everything else. */
-export function finishRiverFieldBake({ rivers, L, keys, pageRivers: pageRiverList, dirs4, nat, lakeCand, o = RIVER_FIELD, debug = false, onProgress = null, cullPages = true }) {
+export function finishRiverFieldBake({ rivers, L, keys, pageRivers: pageRiverList, dirs4, nat, lakeCand, protectedWet = null, protectedGround = null, o = RIVER_FIELD, debug = false, onProgress = null, cullPages = true }) {
     const t2 = performance.now(), P = L.P, PP = P * P, R = L.R;
+    // Optional teacher constraint, in page-interior order. This protects the
+    // supplied wet texels in the bake; interpolated samples still require the
+    // consumer's own continuous water-mask constraint.
+    if (protectedWet !== null) {
+        if (!(protectedWet instanceof Uint8Array) || protectedWet.length !== keys.length * PP)
+            throw new Error('protectedWet must be a matching Uint8Array');
+        for (let g = 0; g < protectedWet.length; g++) {
+            if (protectedWet[g] > 1 || (protectedWet[g] &&
+                (!Number.isFinite(nat[g]) || !Number.isFinite(lakeCand[g]) || nat[g] >= lakeCand[g])))
+                throw new Error('protectedWet requires a valid submerged ground and water stage');
+        }
+    }
+    if (protectedGround !== null) {
+        if (!(protectedGround instanceof Uint8Array) || protectedGround.length !== keys.length * PP)
+            throw new Error('protectedGround must be a matching Uint8Array');
+        for (let g = 0; g < protectedGround.length; g++) {
+            if (protectedGround[g] > 1 || (protectedGround[g] && !Number.isFinite(nat[g])))
+                throw new Error('protectedGround requires finite supplied ground');
+        }
+    }
     const slot = new Map(keys.map((k, i) => [k, i]));
     const N = keys.length;
     const pageInfo = keys.map(k => pageOf(k, L));
@@ -1062,6 +1082,7 @@ export function finishRiverFieldBake({ rivers, L, keys, pageRivers: pageRiverLis
         // Do not smear a raised preview bank into a lake's submerged ground.
         // Preserve the unblurred lake/channel result for those texels.
         if (o.bankPreview && nat[g] < lakeCand[g]) delta[g] = ground[g] - nat[g];
+        if (protectedWet?.[g] || protectedGround?.[g]) delta[g] = 0;
         ground[g] = nat[g] + delta[g];
     }
     const t5 = performance.now();
@@ -1072,7 +1093,7 @@ export function finishRiverFieldBake({ rivers, L, keys, pageRivers: pageRiverLis
     // neck across the river just before its lake (owner 2026-11-05, o-blue). The
     // stations bring W down to the lake's level where the river really reaches it.
     const lakeLevel = new Float32Array(N * PP).fill(NaN);
-    for (let g = 0; g < N * PP; g++) if (ground[g] < lakeCand[g] + 1 && !(edgeOf[g] < 0 && W[g] > lakeCand[g] + 0.02)) lakeLevel[g] = lakeCand[g];
+    for (let g = 0; g < N * PP; g++) if (protectedWet?.[g] || (ground[g] < lakeCand[g] + 1 && !(edgeOf[g] < 0 && W[g] > lakeCand[g] + 0.02))) lakeLevel[g] = lakeCand[g];
     // Water level per texel: a lake's where it covers, else the owning river's.
     const level = new Float32Array(N * PP);
     for (let g = 0; g < N * PP; g++) level[g] = Number.isFinite(lakeLevel[g]) ? lakeLevel[g] : W[g];

@@ -1,0 +1,8 @@
+fastscapelib==0.3.0
+landlab==2.11.0
+matplotlib==3.11.2
+numpy==2.4.6
+py-richdem==2.2.0rc3
+rasterio==1.4.4
+requireit==0.8.0
+scipy==1.17.1

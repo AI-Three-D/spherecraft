@@ -1,0 +1,41 @@
+<!doctype html>
+<html lang="en">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <link rel="icon" href="data:,">
+    <link rel="stylesheet" href="oracle.css">
+    <title>Connected valley floors · SphereCraft</title>
+    <style>nav a[aria-current="page"] { color: #fff; }</style>
+    <script type="module" src="network.js"></script>
+</head>
+<body>
+    <header>
+        <nav aria-label="Terrain comparisons">
+            <a href="network.html" data-site="lowland">Lowland network</a> ·
+            <a href="?site=lakes" data-site="lakes">Lake network</a> ·
+            <a href="?site=lakes-reference" data-site="lakes-reference">Lake reference bake</a> ·
+            <a href="?site=coast" data-site="coast">Coast network</a> ·
+            <a href="?site=alpine" data-site="alpine">Alpine trough</a> ·
+            <a href="?site=alpine-wide" data-site="alpine-wide">Wider alpine domain</a> ·
+            <a href="?site=edge" data-site="edge">Lowland bank control</a>
+        </nav>
+        <h1 id="site">Connected valley floors</h1>
+        <p id="measure"></p>
+    </header>
+    <fieldset>
+        <legend>View</legend>
+        <button type="button" data-view="ground">Ground materials</button>
+        <button type="button" data-view="detail">4.3 km hillshade</button>
+        <button type="button" data-view="overhead">8.2 km hillshade</button>
+        <button type="button" data-view="overview" hidden>Whole network</button>
+        <button type="button" data-view="floor" hidden>Floor without water</button>
+    </fieldset>
+    <section id="gallery" aria-label="Terrain and reference comparison"></section>
+    <footer>
+        <a id="data">Run settings and measurements</a> ·
+        <a href="ORACLE.md#reference-specification-and-connected-floors">Experiment notes</a> ·
+        <a href="trunks.html">Earlier single reaches</a>
+    </footer>
+</body>
+</html>

@@ -1,0 +1,12 @@
+{
+  "areaKm2": 100,
+  "tolKm": 2,
+  "coarseToFine": {
+    "trunkKm": 6179.19535680122,
+    "withinTolFraction": 0.811808424470442
+  },
+  "fineToCoarse": {
+    "trunkKm": 5354.1589557743955,
+    "withinTolFraction": 0.8539230166778844
+  }
+}

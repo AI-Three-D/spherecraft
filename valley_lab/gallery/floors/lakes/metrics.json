@@ -1,0 +1,325 @@
+{
+  "site": "Spawn lake district",
+  "siteId": "lakes",
+  "biome": {
+    "preset": "earth",
+    "enabled": true,
+    "temperatureOffsetC": 0,
+    "temperatureContrastC": 48,
+    "temperatureNoiseC": 6,
+    "humidityOffset": 0,
+    "humidityContrast": 0.38,
+    "humidityRegionM": 23000,
+    "humidityLocalM": 3100,
+    "elevationDrying": 0.09,
+    "desertHumidity": 0.35,
+    "forestHumidity": 0.64,
+    "marshHumidity": 0.69,
+    "transitionWidth": 0.095,
+    "snowTemperatureC": -1,
+    "glacierTemperatureC": -10,
+    "treelineTemperatureC": 9,
+    "erosion": 1,
+    "weatheringContrast": 0.16,
+    "bedrockRegionM": 19000,
+    "bedrockContrast": 1,
+    "graniteBias": 0,
+    "sandstoneBias": 0,
+    "rockReliefM": 12,
+    "beddingThicknessM": 125,
+    "duneHeightM": 0,
+    "duneSpacingM": 205,
+    "duneFieldM": 4600,
+    "duneWindDegrees": 32
+  },
+  "radius": 131072,
+  "groundPose": [
+    1.3521273809209546,
+    1750,
+    1808,
+    -128
+  ],
+  "massifView": true,
+  "section": "section.png",
+  "series": {
+    "proto": {
+      "title": "Prior erosion",
+      "render": {
+        "size": 513,
+        "spacing": 16
+      }
+    },
+    "critical": {
+      "title": "Mapped rock and slope failure",
+      "render": {
+        "size": 513,
+        "spacing": 16
+      }
+    },
+    "fill-only": {
+      "title": "Bank-limited fill on prior erosion",
+      "render": {
+        "size": 513,
+        "spacing": 16
+      },
+      "fill": {
+        "spacingM": 16,
+        "accommodation": 1,
+        "preserveBed": false,
+        "uncappedStage": false,
+        "mobileVolumeM3": 6664678720.263607,
+        "depositedVolumeM3": 21005420.96874074,
+        "unsettledVolumeM3": 6643673299.294867,
+        "maxDepositM": 9.412684746904505,
+        "cropAreaWithOver2MDepositKm2": 0.976384,
+        "terrainBefore": {
+          "landUnder5": 0.5789228769430749,
+          "landOver35": 0.23932222162399144,
+          "connectedFlatKm2": 21.72672,
+          "floorEdgeWallShare64M": 0,
+          "channelCellsInCrop": 2134
+        },
+        "terrainAfter": {
+          "landUnder5": 0.5835608746817625,
+          "landOver35": 0.23932222162399144,
+          "connectedFlatKm2": 22.035456,
+          "floorEdgeWallShare64M": 0,
+          "channelCellsInCrop": 2134
+        },
+        "spillBefore": {
+          "sampledLakes": 8,
+          "lakesNeedingOverHalfMetreOfRoutingFill": 0,
+          "maxRoutingFillAboveAuthoredLevelM": 0.012023925791254442
+        },
+        "spillAfter": {
+          "sampledLakes": 8,
+          "lakesNeedingOverHalfMetreOfRoutingFill": 0,
+          "maxRoutingFillAboveAuthoredLevelM": 0.012023925791254442
+        },
+        "fillSeconds": 4.466548916010652
+      }
+    },
+    "uncapped": {
+      "title": "Uncapped fill",
+      "render": {
+        "size": 513,
+        "spacing": 16
+      },
+      "fill": {
+        "spacingM": 16,
+        "accommodation": 1,
+        "preserveBed": false,
+        "uncappedStage": true,
+        "mobileVolumeM3": 7064456868.976465,
+        "depositedVolumeM3": 517666859.2427826,
+        "unsettledVolumeM3": 6546790009.733683,
+        "maxDepositM": 45.272290407983974,
+        "cropAreaWithOver2MDepositKm2": 13.54624,
+        "terrainBefore": {
+          "landUnder5": 0.5789228769430749,
+          "landOver35": 0.23932222162399144,
+          "connectedFlatKm2": 21.869312,
+          "floorEdgeWallShare64M": 0,
+          "channelCellsInCrop": 2154
+        },
+        "terrainAfter": {
+          "landUnder5": 0.5252974702529747,
+          "landOver35": 0.2393299131625299,
+          "connectedFlatKm2": 17.980672,
+          "floorEdgeWallShare64M": 0.0007375235597803819,
+          "channelCellsInCrop": 2154
+        },
+        "spillBefore": {
+          "sampledLakes": 8,
+          "lakesNeedingOverHalfMetreOfRoutingFill": 0,
+          "maxRoutingFillAboveAuthoredLevelM": 0.012023925791254442
+        },
+        "spillAfter": {
+          "sampledLakes": 8,
+          "lakesNeedingOverHalfMetreOfRoutingFill": 0,
+          "maxRoutingFillAboveAuthoredLevelM": 0.012023925791254442
+        },
+        "fillSeconds": 3.530969333020039
+      }
+    },
+    "filled": {
+      "title": "Mapped slopes and bank-limited fill",
+      "render": {
+        "size": 513,
+        "spacing": 16
+      },
+      "fill": {
+        "spacingM": 16,
+        "accommodation": 1,
+        "preserveBed": false,
+        "uncappedStage": false,
+        "mobileVolumeM3": 5780558227.740384,
+        "depositedVolumeM3": 17048599.710504092,
+        "unsettledVolumeM3": 5763509628.02988,
+        "maxDepositM": 7.73871210187374,
+        "cropAreaWithOver2MDepositKm2": 0.74624,
+        "terrainBefore": {
+          "landUnder5": 0.5871758977948359,
+          "landOver35": 0.23543799466207224,
+          "connectedFlatKm2": 22.3488,
+          "floorEdgeWallShare64M": 0,
+          "channelCellsInCrop": 2170
+        },
+        "terrainAfter": {
+          "landUnder5": 0.5899679262842946,
+          "landOver35": 0.23543799466207224,
+          "connectedFlatKm2": 22.534656,
+          "floorEdgeWallShare64M": 0,
+          "channelCellsInCrop": 2170
+        },
+        "spillBefore": {
+          "sampledLakes": 8,
+          "lakesNeedingOverHalfMetreOfRoutingFill": 0,
+          "maxRoutingFillAboveAuthoredLevelM": 0.010498046884549694
+        },
+        "spillAfter": {
+          "sampledLakes": 8,
+          "lakesNeedingOverHalfMetreOfRoutingFill": 0,
+          "maxRoutingFillAboveAuthoredLevelM": 0.010498046884549694
+        },
+        "fillSeconds": 5.0946803750121035
+      }
+    },
+    "water": {
+      "title": "Shallow stage preview",
+      "render": {
+        "size": 513,
+        "spacing": 16
+      },
+      "fill": {
+        "spacingM": 16,
+        "accommodation": 1,
+        "preserveBed": false,
+        "uncappedStage": false,
+        "mobileVolumeM3": 5780558227.740384,
+        "depositedVolumeM3": 17048599.710504092,
+        "unsettledVolumeM3": 5763509628.02988,
+        "maxDepositM": 7.73871210187374,
+        "cropAreaWithOver2MDepositKm2": 0.74624,
+        "terrainBefore": {
+          "landUnder5": 0.5871758977948359,
+          "landOver35": 0.23543799466207224,
+          "connectedFlatKm2": 22.3488,
+          "floorEdgeWallShare64M": 0,
+          "channelCellsInCrop": 2170
+        },
+        "terrainAfter": {
+          "landUnder5": 0.5899679262842946,
+          "landOver35": 0.23543799466207224,
+          "connectedFlatKm2": 22.534656,
+          "floorEdgeWallShare64M": 0,
+          "channelCellsInCrop": 2170
+        },
+        "spillBefore": {
+          "sampledLakes": 8,
+          "lakesNeedingOverHalfMetreOfRoutingFill": 0,
+          "maxRoutingFillAboveAuthoredLevelM": 0.010498046884549694
+        },
+        "spillAfter": {
+          "sampledLakes": 8,
+          "lakesNeedingOverHalfMetreOfRoutingFill": 0,
+          "maxRoutingFillAboveAuthoredLevelM": 0.010498046884549694
+        },
+        "fillSeconds": 5.0946803750121035
+      }
+    }
+  },
+  "comparison": {
+    "baseline": {
+      "model": "irregular",
+      "years": 1600000,
+      "dt": 8000,
+      "parentDt": 32000,
+      "k": 0.0000017,
+      "slopeExponent": 12,
+      "diffusivity": 0.003,
+      "settling": 0.7,
+      "inheritedTextureMaxM": 0,
+      "paleoupliftMPerYr": 0,
+      "massifGrowthFraction": 0,
+      "geology": 0.85,
+      "initialReliefM": 0,
+      "upliftContrastMPerYr": 0,
+      "stormEpochYears": null,
+      "rockFailureM2PerYr": 0,
+      "incisionThreshold": 0,
+      "forcingSeed": 5501,
+      "spaceRouting": null,
+      "seconds": 351.99005866696825,
+      "peakRSSMiB": 2589.171875,
+      "parentSpacing": 64,
+      "fineSpacing": 16,
+      "parentSize": 769,
+      "fineSize": 1025,
+      "externalRunoffMedianM3PerYr": 245912961.75004274,
+      "externalRunoffMaxM3PerYr": 266139045.41356426,
+      "parentAuthoredWet": 14027,
+      "fineAuthoredWet": 8688,
+      "parentLakeCells": 14027,
+      "fineLakeCells": 8688,
+      "parentLakeFootprintChanges": 0,
+      "fineLakeFootprintChanges": 0,
+      "parentWetHeightMaxDelta": 0,
+      "fineWetHeightMaxDelta": 0,
+      "maxParentUpliftM": 87.35517024993896,
+      "maxFineUpliftM": 0,
+      "parentSPLCorrections": 0,
+      "fineSPLCorrections": 0,
+      "waterSedimentRemovedM3": null,
+      "creepBedrockRemovalM3": null
+    },
+    "shaped": {
+      "model": "irregular",
+      "years": 1600000,
+      "dt": 8000,
+      "parentDt": 32000,
+      "k": 0.0000017,
+      "slopeExponent": 12,
+      "diffusivity": 0.003,
+      "settling": 0.7,
+      "inheritedTextureMaxM": 0,
+      "paleoupliftMPerYr": 0,
+      "massifGrowthFraction": 0,
+      "geology": 0.85,
+      "initialReliefM": 0,
+      "upliftContrastMPerYr": 0,
+      "layeredRock": true,
+      "channelSourceKm2": 0,
+      "regionalTransport": true,
+      "upliftByRelief": false,
+      "stormEpochYears": null,
+      "rockFailureM2PerYr": 0.0025,
+      "incisionThreshold": 0,
+      "forcingSeed": 5501,
+      "spaceRouting": null,
+      "seconds": 748.660074666026,
+      "peakRSSMiB": 2505.3125,
+      "parentSpacing": 64,
+      "fineSpacing": 16,
+      "parentSize": 769,
+      "fineSize": 1025,
+      "externalRunoffMedianM3PerYr": 245897274.04923052,
+      "externalRunoffMaxM3PerYr": 246803993.68547994,
+      "parentAuthoredWet": 14027,
+      "fineAuthoredWet": 8688,
+      "parentLakeCells": 14027,
+      "fineLakeCells": 8688,
+      "parentLakeFootprintChanges": 0,
+      "fineLakeFootprintChanges": 0,
+      "parentWetHeightMaxDelta": 0,
+      "fineWetHeightMaxDelta": 0,
+      "maxParentUpliftM": 87.35517024993896,
+      "maxFineUpliftM": 0,
+      "parentSPLCorrections": 0,
+      "fineSPLCorrections": 0,
+      "waterSedimentRemovedM3": null,
+      "creepBedrockRemovalM3": null
+    },
+    "previewWaterKm2": 2.842112
+  }
+}

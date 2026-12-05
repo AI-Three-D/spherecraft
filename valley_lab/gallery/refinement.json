@@ -1,0 +1,425 @@
+{
+  "adapter": "apple metal-3",
+  "sites": {
+    "alpine": {
+      "standard": {
+        "relief": [
+          6.142240178300463,
+          14.293334500128218,
+          42.83074979770756
+        ],
+        "ringing": 0.05116812329147582,
+        "steepShare": 0.4371031542468908,
+        "wetSamples": 0,
+        "wetMax": 0,
+        "landUnderSea": 0,
+        "meanCut": 19.59207546558723,
+        "meanFill": 0,
+        "depth": 69.01732454044145,
+        "depth90": 117.91774450231469,
+        "lowerSideShare": 0.24151696606786427,
+        "reachSamples": 501
+      },
+      "refined": {
+        "relief": [
+          6.093291024907467,
+          14.239570746361847,
+          42.91195726033484
+        ],
+        "ringing": 0.05142894697317164,
+        "steepShare": 0.436479980544821,
+        "wetSamples": 0,
+        "wetMax": 0,
+        "landUnderSea": 0,
+        "meanCut": 19.750591919649896,
+        "meanFill": 0,
+        "depth": 40.22281864872639,
+        "depth90": 117.12533805419798,
+        "lowerSideShare": 0.2749003984063745,
+        "reachSamples": 502
+      },
+      "refinedOnOriginalRoute": {
+        "relief": [
+          6.093291024907467,
+          14.239570746361847,
+          42.91195726033484
+        ],
+        "ringing": 0.05142894697317164,
+        "steepShare": 0.436479980544821,
+        "wetSamples": 0,
+        "wetMax": 0,
+        "landUnderSea": 0,
+        "meanCut": 19.750591919649896,
+        "meanFill": 0,
+        "depth": 69.93901553030878,
+        "depth90": 116.53972485852387,
+        "lowerSideShare": 0.2375249500998004,
+        "reachSamples": 501
+      },
+      "stations": {
+        "moved": 672,
+        "maxOffset": 20.48
+      },
+      "projection": {
+        "uploadMs": 0.30000001192092896,
+        "buildMs": 6.799999952316284,
+        "bytes": 3700996,
+        "geometryOnlyBytes": 899856,
+        "dispatchMs": 0.29534099999999996,
+        "wallMs": 5.800000011920929,
+        "filterMs": 1.8877835,
+        "combinedWallMs": 20.399999976158142,
+        "side": 185,
+        "noGuidePrepMs": 76.79999995231628,
+        "cpuSourcePrepMs": 613.5,
+        "errorVsCpu": {
+          "mean": 0.000022427757690541782,
+          "max": 0.000732421875,
+          "p95": 0.000244140625,
+          "count": 27225
+        },
+        "overlap": {
+          "shared": 15616,
+          "difference": 0,
+          "max": 0
+        }
+      }
+    },
+    "plateau": {
+      "standard": {
+        "relief": [
+          1.8842674706412408,
+          8.61836460484178,
+          32.688484299577304
+        ],
+        "ringing": 0.015483193845959232,
+        "steepShare": 0.09349391890860814,
+        "wetSamples": 1045,
+        "wetMax": 0,
+        "landUnderSea": 0,
+        "meanCut": 6.946824144883034,
+        "meanFill": 0.0004890307890272114,
+        "depth": 20.775131384964652,
+        "depth90": 42.110191745412294,
+        "lowerSideShare": 0.05454545454545454,
+        "reachSamples": 275
+      },
+      "refined": {
+        "relief": [
+          1.884895868441761,
+          8.61880389174903,
+          32.69430416501543
+        ],
+        "ringing": 0.01548998022693508,
+        "steepShare": 0.09355114373350018,
+        "wetSamples": 1045,
+        "wetMax": 0,
+        "landUnderSea": 0,
+        "meanCut": 6.95267838185005,
+        "meanFill": 0.0004890203108488254,
+        "depth": 20.797641289050716,
+        "depth90": 42.561702329577656,
+        "lowerSideShare": 0.05818181818181818,
+        "reachSamples": 275
+      },
+      "refinedOnOriginalRoute": {
+        "relief": [
+          1.884895868441761,
+          8.61880389174903,
+          32.69430416501543
+        ],
+        "ringing": 0.01548998022693508,
+        "steepShare": 0.09355114373350018,
+        "wetSamples": 1045,
+        "wetMax": 0,
+        "landUnderSea": 0,
+        "meanCut": 6.95267838185005,
+        "meanFill": 0.0004890203108488254,
+        "depth": 20.730211402646546,
+        "depth90": 42.110191745412294,
+        "lowerSideShare": 0.05454545454545454,
+        "reachSamples": 275
+      },
+      "stations": {
+        "moved": 64,
+        "maxOffset": 13.6534016
+      },
+      "projection": {
+        "uploadMs": 0.19999998807907104,
+        "buildMs": 4.199999988079071,
+        "bytes": 2214136,
+        "geometryOnlyBytes": 561456,
+        "dispatchMs": 0.2379714,
+        "wallMs": 4.199999988079071,
+        "filterMs": 1.201419,
+        "combinedWallMs": 12.399999976158142,
+        "side": 185,
+        "noGuidePrepMs": 76.19999998807907,
+        "cpuSourcePrepMs": 356.5,
+        "errorVsCpu": {
+          "mean": 0.000006786167785812672,
+          "max": 0.0003662109375,
+          "p95": 0.00006103515625,
+          "count": 27225
+        },
+        "overlap": {
+          "shared": 15616,
+          "difference": 0,
+          "max": 0
+        }
+      }
+    },
+    "lowland": {
+      "standard": {
+        "relief": [
+          6.6256534550181625,
+          11.399649056432676,
+          19.636880145222506
+        ],
+        "ringing": 0.059048312311595325,
+        "steepShare": 0.020629329442297534,
+        "wetSamples": 0,
+        "wetMax": 0,
+        "landUnderSea": 0,
+        "meanCut": 66.39150189681439,
+        "meanFill": 7.160937432463788e-7,
+        "depth": 1.2885301261915032,
+        "depth90": 39.6459509963606,
+        "lowerSideShare": 0.27136752136752135,
+        "reachSamples": 468
+      },
+      "refined": {
+        "relief": [
+          6.6027182563888,
+          11.453425962275295,
+          19.70758371042706
+        ],
+        "ringing": 0.059046745075016255,
+        "steepShare": 0.0205647321683025,
+        "wetSamples": 0,
+        "wetMax": 0,
+        "landUnderSea": 0,
+        "meanCut": 66.48196916460948,
+        "meanFill": 7.160937432463788e-7,
+        "depth": 1.0800985728378159,
+        "depth90": 39.455244499682365,
+        "lowerSideShare": 0.28205128205128205,
+        "reachSamples": 468
+      },
+      "refinedOnOriginalRoute": {
+        "relief": [
+          6.6027182563888,
+          11.453425962275295,
+          19.70758371042706
+        ],
+        "ringing": 0.059046745075016255,
+        "steepShare": 0.0205647321683025,
+        "wetSamples": 0,
+        "wetMax": 0,
+        "landUnderSea": 0,
+        "meanCut": 66.48196916460948,
+        "meanFill": 7.160937432463788e-7,
+        "depth": 1.0800985728378159,
+        "depth90": 39.455244499682365,
+        "lowerSideShare": 0.2863247863247863,
+        "reachSamples": 468
+      },
+      "stations": {
+        "moved": 262,
+        "maxOffset": 13.6534016
+      },
+      "projection": {
+        "uploadMs": 0.19999998807907104,
+        "buildMs": 14.5,
+        "bytes": 4296884,
+        "geometryOnlyBytes": 1025856,
+        "dispatchMs": 0.7582968,
+        "wallMs": 16.30000001192093,
+        "filterMs": 0.8384245,
+        "combinedWallMs": 23.80000001192093,
+        "side": 185,
+        "noGuidePrepMs": 72.10000002384186,
+        "cpuSourcePrepMs": 851,
+        "errorVsCpu": {
+          "mean": 0.000011981143534895035,
+          "max": 0.0003380775451660156,
+          "p95": 0.0000457763671875,
+          "count": 27225
+        },
+        "overlap": {
+          "shared": 15616,
+          "difference": 0,
+          "max": 0
+        }
+      }
+    },
+    "coast": {
+      "standard": {
+        "relief": [
+          11.370390041384342,
+          19.036191778622076,
+          35.76995915293074
+        ],
+        "ringing": 0.12404707634515241,
+        "steepShare": 0.11781887616445867,
+        "wetSamples": 51590,
+        "wetMax": 0,
+        "landUnderSea": 0,
+        "meanCut": 106.5369783152212,
+        "meanFill": 0.0000016451703434355488,
+        "depth": 11.19126958087287,
+        "depth90": 72.44583469086999,
+        "lowerSideShare": 0.25849056603773585,
+        "reachSamples": 530
+      },
+      "refined": {
+        "relief": [
+          11.434134288923467,
+          19.100009136527163,
+          35.74640921719191
+        ],
+        "ringing": 0.12446128313346386,
+        "steepShare": 0.11820643825710492,
+        "wetSamples": 51590,
+        "wetMax": 0,
+        "landUnderSea": 0,
+        "meanCut": 106.78593239413972,
+        "meanFill": 0.0000016451703434355488,
+        "depth": 7.131684841496032,
+        "depth90": 71.0788570434569,
+        "lowerSideShare": 0.2674199623352166,
+        "reachSamples": 531
+      },
+      "refinedOnOriginalRoute": {
+        "relief": [
+          11.434134288923467,
+          19.100009136527163,
+          35.74640921719191
+        ],
+        "ringing": 0.12446128313346386,
+        "steepShare": 0.11820643825710492,
+        "wetSamples": 51590,
+        "wetMax": 0,
+        "landUnderSea": 0,
+        "meanCut": 106.78593239413972,
+        "meanFill": 0.0000016451703434355488,
+        "depth": 9.223319161842198,
+        "depth90": 71.93303601855189,
+        "lowerSideShare": 0.25849056603773585,
+        "reachSamples": 530
+      },
+      "stations": {
+        "moved": 670,
+        "maxOffset": 20.48
+      },
+      "projection": {
+        "uploadMs": 0.09999996423721313,
+        "buildMs": 3.5,
+        "bytes": 2519420,
+        "geometryOnlyBytes": 613728,
+        "dispatchMs": 0.7782214,
+        "wallMs": 10.699999988079071,
+        "filterMs": 1.34256275,
+        "combinedWallMs": 21.5,
+        "side": 185,
+        "noGuidePrepMs": 71.40000003576279,
+        "cpuSourcePrepMs": 570,
+        "errorVsCpu": {
+          "mean": 0.00002186397099106327,
+          "max": 0.000579833984375,
+          "p95": 0.00009918212890625,
+          "count": 27225
+        },
+        "overlap": {
+          "shared": 15616,
+          "difference": 0,
+          "max": 0
+        }
+      }
+    },
+    "lakes": {
+      "standard": {
+        "relief": [
+          2.6604711347171177,
+          7.789715105228149,
+          20.01450374835303
+        ],
+        "ringing": 0.022752610716172916,
+        "steepShare": 0.15160712776339144,
+        "wetSamples": 2891,
+        "wetMax": 0,
+        "landUnderSea": 0,
+        "meanCut": 50.71633676797096,
+        "meanFill": 0,
+        "depth": 17.934837402643268,
+        "depth90": 37.79469862196174,
+        "lowerSideShare": 0.2380467955239064,
+        "reachSamples": 983
+      },
+      "refined": {
+        "relief": [
+          2.64819510473578,
+          7.783605834983564,
+          19.9792978957938
+        ],
+        "ringing": 0.02280168317935124,
+        "steepShare": 0.15179923005401916,
+        "wetSamples": 2891,
+        "wetMax": 0,
+        "landUnderSea": 0,
+        "meanCut": 50.68246920729725,
+        "meanFill": 0,
+        "depth": 16.237530104546636,
+        "depth90": 36.257704760937486,
+        "lowerSideShare": 0.25737538148524924,
+        "reachSamples": 983
+      },
+      "refinedOnOriginalRoute": {
+        "relief": [
+          2.64819510473578,
+          7.783605834983564,
+          19.9792978957938
+        ],
+        "ringing": 0.02280168317935124,
+        "steepShare": 0.15179923005401916,
+        "wetSamples": 2891,
+        "wetMax": 0,
+        "landUnderSea": 0,
+        "meanCut": 50.68246920729725,
+        "meanFill": 0,
+        "depth": 17.816814666855976,
+        "depth90": 37.64662507233811,
+        "lowerSideShare": 0.237029501525941,
+        "reachSamples": 983
+      },
+      "stations": {
+        "moved": 224,
+        "maxOffset": 20.48
+      },
+      "projection": {
+        "uploadMs": 0.2999999523162842,
+        "buildMs": 7.300000011920929,
+        "bytes": 5110400,
+        "geometryOnlyBytes": 1149408,
+        "dispatchMs": 1.271789,
+        "wallMs": 24.30000001192093,
+        "filterMs": 0.59094925,
+        "combinedWallMs": 30.100000023841858,
+        "side": 185,
+        "noGuidePrepMs": 77.10000002384186,
+        "cpuSourcePrepMs": 1281.6000000238419,
+        "errorVsCpu": {
+          "mean": 0.000019748712264692377,
+          "max": 0.00054931640625,
+          "p95": 0.00006103515625,
+          "count": 27225
+        },
+        "overlap": {
+          "shared": 15616,
+          "difference": 0,
+          "max": 0
+        }
+      }
+    }
+  }
+}

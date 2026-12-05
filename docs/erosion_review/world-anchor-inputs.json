@@ -1,0 +1,60 @@
+{
+  "site": "lakes",
+  "centreOffsetSouthEastM": [
+    0,
+    6000
+  ],
+  "sharedExtentM": 4096,
+  "samplesPerSide": 257,
+  "scope": "inputs only; independently evolved heights were not tested",
+  "checks": {
+    "old_centred_geology": {
+      "maxAbsDifference": 0.3033746411218602,
+      "meanAbsDifference": 0.09671878537774044,
+      "firstRange": [
+        -0.01506533469218934,
+        0.4692571583125635
+      ]
+    },
+    "world_xyz_geology": {
+      "maxAbsDifference": 0.0,
+      "meanAbsDifference": 0.0,
+      "firstRange": [
+        -0.4891872957440264,
+        0.4984607598010509
+      ]
+    },
+    "game_province": {
+      "maxAbsDifference": 0.0,
+      "meanAbsDifference": 0.0,
+      "firstRange": [
+        0.8539974093437195,
+        0.9536054730415344
+      ]
+    },
+    "game_lithology": {
+      "maxAbsDifference": 0.0,
+      "meanAbsDifference": 0.0,
+      "firstRange": [
+        1.0,
+        1.0
+      ]
+    },
+    "game_convergence": {
+      "maxAbsDifference": 0.0,
+      "meanAbsDifference": 0.0,
+      "firstRange": [
+        0.0,
+        0.0
+      ]
+    },
+    "game_base_height_m": {
+      "maxAbsDifference": 0.0,
+      "meanAbsDifference": 0.0,
+      "firstRange": [
+        601.5756225585938,
+        1083.9334716796875
+      ]
+    }
+  }
+}

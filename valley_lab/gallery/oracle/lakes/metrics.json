@@ -1,0 +1,643 @@
+{
+  "biome": {
+    "preset": "earth",
+    "enabled": true,
+    "temperatureOffsetC": 0,
+    "temperatureContrastC": 48,
+    "temperatureNoiseC": 6,
+    "humidityOffset": 0,
+    "humidityContrast": 0.38,
+    "humidityRegionM": 23000,
+    "humidityLocalM": 3100,
+    "elevationDrying": 0.09,
+    "desertHumidity": 0.35,
+    "forestHumidity": 0.64,
+    "marshHumidity": 0.69,
+    "transitionWidth": 0.095,
+    "snowTemperatureC": -1,
+    "glacierTemperatureC": -10,
+    "treelineTemperatureC": 9,
+    "erosion": 1,
+    "weatheringContrast": 0.16,
+    "bedrockRegionM": 19000,
+    "bedrockContrast": 1,
+    "graniteBias": 0,
+    "sandstoneBias": 0,
+    "rockReliefM": 12,
+    "beddingThicknessM": 125,
+    "duneHeightM": 0,
+    "duneSpacingM": 205,
+    "duneFieldM": 4600,
+    "duneWindDegrees": 32
+  },
+  "radius": 131072,
+  "site": "Spawn lake district",
+  "siteId": "lakes",
+  "spacing": 32,
+  "width": 8192,
+  "series": {
+    "proto": {
+      "stats": {
+        "areaKm2": 66.82624,
+        "reliefM": [
+          0.3628532277696723,
+          2.697324893794336,
+          16.414455769684018
+        ],
+        "densityKmPerKm2": 4.50246217658991,
+        "incisedDensityKmPerKm2": 0,
+        "nearGridDirectionShare": null,
+        "gullySpacing": {
+          "medianM": null,
+          "cvMedian": null,
+          "transects": 0
+        },
+        "offChannelShortReliefM": 0.3609790430299443,
+        "slopeMedianDegrees": 1.8767776654280985,
+        "steepShare": 0.10095004596996629
+      },
+      "lakeSpillCheck": {
+        "sampledLakes": 8,
+        "lakesNeedingOverHalfMetreOfRoutingFill": 8,
+        "maxRoutingFillAboveAuthoredLevelM": 3.0879516601695514
+      },
+      "render": {
+        "size": 513,
+        "spacing": 16
+      }
+    },
+    "runevision": {
+      "stats": {
+        "areaKm2": 66.82624,
+        "reliefM": [
+          0.923731353356609,
+          4.687443547221203,
+          19.102024140874672
+        ],
+        "densityKmPerKm2": 3.1443751975902146,
+        "incisedDensityKmPerKm2": 0.04698163996523908,
+        "nearGridDirectionShare": 0.6853932584269663,
+        "gullySpacing": {
+          "medianM": null,
+          "cvMedian": null,
+          "transects": 0
+        },
+        "offChannelShortReliefM": 0.8637421734351529,
+        "slopeMedianDegrees": 1.8767776866322072,
+        "steepShare": 0.1096536929206252
+      },
+      "lakeSpillCheck": {
+        "sampledLakes": 8,
+        "lakesNeedingOverHalfMetreOfRoutingFill": 8,
+        "maxRoutingFillAboveAuthoredLevelM": 3.0879516601695514
+      },
+      "render": {
+        "size": 513,
+        "spacing": 16
+      }
+    },
+    "fastscape-irregular": {
+      "stats": {
+        "areaKm2": 66.82624,
+        "reliefM": [
+          6.2529434311616505,
+          12.26732624923463,
+          19.101973771124293
+        ],
+        "densityKmPerKm2": 2.5754710910025445,
+        "incisedDensityKmPerKm2": 1.6070404173150532,
+        "nearGridDirectionShare": 0.28329733621310293,
+        "gullySpacing": {
+          "medianM": 224,
+          "cvMedian": 0.2623778776481395,
+          "transects": 188
+        },
+        "offChannelShortReliefM": 3.798301384785139,
+        "slopeMedianDegrees": 3.0763895130573973,
+        "steepShare": 0.1763561140055164
+      },
+      "solve": {
+        "model": "irregular",
+        "years": 1600000,
+        "dt": 8000,
+        "parentDt": 32000,
+        "k": 0.0000017,
+        "slopeExponent": 12,
+        "diffusivity": 0.003,
+        "settling": 0.7,
+        "inheritedTextureMaxM": 0,
+        "paleoupliftMPerYr": 0,
+        "massifGrowthFraction": 0,
+        "spaceRouting": null,
+        "seconds": 342.24551825004164,
+        "peakRSSMiB": 2573.328125,
+        "parentSpacing": 64,
+        "fineSpacing": 16,
+        "parentSize": 769,
+        "fineSize": 1025,
+        "externalRunoffMedianM3PerYr": 245995785.24935758,
+        "externalRunoffMaxM3PerYr": 265888561.2987913,
+        "parentAuthoredWet": 14027,
+        "fineAuthoredWet": 8688,
+        "parentLakeCells": 14027,
+        "fineLakeCells": 8688,
+        "parentLakeFootprintChanges": 0,
+        "fineLakeFootprintChanges": 0,
+        "parentWetHeightMaxDelta": 0,
+        "fineWetHeightMaxDelta": 0,
+        "maxParentUpliftM": 87.35517024993896,
+        "maxFineUpliftM": 0,
+        "parentSPLCorrections": 0,
+        "fineSPLCorrections": 0,
+        "waterSedimentRemovedM3": null,
+        "creepBedrockRemovalM3": null
+      },
+      "lakeSpillCheck": {
+        "sampledLakes": 8,
+        "lakesNeedingOverHalfMetreOfRoutingFill": 0,
+        "maxRoutingFillAboveAuthoredLevelM": 0.020141601572390755
+      },
+      "render": {
+        "size": 513,
+        "spacing": 16
+      }
+    },
+    "heterogeneous-rock": {
+      "stats": {
+        "areaKm2": 66.82624,
+        "reliefM": [
+          9.306014151833416,
+          33.64080641473798,
+          61.16232283333203
+        ],
+        "densityKmPerKm2": 1.4265032697592397,
+        "incisedDensityKmPerKm2": 0.7297057394774483,
+        "nearGridDirectionShare": 0.20281124497991967,
+        "gullySpacing": {
+          "medianM": 288,
+          "cvMedian": 0.32659863237109044,
+          "transects": 35
+        },
+        "offChannelShortReliefM": 7.245115119397352,
+        "slopeMedianDegrees": 2.792414094850738,
+        "steepShare": 0.1746092552865461
+      },
+      "solve": {
+        "model": "irregular",
+        "years": 1600000,
+        "dt": 8000,
+        "parentDt": 32000,
+        "k": 0.0000017,
+        "slopeExponent": 12,
+        "diffusivity": 0.003,
+        "settling": 0.7,
+        "inheritedTextureMaxM": 0,
+        "paleoupliftMPerYr": 0,
+        "massifGrowthFraction": 0,
+        "geology": 1.35,
+        "initialReliefM": 0,
+        "upliftContrastMPerYr": 0,
+        "stormEpochYears": null,
+        "rockFailureM2PerYr": 0,
+        "incisionThreshold": 0,
+        "forcingSeed": 5501,
+        "spaceRouting": null,
+        "seconds": 550.6989948749542,
+        "peakRSSMiB": 2456.03125,
+        "parentSpacing": 64,
+        "fineSpacing": 16,
+        "parentSize": 769,
+        "fineSize": 1025,
+        "externalRunoffMedianM3PerYr": 202541026.28736857,
+        "externalRunoffMaxM3PerYr": 301121272.6659894,
+        "parentAuthoredWet": 14027,
+        "fineAuthoredWet": 8688,
+        "parentLakeCells": 14027,
+        "fineLakeCells": 8688,
+        "parentLakeFootprintChanges": 0,
+        "fineLakeFootprintChanges": 0,
+        "parentWetHeightMaxDelta": 0,
+        "fineWetHeightMaxDelta": 0,
+        "maxParentUpliftM": 87.35517024993896,
+        "maxFineUpliftM": 0,
+        "parentSPLCorrections": 0,
+        "fineSPLCorrections": 0,
+        "waterSedimentRemovedM3": null,
+        "creepBedrockRemovalM3": null
+      },
+      "lakeSpillCheck": {
+        "sampledLakes": 8,
+        "lakesNeedingOverHalfMetreOfRoutingFill": 0,
+        "maxRoutingFillAboveAuthoredLevelM": 0.011047363290799694
+      },
+      "render": {
+        "size": 513,
+        "spacing": 16
+      }
+    },
+    "moderate-rock": {
+      "stats": {
+        "areaKm2": 66.82624,
+        "reliefM": [
+          7.6916240789790855,
+          22.817131340038667,
+          39.94299769029048
+        ],
+        "densityKmPerKm2": 1.909855443289561,
+        "incisedDensityKmPerKm2": 1.110299270121352,
+        "nearGridDirectionShare": 0.23114754098360657,
+        "gullySpacing": {
+          "medianM": 256,
+          "cvMedian": 0.33796444506368684,
+          "transects": 138
+        },
+        "offChannelShortReliefM": 5.420466987996512,
+        "slopeMedianDegrees": 2.898865303675813,
+        "steepShare": 0.17148329757891512
+      },
+      "solve": {
+        "model": "irregular",
+        "years": 1600000,
+        "dt": 8000,
+        "parentDt": 32000,
+        "k": 0.0000017,
+        "slopeExponent": 12,
+        "diffusivity": 0.003,
+        "settling": 0.7,
+        "inheritedTextureMaxM": 0,
+        "paleoupliftMPerYr": 0,
+        "massifGrowthFraction": 0,
+        "geology": 0.85,
+        "initialReliefM": 0,
+        "upliftContrastMPerYr": 0,
+        "stormEpochYears": null,
+        "rockFailureM2PerYr": 0,
+        "incisionThreshold": 0,
+        "forcingSeed": 5501,
+        "spaceRouting": null,
+        "seconds": 351.99005866696825,
+        "peakRSSMiB": 2589.171875,
+        "parentSpacing": 64,
+        "fineSpacing": 16,
+        "parentSize": 769,
+        "fineSize": 1025,
+        "externalRunoffMedianM3PerYr": 245912961.75004274,
+        "externalRunoffMaxM3PerYr": 266139045.41356426,
+        "parentAuthoredWet": 14027,
+        "fineAuthoredWet": 8688,
+        "parentLakeCells": 14027,
+        "fineLakeCells": 8688,
+        "parentLakeFootprintChanges": 0,
+        "fineLakeFootprintChanges": 0,
+        "parentWetHeightMaxDelta": 0,
+        "fineWetHeightMaxDelta": 0,
+        "maxParentUpliftM": 87.35517024993896,
+        "maxFineUpliftM": 0,
+        "parentSPLCorrections": 0,
+        "fineSPLCorrections": 0,
+        "waterSedimentRemovedM3": null,
+        "creepBedrockRemovalM3": null
+      },
+      "lakeSpillCheck": {
+        "sampledLakes": 8,
+        "lakesNeedingOverHalfMetreOfRoutingFill": 0,
+        "maxRoutingFillAboveAuthoredLevelM": 0.012023925791254442
+      },
+      "render": {
+        "size": 513,
+        "spacing": 16
+      }
+    },
+    "relief-uplift": {
+      "stats": {
+        "areaKm2": 66.82624,
+        "reliefM": [
+          8.18328360151554,
+          25.507101635030565,
+          43.7705570654048
+        ],
+        "densityKmPerKm2": 2.1226376946209564,
+        "incisedDensityKmPerKm2": 1.369842460205242,
+        "nearGridDirectionShare": 0.21020311761927254,
+        "gullySpacing": {
+          "medianM": 256,
+          "cvMedian": 0.3550676581380381,
+          "transects": 126
+        },
+        "offChannelShortReliefM": 6.050073923559739,
+        "slopeMedianDegrees": 3.9866059391387507,
+        "steepShare": 0.19906527735212995
+      },
+      "solve": {
+        "model": "irregular",
+        "years": 1600000,
+        "dt": 8000,
+        "parentDt": 32000,
+        "k": 0.0000015,
+        "slopeExponent": 7,
+        "diffusivity": 0.0011,
+        "settling": 0.7,
+        "inheritedTextureMaxM": 0,
+        "paleoupliftMPerYr": 0,
+        "massifGrowthFraction": 0,
+        "geology": 0.9,
+        "initialReliefM": 13,
+        "upliftContrastMPerYr": 0.00013,
+        "upliftByRelief": true,
+        "stormEpochYears": 64000,
+        "rockFailureM2PerYr": 0.0035,
+        "incisionThreshold": 0,
+        "forcingSeed": 5501,
+        "spaceRouting": null,
+        "seconds": 457.11215945798904,
+        "peakRSSMiB": 3670.828125,
+        "parentSpacing": 64,
+        "fineSpacing": 16,
+        "parentSize": 769,
+        "fineSize": 1025,
+        "externalRunoffMedianM3PerYr": 210786630.40147948,
+        "externalRunoffMaxM3PerYr": 865110533.4383385,
+        "parentAuthoredWet": 14027,
+        "fineAuthoredWet": 8688,
+        "parentLakeCells": 14027,
+        "fineLakeCells": 8688,
+        "parentLakeFootprintChanges": 0,
+        "fineLakeFootprintChanges": 0,
+        "parentWetHeightMaxDelta": 0,
+        "fineWetHeightMaxDelta": 0,
+        "maxParentUpliftM": 181.08640369807944,
+        "maxFineUpliftM": 175.80644235952656,
+        "parentSPLCorrections": 0,
+        "fineSPLCorrections": 0,
+        "waterSedimentRemovedM3": null,
+        "creepBedrockRemovalM3": null
+      },
+      "lakeSpillCheck": {
+        "sampledLakes": 8,
+        "lakesNeedingOverHalfMetreOfRoutingFill": 0,
+        "maxRoutingFillAboveAuthoredLevelM": 0.047363281255570655
+      },
+      "initialStats": {
+        "areaKm2": 66.82624,
+        "reliefM": [
+          0.7256057160811868,
+          2.8916027315903343,
+          16.446957147040926
+        ],
+        "densityKmPerKm2": 3.738551211138915,
+        "incisedDensityKmPerKm2": 0.007695692140986763,
+        "nearGridDirectionShare": 0.9285714285714286,
+        "gullySpacing": {
+          "medianM": null,
+          "cvMedian": null,
+          "transects": 0
+        },
+        "offChannelShortReliefM": 0.7233382025354246,
+        "slopeMedianDegrees": 1.9815769361997186,
+        "steepShare": 0.10228317499233834
+      },
+      "render": {
+        "size": 513,
+        "spacing": 16
+      }
+    },
+    "storms-only": {
+      "stats": {
+        "areaKm2": 66.82624,
+        "reliefM": [
+          5.917510073855933,
+          11.5517784728555,
+          18.69464097387801
+        ],
+        "densityKmPerKm2": 2.485851526504503,
+        "incisedDensityKmPerKm2": 1.6160764164363988,
+        "nearGridDirectionShare": 0.2854077253218884,
+        "gullySpacing": {
+          "medianM": 224,
+          "cvMedian": 0.26215209361461655,
+          "transects": 194
+        },
+        "offChannelShortReliefM": 3.447185395388624,
+        "slopeMedianDegrees": 2.826925033262107,
+        "steepShare": 0.17169782408826234
+      },
+      "solve": {
+        "model": "irregular",
+        "years": 1600000,
+        "dt": 8000,
+        "parentDt": 32000,
+        "k": 0.0000017,
+        "slopeExponent": 12,
+        "diffusivity": 0.003,
+        "settling": 0.7,
+        "inheritedTextureMaxM": 0,
+        "paleoupliftMPerYr": 0,
+        "massifGrowthFraction": 0,
+        "geology": 0,
+        "initialReliefM": 0,
+        "upliftContrastMPerYr": 0,
+        "stormEpochYears": 64000,
+        "rockFailureM2PerYr": 0,
+        "incisionThreshold": 0,
+        "forcingSeed": 5501,
+        "spaceRouting": null,
+        "seconds": 494.7362757920055,
+        "peakRSSMiB": 2277.828125,
+        "parentSpacing": 64,
+        "fineSpacing": 16,
+        "parentSize": 769,
+        "fineSize": 1025,
+        "externalRunoffMedianM3PerYr": 187913853.9229282,
+        "externalRunoffMaxM3PerYr": 869306445.07497,
+        "parentAuthoredWet": 14027,
+        "fineAuthoredWet": 8688,
+        "parentLakeCells": 14027,
+        "fineLakeCells": 8688,
+        "parentLakeFootprintChanges": 0,
+        "fineLakeFootprintChanges": 0,
+        "parentWetHeightMaxDelta": 0,
+        "fineWetHeightMaxDelta": 0,
+        "maxParentUpliftM": 87.35517024993896,
+        "maxFineUpliftM": 0,
+        "parentSPLCorrections": 1,
+        "fineSPLCorrections": 0,
+        "waterSedimentRemovedM3": null,
+        "creepBedrockRemovalM3": null
+      },
+      "lakeSpillCheck": {
+        "sampledLakes": 8,
+        "lakesNeedingOverHalfMetreOfRoutingFill": 0,
+        "maxRoutingFillAboveAuthoredLevelM": 0.06549072266614075
+      },
+      "render": {
+        "size": 513,
+        "spacing": 16
+      }
+    },
+    "threshold-failure": {
+      "stats": {
+        "areaKm2": 66.82624,
+        "reliefM": [
+          8.837914487476349,
+          14.000672094005775,
+          19.288837604056347
+        ],
+        "densityKmPerKm2": 2.7933364826999525,
+        "incisedDensityKmPerKm2": 1.8536370379428933,
+        "nearGridDirectionShare": 0.25862604911408144,
+        "gullySpacing": {
+          "medianM": 208,
+          "cvMedian": 0.3063340551849122,
+          "transects": 224
+        },
+        "offChannelShortReliefM": 5.79080638918889,
+        "slopeMedianDegrees": 2.0884525364477575,
+        "steepShare": 0.2224333435488814
+      },
+      "solve": {
+        "model": "irregular",
+        "years": 1600000,
+        "dt": 8000,
+        "parentDt": 32000,
+        "k": 0.0000017,
+        "slopeExponent": 12,
+        "diffusivity": 0.00065,
+        "settling": 0.7,
+        "inheritedTextureMaxM": 0,
+        "paleoupliftMPerYr": 0,
+        "massifGrowthFraction": 0,
+        "geology": 0,
+        "initialReliefM": 0,
+        "upliftContrastMPerYr": 0,
+        "stormEpochYears": null,
+        "rockFailureM2PerYr": 0.004,
+        "incisionThreshold": 19,
+        "forcingSeed": 5501,
+        "spaceRouting": null,
+        "seconds": 757.6977577499929,
+        "peakRSSMiB": 2389.5,
+        "parentSpacing": 64,
+        "fineSpacing": 16,
+        "parentSize": 769,
+        "fineSize": 1025,
+        "externalRunoffMedianM3PerYr": 245824461.2778086,
+        "externalRunoffMaxM3PerYr": 246180964.9006304,
+        "parentAuthoredWet": 14027,
+        "fineAuthoredWet": 8688,
+        "parentLakeCells": 14027,
+        "fineLakeCells": 8688,
+        "parentLakeFootprintChanges": 0,
+        "fineLakeFootprintChanges": 0,
+        "parentWetHeightMaxDelta": 0,
+        "fineWetHeightMaxDelta": 0,
+        "maxParentUpliftM": 87.35517024993896,
+        "maxFineUpliftM": 0,
+        "parentSPLCorrections": 0,
+        "fineSPLCorrections": 0,
+        "waterSedimentRemovedM3": null,
+        "creepBedrockRemovalM3": null
+      },
+      "lakeSpillCheck": {
+        "sampledLakes": 8,
+        "lakesNeedingOverHalfMetreOfRoutingFill": 5,
+        "maxRoutingFillAboveAuthoredLevelM": 2.2672729492286408
+      },
+      "render": {
+        "size": 513,
+        "spacing": 16
+      }
+    },
+    "weathered": {
+      "stats": {
+        "areaKm2": 66.82624,
+        "reliefM": [
+          8.239846272264865,
+          27.350289308569646,
+          48.216419515640105
+        ],
+        "densityKmPerKm2": 3.445636885869161,
+        "incisedDensityKmPerKm2": 1.4237827858931982,
+        "nearGridDirectionShare": 0.24026258205689277,
+        "gullySpacing": {
+          "medianM": 256,
+          "cvMedian": 0.37604799022948177,
+          "transects": 132
+        },
+        "offChannelShortReliefM": 6.186751663765842,
+        "slopeMedianDegrees": 4.8046137762092425,
+        "steepShare": 0.1867759730309531
+      },
+      "solve": {
+        "model": "irregular",
+        "years": 1600000,
+        "dt": 8000,
+        "parentDt": 32000,
+        "k": 0.0000015,
+        "slopeExponent": 7,
+        "diffusivity": 0.0011,
+        "settling": 0.7,
+        "inheritedTextureMaxM": 0,
+        "paleoupliftMPerYr": 0,
+        "massifGrowthFraction": 0,
+        "geology": 1.25,
+        "initialReliefM": 20,
+        "upliftContrastMPerYr": 0.00013,
+        "stormEpochYears": 64000,
+        "rockFailureM2PerYr": 0.0035,
+        "incisionThreshold": 17,
+        "forcingSeed": 5501,
+        "spaceRouting": null,
+        "seconds": 775.9063175839838,
+        "peakRSSMiB": 2593.71875,
+        "parentSpacing": 64,
+        "fineSpacing": 16,
+        "parentSize": 769,
+        "fineSize": 1025,
+        "externalRunoffMedianM3PerYr": 187608221.8232602,
+        "externalRunoffMaxM3PerYr": 961208146.2875863,
+        "parentAuthoredWet": 14027,
+        "fineAuthoredWet": 8688,
+        "parentLakeCells": 14027,
+        "fineLakeCells": 8688,
+        "parentLakeFootprintChanges": 0,
+        "fineLakeFootprintChanges": 0,
+        "parentWetHeightMaxDelta": 0,
+        "fineWetHeightMaxDelta": 0,
+        "maxParentUpliftM": 237.34606842146147,
+        "maxFineUpliftM": 183.07342468857107,
+        "parentSPLCorrections": 0,
+        "fineSPLCorrections": 0,
+        "waterSedimentRemovedM3": null,
+        "creepBedrockRemovalM3": null
+      },
+      "lakeSpillCheck": {
+        "sampledLakes": 8,
+        "lakesNeedingOverHalfMetreOfRoutingFill": 8,
+        "maxRoutingFillAboveAuthoredLevelM": 147.30255126953318
+      },
+      "initialStats": {
+        "areaKm2": 66.82624,
+        "reliefM": [
+          1.0334283136425428,
+          3.1464586846457725,
+          16.494904027753893
+        ],
+        "densityKmPerKm2": 3.5196435349692345,
+        "incisedDensityKmPerKm2": 0.034880009018524914,
+        "nearGridDirectionShare": 0.7796610169491526,
+        "gullySpacing": {
+          "medianM": null,
+          "cvMedian": null,
+          "transects": 0
+        },
+        "offChannelShortReliefM": 1.0245162006398434,
+        "slopeMedianDegrees": 2.14311612185519,
+        "steepShare": 0.10330983757278578
+      },
+      "render": {
+        "size": 513,
+        "spacing": 16
+      }
+    }
+  }
+}

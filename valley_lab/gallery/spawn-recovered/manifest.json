@@ -1,0 +1,66 @@
+{
+  "shared-grade-overhead.jpg": {
+    "transcriptOrdinal": 16509,
+    "sha256": "76642438a4c9f2f7a114f631f29d14c2e2c3d7162895e5caeeaa0b88eb669ddc"
+  },
+  "shared-grade-ground-1.jpg": {
+    "transcriptOrdinal": 16509,
+    "sha256": "196a3c6ea9be3288666af5b634b0be4b583fee631d329bcd92bc87502ecbe8a7"
+  },
+  "reference-madre-ground.jpg": {
+    "transcriptOrdinal": 16509,
+    "sha256": "078ac2188ffce313b54606e014a2b0ae9e8da4eb25c398dede827c4346292495"
+  },
+  "shared-grade-ground-2.jpg": {
+    "transcriptOrdinal": 16519,
+    "sha256": "01742b669b0efc45cbab7b942ee350453122c405f060e589c1a596119bbef5a6"
+  },
+  "shared-grade-ground-3.jpg": {
+    "transcriptOrdinal": 16519,
+    "sha256": "d340916653287a572092770e6bf01af9a9434b8daca92ec615c28440d17471d6"
+  },
+  "reference-beni-ground-old.jpg": {
+    "transcriptOrdinal": 16519,
+    "sha256": "abc93772d56e434a52dad6245f8c7b93d475bca1256998e43f03cd016acc8ceb"
+  },
+  "reference-huallaga-ground-old.jpg": {
+    "transcriptOrdinal": 16519,
+    "sha256": "bc20b2be9dc73215d4a281ca85686456c8db5f85eb067375f4a06de9e20881c7"
+  },
+  "fault-debris-overhead.jpg": {
+    "transcriptOrdinal": 18306,
+    "sha256": "a05369ea8b75a6580632d0e6fafcf9da34002b210c2f4479aa821b0c18a1f97f"
+  },
+  "fault-debris-ground-1.jpg": {
+    "transcriptOrdinal": 18306,
+    "sha256": "61cd18b9d5492cdf2b56c152b39d4672c61acab01e0962fc172a182a063aabd0"
+  },
+  "fault-debris-ground-3.jpg": {
+    "transcriptOrdinal": 18306,
+    "sha256": "fd7f2b17572afa1e1133794c5421eed33418680b31cf360762a7ced8903e3db2"
+  },
+  "reference-beni-ground.jpg": {
+    "transcriptOrdinal": 18528,
+    "sha256": "abc93772d56e434a52dad6245f8c7b93d475bca1256998e43f03cd016acc8ceb"
+  },
+  "reference-huallaga-ground.jpg": {
+    "transcriptOrdinal": 18528,
+    "sha256": "bc20b2be9dc73215d4a281ca85686456c8db5f85eb067375f4a06de9e20881c7"
+  },
+  "fault-debris-ground-1-repeat.jpg": {
+    "transcriptOrdinal": 18528,
+    "sha256": "61cd18b9d5492cdf2b56c152b39d4672c61acab01e0962fc172a182a063aabd0"
+  },
+  "reach-bends-detail-1.jpg": {
+    "transcriptOrdinal": 18528,
+    "sha256": "4b7e7c3fa5c10e20e86edece420af13202df73fbb2297d5dd82a87eeac7b0caf"
+  },
+  "graded-banks-channel.jpg": {
+    "transcriptOrdinal": 19545,
+    "sha256": "a2bd590e5d1b07bda05cef55fd854bbaf4a25bf79b6b1fdb32bb543925e3ab80"
+  },
+  "relaxed-stage-channel.jpg": {
+    "transcriptOrdinal": 20034,
+    "sha256": "9a4fdd28b1c910928679445c863a5cfb9e7f477528feddaef665b3f6ff17470d"
+  }
+}

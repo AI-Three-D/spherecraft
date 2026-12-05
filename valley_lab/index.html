@@ -1,0 +1,83 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="icon" href="data:,">
+<title>Valley erosion lab · SphereCraft</title>
+<link rel="stylesheet" href="../neural_terrain_lab/style.css">
+<link rel="stylesheet" href="./style.css">
+<script type="module" src="./main.js"></script>
+</head>
+<body>
+<main>
+    <header class="masthead">
+        <div><a class="brand" href="../wizard_game/standalone.html">SphereCraft</a><h1>Valley erosion lab</h1></div>
+        <a class="lab-link" href="./report.html">Gallery and measurements</a>
+    </header>
+    <form id="controls" class="controls">
+        <label>Region <select id="site"></select></label>
+        <label>Upstream context <select id="parent">
+            <option value="banks">Evolved 64 m + graded beds</option>
+            <option value="irregular">Irregular 64 m + graded beds</option>
+            <option value="refined">Graded beds + fine stations</option>
+            <option value="relaxed">Evolved 64 m catchment</option>
+            <option value="sampled">Sampled 64 m catchment</option>
+            <option value="coarser">Evolved 128 m catchment</option>
+        </select></label>
+        <label>Filter <select id="method"></select></label>
+        <label>Style <select id="preset"></select></label>
+        <label>Profile depth <select id="depth">
+            <option value="1">Broad valleys</option><option value="2">+ Valley floor</option>
+            <option value="3" selected>+ Terraces and fans</option>
+        </select></label>
+        <label>Transport steps <select id="steps">
+            <option value="auto">Default</option><option value="4">4</option><option value="8">8</option>
+            <option value="12">12</option><option value="24">24</option>
+        </select></label>
+        <label class="toggle"><input type="checkbox" id="fine"> Fine RuneVision residual</label>
+        <button id="run" class="primary">Compare</button>
+    </form>
+    <nav class="viewbar" aria-label="Terrain view">
+        <label>Shading <select id="material"><option value="0">Hillshade</option>
+            <option value="1" selected>Game ground materials</option><option value="2">Regional style map</option>
+        </select></label>
+        <label>Camera <select id="camera"><option value="ground">Ground</option><option value="overhead">Overhead</option></select></label>
+        <label class="toggle"><input type="checkbox" id="water" checked> Authored water</label>
+        <label class="toggle"><input type="checkbox" id="paths"> Catchment routes</label>
+        <button id="reset" type="button">Reset view</button>
+        <output id="status" role="status" aria-live="polite">Starting WebGPU…</output>
+    </nav>
+    <div class="comparisons pair">
+        <section class="panel">
+            <header><label class="baseline">Reference <select id="baseline">
+                <option value="raw">Unfiltered land</option><option value="runev" selected>RuneVision</option>
+            </select></label></header>
+            <div class="viewport"><canvas id="before"></canvas></div>
+            <footer id="before-caption">20.48 km catchment · 8 m erosion samples</footer>
+        </section>
+        <section class="panel student">
+            <header><h2 id="after-title">Profiles + local transport</h2><span class="time" id="tile-time"></span></header>
+            <div class="viewport"><canvas id="after"></canvas></div>
+            <footer id="after-caption"></footer>
+        </section>
+    </div>
+    <div class="mapnote"><span id="legend">Drag to orbit · Scroll to zoom · E cycles filters · P cycles styles</span></div>
+    <div class="lab-results">
+        <section class="results">
+            <h2>Terrain measurements</h2>
+            <div class="table-scroll"><table>
+                <thead><tr><th scope="col">Surface</th><th scope="col">130–350 m relief</th><th scope="col">350–900 m relief</th>
+                    <th scope="col">Reach depth at ±160 m</th><th scope="col">Lower side</th><th scope="col">Grid ringing</th></tr></thead>
+                <tbody id="scores"></tbody>
+            </table></div>
+            <p id="timings"></p><button id="measure" type="button">Check tile overlap</button><p id="tile-report"></p>
+        </section>
+        <section class="results">
+            <h2>Style settings</h2>
+            <div id="knobs" class="knobs"></div>
+        </section>
+    </div>
+</main>
+</body>
+</html>

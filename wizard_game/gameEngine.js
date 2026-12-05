@@ -36,23 +36,8 @@ import {
 } from '../templates/configs/TileConfig.js';
 import { TEXTURE_CONFIG } from '../templates/configs/atlasConfig.js';
 import { NightSkyGameConfig, getNightSkyDetailPreset, NightSkyDetailLevel } from '../templates/configs/nightSkyConfig.js';
-import { TILE_TYPES, TILE_CATEGORIES, NUM_TILE_CATEGORIES, buildTileCategoryLookupWGSL } from '../templates/configs/tileTypes.js';
 import { createTerrainThemeForPlanet } from './TerrainThemeFactory.js';
-import { createTerrainCommon } from '../templates/terrain-shaders/terrainCommon.wgsl.js';
-import { createSurfaceCommon } from '../templates/terrain-shaders/surfaceCommon.wgsl.js';
-import { createTerrainFeatureContinents } from '../templates/terrain-shaders/features/featureContinents.wgsl.js';
-import { createTerrainFeaturePlains } from '../templates/terrain-shaders/features/featurePlains.wgsl.js';
-import { createTerrainFeatureHills } from '../templates/terrain-shaders/features/featureHills.wgsl.js';
-import { createTerrainFeatureMountains } from '../templates/terrain-shaders/features/featureMountains.wgsl.js';
-import { createTerrainFeatureCanyons } from '../templates/terrain-shaders/features/featureCanyons.wgsl.js';
-import { createTerrainFeatureLoneHills } from '../templates/terrain-shaders/features/featureLoneHills.wgsl.js';
-import { createTerrainFeatureMicro } from '../templates/terrain-shaders/features/featureMicro.wgsl.js';
-import { createTerrainFeatureMesoDetail } from '../templates/terrain-shaders/features/featureMesoDetail.wgsl.js';
-import { createTerrainFeatureRivers } from '../templates/terrain-shaders/features/featureRivers.wgsl.js';
-import { createTerrainFeatureErosionSeeds } from '../templates/terrain-shaders/features/featureErosionSeeds.wgsl.js';
-import { createTerrainFeatureErosionFilter } from '../templates/terrain-shaders/features/featureErosionFilter.wgsl.js';
-import { createEarthlikeConstants, createEarthlikeBase } from '../templates/terrain-shaders/base/earthLikeBase.wgsl.js';
-import { createLakeLandConstants, createLakeLandBase } from '../templates/terrain-shaders/base/lakeLandBase.wgsl.js';
+import { TERRAIN_THEME } from './TerrainTheme.js';
 import { HydrologyPrecompute } from '../core/world/hydrology/HydrologyPrecompute.js';
 import { WaterService } from '../core/world/hydrology/WaterService.js';
 import { WaterGpuData, lakeMaskAtlasPlan, tilesTouchingCells } from '../core/world/water/WaterGpuData.js';
@@ -154,33 +139,6 @@ const NIGHT_SKY_THEME = {
     NightSkyDetailLevel,
 };
 
-const TERRAIN_SHADER_BUNDLE = {
-    createTerrainCommon,
-    createSurfaceCommon,
-    createTerrainFeatureContinents,
-    createTerrainFeaturePlains,
-    createTerrainFeatureHills,
-    createTerrainFeatureMountains,
-    createTerrainFeatureCanyons,
-    createTerrainFeatureLoneHills,
-    createTerrainFeatureMicro,
-    createTerrainFeatureMesoDetail,
-    createTerrainFeatureRivers,
-    createTerrainFeatureErosionSeeds,
-    createTerrainFeatureErosionFilter,
-    baseGenerators: {
-        earthLike: {
-            constants: createEarthlikeConstants,
-            base: createEarthlikeBase,
-        },
-        // Lakes in the terrain function (LAKE_CELLS_PLAN.md; the default, ?lakeCells=0 off).
-        lakeLand: {
-            constants: createLakeLandConstants,
-            base: createLakeLandBase,
-        },
-    },
-};
-
 // Walking-skeleton demo river's fixed world-space placement — MUST exactly
 // match wizard_game/runtimeConfigs.js's `terrain.river.anchorDir`/
 // `channelDir` (that's what the terrain generator carves into real height
@@ -189,14 +147,6 @@ const TERRAIN_SHADER_BUNDLE = {
 // is a hardcoded demo with no authoring system yet — see
 // RIVER_WALKING_SKELETON_LOG.md, Session 4.
 const DEMO_RIVER_ANCHOR_DIR = { x: -1, y: 0, z: 0 };
-
-const TERRAIN_THEME = {
-    TILE_TYPES,
-    TILE_CATEGORIES,
-    NUM_TILE_CATEGORIES,
-    buildTileCategoryLookupWGSL,
-    terrainShaderBundle: TERRAIN_SHADER_BUNDLE,
-};
 
 function updateCanvasResolution(canvas, pixelRatio) {
     const displayWidth = canvas.clientWidth;

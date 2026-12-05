@@ -1,0 +1,48 @@
+<!doctype html>
+<html lang="en">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Erosion reference pilot · SphereCraft</title>
+    <link rel="stylesheet" href="oracle.css">
+</head>
+<body>
+    <header>
+        <nav><a href="oracle.html">Alpine massif</a> · <a href="oracle.html?site=lakes">Lake district</a> ·
+            <a href="oracle.html?site=coast">Steep coast</a> · <a href="oracle.html?site=lowland">Alluvial lowland</a> ·
+            <a href="signoff.html">Sign-off gallery</a> · <a href="report.html">Earlier filter gallery</a> ·
+            <a id="run-data" href="gallery/oracle/metrics.json">Run data</a></nav>
+        <h1>Erosion reference pilot</h1>
+        <p id="introduction">SphereCraft’s alpine massif after 1.6 million simulated years, alongside measured terrain from the Swiss Alps, Verdon Gorge, Canyonlands and the South Dakota badlands.</p>
+    </header>
+    <fieldset>
+        <legend>View</legend>
+        <button type="button" data-view="overhead" aria-pressed="true">8.2 km hillshade</button>
+        <button type="button" data-view="detail" aria-pressed="false">4.3 km hillshade</button>
+        <button type="button" data-view="ground" aria-pressed="false">Ground materials</button>
+    </fieldset>
+    <p><label><input type="checkbox" id="show-calibration"> Show calibration and sensitivity runs</label></p>
+    <section id="gallery" aria-label="Terrain reference images"></section>
+    <h2>Whole-area dissection</h2>
+    <div class="table">
+        <table>
+            <thead><tr><th scope="col">Surface</th><th scope="col">130–350 m relief (m)</th>
+                <th scope="col">350–900 m relief (m)</th><th scope="col">Off-channel roughness (m)</th>
+                <th scope="col">Incised density (km/km²)</th><th scope="col">Gully spacing (m)</th><th scope="col">Spacing CV (transects)</th>
+                <th scope="col">Median slope</th><th scope="col">Slope &gt;45°</th><th scope="col">Near grid bearing</th></tr></thead>
+            <tbody></tbody>
+        </table>
+    </div>
+    <p>All metrics use a central 8.2 km square at 32 m spacing. Incised density counts independently routed tributaries with 0.05–5 km² of upstream area, at least 1% grade, and terrain at least 3 m higher on both sides 64 m away. The grid bearing statistic counts tributary chords along eight downstream cells within 5° of a grid axis or diagonal.</p>
+    <p>Off-channel roughness measures short-scale relief outside a 64 m buffer around incised channels and water. Gully spacing is measured across local slopes on transects that cross at least four gullies. A lower coefficient of variation indicates more even spacing.</p>
+    <ul id="sensitivity"></ul>
+    <p id="lake-validation" hidden></p>
+    <p id="sediment-validation" hidden></p>
+    <p>Click an image to open it at full size. SphereCraft variants share a camera. <span id="measured-camera">Each measured landscape uses its own ground camera and synthetic climate for the same game material shader.</span></p>
+    <footer id="attribution">
+        <p id="dem-credit"></p>
+        <p>The organisations in charge of the Copernicus programme by law or by delegation do not incur any liability for any use of the Copernicus WorldDEM-30.</p>
+    </footer>
+    <script type="module" src="oracle.js"></script>
+</body>
+</html>

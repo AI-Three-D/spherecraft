@@ -1,0 +1,77 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="icon" href="data:,">
+<title>Neural terrain lab · Spherecraft</title>
+<link rel="stylesheet" href="./style.css">
+<script type="module" src="./main.js"></script>
+</head>
+<body>
+<main>
+    <header class="masthead">
+        <div><a class="brand" href="../wizard_game/standalone.html">Spherecraft</a><h1>Neural terrain lab</h1></div>
+        <a class="lab-link" href="./detail.html">Cached terrain comparison</a>
+        <div class="location" id="location"></div>
+    </header>
+    <form class="controls" id="controls">
+        <label>Region <select id="site"></select></label>
+        <label class="coordinate" hidden>Latitude <input id="latitude" type="number" min="-90" max="90" step="any" value="0"></label>
+        <label class="coordinate" hidden>Longitude <input id="longitude" type="number" min="-180" max="180" step="any" value="0"></label>
+        <label>Years of erosion <select id="age">
+            <option value="0">Proto-planet</option><option value="0.4">400,000</option>
+            <option value="0.8">800,000</option><option value="1.6" selected>1.6 million</option>
+            <option value="2.4">2.4 million</option><option value="3.2">3.2 million</option>
+        </select></label>
+        <label>Teacher steps <input id="steps" type="number" min="1" max="100000" step="1" placeholder="Auto" title="Auto uses 20,000-year timesteps."></label>
+        <button class="primary" id="run">Run comparison</button>
+        <button type="button" id="cancel" hidden>Cancel</button>
+    </form>
+
+    <div class="viewbar">
+        <label>View <select id="mode">
+            <option value="terrain">Terrain</option><option value="drainage">Drainage map</option>
+            <option value="change">Elevation change</option><option value="guide">River candidates</option>
+        </select></label>
+        <label class="check"><input type="checkbox" id="water" checked> Water overlay</label>
+        <button type="button" id="orbit" title="Reset orbit and zoom">Reset view</button>
+        <output id="status" role="status" aria-live="polite">Starting WebGPU…</output>
+    </div>
+
+    <div class="comparisons">
+        <section class="panel" id="baseline">
+            <header><label class="baseline">Baseline <select id="baselineMode">
+                <option value="baseline">RuneVision</option><option value="proto">Proto-planet</option>
+            </select></label><span id="baseline-time" class="time"></span></header>
+            <div class="viewport"><canvas class="terrain"></canvas><canvas class="map" hidden></canvas></div>
+            <footer><span id="baseline-caption"></span><span id="baseline-error" class="stat"></span></footer>
+        </section>
+        <section class="panel" id="teacher">
+            <header><h2>Erosion teacher</h2><span id="teacher-time" class="time"></span></header>
+            <div class="viewport"><canvas class="terrain"></canvas><canvas class="map" hidden></canvas></div>
+            <footer><span>Runoff, incision and deposition</span><span id="teacher-error" class="stat"></span></footer>
+        </section>
+        <section class="panel student" id="student">
+            <header><h2>Neural erosion</h2><span id="student-time" class="time"></span></header>
+            <div class="viewport"><canvas class="terrain"></canvas><canvas class="map" hidden></canvas></div>
+            <footer><span>One drainage pass and GPU inference</span><span id="student-error" class="stat"></span></footer>
+        </section>
+    </div>
+    <div class="mapnote"><span id="legend">Drag to orbit · Scroll to zoom</span><span>4.1 km visible · 32 m samples</span></div>
+
+    <section class="results" aria-labelledby="results-title">
+        <h2 id="results-title">Comparison with the teacher</h2>
+        <div class="table-scroll">
+            <table>
+                <thead><tr><th scope="col">Height field</th><th scope="col">Mean height error</th><th scope="col">Slope error</th><th scope="col">River F1 · 64 m</th><th scope="col">Lake overlap</th></tr></thead>
+                <tbody id="scores"></tbody>
+            </table>
+        </div>
+        <p id="guideStats"></p>
+        <p id="timing"></p>
+        <p id="sediment"></p>
+    </section>
+</main>
+</body>
+</html>

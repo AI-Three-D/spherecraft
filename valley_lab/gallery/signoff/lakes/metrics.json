@@ -1,0 +1,253 @@
+{
+  "site": "Spawn lake district",
+  "siteId": "lakes",
+  "heldOut": false,
+  "biome": {
+    "preset": "earth",
+    "enabled": true,
+    "temperatureOffsetC": 0,
+    "temperatureContrastC": 48,
+    "temperatureNoiseC": 6,
+    "humidityOffset": 0,
+    "humidityContrast": 0.38,
+    "humidityRegionM": 23000,
+    "humidityLocalM": 3100,
+    "elevationDrying": 0.09,
+    "desertHumidity": 0.35,
+    "forestHumidity": 0.64,
+    "marshHumidity": 0.69,
+    "transitionWidth": 0.095,
+    "snowTemperatureC": -1,
+    "glacierTemperatureC": -10,
+    "treelineTemperatureC": 9,
+    "erosion": 1,
+    "weatheringContrast": 0.16,
+    "bedrockRegionM": 19000,
+    "bedrockContrast": 1,
+    "graniteBias": 0,
+    "sandstoneBias": 0,
+    "rockReliefM": 12,
+    "beddingThicknessM": 125,
+    "duneHeightM": 0,
+    "duneSpacingM": 205,
+    "duneFieldM": 4600,
+    "duneWindDegrees": 32
+  },
+  "radius": 131072,
+  "reference": "earth-annecy",
+  "comparison": "Annecy supplies a shoreline and escarpment comparison. Glaciation also shaped its basin.",
+  "earth": {
+    "product": "Copernicus DEM GLO-30 Public, 2021 release",
+    "source": "https://registry.opendata.aws/copernicus-dem/",
+    "credit": "Produced using Copernicus WorldDEM-30 \u00a9 DLR e.V. 2010-2014 and \u00a9 Airbus Defence and Space GmbH 2014-2018 provided under COPERNICUS by the European Union and ESA; all rights reserved."
+  },
+  "series": {
+    "proto": {
+      "stats": {
+        "areaKm2": 66.82624,
+        "reliefM": [
+          7.092890624721825,
+          15.096882733510348,
+          21.538093296481392
+        ],
+        "densityKmPerKm2": 2.0691164178905224,
+        "incisedDensityKmPerKm2": 1.4415261508320785,
+        "nearGridDirectionShare": 0.2453591606133979,
+        "gullySpacing": {
+          "medianM": 256.0,
+          "cvMedian": 0.2963727501524329,
+          "transects": 290
+        },
+        "offChannelShortReliefM": 3.5962868723791366,
+        "slopeMedianDegrees": 2.6084204064736287,
+        "gentleShare": 0.5699816120134845,
+        "wallShare": 0.2549800796812749,
+        "steepShare": 0.17824088262335275
+      },
+      "solve": {
+        "model": "irregular",
+        "years": 1600000,
+        "dt": 8000,
+        "parentDt": 32000,
+        "k": 2.05e-06,
+        "slopeExponent": 8.0,
+        "diffusivity": 0.0035,
+        "settling": 0.7,
+        "inheritedTextureMaxM": 0.0,
+        "paleoupliftMPerYr": 0.0,
+        "massifGrowthFraction": 0.0,
+        "geology": 0.62,
+        "initialReliefM": 0.0,
+        "upliftContrastMPerYr": 0.0,
+        "layeredRock": false,
+        "channelSourceKm2": 0.02,
+        "upliftByRelief": false,
+        "stormEpochYears": null,
+        "rockFailureM2PerYr": 0.0,
+        "incisionThreshold": 0.0,
+        "forcingSeed": 5501,
+        "spaceRouting": null,
+        "seconds": 910.5616890829988,
+        "peakRSSMiB": 2092.9375,
+        "parentSpacing": 64,
+        "fineSpacing": 16,
+        "parentSize": 769,
+        "fineSize": 1025,
+        "externalRunoffMedianM3PerYr": 245786551.7460791,
+        "externalRunoffMaxM3PerYr": 251209866.05675995,
+        "parentAuthoredWet": 14027,
+        "fineAuthoredWet": 8688,
+        "parentLakeCells": 14027,
+        "fineLakeCells": 8688,
+        "parentLakeFootprintChanges": 0,
+        "fineLakeFootprintChanges": 0,
+        "parentWetHeightMaxDelta": 0.0,
+        "fineWetHeightMaxDelta": 0.0,
+        "maxParentUpliftM": 87.35517024993896,
+        "maxFineUpliftM": 0.0,
+        "parentSPLCorrections": 1,
+        "fineSPLCorrections": 0,
+        "waterSedimentRemovedM3": null,
+        "creepBedrockRemovalM3": null
+      },
+      "render": {
+        "size": 513,
+        "spacing": 16
+      },
+      "initialLakeSpillCheck": {
+        "sampledLakes": 8,
+        "lakesNeedingOverHalfMetreOfRoutingFill": 8,
+        "maxRoutingFillAboveAuthoredLevelM": 3.0900878906381877
+      },
+      "lakeSpillCheck": {
+        "sampledLakes": 8,
+        "lakesNeedingOverHalfMetreOfRoutingFill": 0,
+        "maxRoutingFillAboveAuthoredLevelM": 0.39630126954114075
+      }
+    },
+    "earth-annecy": {
+      "source": {
+        "name": "Lake Annecy, France",
+        "lat": 45.835,
+        "lon": 6.216,
+        "crs": "EPSG:32632",
+        "tile": "Copernicus_DSM_COG_10_N45_00_E006_00_DEM",
+        "flatWaterLevelM": 445.5,
+        "sha256": "c33ccb8ac9641eaeefe65585f8ae715bba023ed350ceeea4d198712ddab44bce"
+      },
+      "stats": {
+        "areaKm2": 53.482496,
+        "reliefM": [
+          3.234989881515503,
+          11.149168968200684,
+          30.042434692382812
+        ],
+        "densityKmPerKm2": 2.7770442862515434,
+        "incisedDensityKmPerKm2": 0.8842278135996678,
+        "nearGridDirectionShare": 0.22096069868995633,
+        "gullySpacing": {
+          "medianM": 304.0,
+          "cvMedian": 0.45275396142329616,
+          "transects": 23
+        },
+        "offChannelShortReliefM": 3.183746814727783,
+        "slopeMedianDegrees": 21.3445987701416,
+        "gentleShare": 0.131555266231404,
+        "wallShare": 0.17136073828715848,
+        "steepShare": 0.03580386375385322
+      },
+      "render": {
+        "size": 257,
+        "spacing": 32
+      }
+    }
+  },
+  "initial": {
+    "areaKm2": 66.82624,
+    "reliefM": [
+      0.36184644274580346,
+      2.6954345389323784,
+      16.41135587088614
+    ],
+    "densityKmPerKm2": 4.543553189069819,
+    "incisedDensityKmPerKm2": 0.0,
+    "nearGridDirectionShare": null,
+    "gullySpacing": {
+      "medianM": null,
+      "cvMedian": null,
+      "transects": 0
+    },
+    "offChannelShortReliefM": 0.36001727005767353,
+    "slopeMedianDegrees": 1.8703082531599202,
+    "gentleShare": 0.5732454796199816,
+    "wallShare": 0.20609868219429972,
+    "steepShare": 0.10088875268158137
+  },
+  "audit": {
+    "meshStartMAEM": 0.019559861097003167,
+    "offChannelInitialM": 0.3176688260792308,
+    "offChannelFinalM": 3.5954545017991544,
+    "offChannelErosionResidualM": 3.5271522535243274,
+    "middleInitialM": 2.6954345389323784,
+    "middleFinalM": 15.096882733510348,
+    "middleErosionResidualM": 14.891460724598257
+  },
+  "timestep": {
+    "solve": {
+      "model": "irregular",
+      "years": 1600000,
+      "dt": 4000,
+      "parentDt": 16000,
+      "k": 2.05e-06,
+      "slopeExponent": 8.0,
+      "diffusivity": 0.0035,
+      "settling": 0.7,
+      "inheritedTextureMaxM": 0.0,
+      "paleoupliftMPerYr": 0.0,
+      "massifGrowthFraction": 0.0,
+      "geology": 0.62,
+      "initialReliefM": 0.0,
+      "upliftContrastMPerYr": 0.0,
+      "layeredRock": false,
+      "channelSourceKm2": 0.02,
+      "upliftByRelief": false,
+      "stormEpochYears": null,
+      "rockFailureM2PerYr": 0.0,
+      "incisionThreshold": 0.0,
+      "forcingSeed": 5501,
+      "spaceRouting": null,
+      "seconds": 1198.0628543749917,
+      "peakRSSMiB": 2144.96875,
+      "parentSpacing": 64,
+      "fineSpacing": 16,
+      "parentSize": 769,
+      "fineSize": 1025,
+      "externalRunoffMedianM3PerYr": 247827212.35842836,
+      "externalRunoffMaxM3PerYr": 251432330.85852376,
+      "parentAuthoredWet": 14027,
+      "fineAuthoredWet": 8688,
+      "parentLakeCells": 14027,
+      "fineLakeCells": 8688,
+      "parentLakeFootprintChanges": 0,
+      "fineLakeFootprintChanges": 0,
+      "parentWetHeightMaxDelta": 0.0,
+      "fineWetHeightMaxDelta": 0.0,
+      "maxParentUpliftM": 87.35517024993896,
+      "maxFineUpliftM": 0.0,
+      "parentSPLCorrections": 0,
+      "fineSPLCorrections": 0,
+      "waterSedimentRemovedM3": null,
+      "creepBedrockRemovalM3": null
+    },
+    "heightMAEM": 3.5493531227111816,
+    "heightP95M": 17.016403198242188,
+    "halfDensity": 1.4993148234814482,
+    "exactF1": 0.7478591817316841,
+    "nearF1": 0.849438025991431,
+    "lakeSpillCheck": {
+      "sampledLakes": 8,
+      "lakesNeedingOverHalfMetreOfRoutingFill": 0,
+      "maxRoutingFillAboveAuthoredLevelM": 0.21661376954102707
+    }
+  }
+}

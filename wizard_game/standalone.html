@@ -525,6 +525,7 @@
         <button id="water-fix" type="button" style="padding:6px 10px;background:rgba(20,60,90,.85);color:#fff;border:1px solid #6af;border-radius:4px;cursor:pointer;font:12px monospace;">Water fix (H)</button>
         <button id="ground-look" type="button" style="padding:6px 10px;background:rgba(20,60,90,.85);color:#fff;border:1px solid #6af;border-radius:4px;cursor:pointer;font:12px monospace;">Ground (Shift+G)</button>
         <button id="terrain-fix" type="button" style="padding:6px 10px;background:rgba(20,60,90,.85);color:#fff;border:1px solid #6af;border-radius:4px;cursor:pointer;font:12px monospace;">Terrain fix (G)</button>
+        <button id="planet-cut-preview" type="button" style="padding:6px 10px;background:rgba(20,60,90,.85);color:#fff;border:1px solid #6af;border-radius:4px;cursor:pointer;font:12px monospace;">Planet valleys (Shift+B)</button>
         <button id="rock-mode" type="button" style="padding:6px 10px;background:rgba(20,60,90,.85);color:#fff;border:1px solid #6af;border-radius:4px;cursor:pointer;font:12px monospace;">Rocks: wall (Y)</button>
         <button id="river-goto" type="button" style="padding:6px 10px;background:rgba(20,60,90,.85);color:#fff;border:1px solid #6af;border-radius:4px;cursor:pointer;font:12px monospace;">Next site (R)</button>
     </div>
@@ -539,6 +540,7 @@
         import { createEngineConfig, createGameDataConfig, FAIR_WEATHER_CLOUD_LOOK } from './runtimeConfigs.js';
         import { CLOUD_DETAIL_TIERS } from '../core/renderer/volumetricClouds/cloudDetailTiers.js';
         import { TERRAIN_FIX_PROTOTYPES, applyTerrainFixToConfig, applyTerrainFixLive, terrainFixIndexOf } from './terrainFixPrototypes.js';
+        import { PLANET_CUT_MODES } from '../core/world/terrain-generator/planetCutPreview.js';
         import { WATER_FIX_PROTOTYPES, applyWaterFixLive, waterFixIndexOf } from './waterFixPrototypes.js';
         import { ScreenRaycaster } from './actors/nav/ScreenRaycaster.js';
         import { TerrainRaycaster } from './actors/nav/TerrainRaycaster.js';
@@ -4317,6 +4319,13 @@
                     if (proto) console.info(`[TerrainFix] start with ${terrainFixQuery}: ${proto.name}`);
                     else console.warn(`[TerrainFix] no prototype ${terrainFixQuery} (0-${TERRAIN_FIX_PROTOTYPES.length - 1})`);
                 }
+                if (planetCutMode) {
+                    for (const planet of gameDataConfig.planets) if (planet.enabled) {
+                        planet.terrain.regionalTerrain = { enabled: true, cells: 128, seamCells: 4, planetCutMode };
+                        planet.terrain.waterGraph = { ...planet.terrain.waterGraph,
+                            rivers: { ...planet.terrain.waterGraph?.rivers, enabled: false } };
+                    }
+                }
                 gameEngine = new GameEngine('gameCanvas', engineConfig, gameDataConfig);
                 window.gameEngine = gameEngine;
                 installQuadtreeDiagnostics(gameEngine);
@@ -4569,6 +4578,20 @@
         }
         document.getElementById('terrain-fix').addEventListener('click', () => terrainFixStep());
         setInterval(terrainFixShow, 2000);
+
+        const requestedPlanetCut = Number(new URLSearchParams(location.search).get('planetCut'));
+        const planetCutMode = PLANET_CUT_MODES[requestedPlanetCut] ? requestedPlanetCut : 0;
+        const planetCutButton = document.getElementById('planet-cut-preview');
+        planetCutButton.textContent = `Planet valleys: ${PLANET_CUT_MODES[planetCutMode]} (Shift+B)`;
+        planetCutButton.title = 'Cycle the terrain comparison. Valleys preview with runtime rivers hidden.';
+        function stepPlanetCut() {
+            const url = new URL(location.href);
+            const next = (planetCutMode + 1) % PLANET_CUT_MODES.length;
+            if (next) url.searchParams.set('planetCut', String(next));
+            else url.searchParams.delete('planetCut');
+            location.assign(url);
+        }
+        planetCutButton.addEventListener('click', stepPlanetCut);
 
         // Debug: the generated ground (groundMaterials.js) with and without the light over the land (TerrainLightMap.js),
         // and the atlas textures of before. The far tiers keep the generated ground's colours.
@@ -4824,6 +4847,10 @@
             // Debug: far-terrain fix prototypes, the next one.
             if (e.key.toLowerCase() === 'g' && !e.repeat && !e.target?.closest?.('input, textarea')) {
                 (e.shiftKey ? groundLookStep : terrainFixStep)();
+            }
+            if (e.code === 'KeyB' && e.shiftKey && !e.repeat && !e.ctrlKey && !e.altKey && !e.metaKey
+                && !e.target?.closest?.('input, textarea')) {
+                stepPlanetCut();
             }
             // Debug: sea and far water prototypes, the next one.
             if (e.key.toLowerCase() === 'h' && !e.repeat && !e.target?.closest?.('input, textarea')) {

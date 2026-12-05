@@ -61,6 +61,8 @@ npx serve .
 
 Open `http://localhost:8000` in Chrome 113+ or Edge 113+. The engine boots with the wizard-game world by default. The platform game is at `platform_game/standalone.html`.
 
+The [neural terrain lab](neural_terrain_lab/README.md) runs at `http://localhost:8000/neural_terrain_lab/`. Its [cached terrain comparison](http://localhost:8000/neural_terrain_lab/detail.html) measures plain and learned height reconstruction from a regional cache.
+
 ```bash
 # lint
 npm run lint

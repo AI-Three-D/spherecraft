@@ -276,7 +276,7 @@ function lakeAssessFunction(name, nested, { sampled = false, knownLarger = false
 
 // table: null (lakes assessed wherever needed: lab checks), 'build' (the
 // passes that fill the lake table) or 'read' (heights read the table).
-export function createLakeCellsWgsl(tiers = LAKE_CELL_TIERS, { table = null, preparedTile = false } = {}) {
+export function createLakeCellsWgsl(tiers = LAKE_CELL_TIERS, { table = null, preparedTile = false, protectPlanetCut = false } = {}) {
     if (![null, 'build', 'read'].includes(table)) throw new Error(`lake table mode must be null, 'build' or 'read'`);
     if (!tiers.length) throw new Error('lake cells need at least one tier');
     tiers.forEach((t, i) => {
@@ -746,11 +746,12 @@ struct LakeHit {
     lower: vec4<f32>,
     // Lift on the containment curve: the ground kept at level + margin.
     ringW: f32,
+    ${protectPlanetCut ? 'cutHold: vec4<f32>,' : ''}
 }
 
 // One lake at dir: its lowering of the land (metres, dual), and where dir
 // lies against its containment curve.
-struct LakeAt { lower: vec4<f32>, ug: f32, rel: f32, }
+struct LakeAt { lower: vec4<f32>, ug: f32, rel: f32, ${protectPlanetCut ? 'cutHold: vec4<f32>,' : ''} }
 
 fn lakeEvaluate(tier: i32, t: LakeTier, c: LakeCand, a: LakeAssess, dir: vec3<f32>, seed: i32, coarseP: vec4<f32>) -> LakeAt {
     let R = noiseReferenceRadiusM();
@@ -784,6 +785,12 @@ fn lakeEvaluate(tier: i32, t: LakeTier, c: LakeCand, a: LakeAssess, dir: vec3<f3
     out.lower = dMul(fade, dSmoothMax(coarseP * H - bank, dConst(0.0), lakeCreaseM(c.len)));
     out.ug = ug.x;
     out.rel = (ug.x + a.shape.extent) / (a.uC + a.shape.extent);
+    ${protectPlanetCut ? `
+    // Keep the containment curve and lift intact. Use the authored
+    // support width so the cut rejoins with zero derivative at its end.
+    let cutStart = a.uC + a.band;
+    let cutEnd = max(cutStart + 1.0, a.uC + a.fade * LAKE_FADE_MAX);
+    out.cutHold = dConst(1.0) - dSmoothstep(cutStart, cutEnd, ug);` : ''}
     return out;
 }
 
@@ -817,6 +824,7 @@ fn lakeCellFind(seed: i32, dir: vec3<f32>, bandsP: LandBands) -> LakeHit {
             }
             let e = lakeEvaluate(tier, t, c, a, dir, seed, lakeBandsCoarse(bandsP, t.coarseBands));
             hit.lower = select(lakeLowerUnion(hit.lower, e.lower), e.lower, !hit.any);
+            ${protectPlanetCut ? 'hit.cutHold += e.cutHold - dMul(hit.cutHold, e.cutHold);' : ''}
             hit.any = true;
             if (e.ug < a.uC + a.band) {
                 hit.found = true;
@@ -869,7 +877,7 @@ fn lakeContainmentAt(seed: i32, dir: vec3<f32>, k: i32, n: i32) -> f32 {
     let r = lakeCurveRadius(a.shape, th, a.uC);
     return calculateTerrainHeightD(seed, lakeLocalDir(c, a, r * cos(th), r * sin(th))).x * maxTerrainHeightM() - a.level;
 }
-${table ? lakeTableWgsl(table, preparedTile) : `
+${table ? lakeTableWgsl(table, preparedTile, protectPlanetCut) : `
 fn lakeFind(seed: i32, dir: vec3<f32>, B: LandBands) -> LakeHit { return lakeCellFind(seed, dir, B); }
 fn lakeAssessFor(tier: i32, t: LakeTier, cell: vec3<i32>, c: LakeCand, seed: i32) -> LakeAssess { return lakeAssess(tier, t, cell, c, seed); }
 `}`;
@@ -894,7 +902,7 @@ export function lakeTableHash(tier, x, y, z, cap) {
     return h & (cap - 1);
 }
 
-function lakeTableWgsl(mode, preparedTile) {
+function lakeTableWgsl(mode, preparedTile, protectPlanetCut) {
     const recAccess = mode === 'build' ? 'read_write' : 'read';
     return `
 // ---- Lake table (mode ${mode}) ----
@@ -1008,6 +1016,7 @@ fn lakeCellFindTable(seed: i32, dir: vec3<f32>, bandsP: LandBands) -> LakeHit {
             }
             let e = lakeEvaluate(tier, t, c, a, dir, seed, lakeBandsCoarse(bandsP, t.coarseBands));
             hit.lower = select(lakeLowerUnion(hit.lower, e.lower), e.lower, !hit.any);
+            ${protectPlanetCut ? 'hit.cutHold += e.cutHold - dMul(hit.cutHold, e.cutHold);' : ''}
             hit.any = true;
             if (e.ug < a.uC + a.band) {
                 hit.found = true; hit.reason = 0; hit.tier = tier; hit.coarseBands = t.coarseBands;
@@ -1100,6 +1109,7 @@ fn lakeFindPrepared(seed: i32, dir: vec3<f32>, bandsP: LandBands) -> LakeHit {
         let t = lakeTier(tier);
         let e = lakeEvaluate(tier, t, c, a, dir, seed, lakeBandsCoarse(bandsP, t.coarseBands));
         hit.lower = select(lakeLowerUnion(hit.lower, e.lower), e.lower, !hit.any);
+        ${protectPlanetCut ? 'hit.cutHold += e.cutHold - dMul(hit.cutHold, e.cutHold);' : ''}
         hit.any = true;
         if (e.ug < a.uC + a.band) {
             hit.found = true; hit.tier = tier; hit.coarseBands = t.coarseBands;

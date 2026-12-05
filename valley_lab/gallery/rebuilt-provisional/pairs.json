@@ -1,0 +1,47 @@
+[
+  {
+    "view": "Overhead \u00b7 16.384 km",
+    "images": [
+      {
+        "source": "field-1.png",
+        "name": "Coast, provisional teacher",
+        "inputSHA256": "ce12fb95abcf8ac0ed3e995f8b2214f9156aa2ee48de8f2b494ecf99359e9474"
+      },
+      {
+        "source": "field-2.png",
+        "name": "Rio Beni reference",
+        "inputSHA256": "72d8714d39a6c80558fa199cb8f96004676cc82deb0449816769efb63fcf2204"
+      }
+    ]
+  },
+  {
+    "view": "Overhead \u00b7 16.384 km",
+    "images": [
+      {
+        "source": "field-3.png",
+        "name": "Alto Madre de Dios reference",
+        "inputSHA256": "2922f08cc3196fba84402a205aa4f58b7ebe8bf115a8dc3e3397a84d38100074"
+      },
+      {
+        "source": "field-4.png",
+        "name": "Spawn lake district, provisional teacher",
+        "inputSHA256": "0a927011b8f5c565837f6b63bca39ec4b1f64f73d4b4732f03fbbc1b9d2a640a"
+      }
+    ]
+  },
+  {
+    "view": "Overhead \u00b7 16.384 km",
+    "images": [
+      {
+        "source": "field-5.png",
+        "name": "Cold lowland, provisional teacher",
+        "inputSHA256": "09566c8f7d472994d77025628180c3065a081542e2049574a1da491d058bd318"
+      },
+      {
+        "source": "field-6.png",
+        "name": "Huallaga reference",
+        "inputSHA256": "84ee3990317cb9447fff6bfd8d9b2fd772790d3597c242c032d7d2edf3b8c755"
+      }
+    ]
+  }
+]

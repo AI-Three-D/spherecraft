@@ -1,0 +1,7 @@
+[
+  {"id":"alpine","name":"Alpine massif","lat":4.122,"lon":-66.172,"yaw":32},
+  {"id":"plateau","name":"Highland plateau","lat":21.062,"lon":139.185,"yaw":-36},
+  {"id":"lowland","name":"Continental lowland","lat":-41.730,"lon":-92.089,"yaw":24},
+  {"id":"coast","name":"Steep coast","lat":-53.430,"lon":122.741,"yaw":35},
+  {"id":"lakes","name":"Spawn lake district","lat":-7.898522,"lon":160.463363,"yaw":18}
+]

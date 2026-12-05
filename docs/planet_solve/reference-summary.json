@@ -1,0 +1,64 @@
+{
+  "N": 206,
+  "cellKm": 0.9208142100724394,
+  "radiusKm": 131.072,
+  "landKm2": 142460.7653399375,
+  "endorheicLandFraction": 0.1686609523776832,
+  "depressions": 1240,
+  "drawnLakes": {
+    "count": 334,
+    "overflowing": 293,
+    "terminal": 41,
+    "dryPans": 213,
+    "areaKm2": 3638.0577958125
+  },
+  "riverKm": {
+    "perennial": 9423,
+    "dryWash": 4251,
+    "byStrahler": {
+      "1": 9709,
+      "2": 3330,
+      "3": 635
+    }
+  },
+  "riverEnds": {
+    "sea": 295,
+    "lake": 813,
+    "other": 0
+  },
+  "largestBasinsKm2": [
+    "10483 sea",
+    "6645 sea",
+    "6081 sea",
+    "5013 sea",
+    "3167 sea",
+    "3022 sea",
+    "2998 sea",
+    "2949 sea"
+  ],
+  "timingMs": {
+    "grid": 174,
+    "erode": 2453,
+    "floodMs": 75,
+    "balanceMs": 20,
+    "totalMs": 100
+  },
+  "rssMiB": 211,
+  "erosion": {
+    "steps": 20,
+    "K": 0.000012,
+    "dtYears": 50000,
+    "gorge": 0.5,
+    "youth": 0.95,
+    "maxCutM": 400,
+    "channelAreaKm2": 10,
+    "pluvial": 0.1,
+    "pluvialCoolC": 3
+  },
+  "loweredCells": {
+    "fractionOfLand": 0.6665697191291341,
+    "p50": -15.9,
+    "p5": -352.4,
+    "min": -400.1
+  }
+}

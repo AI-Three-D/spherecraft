@@ -1,0 +1,16 @@
+{
+  "sections": 60,
+  "alongReachStrideM": 64,
+  "profileSmoothingM": 12,
+  "minimumPeakSlope": 0.065,
+  "minimumPeakProminence": 0.025,
+  "minimumPeakSpacingM": 28,
+  "multiplePeaksPreviousAndSingle": [
+    5,
+    1
+  ],
+  "medianMaximumCrossSlopePreviousAndSingle": [
+    0.22356796264648438,
+    0.23241424560546875
+  ]
+}

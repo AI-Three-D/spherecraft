@@ -83,5 +83,5 @@ export function naturalFinalLowerBound({ foundationMinM, oceanMinM, fullyLand, m
     const mixed = fullyLand ? land : Math.min(land, oceanMinM);
     // There are TWO soft clamps: natural base and final tile micro height.
     return softClampTerrainMeters(softClampTerrainMeters(mixed, maxH) - budgets.microM, maxH)
-        - budgets.numericalAllowanceM;
+        - budgets.numericalAllowanceM - (budgets.planetCutM ?? 0);
 }

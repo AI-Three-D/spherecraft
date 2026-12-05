@@ -1,0 +1,3788 @@
+{
+  "status": "experimental",
+  "warm": {
+    "bankFitted": {
+      "site": "Spawn lake district",
+      "siteId": "lakes",
+      "biome": {
+        "preset": "earth",
+        "enabled": true,
+        "temperatureOffsetC": 0,
+        "temperatureContrastC": 48,
+        "temperatureNoiseC": 6,
+        "humidityOffset": 0,
+        "humidityContrast": 0.38,
+        "humidityRegionM": 23000,
+        "humidityLocalM": 3100,
+        "elevationDrying": 0.09,
+        "desertHumidity": 0.35,
+        "forestHumidity": 0.64,
+        "marshHumidity": 0.69,
+        "transitionWidth": 0.095,
+        "snowTemperatureC": -1,
+        "glacierTemperatureC": -10,
+        "treelineTemperatureC": 9,
+        "erosion": 1,
+        "weatheringContrast": 0.16,
+        "bedrockRegionM": 19000,
+        "bedrockContrast": 1,
+        "graniteBias": 0,
+        "sandstoneBias": 0,
+        "rockReliefM": 12,
+        "beddingThicknessM": 125,
+        "duneHeightM": 0,
+        "duneSpacingM": 205,
+        "duneFieldM": 4600,
+        "duneWindDegrees": 32
+      },
+      "radius": 131072,
+      "series": {
+        "proto": {
+          "render": {
+            "size": 1025,
+            "spacing": 8
+          }
+        },
+        "field": {
+          "render": {
+            "size": 1025,
+            "spacing": 8
+          }
+        },
+        "archive": {
+          "render": {
+            "size": 1025,
+            "spacing": 8
+          }
+        },
+        "productionBed": {
+          "render": {
+            "size": 1025,
+            "spacing": 8
+          }
+        }
+      },
+      "settings": {
+        "kind": "retreat",
+        "floorStrength": 1,
+        "upland": 1,
+        "floorSmoothingM": 46,
+        "minimumTributaryFlowM3s": 0.09
+      },
+      "measures": {
+        "wetTrunkStations": [
+          2760,
+          2760
+        ],
+        "stageIncreases": 0,
+        "trunkLengthM": 24515.076941444342,
+        "tracedLengthM": 22065.741971641724,
+        "bankStageLoweringM": 3.8816935798146233,
+        "shallowestWetDepthM": 0.010341650561031202,
+        "width10to90M": [
+          25.85701769206973,
+          38.36427905332768
+        ],
+        "heightAboveWaterAtDryBankP50M": 1.4174205855721311,
+        "landUnder5": 0.5545533486975618,
+        "landOver35": 0.22665273677742737,
+        "window": {
+          "sharedSamples": 332929,
+          "maxHeightDifferenceM": 0,
+          "maxStageDifferenceM": 0,
+          "sharedWetSamples": 11906,
+          "wetDifferences": 0,
+          "riverComponentsInOverlap": 1,
+          "largestRiverComponentShare": 1
+        },
+        "joinedTributaries": 3,
+        "tributaryLengthM": 4954.029217746873,
+        "authoredWater": {
+          "wetSamples": 8688,
+          "dryOriginalWaterSamples": 0,
+          "maxWetGroundChangeM": 0,
+          "maxWetStageChangeM": 0,
+          "coastAndLakesInNativeCrop": 3143
+        }
+      },
+      "seconds": 88.77398887497839,
+      "uplandProcess": {
+        "model": "irregular",
+        "years": 1600000,
+        "dt": 500,
+        "parentDt": 8000,
+        "k": 1.7e-06,
+        "slopeExponent": 12,
+        "diffusivity": 0.003,
+        "settling": 0.7,
+        "inheritedTextureMaxM": 0,
+        "paleoupliftMPerYr": 0,
+        "massifGrowthFraction": 0,
+        "geology": 0.85,
+        "initialReliefM": 0,
+        "upliftContrastMPerYr": 0,
+        "layeredRock": true,
+        "channelSourceKm2": 0,
+        "regionalTransport": true,
+        "fineRouting": "multiple",
+        "incisionWidthM": 16,
+        "incisionSupportM": 24,
+        "hydraulicSpacingM": 16,
+        "upliftByRelief": false,
+        "stormEpochYears": null,
+        "rockFailureM2PerYr": 0.0025,
+        "incisionThreshold": 0,
+        "forcingSeed": 5501,
+        "spaceRouting": null,
+        "seconds": 832.0483079159749,
+        "peakRSSMiB": 1419.703125,
+        "parentSpacing": 64,
+        "fineSpacing": 16,
+        "parentSize": 769,
+        "fineSize": 513,
+        "externalRunoffMedianM3PerYr": 399077313.496799,
+        "externalRunoffMaxM3PerYr": 404971828.59681267,
+        "parentAuthoredWet": 14027,
+        "fineAuthoredWet": 3143,
+        "parentLakeCells": 14027,
+        "fineLakeCells": 3143,
+        "parentLakeFootprintChanges": 0,
+        "fineLakeFootprintChanges": 0,
+        "parentWetHeightMaxDelta": 0,
+        "fineWetHeightMaxDelta": 0,
+        "maxParentUpliftM": 87.35517024993896,
+        "maxFineUpliftM": 0,
+        "parentSPLCorrections": 0,
+        "fineSPLCorrections": 0,
+        "waterSedimentRemovedM3": null,
+        "creepBedrockRemovalM3": null
+      },
+      "fieldGround": {
+        "size": 4097,
+        "spacing": 4
+      },
+      "inputs": {
+        "source": {
+          "file": "lakes.f32",
+          "sha256": "7df9860cac519794f2a78f30b407ab597a368ec9d7ca3c3c81468883466adaa7"
+        },
+        "sourceMetadata": {
+          "file": "lakes.json",
+          "sha256": "358ef160678078618c433e270cf1790fad2cc7dd05b878e82b2b2f32fce6cf5d"
+        },
+        "planetHandoff": {
+          "file": "lakes.json",
+          "sha256": "83881b78c4e7eeed961b3d348ff2ecf197c95861a640df4f7280b8668dfd7c9c"
+        },
+        "upland": {
+          "file": "coupled-16-500.npz",
+          "sha256": "2881b366bcb3ca7f20c55ee11269b4f4001a547162832845007d6729edf35d54"
+        },
+        "uplandSampleMetadata": {
+          "file": "lakes.json",
+          "sha256": "4ba5bddc0c555577340b40bde9c122eb33f1e55e175fe7826ca2314d7c4d51af"
+        }
+      },
+      "productionBed": {
+        "texelM": 2,
+        "naturalPitchM": 4,
+        "pages": 4044,
+        "pageSHA256": "18a65448f55be7e613cc023798295cb31bc3357e7c9c479581aabc38a305f155",
+        "wetRenderSamples": 6228,
+        "seamProbeWaterOverDryGround": 6,
+        "deepestLocalCutM": 6.239435248509242,
+        "trunk": {
+          "lengthM": 23850.80267956055,
+          "tested": 11807,
+          "dry": 0,
+          "risesOver4cm": 0,
+          "maxStageLossM": 0.3054014507542888,
+          "maxLossAt": {
+            "arcM": 6097.694331373496,
+            "eastSouthM": [
+              -4411.677556378501,
+              1769.0754989214056
+            ]
+          },
+          "missingStageSamples": 0
+        },
+        "feeders": [
+          {
+            "lengthM": 816.5252127927287,
+            "tested": 375,
+            "dry": 0,
+            "risesOver4cm": 0,
+            "maxStageLossM": 0.03891844811721512,
+            "maxLossAt": {
+              "arcM": 123.89353140482265,
+              "eastSouthM": [
+                2659.0190689087176,
+                -147.28912510660757
+              ]
+            },
+            "missingStageSamples": 0,
+            "dryMouthStations": 0
+          },
+          {
+            "lengthM": 1433.1649318062307,
+            "tested": 683,
+            "dry": 0,
+            "risesOver4cm": 0,
+            "maxStageLossM": 0.01739279627349788,
+            "maxLossAt": {
+              "arcM": 169.93877799165915,
+              "eastSouthM": [
+                6373.732553625494,
+                -2723.8807576105137
+              ]
+            },
+            "missingStageSamples": 0,
+            "dryMouthStations": 0
+          },
+          {
+            "lengthM": 2704.3390731479126,
+            "tested": 1319,
+            "dry": 0,
+            "risesOver4cm": 0,
+            "maxStageLossM": 0.5902208545537633,
+            "maxLossAt": {
+              "arcM": 1085.3598248551893,
+              "eastSouthM": [
+                -4272.001997529766,
+                3429.6699758371797
+              ]
+            },
+            "missingStageSamples": 0,
+            "dryMouthStations": 0
+          }
+        ],
+        "ms": {
+          "dirs": 627.896875,
+          "sample": 595.740583,
+          "stations": 605.2113749999999,
+          "texels": 1739.3877920000002,
+          "blur": 465.5820829999998,
+          "wet": 610.2198749999998,
+          "sdf": 486.3916250000002,
+          "flow": 156.76691699999992,
+          "pack": 556.0448329999999,
+          "finish": 4619.6044999999995,
+          "total": 5879.91925
+        },
+        "totalWithResamplingMs": 6675.565958
+      }
+    },
+    "withoutBankFitting": {
+      "site": "Spawn lake district",
+      "siteId": "lakes",
+      "biome": {
+        "preset": "earth",
+        "enabled": true,
+        "temperatureOffsetC": 0,
+        "temperatureContrastC": 48,
+        "temperatureNoiseC": 6,
+        "humidityOffset": 0,
+        "humidityContrast": 0.38,
+        "humidityRegionM": 23000,
+        "humidityLocalM": 3100,
+        "elevationDrying": 0.09,
+        "desertHumidity": 0.35,
+        "forestHumidity": 0.64,
+        "marshHumidity": 0.69,
+        "transitionWidth": 0.095,
+        "snowTemperatureC": -1,
+        "glacierTemperatureC": -10,
+        "treelineTemperatureC": 9,
+        "erosion": 1,
+        "weatheringContrast": 0.16,
+        "bedrockRegionM": 19000,
+        "bedrockContrast": 1,
+        "graniteBias": 0,
+        "sandstoneBias": 0,
+        "rockReliefM": 12,
+        "beddingThicknessM": 125,
+        "duneHeightM": 0,
+        "duneSpacingM": 205,
+        "duneFieldM": 4600,
+        "duneWindDegrees": 32
+      },
+      "radius": 131072,
+      "series": {
+        "proto": {
+          "render": {
+            "size": 1025,
+            "spacing": 8
+          }
+        },
+        "field": {
+          "render": {
+            "size": 1025,
+            "spacing": 8
+          }
+        },
+        "archive": {
+          "render": {
+            "size": 1025,
+            "spacing": 8
+          }
+        },
+        "productionBed": {
+          "render": {
+            "size": 1025,
+            "spacing": 8
+          }
+        }
+      },
+      "settings": {
+        "kind": "retreat",
+        "floorStrength": 1,
+        "upland": 1,
+        "floorSmoothingM": 46,
+        "minimumTributaryFlowM3s": 0.09
+      },
+      "measures": {
+        "wetTrunkStations": [
+          2760,
+          2760
+        ],
+        "stageIncreases": 0,
+        "trunkLengthM": 24515.076941444342,
+        "tracedLengthM": 22065.741971641724,
+        "shallowestWetDepthM": 0.016063051516198357,
+        "width10to90M": [
+          25.85701769206973,
+          38.36427905332768
+        ],
+        "heightAboveWaterAtDryBankP50M": 1.4174078017302918,
+        "landUnder5": 0.5545009871032083,
+        "landOver35": 0.22665866775472546,
+        "window": {
+          "sharedSamples": 332929,
+          "maxHeightDifferenceM": 0,
+          "maxStageDifferenceM": 0,
+          "sharedWetSamples": 11906,
+          "wetDifferences": 0,
+          "riverComponentsInOverlap": 1,
+          "largestRiverComponentShare": 1
+        },
+        "joinedTributaries": 3,
+        "tributaryLengthM": 4954.029217746873,
+        "authoredWater": {
+          "wetSamples": 8688,
+          "dryOriginalWaterSamples": 0,
+          "maxWetGroundChangeM": 0,
+          "maxWetStageChangeM": 0,
+          "coastAndLakesInNativeCrop": 3143
+        }
+      },
+      "seconds": 66.91983441601042,
+      "uplandProcess": {
+        "model": "irregular",
+        "years": 1600000,
+        "dt": 500,
+        "parentDt": 8000,
+        "k": 1.7e-06,
+        "slopeExponent": 12,
+        "diffusivity": 0.003,
+        "settling": 0.7,
+        "inheritedTextureMaxM": 0,
+        "paleoupliftMPerYr": 0,
+        "massifGrowthFraction": 0,
+        "geology": 0.85,
+        "initialReliefM": 0,
+        "upliftContrastMPerYr": 0,
+        "layeredRock": true,
+        "channelSourceKm2": 0,
+        "regionalTransport": true,
+        "fineRouting": "multiple",
+        "incisionWidthM": 16,
+        "incisionSupportM": 24,
+        "hydraulicSpacingM": 16,
+        "upliftByRelief": false,
+        "stormEpochYears": null,
+        "rockFailureM2PerYr": 0.0025,
+        "incisionThreshold": 0,
+        "forcingSeed": 5501,
+        "spaceRouting": null,
+        "seconds": 832.0483079159749,
+        "peakRSSMiB": 1419.703125,
+        "parentSpacing": 64,
+        "fineSpacing": 16,
+        "parentSize": 769,
+        "fineSize": 513,
+        "externalRunoffMedianM3PerYr": 399077313.496799,
+        "externalRunoffMaxM3PerYr": 404971828.59681267,
+        "parentAuthoredWet": 14027,
+        "fineAuthoredWet": 3143,
+        "parentLakeCells": 14027,
+        "fineLakeCells": 3143,
+        "parentLakeFootprintChanges": 0,
+        "fineLakeFootprintChanges": 0,
+        "parentWetHeightMaxDelta": 0,
+        "fineWetHeightMaxDelta": 0,
+        "maxParentUpliftM": 87.35517024993896,
+        "maxFineUpliftM": 0,
+        "parentSPLCorrections": 0,
+        "fineSPLCorrections": 0,
+        "waterSedimentRemovedM3": null,
+        "creepBedrockRemovalM3": null
+      },
+      "fieldGround": {
+        "size": 4097,
+        "spacing": 4
+      },
+      "inputs": {
+        "source": {
+          "file": "lakes.f32",
+          "sha256": "7df9860cac519794f2a78f30b407ab597a368ec9d7ca3c3c81468883466adaa7"
+        },
+        "sourceMetadata": {
+          "file": "lakes.json",
+          "sha256": "358ef160678078618c433e270cf1790fad2cc7dd05b878e82b2b2f32fce6cf5d"
+        },
+        "planetHandoff": {
+          "file": "lakes.json",
+          "sha256": "83881b78c4e7eeed961b3d348ff2ecf197c95861a640df4f7280b8668dfd7c9c"
+        },
+        "upland": {
+          "file": "coupled-16-500.npz",
+          "sha256": "2881b366bcb3ca7f20c55ee11269b4f4001a547162832845007d6729edf35d54"
+        },
+        "uplandSampleMetadata": {
+          "file": "lakes.json",
+          "sha256": "4ba5bddc0c555577340b40bde9c122eb33f1e55e175fe7826ca2314d7c4d51af"
+        }
+      },
+      "productionBed": {
+        "texelM": 2,
+        "naturalPitchM": 4,
+        "pages": 4044,
+        "wetRenderSamples": 6223,
+        "seamProbeWaterOverDryGround": 6,
+        "deepestLocalCutM": 7.871452847484118,
+        "trunk": {
+          "lengthM": 23850.80267956055,
+          "tested": 11807,
+          "dry": 0,
+          "risesOver4cm": 0,
+          "maxStageLossM": 3.8100107046014955,
+          "maxLossAt": {
+            "arcM": 6657.665934818944,
+            "eastSouthM": [
+              -3947.9362665988992,
+              2017.801087791906
+            ]
+          },
+          "missingStageSamples": 0
+        },
+        "feeders": [
+          {
+            "lengthM": 816.5252127927287,
+            "tested": 375,
+            "dry": 0,
+            "risesOver4cm": 0,
+            "maxStageLossM": 0.03891844811721512,
+            "maxLossAt": {
+              "arcM": 123.89353140482265,
+              "eastSouthM": [
+                2659.0190689087176,
+                -147.28912510660757
+              ]
+            },
+            "missingStageSamples": 0,
+            "dryMouthStations": 0
+          },
+          {
+            "lengthM": 1433.1649318062307,
+            "tested": 683,
+            "dry": 0,
+            "risesOver4cm": 0,
+            "maxStageLossM": 0.01739279627349788,
+            "maxLossAt": {
+              "arcM": 169.93877799165915,
+              "eastSouthM": [
+                6373.732553625494,
+                -2723.8807576105137
+              ]
+            },
+            "missingStageSamples": 0,
+            "dryMouthStations": 0
+          },
+          {
+            "lengthM": 2704.3390731479126,
+            "tested": 1319,
+            "dry": 0,
+            "risesOver4cm": 0,
+            "maxStageLossM": 1.540919500935047,
+            "maxLossAt": {
+              "arcM": 2690.347894458963,
+              "eastSouthM": [
+                -3320.623658845142,
+                2354.702640657284
+              ]
+            },
+            "missingStageSamples": 0,
+            "dryMouthStations": 0
+          }
+        ],
+        "ms": {
+          "dirs": 303.67370800000003,
+          "sample": 241.71166699999992,
+          "stations": 303.203209,
+          "texels": 815.170166,
+          "blur": 232.14570900000012,
+          "wet": 314.45737499999973,
+          "sdf": 287.5728750000003,
+          "flow": 88.55820799999992,
+          "pack": 376.94445799999994,
+          "finish": 2418.052,
+          "total": 2984.7674580000003
+        },
+        "totalWithResamplingMs": 3546.899041
+      }
+    },
+    "geologyBends": {
+      "site": "Spawn lake district",
+      "siteId": "lakes",
+      "biome": {
+        "preset": "earth",
+        "enabled": true,
+        "temperatureOffsetC": 0,
+        "temperatureContrastC": 48,
+        "temperatureNoiseC": 6,
+        "humidityOffset": 0,
+        "humidityContrast": 0.38,
+        "humidityRegionM": 23000,
+        "humidityLocalM": 3100,
+        "elevationDrying": 0.09,
+        "desertHumidity": 0.35,
+        "forestHumidity": 0.64,
+        "marshHumidity": 0.69,
+        "transitionWidth": 0.095,
+        "snowTemperatureC": -1,
+        "glacierTemperatureC": -10,
+        "treelineTemperatureC": 9,
+        "erosion": 1,
+        "weatheringContrast": 0.16,
+        "bedrockRegionM": 19000,
+        "bedrockContrast": 1,
+        "graniteBias": 0,
+        "sandstoneBias": 0,
+        "rockReliefM": 12,
+        "beddingThicknessM": 125,
+        "duneHeightM": 0,
+        "duneSpacingM": 205,
+        "duneFieldM": 4600,
+        "duneWindDegrees": 32
+      },
+      "radius": 131072,
+      "series": {
+        "proto": {
+          "render": {
+            "size": 1025,
+            "spacing": 8
+          }
+        },
+        "field": {
+          "render": {
+            "size": 1025,
+            "spacing": 8
+          }
+        },
+        "archive": {
+          "render": {
+            "size": 1025,
+            "spacing": 8
+          }
+        },
+        "productionBed": {
+          "render": {
+            "size": 1025,
+            "spacing": 8
+          }
+        }
+      },
+      "settings": {
+        "kind": "swept",
+        "floorStrength": 1,
+        "upland": 1,
+        "floorSmoothingM": 46,
+        "minimumTributaryFlowM3s": 0.09
+      },
+      "measures": {
+        "wetTrunkStations": [
+          2760,
+          2760
+        ],
+        "stageIncreases": 0,
+        "trunkLengthM": 28267.18339145159,
+        "tracedLengthM": 22065.741971641724,
+        "bankStageLoweringM": 4.101726679867966,
+        "shallowestWetDepthM": 0.019085621146132326,
+        "width10to90M": [
+          25.931651991418097,
+          41.198754162103455
+        ],
+        "heightAboveWaterAtDryBankP50M": 1.3959063850214761,
+        "landUnder5": 0.5537480707425131,
+        "landOver35": 0.22687194968748697,
+        "window": {
+          "sharedSamples": 332929,
+          "maxHeightDifferenceM": 0,
+          "maxStageDifferenceM": 0,
+          "sharedWetSamples": 14198,
+          "wetDifferences": 0,
+          "riverComponentsInOverlap": 1,
+          "largestRiverComponentShare": 1
+        },
+        "joinedTributaries": 3,
+        "tributaryLengthM": 4794.609349597804,
+        "authoredWater": {
+          "wetSamples": 8688,
+          "dryOriginalWaterSamples": 0,
+          "maxWetGroundChangeM": 0,
+          "maxWetStageChangeM": 0,
+          "coastAndLakesInNativeCrop": 3143
+        }
+      },
+      "seconds": 83.71557708299952,
+      "uplandProcess": {
+        "model": "irregular",
+        "years": 1600000,
+        "dt": 500,
+        "parentDt": 8000,
+        "k": 1.7e-06,
+        "slopeExponent": 12,
+        "diffusivity": 0.003,
+        "settling": 0.7,
+        "inheritedTextureMaxM": 0,
+        "paleoupliftMPerYr": 0,
+        "massifGrowthFraction": 0,
+        "geology": 0.85,
+        "initialReliefM": 0,
+        "upliftContrastMPerYr": 0,
+        "layeredRock": true,
+        "channelSourceKm2": 0,
+        "regionalTransport": true,
+        "fineRouting": "multiple",
+        "incisionWidthM": 16,
+        "incisionSupportM": 24,
+        "hydraulicSpacingM": 16,
+        "upliftByRelief": false,
+        "stormEpochYears": null,
+        "rockFailureM2PerYr": 0.0025,
+        "incisionThreshold": 0,
+        "forcingSeed": 5501,
+        "spaceRouting": null,
+        "seconds": 832.0483079159749,
+        "peakRSSMiB": 1419.703125,
+        "parentSpacing": 64,
+        "fineSpacing": 16,
+        "parentSize": 769,
+        "fineSize": 513,
+        "externalRunoffMedianM3PerYr": 399077313.496799,
+        "externalRunoffMaxM3PerYr": 404971828.59681267,
+        "parentAuthoredWet": 14027,
+        "fineAuthoredWet": 3143,
+        "parentLakeCells": 14027,
+        "fineLakeCells": 3143,
+        "parentLakeFootprintChanges": 0,
+        "fineLakeFootprintChanges": 0,
+        "parentWetHeightMaxDelta": 0,
+        "fineWetHeightMaxDelta": 0,
+        "maxParentUpliftM": 87.35517024993896,
+        "maxFineUpliftM": 0,
+        "parentSPLCorrections": 0,
+        "fineSPLCorrections": 0,
+        "waterSedimentRemovedM3": null,
+        "creepBedrockRemovalM3": null
+      },
+      "fieldGround": {
+        "size": 4097,
+        "spacing": 4
+      },
+      "inputs": {
+        "source": {
+          "file": "lakes.f32",
+          "sha256": "7df9860cac519794f2a78f30b407ab597a368ec9d7ca3c3c81468883466adaa7"
+        },
+        "sourceMetadata": {
+          "file": "lakes.json",
+          "sha256": "358ef160678078618c433e270cf1790fad2cc7dd05b878e82b2b2f32fce6cf5d"
+        },
+        "planetHandoff": {
+          "file": "lakes.json",
+          "sha256": "83881b78c4e7eeed961b3d348ff2ecf197c95861a640df4f7280b8668dfd7c9c"
+        },
+        "upland": {
+          "file": "coupled-16-500.npz",
+          "sha256": "2881b366bcb3ca7f20c55ee11269b4f4001a547162832845007d6729edf35d54"
+        },
+        "uplandSampleMetadata": {
+          "file": "lakes.json",
+          "sha256": "4ba5bddc0c555577340b40bde9c122eb33f1e55e175fe7826ca2314d7c4d51af"
+        }
+      },
+      "productionBed": {
+        "texelM": 2,
+        "naturalPitchM": 4,
+        "pages": 4200,
+        "wetRenderSamples": 7207,
+        "seamProbeWaterOverDryGround": 7,
+        "deepestLocalCutM": 5.6502792738180405,
+        "trunk": {
+          "lengthM": 27570.647947173446,
+          "tested": 13667,
+          "dry": 0,
+          "risesOver4cm": 0,
+          "maxStageLossM": 1.162299386517816,
+          "maxLossAt": {
+            "arcM": 6725.670742586947,
+            "eastSouthM": [
+              -4440.686081980133,
+              1668.737240913264
+            ]
+          },
+          "missingStageSamples": 0
+        },
+        "feeders": [
+          {
+            "lengthM": 845.4666821110329,
+            "tested": 389,
+            "dry": 0,
+            "risesOver4cm": 0,
+            "maxStageLossM": 0.03889825343037501,
+            "maxLossAt": {
+              "arcM": 123.96288767267497,
+              "eastSouthM": [
+                2659.0673976665785,
+                -147.33888179388214
+              ]
+            },
+            "missingStageSamples": 0,
+            "dryMouthStations": 0
+          },
+          {
+            "lengthM": 1331.2486128459764,
+            "tested": 632,
+            "dry": 0,
+            "risesOver4cm": 0,
+            "maxStageLossM": 0.07731058637909882,
+            "maxLossAt": {
+              "arcM": 1305.2640930884522,
+              "eastSouthM": [
+                6594.192387762356,
+                -3630.086117552335
+              ]
+            },
+            "missingStageSamples": 0,
+            "dryMouthStations": 0
+          },
+          {
+            "lengthM": 2617.8940546407953,
+            "tested": 1275,
+            "dry": 0,
+            "risesOver4cm": 0,
+            "maxStageLossM": 0.593948607014795,
+            "maxLossAt": {
+              "arcM": 2333.905863307206,
+              "eastSouthM": [
+                -3504.168283361111,
+                2656.051941235486
+              ]
+            },
+            "missingStageSamples": 0,
+            "dryMouthStations": 0
+          }
+        ],
+        "ms": {
+          "dirs": 438.62458300000003,
+          "sample": 336.87479199999996,
+          "stations": 376.7913330000001,
+          "texels": 1191.018833,
+          "blur": 326.16508399999975,
+          "wet": 415.52133300000014,
+          "sdf": 384.84308299999975,
+          "flow": 182.5245,
+          "pack": 514.8199590000004,
+          "finish": 3391.684125,
+          "total": 4189.7336669999995
+        },
+        "totalWithResamplingMs": 4917.2895
+      }
+    },
+    "displayPitchComparison": {
+      "commonVertices": 263169,
+      "maxHeightDifferenceM": 0.0,
+      "differentStageSamples": 0,
+      "allFieldsEqual": true,
+      "fieldGroundHashesEqual": true,
+      "riverPageHashesEqual": true
+    },
+    "bankFitted16MDisplay": {
+      "site": "Spawn lake district",
+      "siteId": "lakes",
+      "biome": {
+        "preset": "earth",
+        "enabled": true,
+        "temperatureOffsetC": 0,
+        "temperatureContrastC": 48,
+        "temperatureNoiseC": 6,
+        "humidityOffset": 0,
+        "humidityContrast": 0.38,
+        "humidityRegionM": 23000,
+        "humidityLocalM": 3100,
+        "elevationDrying": 0.09,
+        "desertHumidity": 0.35,
+        "forestHumidity": 0.64,
+        "marshHumidity": 0.69,
+        "transitionWidth": 0.095,
+        "snowTemperatureC": -1,
+        "glacierTemperatureC": -10,
+        "treelineTemperatureC": 9,
+        "erosion": 1,
+        "weatheringContrast": 0.16,
+        "bedrockRegionM": 19000,
+        "bedrockContrast": 1,
+        "graniteBias": 0,
+        "sandstoneBias": 0,
+        "rockReliefM": 12,
+        "beddingThicknessM": 125,
+        "duneHeightM": 0,
+        "duneSpacingM": 205,
+        "duneFieldM": 4600,
+        "duneWindDegrees": 32
+      },
+      "radius": 131072,
+      "series": {
+        "proto": {
+          "render": {
+            "size": 513,
+            "spacing": 16
+          }
+        },
+        "field": {
+          "render": {
+            "size": 513,
+            "spacing": 16
+          }
+        },
+        "archive": {
+          "render": {
+            "size": 513,
+            "spacing": 16
+          }
+        },
+        "productionBed": {
+          "render": {
+            "size": 513,
+            "spacing": 16
+          }
+        }
+      },
+      "settings": {
+        "kind": "retreat",
+        "floorStrength": 1,
+        "upland": 1,
+        "floorSmoothingM": 46,
+        "minimumTributaryFlowM3s": 0.09
+      },
+      "measures": {
+        "wetTrunkStations": [
+          2760,
+          2760
+        ],
+        "stageIncreases": 0,
+        "trunkLengthM": 24515.076941444342,
+        "tracedLengthM": 22065.741971641724,
+        "bankStageLoweringM": 3.8816935798146233,
+        "shallowestWetDepthM": 0.010341650561031202,
+        "width10to90M": [
+          25.85701769206973,
+          38.36427905332768
+        ],
+        "heightAboveWaterAtDryBankP50M": 1.4450075150020893,
+        "landUnder5": 0.5559145359995047,
+        "landOver35": 0.22719463876679255,
+        "window": {
+          "sharedSamples": 332929,
+          "maxHeightDifferenceM": 0,
+          "maxStageDifferenceM": 0,
+          "sharedWetSamples": 11906,
+          "wetDifferences": 0,
+          "riverComponentsInOverlap": 1,
+          "largestRiverComponentShare": 1
+        },
+        "joinedTributaries": 3,
+        "tributaryLengthM": 4954.029217746873,
+        "authoredWater": {
+          "wetSamples": 8688,
+          "dryOriginalWaterSamples": 0,
+          "maxWetGroundChangeM": 0,
+          "maxWetStageChangeM": 0,
+          "coastAndLakesInNativeCrop": 3143
+        }
+      },
+      "seconds": 137.55474275001325,
+      "uplandProcess": {
+        "model": "irregular",
+        "years": 1600000,
+        "dt": 500,
+        "parentDt": 8000,
+        "k": 1.7e-06,
+        "slopeExponent": 12,
+        "diffusivity": 0.003,
+        "settling": 0.7,
+        "inheritedTextureMaxM": 0,
+        "paleoupliftMPerYr": 0,
+        "massifGrowthFraction": 0,
+        "geology": 0.85,
+        "initialReliefM": 0,
+        "upliftContrastMPerYr": 0,
+        "layeredRock": true,
+        "channelSourceKm2": 0,
+        "regionalTransport": true,
+        "fineRouting": "multiple",
+        "incisionWidthM": 16,
+        "incisionSupportM": 24,
+        "hydraulicSpacingM": 16,
+        "upliftByRelief": false,
+        "stormEpochYears": null,
+        "rockFailureM2PerYr": 0.0025,
+        "incisionThreshold": 0,
+        "forcingSeed": 5501,
+        "spaceRouting": null,
+        "seconds": 832.0483079159749,
+        "peakRSSMiB": 1419.703125,
+        "parentSpacing": 64,
+        "fineSpacing": 16,
+        "parentSize": 769,
+        "fineSize": 513,
+        "externalRunoffMedianM3PerYr": 399077313.496799,
+        "externalRunoffMaxM3PerYr": 404971828.59681267,
+        "parentAuthoredWet": 14027,
+        "fineAuthoredWet": 3143,
+        "parentLakeCells": 14027,
+        "fineLakeCells": 3143,
+        "parentLakeFootprintChanges": 0,
+        "fineLakeFootprintChanges": 0,
+        "parentWetHeightMaxDelta": 0,
+        "fineWetHeightMaxDelta": 0,
+        "maxParentUpliftM": 87.35517024993896,
+        "maxFineUpliftM": 0,
+        "parentSPLCorrections": 0,
+        "fineSPLCorrections": 0,
+        "waterSedimentRemovedM3": null,
+        "creepBedrockRemovalM3": null
+      },
+      "fieldGround": {
+        "size": 4097,
+        "spacing": 4
+      },
+      "inputs": {
+        "source": {
+          "file": "lakes.f32",
+          "sha256": "7df9860cac519794f2a78f30b407ab597a368ec9d7ca3c3c81468883466adaa7"
+        },
+        "sourceMetadata": {
+          "file": "lakes.json",
+          "sha256": "358ef160678078618c433e270cf1790fad2cc7dd05b878e82b2b2f32fce6cf5d"
+        },
+        "planetHandoff": {
+          "file": "lakes.json",
+          "sha256": "83881b78c4e7eeed961b3d348ff2ecf197c95861a640df4f7280b8668dfd7c9c"
+        },
+        "upland": {
+          "file": "coupled-16-500.npz",
+          "sha256": "2881b366bcb3ca7f20c55ee11269b4f4001a547162832845007d6729edf35d54"
+        },
+        "uplandSampleMetadata": {
+          "file": "lakes.json",
+          "sha256": "4ba5bddc0c555577340b40bde9c122eb33f1e55e175fe7826ca2314d7c4d51af"
+        }
+      },
+      "productionBed": {
+        "texelM": 2,
+        "naturalPitchM": 4,
+        "pages": 4044,
+        "pageSHA256": "18a65448f55be7e613cc023798295cb31bc3357e7c9c479581aabc38a305f155",
+        "wetRenderSamples": 1571,
+        "seamProbeWaterOverDryGround": 0,
+        "deepestLocalCutM": 5.833396645721251,
+        "trunk": {
+          "lengthM": 23850.80267956055,
+          "tested": 11807,
+          "dry": 0,
+          "risesOver4cm": 0,
+          "maxStageLossM": 0.3054014507542888,
+          "maxLossAt": {
+            "arcM": 6097.694331373496,
+            "eastSouthM": [
+              -4411.677556378501,
+              1769.0754989214056
+            ]
+          },
+          "missingStageSamples": 0
+        },
+        "feeders": [
+          {
+            "lengthM": 816.5252127927287,
+            "tested": 375,
+            "dry": 0,
+            "risesOver4cm": 0,
+            "maxStageLossM": 0.03891844811721512,
+            "maxLossAt": {
+              "arcM": 123.89353140482265,
+              "eastSouthM": [
+                2659.0190689087176,
+                -147.28912510660757
+              ]
+            },
+            "missingStageSamples": 0,
+            "dryMouthStations": 0
+          },
+          {
+            "lengthM": 1433.1649318062307,
+            "tested": 683,
+            "dry": 0,
+            "risesOver4cm": 0,
+            "maxStageLossM": 0.01739279627349788,
+            "maxLossAt": {
+              "arcM": 169.93877799165915,
+              "eastSouthM": [
+                6373.732553625494,
+                -2723.8807576105137
+              ]
+            },
+            "missingStageSamples": 0,
+            "dryMouthStations": 0
+          },
+          {
+            "lengthM": 2704.3390731479126,
+            "tested": 1319,
+            "dry": 0,
+            "risesOver4cm": 0,
+            "maxStageLossM": 0.5902208545537633,
+            "maxLossAt": {
+              "arcM": 1085.3598248551893,
+              "eastSouthM": [
+                -4272.001997529766,
+                3429.6699758371797
+              ]
+            },
+            "missingStageSamples": 0,
+            "dryMouthStations": 0
+          }
+        ],
+        "ms": {
+          "dirs": 641.322542,
+          "sample": 585.202625,
+          "stations": 623.487959,
+          "texels": 1742.944958,
+          "blur": 471.9363330000001,
+          "wet": 603.2412919999997,
+          "sdf": 497.90958300000057,
+          "flow": 149.74641699999938,
+          "pack": 546.079667,
+          "finish": 4635.346208999999,
+          "total": 5897.702375
+        },
+        "totalWithResamplingMs": 6184.541666
+      }
+    },
+    "withoutFloorSmoothing": {
+      "site": "Spawn lake district",
+      "siteId": "lakes",
+      "biome": {
+        "preset": "earth",
+        "enabled": true,
+        "temperatureOffsetC": 0,
+        "temperatureContrastC": 48,
+        "temperatureNoiseC": 6,
+        "humidityOffset": 0,
+        "humidityContrast": 0.38,
+        "humidityRegionM": 23000,
+        "humidityLocalM": 3100,
+        "elevationDrying": 0.09,
+        "desertHumidity": 0.35,
+        "forestHumidity": 0.64,
+        "marshHumidity": 0.69,
+        "transitionWidth": 0.095,
+        "snowTemperatureC": -1,
+        "glacierTemperatureC": -10,
+        "treelineTemperatureC": 9,
+        "erosion": 1,
+        "weatheringContrast": 0.16,
+        "bedrockRegionM": 19000,
+        "bedrockContrast": 1,
+        "graniteBias": 0,
+        "sandstoneBias": 0,
+        "rockReliefM": 12,
+        "beddingThicknessM": 125,
+        "duneHeightM": 0,
+        "duneSpacingM": 205,
+        "duneFieldM": 4600,
+        "duneWindDegrees": 32
+      },
+      "radius": 131072,
+      "series": {
+        "proto": {
+          "render": {
+            "size": 1025,
+            "spacing": 8
+          }
+        },
+        "field": {
+          "render": {
+            "size": 1025,
+            "spacing": 8
+          }
+        },
+        "archive": {
+          "render": {
+            "size": 1025,
+            "spacing": 8
+          }
+        }
+      },
+      "settings": {
+        "kind": "retreat",
+        "floorStrength": 1.0,
+        "upland": 1.0,
+        "floorSmoothingM": 0.0,
+        "minimumTributaryFlowM3s": 0.09
+      },
+      "measures": {
+        "wetTrunkStations": [
+          2760,
+          2760
+        ],
+        "stageIncreases": 0,
+        "trunkLengthM": 24515.076941444342,
+        "tracedLengthM": 22065.741971641724,
+        "bankStageLoweringM": 0.0,
+        "shallowestWetDepthM": 0.004455314881056438,
+        "width10to90M": [
+          25.85701769206973,
+          38.36427905332768
+        ],
+        "heightAboveWaterAtDryBankP50M": 1.4090025036328484,
+        "landUnder5": 0.5522124648555504,
+        "landOver35": 0.2266573497329458,
+        "window": {
+          "sharedSamples": 332929,
+          "maxHeightDifferenceM": 0.0,
+          "maxStageDifferenceM": 0.0,
+          "sharedWetSamples": 11906,
+          "wetDifferences": 0,
+          "riverComponentsInOverlap": 1,
+          "largestRiverComponentShare": 1.0
+        },
+        "joinedTributaries": 3,
+        "tributaryLengthM": 4954.029217746873,
+        "authoredWater": {
+          "wetSamples": 8688,
+          "dryOriginalWaterSamples": 0,
+          "maxWetGroundChangeM": 0.0,
+          "maxWetStageChangeM": 0.0,
+          "coastAndLakesInNativeCrop": 3143
+        }
+      },
+      "seconds": 18.82638791698264,
+      "uplandProcess": {
+        "model": "irregular",
+        "years": 1600000,
+        "dt": 500,
+        "parentDt": 8000,
+        "k": 1.7e-06,
+        "slopeExponent": 12.0,
+        "diffusivity": 0.003,
+        "settling": 0.7,
+        "inheritedTextureMaxM": 0.0,
+        "paleoupliftMPerYr": 0.0,
+        "massifGrowthFraction": 0.0,
+        "geology": 0.85,
+        "initialReliefM": 0.0,
+        "upliftContrastMPerYr": 0.0,
+        "layeredRock": true,
+        "channelSourceKm2": 0.0,
+        "regionalTransport": true,
+        "fineRouting": "multiple",
+        "incisionWidthM": 16.0,
+        "incisionSupportM": 24.0,
+        "hydraulicSpacingM": 16,
+        "upliftByRelief": false,
+        "stormEpochYears": null,
+        "rockFailureM2PerYr": 0.0025,
+        "incisionThreshold": 0.0,
+        "forcingSeed": 5501,
+        "spaceRouting": null,
+        "seconds": 832.0483079159749,
+        "peakRSSMiB": 1419.703125,
+        "parentSpacing": 64,
+        "fineSpacing": 16,
+        "parentSize": 769,
+        "fineSize": 513,
+        "externalRunoffMedianM3PerYr": 399077313.496799,
+        "externalRunoffMaxM3PerYr": 404971828.59681267,
+        "parentAuthoredWet": 14027,
+        "fineAuthoredWet": 3143,
+        "parentLakeCells": 14027,
+        "fineLakeCells": 3143,
+        "parentLakeFootprintChanges": 0,
+        "fineLakeFootprintChanges": 0,
+        "parentWetHeightMaxDelta": 0.0,
+        "fineWetHeightMaxDelta": 0.0,
+        "maxParentUpliftM": 87.35517024993896,
+        "maxFineUpliftM": 0.0,
+        "parentSPLCorrections": 0,
+        "fineSPLCorrections": 0,
+        "waterSedimentRemovedM3": null,
+        "creepBedrockRemovalM3": null
+      },
+      "inputs": {
+        "source": {
+          "file": "lakes.f32",
+          "sha256": "7df9860cac519794f2a78f30b407ab597a368ec9d7ca3c3c81468883466adaa7"
+        },
+        "sourceMetadata": {
+          "file": "lakes.json",
+          "sha256": "358ef160678078618c433e270cf1790fad2cc7dd05b878e82b2b2f32fce6cf5d"
+        },
+        "planetHandoff": {
+          "file": "lakes.json",
+          "sha256": "83881b78c4e7eeed961b3d348ff2ecf197c95861a640df4f7280b8668dfd7c9c"
+        },
+        "upland": {
+          "file": "coupled-16-500.npz",
+          "sha256": "2881b366bcb3ca7f20c55ee11269b4f4001a547162832845007d6729edf35d54"
+        },
+        "uplandSampleMetadata": {
+          "file": "lakes.json",
+          "sha256": "4ba5bddc0c555577340b40bde9c122eb33f1e55e175fe7826ca2314d7c4d51af"
+        }
+      }
+    }
+  },
+  "lowland": {
+    "chain": {
+      "biome": {
+        "preset": "earth",
+        "enabled": true,
+        "temperatureOffsetC": 0,
+        "temperatureContrastC": 48,
+        "temperatureNoiseC": 6,
+        "humidityOffset": 0,
+        "humidityContrast": 0.38,
+        "humidityRegionM": 23000,
+        "humidityLocalM": 3100,
+        "elevationDrying": 0.09,
+        "desertHumidity": 0.35,
+        "forestHumidity": 0.64,
+        "marshHumidity": 0.69,
+        "transitionWidth": 0.095,
+        "snowTemperatureC": -1,
+        "glacierTemperatureC": -10,
+        "treelineTemperatureC": 9,
+        "erosion": 1,
+        "weatheringContrast": 0.16,
+        "bedrockRegionM": 19000,
+        "bedrockContrast": 1,
+        "graniteBias": 0,
+        "sandstoneBias": 0,
+        "rockReliefM": 12,
+        "beddingThicknessM": 125,
+        "duneHeightM": 0,
+        "duneSpacingM": 205,
+        "duneFieldM": 4600,
+        "duneWindDegrees": 32
+      },
+      "radius": 131072,
+      "site": "Continental lowland",
+      "siteId": "lowland",
+      "checks": {
+        "forcedRouteLengthM": 18773.557277321823,
+        "routePointsInDepression": 622,
+        "minimumDownstreamBreachM": 215.82467941861154,
+        "nativeSpillM": 247.17085068893513,
+        "waterStageM": 247.17085068893513,
+        "nativeSpillLocationM": [
+          3680,
+          -3728
+        ],
+        "inlandSpillTerminalM": [
+          8192,
+          -2752
+        ],
+        "spillTerminalAtSea": false,
+        "addedLakeKm2": 33.084672,
+        "maximumDepthM": 212.30869858932576,
+        "lakeVolumeKm3": 3.111169713342284,
+        "catchmentKm2": 166.205696,
+        "importedDomainFlowM3s": 3.2080284191644806,
+        "estimatedLakeInflowM3s": 4.254019852488678,
+        "estimatedSpillOutflowM3s": 4.252886120732361,
+        "exportedWaterConnections": 12,
+        "connectedIntermediateLakes": 6
+      },
+      "series": {
+        "proto": {
+          "render": {
+            "size": 1025,
+            "spacing": 16
+          }
+        },
+        "basin": {
+          "render": {
+            "size": 1025,
+            "spacing": 16
+          }
+        },
+        "productionBed": {
+          "render": {
+            "size": 1025,
+            "spacing": 16
+          }
+        }
+      },
+      "groundPose": [
+        -1.4,
+        2200,
+        -500,
+        400,
+        270
+      ],
+      "fieldGround": {
+        "size": 4097,
+        "spacing": 4
+      },
+      "fieldRenderBase": "basin",
+      "overviewWidth": 16384,
+      "productionBed": {
+        "texelM": 2,
+        "naturalPitchM": 4,
+        "pages": 2346,
+        "pageSHA256": "5ec656dffdedf84a8080e24372eacb0b50f3de709de0a450ddf0ff31b57d1b40",
+        "wetRenderSamples": 969,
+        "seamProbeWaterOverDryGround": 0,
+        "deepestLocalCutM": 6.886107645601289,
+        "trunk": {
+          "lengthM": 353.461764653015,
+          "tested": 93,
+          "dry": 0,
+          "risesOver4cm": 0,
+          "maxStageLossM": 0.02177413391933669,
+          "maxLossAt": {
+            "arcM": 53.84203962642831,
+            "eastSouthM": [
+              -3730.677489572914,
+              3729.2961661468507
+            ]
+          },
+          "missingStageSamples": 0
+        },
+        "feeders": [
+          {
+            "lengthM": 1033.1023894439581,
+            "tested": 518,
+            "dry": 0,
+            "risesOver4cm": 0,
+            "maxStageLossM": 0.7956374448264683,
+            "maxLossAt": {
+              "arcM": 1009.1232237315259,
+              "eastSouthM": [
+                -3079.1430784758095,
+                4858.248221741349
+              ]
+            },
+            "missingStageSamples": 0,
+            "dryMouthStations": 0
+          },
+          {
+            "lengthM": 1050.1416053532866,
+            "tested": 527,
+            "dry": 0,
+            "risesOver4cm": 0,
+            "maxStageLossM": 0.1123596775476301,
+            "maxLossAt": {
+              "arcM": 1022.1910683286744,
+              "eastSouthM": [
+                -2208.069194791473,
+                7060.047318666073
+              ]
+            },
+            "missingStageSamples": 0,
+            "dryMouthStations": 0
+          },
+          {
+            "lengthM": 471.73962404981626,
+            "tested": 202,
+            "dry": 0,
+            "risesOver4cm": 0,
+            "maxStageLossM": 1.30874385382117,
+            "maxLossAt": {
+              "arcM": 447.75516888266304,
+              "eastSouthM": [
+                3950.509489815704,
+                6695.927459481849
+              ]
+            },
+            "missingStageSamples": 0,
+            "dryMouthStations": 0
+          },
+          {
+            "lengthM": 1435.2117531235722,
+            "tested": 719,
+            "dry": 0,
+            "risesOver4cm": 0,
+            "maxStageLossM": 2.839913245771868,
+            "maxLossAt": {
+              "arcM": 1411.2249271660753,
+              "eastSouthM": [
+                4778.064978621049,
+                5110.307090406812
+              ]
+            },
+            "missingStageSamples": 0,
+            "dryMouthStations": 0
+          },
+          {
+            "lengthM": 37.670834307409365,
+            "tested": 20,
+            "dry": 0,
+            "risesOver4cm": 0,
+            "maxStageLossM": 3.410605131648481e-13,
+            "maxLossAt": {
+              "arcM": 11.896052939181905,
+              "eastSouthM": [
+                4976.701962538253,
+                3668.1264883251806
+              ]
+            },
+            "missingStageSamples": 0,
+            "dryMouthStations": 0
+          },
+          {
+            "lengthM": 37.670834307409365,
+            "tested": 20,
+            "dry": 0,
+            "risesOver4cm": 0,
+            "maxStageLossM": 2.2737367544323206e-13,
+            "maxLossAt": {
+              "arcM": 9.913377449318254,
+              "eastSouthM": [
+                5072.532347569788,
+                3254.0998351956896
+              ]
+            },
+            "missingStageSamples": 0,
+            "dryMouthStations": 0
+          },
+          {
+            "lengthM": 37.670834307409365,
+            "tested": 20,
+            "dry": 0,
+            "risesOver4cm": 0,
+            "maxStageLossM": 1.1368683772161603e-13,
+            "maxLossAt": {
+              "arcM": 13.878728429045557,
+              "eastSouthM": [
+                5088.875293336918,
+                3186.1484491748997
+              ]
+            },
+            "missingStageSamples": 0,
+            "dryMouthStations": 0
+          },
+          {
+            "lengthM": 53.118701074296595,
+            "tested": 28,
+            "dry": 0,
+            "risesOver4cm": 0,
+            "maxStageLossM": 1.1368683772161603e-13,
+            "maxLossAt": {
+              "arcM": 9.83679649524011,
+              "eastSouthM": [
+                5104.289401981921,
+                3126.1680625255303
+              ]
+            },
+            "missingStageSamples": 0,
+            "dryMouthStations": 0
+          },
+          {
+            "lengthM": 3330.1448377298607,
+            "tested": 1667,
+            "dry": 0,
+            "risesOver4cm": 0,
+            "maxStageLossM": 1.613940736472614,
+            "maxLossAt": {
+              "arcM": 3316.1526325293153,
+              "eastSouthM": [
+                5374.946137149171,
+                -114.05181633588563
+              ]
+            },
+            "missingStageSamples": 0,
+            "dryMouthStations": 0
+          },
+          {
+            "lengthM": 381.2981721822016,
+            "tested": 192,
+            "dry": 0,
+            "risesOver4cm": 0,
+            "maxStageLossM": 1.808302628742382,
+            "maxLossAt": {
+              "arcM": 361.33491709412823,
+              "eastSouthM": [
+                4659.963165122534,
+                -815.9990109600803
+              ]
+            },
+            "missingStageSamples": 0,
+            "dryMouthStations": 0
+          }
+        ],
+        "ms": {
+          "dirs": 355.312625,
+          "sample": 326.07433299999997,
+          "stations": 251.865541,
+          "texels": 994.2715839999998,
+          "blur": 291.7236660000003,
+          "wet": 472.8428339999996,
+          "sdf": 488.57504100000006,
+          "flow": 340.51950000000033,
+          "pack": 414.03558399999974,
+          "finish": 3253.83375,
+          "total": 3989.1157500000004
+        },
+        "totalWithResamplingMs": 4740.275000000001
+      }
+    },
+    "singleInletAndOutlet": {
+      "biome": {
+        "preset": "earth",
+        "enabled": true,
+        "temperatureOffsetC": 0,
+        "temperatureContrastC": 48,
+        "temperatureNoiseC": 6,
+        "humidityOffset": 0,
+        "humidityContrast": 0.38,
+        "humidityRegionM": 23000,
+        "humidityLocalM": 3100,
+        "elevationDrying": 0.09,
+        "desertHumidity": 0.35,
+        "forestHumidity": 0.64,
+        "marshHumidity": 0.69,
+        "transitionWidth": 0.095,
+        "snowTemperatureC": -1,
+        "glacierTemperatureC": -10,
+        "treelineTemperatureC": 9,
+        "erosion": 1,
+        "weatheringContrast": 0.16,
+        "bedrockRegionM": 19000,
+        "bedrockContrast": 1,
+        "graniteBias": 0,
+        "sandstoneBias": 0,
+        "rockReliefM": 12,
+        "beddingThicknessM": 125,
+        "duneHeightM": 0,
+        "duneSpacingM": 205,
+        "duneFieldM": 4600,
+        "duneWindDegrees": 32
+      },
+      "radius": 131072,
+      "site": "Continental lowland",
+      "siteId": "lowland",
+      "checks": {
+        "forcedRouteLengthM": 18773.557277321823,
+        "routePointsInDepression": 622,
+        "minimumDownstreamBreachM": 215.82467941861154,
+        "nativeSpillM": 247.17085068893513,
+        "waterStageM": 247.17085068893513,
+        "nativeSpillLocationM": [
+          3680,
+          -3728
+        ],
+        "inlandSpillTerminalM": [
+          8192,
+          -2752
+        ],
+        "spillTerminalAtSea": false,
+        "addedLakeKm2": 33.084672,
+        "maximumDepthM": 212.30869858932576,
+        "lakeVolumeKm3": 3.111169713342284,
+        "catchmentKm2": 166.205696,
+        "importedDomainFlowM3s": 3.2080284191644806,
+        "estimatedLakeInflowM3s": 4.254019852488678,
+        "estimatedSpillOutflowM3s": 4.252886120732361,
+        "exportedWaterConnections": 2
+      },
+      "series": {
+        "proto": {
+          "render": {
+            "size": 1025,
+            "spacing": 16
+          }
+        },
+        "basin": {
+          "render": {
+            "size": 1025,
+            "spacing": 16
+          }
+        },
+        "productionBed": {
+          "render": {
+            "size": 1025,
+            "spacing": 16
+          }
+        }
+      },
+      "groundPose": [
+        -1.4,
+        2200,
+        -500,
+        400,
+        270
+      ],
+      "fieldGround": {
+        "size": 4097,
+        "spacing": 4
+      },
+      "fieldRenderBase": "basin",
+      "overviewWidth": 16384,
+      "productionBed": {
+        "texelM": 2,
+        "naturalPitchM": 4,
+        "pages": 2667,
+        "wetRenderSamples": 1547,
+        "seamProbeWaterOverDryGround": 2,
+        "deepestLocalCutM": 87.67572122402164,
+        "trunk": {
+          "lengthM": 4948.540969786177,
+          "tested": 2391,
+          "dry": 0,
+          "risesOver4cm": 0,
+          "maxStageLossM": 17.97608235570462,
+          "maxLossAt": {
+            "arcM": 2229.3193227245133,
+            "eastSouthM": [
+              -3072.000026148806,
+              5607.391114559341
+            ]
+          },
+          "missingStageSamples": 0
+        },
+        "feeders": [
+          {
+            "lengthM": 8866.65382595242,
+            "tested": 4400,
+            "dry": 0,
+            "risesOver4cm": 0,
+            "maxStageLossM": 65.82377460825887,
+            "maxLossAt": {
+              "arcM": 2733.5923837619057,
+              "eastSouthM": [
+                4784.000000352295,
+                4675.461457922836
+              ]
+            },
+            "missingStageSamples": 0,
+            "dryMouthStations": 0
+          }
+        ],
+        "ms": {
+          "dirs": 575.7345829999999,
+          "sample": 317.39475000000004,
+          "stations": 412.66770799999995,
+          "texels": 3131.2407090000006,
+          "blur": 522.0840829999997,
+          "wet": 611.9660830000003,
+          "sdf": 536.7757919999995,
+          "flow": 383.0161670000007,
+          "pack": 836.9417909999993,
+          "finish": 6434.692333,
+          "total": 7371.594542000001
+        },
+        "totalWithResamplingMs": 8349.335334000001
+      }
+    },
+    "forcedParentRoute": {
+      "site": "Continental lowland",
+      "siteId": "lowland",
+      "biome": {
+        "preset": "earth",
+        "enabled": true,
+        "temperatureOffsetC": 0,
+        "temperatureContrastC": 48,
+        "temperatureNoiseC": 6,
+        "humidityOffset": 0,
+        "humidityContrast": 0.38,
+        "humidityRegionM": 23000,
+        "humidityLocalM": 3100,
+        "elevationDrying": 0.09,
+        "desertHumidity": 0.35,
+        "forestHumidity": 0.64,
+        "marshHumidity": 0.69,
+        "transitionWidth": 0.095,
+        "snowTemperatureC": -1,
+        "glacierTemperatureC": -10,
+        "treelineTemperatureC": 9,
+        "erosion": 1,
+        "weatheringContrast": 0.16,
+        "bedrockRegionM": 19000,
+        "bedrockContrast": 1,
+        "graniteBias": 0,
+        "sandstoneBias": 0,
+        "rockReliefM": 12,
+        "beddingThicknessM": 125,
+        "duneHeightM": 0,
+        "duneSpacingM": 205,
+        "duneFieldM": 4600,
+        "duneWindDegrees": 32
+      },
+      "radius": 131072,
+      "series": {
+        "proto": {
+          "render": {
+            "size": 1025,
+            "spacing": 8
+          }
+        },
+        "field": {
+          "render": {
+            "size": 1025,
+            "spacing": 8
+          }
+        },
+        "floor": {
+          "render": {
+            "size": 1025,
+            "spacing": 8
+          }
+        },
+        "productionBed": {
+          "render": {
+            "size": 1025,
+            "spacing": 8
+          }
+        }
+      },
+      "settings": {
+        "kind": "fair",
+        "floorStrength": 1,
+        "upland": 1,
+        "floorSmoothingM": 46
+      },
+      "measures": {
+        "wetTrunkStations": [
+          2348,
+          2348
+        ],
+        "stageIncreases": 0,
+        "shallowestWetDepthM": 0.025000000000005684,
+        "width10to90M": [
+          4.347771768644299,
+          26.16405461189425
+        ],
+        "heightAboveWaterAtDryBankP50M": 1.4507906666139405,
+        "landUnder5": 0.25121294161156627,
+        "landOver35": 0.014355571312939413,
+        "window": {
+          "sharedSamples": 332929,
+          "maxHeightDifferenceM": 0,
+          "maxStageDifferenceM": 0,
+          "sharedWetSamples": 7813,
+          "wetDifferences": 0
+        }
+      },
+      "seconds": 10.09382245800225,
+      "productionBed": {
+        "texelM": 2,
+        "pages": 2189,
+        "wetRenderSamples": 3297,
+        "seamProbeWaterOverDryGround": 2,
+        "deepestLocalCutM": 160.47969407463512,
+        "trunk": {
+          "lengthM": 11995.304384675474,
+          "tested": 1521,
+          "dry": 0,
+          "risesOver4cm": 0,
+          "maxStageLossM": 58.761837730326185,
+          "missingStageSamples": 0
+        },
+        "feeders": [],
+        "ms": {
+          "dirs": 134.94533299999998,
+          "sample": 111.41162499999999,
+          "stations": 136.345458,
+          "texels": 813.576542,
+          "blur": 167.20412499999998,
+          "wet": 177.8638329999999,
+          "sdf": 142.65150000000017,
+          "flow": 81.450875,
+          "pack": 160.14699999999993,
+          "finish": 1679.239333,
+          "total": 1937.522875
+        },
+        "totalWithResamplingMs": 2418.8964159999996
+      }
+    },
+    "coarseSills": {
+      "summary": {
+        "N": 206,
+        "cellKm": 0.9208142100724394,
+        "radiusKm": 131.072,
+        "fineSills": {
+          "site": "lowland",
+          "sampledPitchM": 16,
+          "directedEdges": 2642,
+          "highestM": 1682.3055419921875
+        },
+        "landKm2": 142460.0422393125,
+        "endorheicLandFraction": 0.16866180846924517,
+        "depressions": 1260,
+        "drawnLakes": {
+          "count": 336,
+          "overflowing": 295,
+          "terminal": 41,
+          "dryPans": 213,
+          "areaKm2": 3673.47326025
+        },
+        "riverKm": {
+          "perennial": 9406,
+          "dryWash": 4251,
+          "byStrahler": {
+            "1": 9692,
+            "2": 3330,
+            "3": 635
+          }
+        },
+        "riverEnds": {
+          "sea": 295,
+          "lake": 814,
+          "other": 0
+        },
+        "trunkSinks": {
+          "sea": 5183,
+          "terminalLake": 230,
+          "dryPan": 1,
+          "other": 0
+        },
+        "largestBasinsKm2": [
+          "10483 sea",
+          "6645 sea",
+          "6081 sea",
+          "5013 sea",
+          "3167 sea",
+          "3022 sea",
+          "2998 sea",
+          "2948 sea"
+        ],
+        "timingMs": {
+          "grid": 585,
+          "erode": 3740,
+          "floodMs": 140,
+          "balanceMs": 24,
+          "totalMs": 169
+        },
+        "rssMiB": 273,
+        "erosion": {
+          "steps": 20,
+          "K": 1.2e-05,
+          "dtYears": 50000,
+          "gorge": 0.5,
+          "youth": 0.95,
+          "maxCutM": 400,
+          "channelAreaKm2": 10,
+          "pluvial": 0.1,
+          "pluvialCoolC": 3,
+          "smoothSigmaM": 0
+        },
+        "loweredCells": {
+          "fractionOfLand": 0.6663916522234621,
+          "p50": -15.9,
+          "p5": -352.4,
+          "min": -400.1
+        }
+      },
+      "matchingBasin": [
+        {
+          "id": 1006,
+          "level": 247.2,
+          "spill": 247.2,
+          "areaKm2": 33.33,
+          "maxDepthM": 186.6,
+          "terminal": false,
+          "inflowM3s": 3.096,
+          "outflowM3s": 4.097,
+          "exit": 213114
+        }
+      ]
+    },
+    "fineSills": {
+      "summary": {
+        "N": 412,
+        "cellKm": 0.4604071050362197,
+        "radiusKm": 131.072,
+        "fineSills": {
+          "site": "lowland",
+          "sampledPitchM": 16,
+          "directedEdges": 11596,
+          "highestM": 2193.18896484375
+        },
+        "landKm2": 142818.70505195312,
+        "endorheicLandFraction": 0.2057161079003528,
+        "depressions": 3383,
+        "drawnLakes": {
+          "count": 459,
+          "overflowing": 409,
+          "terminal": 50,
+          "dryPans": 135,
+          "areaKm2": 5409.334413992187
+        },
+        "riverKm": {
+          "perennial": 8429,
+          "dryWash": 4046,
+          "byStrahler": {
+            "1": 10635,
+            "2": 1712,
+            "3": 128
+          }
+        },
+        "riverEnds": {
+          "sea": 286,
+          "lake": 1779,
+          "other": 0
+        },
+        "trunkSinks": {
+          "sea": 9054,
+          "terminalLake": 362,
+          "dryPan": 0,
+          "other": 0
+        },
+        "largestBasinsKm2": [
+          "10473 sea",
+          "6156 sea",
+          "5826 sea",
+          "5351 sea",
+          "3008 sea",
+          "2980 sea",
+          "2916 sea",
+          "2846 sea"
+        ],
+        "timingMs": {
+          "grid": 1112,
+          "erode": 25050,
+          "floodMs": 905,
+          "balanceMs": 250,
+          "totalMs": 1197
+        },
+        "rssMiB": 412,
+        "erosion": {
+          "steps": 20,
+          "K": 1.2e-05,
+          "dtYears": 50000,
+          "gorge": 0.5,
+          "youth": 0.95,
+          "maxCutM": 400,
+          "channelAreaKm2": 10,
+          "pluvial": 0.1,
+          "pluvialCoolC": 3,
+          "smoothSigmaM": 0
+        },
+        "loweredCells": {
+          "fractionOfLand": 0.5986396679827337,
+          "p50": -22,
+          "p5": -172.8,
+          "min": -397
+        }
+      },
+      "matchingBasin": [
+        {
+          "id": 2680,
+          "level": 247.2,
+          "spill": 247.2,
+          "areaKm2": 31.36,
+          "maxDepthM": 190,
+          "terminal": false,
+          "inflowM3s": 3.547,
+          "outflowM3s": 4.498,
+          "exit": 853061
+        }
+      ]
+    },
+    "planetCut50": {
+      "summary": {
+        "N": 206,
+        "cellKm": 0.9208142100724394,
+        "radiusKm": 131.072,
+        "landKm2": 143019.67366278125,
+        "endorheicLandFraction": 0.39640647260936945,
+        "depressions": 2021,
+        "drawnLakes": {
+          "count": 858,
+          "overflowing": 690,
+          "terminal": 168,
+          "dryPans": 276,
+          "areaKm2": 18089.07657121875
+        },
+        "riverKm": {
+          "perennial": 3744,
+          "dryWash": 3260,
+          "byStrahler": {
+            "1": 6248,
+            "2": 678,
+            "3": 78
+          }
+        },
+        "riverEnds": {
+          "sea": 259,
+          "lake": 1119,
+          "other": 0
+        },
+        "largestBasinsKm2": [
+          "10480 sea",
+          "5024 sea",
+          "4970 sea",
+          "4077 sea",
+          "3033 sea",
+          "2761 sea",
+          "2504 sea",
+          "2367 sea"
+        ],
+        "timingMs": {
+          "grid": 180,
+          "erode": 2942,
+          "floodMs": 68,
+          "balanceMs": 31,
+          "totalMs": 103
+        },
+        "rssMiB": 217,
+        "erosion": {
+          "steps": 20,
+          "K": 1.2e-05,
+          "dtYears": 50000,
+          "gorge": 0.25,
+          "youth": 0.95,
+          "maxCutM": 50,
+          "channelAreaKm2": 10,
+          "pluvial": 0.1,
+          "pluvialCoolC": 3,
+          "smoothSigmaM": 0
+        },
+        "loweredCells": {
+          "fractionOfLand": 0.5590647926114105,
+          "p50": -12.6,
+          "p5": -49.4,
+          "min": -141.9
+        }
+      },
+      "matchingBasin": []
+    },
+    "smoothedWithLocalPreservation": [
+      {
+        "N": 206,
+        "cellKm": 0.9208142100724394,
+        "radiusKm": 131.072,
+        "fineSills": {
+          "site": "lowland",
+          "sampledPitchM": 16,
+          "directedEdges": 2642,
+          "highestM": 1682.3055419921875,
+          "transitionCells": 564
+        },
+        "landKm2": 142248.71989296874,
+        "endorheicLandFraction": 0.049121019514762485,
+        "depressions": 193,
+        "drawnLakes": {
+          "count": 41,
+          "overflowing": 33,
+          "terminal": 8,
+          "dryPans": 24,
+          "areaKm2": 1505.670997875
+        },
+        "riverKm": {
+          "perennial": 9401,
+          "dryWash": 4704,
+          "byStrahler": {
+            "1": 8443,
+            "2": 4186,
+            "3": 1360,
+            "4": 115
+          }
+        },
+        "riverEnds": {
+          "sea": 303,
+          "lake": 331,
+          "other": 0
+        },
+        "largestBasinsKm2": [
+          "10131 sea",
+          "8379 sea",
+          "7974 sea",
+          "6036 sea",
+          "3495 sea",
+          "3489 sea",
+          "2880 sea",
+          "2660 sea"
+        ],
+        "timingMs": {
+          "grid": 1036,
+          "erode": 5939,
+          "floodMs": 211,
+          "balanceMs": 28,
+          "totalMs": 245
+        },
+        "rssMiB": 295,
+        "erosion": {
+          "steps": 20,
+          "K": 1.2e-05,
+          "dtYears": 50000,
+          "gorge": 0.5,
+          "youth": 0.95,
+          "maxCutM": 400,
+          "channelAreaKm2": 10,
+          "pluvial": 0.1,
+          "pluvialCoolC": 3,
+          "smoothSigmaM": 1600
+        },
+        "loweredCells": {
+          "fractionOfLand": 0.7582148199150027,
+          "p50": -4.1,
+          "p5": -376.8,
+          "min": -399.6
+        }
+      },
+      {
+        "N": 412,
+        "cellKm": 0.4604071050362197,
+        "radiusKm": 131.072,
+        "fineSills": {
+          "site": "lowland",
+          "sampledPitchM": 16,
+          "directedEdges": 11596,
+          "highestM": 2193.18896484375,
+          "transitionCells": 2452
+        },
+        "landKm2": 142519.9854175,
+        "endorheicLandFraction": 0.06952114835299403,
+        "depressions": 495,
+        "drawnLakes": {
+          "count": 84,
+          "overflowing": 71,
+          "terminal": 13,
+          "dryPans": 7,
+          "areaKm2": 4287.760500757812
+        },
+        "riverKm": {
+          "perennial": 8290,
+          "dryWash": 4302,
+          "byStrahler": {
+            "1": 8759,
+            "2": 3323,
+            "3": 510
+          }
+        },
+        "riverEnds": {
+          "sea": 290,
+          "lake": 679,
+          "other": 0
+        },
+        "largestBasinsKm2": [
+          "10171 sea",
+          "7957 sea",
+          "7797 sea",
+          "3901 sea",
+          "3514 sea",
+          "3487 sea",
+          "3147 sea",
+          "2736 sea"
+        ],
+        "timingMs": {
+          "grid": 2007,
+          "erode": 23664,
+          "floodMs": 867,
+          "balanceMs": 131,
+          "totalMs": 1025
+        },
+        "rssMiB": 480,
+        "erosion": {
+          "steps": 20,
+          "K": 1.2e-05,
+          "dtYears": 50000,
+          "gorge": 0.5,
+          "youth": 0.95,
+          "maxCutM": 400,
+          "channelAreaKm2": 10,
+          "pluvial": 0.1,
+          "pluvialCoolC": 3,
+          "smoothSigmaM": 1600
+        },
+        "loweredCells": {
+          "fractionOfLand": 0.6543051433562382,
+          "p50": -3.3,
+          "p5": -130.7,
+          "min": -398.2
+        }
+      }
+    ]
+  },
+  "coast": {
+    "runs": {
+      "first": {
+        "biome": {
+          "preset": "earth",
+          "enabled": true,
+          "temperatureOffsetC": 0,
+          "temperatureContrastC": 48,
+          "temperatureNoiseC": 6,
+          "humidityOffset": 0,
+          "humidityContrast": 0.38,
+          "humidityRegionM": 23000,
+          "humidityLocalM": 3100,
+          "elevationDrying": 0.09,
+          "desertHumidity": 0.35,
+          "forestHumidity": 0.64,
+          "marshHumidity": 0.69,
+          "transitionWidth": 0.095,
+          "snowTemperatureC": -1,
+          "glacierTemperatureC": -10,
+          "treelineTemperatureC": 9,
+          "erosion": 1,
+          "weatheringContrast": 0.16,
+          "bedrockRegionM": 19000,
+          "bedrockContrast": 1,
+          "graniteBias": 0,
+          "sandstoneBias": 0,
+          "rockReliefM": 12,
+          "beddingThicknessM": 125,
+          "duneHeightM": 0,
+          "duneSpacingM": 205,
+          "duneFieldM": 4600,
+          "duneWindDegrees": 32
+        },
+        "radius": 131072,
+        "site": "Steep coast",
+        "siteId": "coast",
+        "checks": {
+          "processGridM": 128,
+          "iceStepYears": 8.0,
+          "years": 14000,
+          "maxIceThicknessM": 1057.5272911670836,
+          "peakSlidingMPerYear": 106.41143107915187,
+          "dryCorrectionsPctSnowfall": 149.4419880403399,
+          "marineDischargePctSnowfall": 239.15087216970318,
+          "remainingIceKm3": 0.0052770644285996555,
+          "newSeaKm2": 1.540864,
+          "maxCutM": 487.51327048859116,
+          "cutKm3": 14.71041502086606
+        },
+        "series": {
+          "proto": {
+            "render": {
+              "size": 513,
+              "spacing": 16
+            }
+          },
+          "glacial": {
+            "render": {
+              "size": 513,
+              "spacing": 16
+            }
+          }
+        },
+        "seconds": 4.1216069589718245
+      },
+      "conservative": {
+        "biome": {
+          "preset": "earth",
+          "enabled": true,
+          "temperatureOffsetC": 0,
+          "temperatureContrastC": 48,
+          "temperatureNoiseC": 6,
+          "humidityOffset": 0,
+          "humidityContrast": 0.38,
+          "humidityRegionM": 23000,
+          "humidityLocalM": 3100,
+          "elevationDrying": 0.09,
+          "desertHumidity": 0.35,
+          "forestHumidity": 0.64,
+          "marshHumidity": 0.69,
+          "transitionWidth": 0.095,
+          "snowTemperatureC": -1,
+          "glacierTemperatureC": -10,
+          "treelineTemperatureC": 9,
+          "erosion": 1,
+          "weatheringContrast": 0.16,
+          "bedrockRegionM": 19000,
+          "bedrockContrast": 1,
+          "graniteBias": 0,
+          "sandstoneBias": 0,
+          "rockReliefM": 12,
+          "beddingThicknessM": 125,
+          "duneHeightM": 0,
+          "duneSpacingM": 205,
+          "duneFieldM": 4600,
+          "duneWindDegrees": 32
+        },
+        "radius": 131072,
+        "site": "Steep coast",
+        "siteId": "coast",
+        "checks": {
+          "processGridM": 128,
+          "iceStepYears": 8.0,
+          "years": 14000,
+          "maxIceThicknessM": 957.8276812395582,
+          "peakSlidingMPerYear": 106.40970121602649,
+          "limitedFaceFluxPct": 50.34396224593267,
+          "iceBudgetResidualPctSnowfall": -6.98803792954789e-14,
+          "marineDischargePctSnowfall": 94.0275242931177,
+          "remainingIceKm3": 0.005363665810093744,
+          "newSeaKm2": 3.350784,
+          "maxCutM": 470.843700643343,
+          "cutKm3": 14.11142370660622
+        },
+        "series": {
+          "proto": {
+            "render": {
+              "size": 513,
+              "spacing": 16
+            }
+          },
+          "glacial": {
+            "render": {
+              "size": 513,
+              "spacing": 16
+            }
+          }
+        },
+        "seconds": 6.018701458000578
+      },
+      "conservative-half": {
+        "biome": {
+          "preset": "earth",
+          "enabled": true,
+          "temperatureOffsetC": 0,
+          "temperatureContrastC": 48,
+          "temperatureNoiseC": 6,
+          "humidityOffset": 0,
+          "humidityContrast": 0.38,
+          "humidityRegionM": 23000,
+          "humidityLocalM": 3100,
+          "elevationDrying": 0.09,
+          "desertHumidity": 0.35,
+          "forestHumidity": 0.64,
+          "marshHumidity": 0.69,
+          "transitionWidth": 0.095,
+          "snowTemperatureC": -1,
+          "glacierTemperatureC": -10,
+          "treelineTemperatureC": 9,
+          "erosion": 1,
+          "weatheringContrast": 0.16,
+          "bedrockRegionM": 19000,
+          "bedrockContrast": 1,
+          "graniteBias": 0,
+          "sandstoneBias": 0,
+          "rockReliefM": 12,
+          "beddingThicknessM": 125,
+          "duneHeightM": 0,
+          "duneSpacingM": 205,
+          "duneFieldM": 4600,
+          "duneWindDegrees": 32
+        },
+        "radius": 131072,
+        "site": "Steep coast",
+        "siteId": "coast",
+        "checks": {
+          "processGridM": 128,
+          "iceStepYears": 4.0,
+          "years": 14000,
+          "maxIceThicknessM": 873.7114612436047,
+          "peakSlidingMPerYear": 106.40687953664929,
+          "limitedFaceFluxPct": 25.9987553012338,
+          "iceBudgetResidualPctSnowfall": -1.5889468610920263e-13,
+          "marineDischargePctSnowfall": 93.79716707720905,
+          "remainingIceKm3": 0.005442222667639216,
+          "newSeaKm2": 2.513664,
+          "maxCutM": 424.8394379951966,
+          "cutKm3": 10.713675414611108
+        },
+        "series": {
+          "proto": {
+            "render": {
+              "size": 513,
+              "spacing": 16
+            }
+          },
+          "glacial": {
+            "render": {
+              "size": 513,
+              "spacing": 16
+            }
+          }
+        },
+        "seconds": 11.01968470797874
+      },
+      "conservative-quarter": {
+        "biome": {
+          "preset": "earth",
+          "enabled": true,
+          "temperatureOffsetC": 0,
+          "temperatureContrastC": 48,
+          "temperatureNoiseC": 6,
+          "humidityOffset": 0,
+          "humidityContrast": 0.38,
+          "humidityRegionM": 23000,
+          "humidityLocalM": 3100,
+          "elevationDrying": 0.09,
+          "desertHumidity": 0.35,
+          "forestHumidity": 0.64,
+          "marshHumidity": 0.69,
+          "transitionWidth": 0.095,
+          "snowTemperatureC": -1,
+          "glacierTemperatureC": -10,
+          "treelineTemperatureC": 9,
+          "erosion": 1,
+          "weatheringContrast": 0.16,
+          "bedrockRegionM": 19000,
+          "bedrockContrast": 1,
+          "graniteBias": 0,
+          "sandstoneBias": 0,
+          "rockReliefM": 12,
+          "beddingThicknessM": 125,
+          "duneHeightM": 0,
+          "duneSpacingM": 205,
+          "duneFieldM": 4600,
+          "duneWindDegrees": 32
+        },
+        "radius": 131072,
+        "site": "Steep coast",
+        "siteId": "coast",
+        "checks": {
+          "processGridM": 128,
+          "iceStepYears": 2.0,
+          "years": 14000,
+          "maxIceThicknessM": 749.9321405294386,
+          "peakSlidingMPerYear": 104.61509806832377,
+          "limitedFaceFluxPct": 10.550820085794143,
+          "iceBudgetResidualPctSnowfall": 2.012727412369005e-13,
+          "marineDischargePctSnowfall": 93.33002193092304,
+          "remainingIceKm3": 0.005473949567944805,
+          "newSeaKm2": 1.796096,
+          "maxCutM": 443.97219590465306,
+          "cutKm3": 9.093831175538707
+        },
+        "series": {
+          "proto": {
+            "render": {
+              "size": 513,
+              "spacing": 16
+            }
+          },
+          "glacial": {
+            "render": {
+              "size": 513,
+              "spacing": 16
+            }
+          }
+        },
+        "seconds": 21.165380708000157
+      },
+      "climate": {
+        "biome": {
+          "preset": "earth",
+          "enabled": true,
+          "temperatureOffsetC": 0,
+          "temperatureContrastC": 48,
+          "temperatureNoiseC": 6,
+          "humidityOffset": 0,
+          "humidityContrast": 0.38,
+          "humidityRegionM": 23000,
+          "humidityLocalM": 3100,
+          "elevationDrying": 0.09,
+          "desertHumidity": 0.35,
+          "forestHumidity": 0.64,
+          "marshHumidity": 0.69,
+          "transitionWidth": 0.095,
+          "snowTemperatureC": -1,
+          "glacierTemperatureC": -10,
+          "treelineTemperatureC": 9,
+          "erosion": 1,
+          "weatheringContrast": 0.16,
+          "bedrockRegionM": 19000,
+          "bedrockContrast": 1,
+          "graniteBias": 0,
+          "sandstoneBias": 0,
+          "rockReliefM": 12,
+          "beddingThicknessM": 125,
+          "duneHeightM": 0,
+          "duneSpacingM": 205,
+          "duneFieldM": 4600,
+          "duneWindDegrees": 32
+        },
+        "radius": 131072,
+        "site": "Steep coast",
+        "siteId": "coast",
+        "checks": {
+          "processGridM": 128,
+          "iceStepYears": 1.0,
+          "years": 14000,
+          "maxIceThicknessM": 699.3594944032873,
+          "peakSlidingMPerYear": 103.61304457527048,
+          "limitedFaceFluxPct": 2.877953044400672,
+          "iceBudgetResidualPctSnowfall": 1.6099357964362303e-13,
+          "marineDischargePctSnowfall": 77.88966983126832,
+          "remainingIceKm3": 0.11471768018945364,
+          "newSeaKm2": 1.4272,
+          "maxCutM": 546.119772693062,
+          "cutKm3": 9.413350898776391
+        },
+        "series": {
+          "proto": {
+            "render": {
+              "size": 513,
+              "spacing": 16
+            }
+          },
+          "glacial": {
+            "render": {
+              "size": 513,
+              "spacing": 16
+            }
+          }
+        },
+        "seconds": 42.12016816600226
+      },
+      "antecedent": {
+        "biome": {
+          "preset": "earth",
+          "enabled": true,
+          "temperatureOffsetC": 0,
+          "temperatureContrastC": 48,
+          "temperatureNoiseC": 6,
+          "humidityOffset": 0,
+          "humidityContrast": 0.38,
+          "humidityRegionM": 23000,
+          "humidityLocalM": 3100,
+          "elevationDrying": 0.09,
+          "desertHumidity": 0.35,
+          "forestHumidity": 0.64,
+          "marshHumidity": 0.69,
+          "transitionWidth": 0.095,
+          "snowTemperatureC": -1,
+          "glacierTemperatureC": -10,
+          "treelineTemperatureC": 9,
+          "erosion": 1,
+          "weatheringContrast": 0.16,
+          "bedrockRegionM": 19000,
+          "bedrockContrast": 1,
+          "graniteBias": 0,
+          "sandstoneBias": 0,
+          "rockReliefM": 12,
+          "beddingThicknessM": 125,
+          "duneHeightM": 0,
+          "duneSpacingM": 205,
+          "duneFieldM": 4600,
+          "duneWindDegrees": 32
+        },
+        "radius": 131072,
+        "site": "Steep coast",
+        "siteId": "coast",
+        "checks": {
+          "processGridM": 128,
+          "iceStepYears": 1.0,
+          "years": 14000,
+          "maxIceThicknessM": 899.3310176806451,
+          "peakSlidingMPerYear": 104.65625932478567,
+          "limitedFaceFluxPct": 2.3047274694753317,
+          "iceBudgetResidualPctSnowfall": 3.619827184997289e-13,
+          "marineDischargePctSnowfall": 74.2431533427157,
+          "remainingIceKm3": 0.04037120200186007,
+          "newSeaKm2": 3.384832,
+          "maxCutM": 524.4508490804739,
+          "cutKm3": 9.772357896380868
+        },
+        "series": {
+          "proto": {
+            "render": {
+              "size": 513,
+              "spacing": 16
+            }
+          },
+          "glacial": {
+            "render": {
+              "size": 513,
+              "spacing": 16
+            }
+          },
+          "antecedent": {
+            "render": {
+              "size": 513,
+              "spacing": 16
+            }
+          }
+        },
+        "seconds": 41.76785716699669
+      },
+      "tempered": {
+        "biome": {
+          "preset": "earth",
+          "enabled": true,
+          "temperatureOffsetC": 0,
+          "temperatureContrastC": 48,
+          "temperatureNoiseC": 6,
+          "humidityOffset": 0,
+          "humidityContrast": 0.38,
+          "humidityRegionM": 23000,
+          "humidityLocalM": 3100,
+          "elevationDrying": 0.09,
+          "desertHumidity": 0.35,
+          "forestHumidity": 0.64,
+          "marshHumidity": 0.69,
+          "transitionWidth": 0.095,
+          "snowTemperatureC": -1,
+          "glacierTemperatureC": -10,
+          "treelineTemperatureC": 9,
+          "erosion": 1,
+          "weatheringContrast": 0.16,
+          "bedrockRegionM": 19000,
+          "bedrockContrast": 1,
+          "graniteBias": 0,
+          "sandstoneBias": 0,
+          "rockReliefM": 12,
+          "beddingThicknessM": 125,
+          "duneHeightM": 0,
+          "duneSpacingM": 205,
+          "duneFieldM": 4600,
+          "duneWindDegrees": 32
+        },
+        "radius": 131072,
+        "site": "Steep coast",
+        "siteId": "coast",
+        "checks": {
+          "processGridM": 128,
+          "iceStepYears": 1.0,
+          "years": 14000,
+          "maxIceThicknessM": 882.2740717910247,
+          "peakSlidingMPerYear": 104.32157846138742,
+          "limitedFaceFluxPct": 2.5377077689405447,
+          "iceBudgetResidualPctSnowfall": -6.784446200977895e-13,
+          "marineDischargePctSnowfall": 74.58503379439021,
+          "remainingIceKm3": 0.0433755322945786,
+          "newSeaKm2": 1.368064,
+          "maxCutM": 220.80027557090398,
+          "cutKm3": 3.95249873697746
+        },
+        "series": {
+          "proto": {
+            "render": {
+              "size": 513,
+              "spacing": 16
+            }
+          },
+          "glacial": {
+            "render": {
+              "size": 513,
+              "spacing": 16
+            }
+          },
+          "antecedent": {
+            "render": {
+              "size": 513,
+              "spacing": 16
+            }
+          }
+        },
+        "seconds": 42.73431491601514
+      },
+      "tempered-half": {
+        "biome": {
+          "preset": "earth",
+          "enabled": true,
+          "temperatureOffsetC": 0,
+          "temperatureContrastC": 48,
+          "temperatureNoiseC": 6,
+          "humidityOffset": 0,
+          "humidityContrast": 0.38,
+          "humidityRegionM": 23000,
+          "humidityLocalM": 3100,
+          "elevationDrying": 0.09,
+          "desertHumidity": 0.35,
+          "forestHumidity": 0.64,
+          "marshHumidity": 0.69,
+          "transitionWidth": 0.095,
+          "snowTemperatureC": -1,
+          "glacierTemperatureC": -10,
+          "treelineTemperatureC": 9,
+          "erosion": 1,
+          "weatheringContrast": 0.16,
+          "bedrockRegionM": 19000,
+          "bedrockContrast": 1,
+          "graniteBias": 0,
+          "sandstoneBias": 0,
+          "rockReliefM": 12,
+          "beddingThicknessM": 125,
+          "duneHeightM": 0,
+          "duneSpacingM": 205,
+          "duneFieldM": 4600,
+          "duneWindDegrees": 32
+        },
+        "radius": 131072,
+        "site": "Steep coast",
+        "siteId": "coast",
+        "checks": {
+          "processGridM": 128,
+          "iceStepYears": 0.5,
+          "years": 14000,
+          "maxIceThicknessM": 860.20887449943,
+          "peakSlidingMPerYear": 104.20338350970228,
+          "limitedFaceFluxPct": 0.7356653994066154,
+          "iceBudgetResidualPctSnowfall": -1.8106141437952718e-12,
+          "marineDischargePctSnowfall": 73.69408586479973,
+          "remainingIceKm3": 0.04344402397126503,
+          "newSeaKm2": 1.436928,
+          "maxCutM": 220.89268267127773,
+          "cutKm3": 3.665560247207148
+        },
+        "series": {
+          "proto": {
+            "render": {
+              "size": 513,
+              "spacing": 16
+            }
+          },
+          "glacial": {
+            "render": {
+              "size": 513,
+              "spacing": 16
+            }
+          },
+          "antecedent": {
+            "render": {
+              "size": 513,
+              "spacing": 16
+            }
+          }
+        },
+        "seconds": 85.08746487501776
+      },
+      "tempered-quarter": {
+        "biome": {
+          "preset": "earth",
+          "enabled": true,
+          "temperatureOffsetC": 0,
+          "temperatureContrastC": 48,
+          "temperatureNoiseC": 6,
+          "humidityOffset": 0,
+          "humidityContrast": 0.38,
+          "humidityRegionM": 23000,
+          "humidityLocalM": 3100,
+          "elevationDrying": 0.09,
+          "desertHumidity": 0.35,
+          "forestHumidity": 0.64,
+          "marshHumidity": 0.69,
+          "transitionWidth": 0.095,
+          "snowTemperatureC": -1,
+          "glacierTemperatureC": -10,
+          "treelineTemperatureC": 9,
+          "erosion": 1,
+          "weatheringContrast": 0.16,
+          "bedrockRegionM": 19000,
+          "bedrockContrast": 1,
+          "graniteBias": 0,
+          "sandstoneBias": 0,
+          "rockReliefM": 12,
+          "beddingThicknessM": 125,
+          "duneHeightM": 0,
+          "duneSpacingM": 205,
+          "duneFieldM": 4600,
+          "duneWindDegrees": 32
+        },
+        "radius": 131072,
+        "site": "Steep coast",
+        "siteId": "coast",
+        "checks": {
+          "processGridM": 128,
+          "iceStepYears": 0.25,
+          "years": 14000,
+          "marineGroundingPressure": false,
+          "maxIceThicknessM": 838.727250141725,
+          "peakSlidingMPerYear": 104.23007942065543,
+          "limitedFaceFluxPct": 0.16882306471239783,
+          "iceBudgetResidualPctSnowfall": 1.7493246792224553e-12,
+          "marineDischargePctSnowfall": 73.47504078102075,
+          "remainingIceKm3": 0.04344321849383327,
+          "newSeaKm2": 1.481472,
+          "maxCutM": 218.31577593042095,
+          "cutKm3": 3.471513762639715
+        },
+        "series": {
+          "proto": {
+            "render": {
+              "size": 513,
+              "spacing": 16
+            }
+          },
+          "glacial": {
+            "render": {
+              "size": 513,
+              "spacing": 16
+            }
+          },
+          "antecedent": {
+            "render": {
+              "size": 513,
+              "spacing": 16
+            }
+          }
+        },
+        "seconds": 223.26044095802354
+      },
+      "tempered-eighth": {
+        "biome": {
+          "preset": "earth",
+          "enabled": true,
+          "temperatureOffsetC": 0,
+          "temperatureContrastC": 48,
+          "temperatureNoiseC": 6,
+          "humidityOffset": 0,
+          "humidityContrast": 0.38,
+          "humidityRegionM": 23000,
+          "humidityLocalM": 3100,
+          "elevationDrying": 0.09,
+          "desertHumidity": 0.35,
+          "forestHumidity": 0.64,
+          "marshHumidity": 0.69,
+          "transitionWidth": 0.095,
+          "snowTemperatureC": -1,
+          "glacierTemperatureC": -10,
+          "treelineTemperatureC": 9,
+          "erosion": 1,
+          "weatheringContrast": 0.16,
+          "bedrockRegionM": 19000,
+          "bedrockContrast": 1,
+          "graniteBias": 0,
+          "sandstoneBias": 0,
+          "rockReliefM": 12,
+          "beddingThicknessM": 125,
+          "duneHeightM": 0,
+          "duneSpacingM": 205,
+          "duneFieldM": 4600,
+          "duneWindDegrees": 32
+        },
+        "radius": 131072,
+        "site": "Steep coast",
+        "siteId": "coast",
+        "checks": {
+          "processGridM": 128,
+          "iceStepYears": 0.125,
+          "years": 14000,
+          "marineGroundingPressure": false,
+          "maxIceThicknessM": 834.0953596950347,
+          "peakSlidingMPerYear": 104.23415261937642,
+          "limitedFaceFluxPct": 0.06856343046449664,
+          "iceBudgetResidualPctSnowfall": 1.3649729352125493e-13,
+          "marineDischargePctSnowfall": 73.4122032550812,
+          "remainingIceKm3": 0.04345506875597799,
+          "newSeaKm2": 1.48224,
+          "maxCutM": 212.71500734884717,
+          "cutKm3": 3.3453471750682815
+        },
+        "series": {
+          "proto": {
+            "render": {
+              "size": 513,
+              "spacing": 16
+            }
+          },
+          "glacial": {
+            "render": {
+              "size": 513,
+              "spacing": 16
+            }
+          },
+          "antecedent": {
+            "render": {
+              "size": 513,
+              "spacing": 16
+            }
+          }
+        },
+        "seconds": 467.51960125000915
+      },
+      "tempered-fine": {
+        "biome": {
+          "preset": "earth",
+          "enabled": true,
+          "temperatureOffsetC": 0,
+          "temperatureContrastC": 48,
+          "temperatureNoiseC": 6,
+          "humidityOffset": 0,
+          "humidityContrast": 0.38,
+          "humidityRegionM": 23000,
+          "humidityLocalM": 3100,
+          "elevationDrying": 0.09,
+          "desertHumidity": 0.35,
+          "forestHumidity": 0.64,
+          "marshHumidity": 0.69,
+          "transitionWidth": 0.095,
+          "snowTemperatureC": -1,
+          "glacierTemperatureC": -10,
+          "treelineTemperatureC": 9,
+          "erosion": 1,
+          "weatheringContrast": 0.16,
+          "bedrockRegionM": 19000,
+          "bedrockContrast": 1,
+          "graniteBias": 0,
+          "sandstoneBias": 0,
+          "rockReliefM": 12,
+          "beddingThicknessM": 125,
+          "duneHeightM": 0,
+          "duneSpacingM": 205,
+          "duneFieldM": 4600,
+          "duneWindDegrees": 32
+        },
+        "radius": 131072,
+        "site": "Steep coast",
+        "siteId": "coast",
+        "checks": {
+          "processGridM": 64,
+          "iceStepYears": 0.5,
+          "years": 14000,
+          "maxIceThicknessM": 867.9169611460284,
+          "peakSlidingMPerYear": 104.40823476936978,
+          "limitedFaceFluxPct": 4.156949759468631,
+          "iceBudgetResidualPctSnowfall": -1.4305703273312732e-13,
+          "marineDischargePctSnowfall": 74.46897319114558,
+          "remainingIceKm3": 0.045761109898411076,
+          "newSeaKm2": 1.427712,
+          "maxCutM": 208.52384611665275,
+          "cutKm3": 3.5338443108839472
+        },
+        "series": {
+          "proto": {
+            "render": {
+              "size": 513,
+              "spacing": 16
+            }
+          },
+          "glacial": {
+            "render": {
+              "size": 513,
+              "spacing": 16
+            }
+          },
+          "antecedent": {
+            "render": {
+              "size": 513,
+              "spacing": 16
+            }
+          }
+        },
+        "seconds": 358.05778324999847
+      },
+      "pressure": {
+        "biome": {
+          "preset": "earth",
+          "enabled": true,
+          "temperatureOffsetC": 0,
+          "temperatureContrastC": 48,
+          "temperatureNoiseC": 6,
+          "humidityOffset": 0,
+          "humidityContrast": 0.38,
+          "humidityRegionM": 23000,
+          "humidityLocalM": 3100,
+          "elevationDrying": 0.09,
+          "desertHumidity": 0.35,
+          "forestHumidity": 0.64,
+          "marshHumidity": 0.69,
+          "transitionWidth": 0.095,
+          "snowTemperatureC": -1,
+          "glacierTemperatureC": -10,
+          "treelineTemperatureC": 9,
+          "erosion": 1,
+          "weatheringContrast": 0.16,
+          "bedrockRegionM": 19000,
+          "bedrockContrast": 1,
+          "graniteBias": 0,
+          "sandstoneBias": 0,
+          "rockReliefM": 12,
+          "beddingThicknessM": 125,
+          "duneHeightM": 0,
+          "duneSpacingM": 205,
+          "duneFieldM": 4600,
+          "duneWindDegrees": 32
+        },
+        "radius": 131072,
+        "site": "Steep coast",
+        "siteId": "coast",
+        "checks": {
+          "processGridM": 128,
+          "iceStepYears": 1.0,
+          "years": 14000,
+          "marineGroundingPressure": true,
+          "maxIceThicknessM": 879.4186709875668,
+          "peakSlidingMPerYear": 104.33270607587879,
+          "limitedFaceFluxPct": 2.5566261073536767,
+          "iceBudgetResidualPctSnowfall": -4.7405796616463416e-14,
+          "marineDischargePctSnowfall": 74.57409905135066,
+          "remainingIceKm3": 0.04334720608544342,
+          "newSeaKm2": 1.34528,
+          "maxCutM": 220.80566566313212,
+          "cutKm3": 3.9412411133863623
+        },
+        "series": {
+          "proto": {
+            "render": {
+              "size": 513,
+              "spacing": 16
+            }
+          },
+          "glacial": {
+            "render": {
+              "size": 513,
+              "spacing": 16
+            }
+          },
+          "antecedent": {
+            "render": {
+              "size": 513,
+              "spacing": 16
+            }
+          }
+        },
+        "seconds": 44.7584091660101
+      },
+      "pressure-half": {
+        "biome": {
+          "preset": "earth",
+          "enabled": true,
+          "temperatureOffsetC": 0,
+          "temperatureContrastC": 48,
+          "temperatureNoiseC": 6,
+          "humidityOffset": 0,
+          "humidityContrast": 0.38,
+          "humidityRegionM": 23000,
+          "humidityLocalM": 3100,
+          "elevationDrying": 0.09,
+          "desertHumidity": 0.35,
+          "forestHumidity": 0.64,
+          "marshHumidity": 0.69,
+          "transitionWidth": 0.095,
+          "snowTemperatureC": -1,
+          "glacierTemperatureC": -10,
+          "treelineTemperatureC": 9,
+          "erosion": 1,
+          "weatheringContrast": 0.16,
+          "bedrockRegionM": 19000,
+          "bedrockContrast": 1,
+          "graniteBias": 0,
+          "sandstoneBias": 0,
+          "rockReliefM": 12,
+          "beddingThicknessM": 125,
+          "duneHeightM": 0,
+          "duneSpacingM": 205,
+          "duneFieldM": 4600,
+          "duneWindDegrees": 32
+        },
+        "radius": 131072,
+        "site": "Steep coast",
+        "siteId": "coast",
+        "checks": {
+          "processGridM": 128,
+          "iceStepYears": 0.5,
+          "years": 14000,
+          "marineGroundingPressure": true,
+          "maxIceThicknessM": 857.4500933988686,
+          "peakSlidingMPerYear": 104.20003252334521,
+          "limitedFaceFluxPct": 0.7233988323024021,
+          "iceBudgetResidualPctSnowfall": -5.990725165563663e-13,
+          "marineDischargePctSnowfall": 73.68896492727734,
+          "remainingIceKm3": 0.04341526478381072,
+          "newSeaKm2": 1.419008,
+          "maxCutM": 220.90903430705748,
+          "cutKm3": 3.6544494682767086
+        },
+        "series": {
+          "proto": {
+            "render": {
+              "size": 513,
+              "spacing": 16
+            }
+          },
+          "glacial": {
+            "render": {
+              "size": 513,
+              "spacing": 16
+            }
+          },
+          "antecedent": {
+            "render": {
+              "size": 513,
+              "spacing": 16
+            }
+          }
+        },
+        "seconds": 90.95211437495891
+      },
+      "tempered-fine-quarter": {
+        "biome": {
+          "preset": "earth",
+          "enabled": true,
+          "temperatureOffsetC": 0,
+          "temperatureContrastC": 48,
+          "temperatureNoiseC": 6,
+          "humidityOffset": 0,
+          "humidityContrast": 0.38,
+          "humidityRegionM": 23000,
+          "humidityLocalM": 3100,
+          "elevationDrying": 0.09,
+          "desertHumidity": 0.35,
+          "forestHumidity": 0.64,
+          "marshHumidity": 0.69,
+          "transitionWidth": 0.095,
+          "snowTemperatureC": -1,
+          "glacierTemperatureC": -10,
+          "treelineTemperatureC": 9,
+          "erosion": 1,
+          "weatheringContrast": 0.16,
+          "bedrockRegionM": 19000,
+          "bedrockContrast": 1,
+          "graniteBias": 0,
+          "sandstoneBias": 0,
+          "rockReliefM": 12,
+          "beddingThicknessM": 125,
+          "duneHeightM": 0,
+          "duneSpacingM": 205,
+          "duneFieldM": 4600,
+          "duneWindDegrees": 32
+        },
+        "radius": 131072,
+        "site": "Steep coast",
+        "siteId": "coast",
+        "checks": {
+          "processGridM": 64,
+          "iceStepYears": 0.25,
+          "years": 14000,
+          "marineGroundingPressure": false,
+          "maxIceThicknessM": 842.9760523145495,
+          "peakSlidingMPerYear": 104.20457609267706,
+          "limitedFaceFluxPct": 1.2253535888950728,
+          "iceBudgetResidualPctSnowfall": 6.832424322998383e-13,
+          "marineDischargePctSnowfall": 74.21865472501952,
+          "remainingIceKm3": 0.045794467593650766,
+          "newSeaKm2": 1.438464,
+          "maxCutM": 208.61697741529986,
+          "cutKm3": 3.315195138566799
+        },
+        "series": {
+          "proto": {
+            "render": {
+              "size": 513,
+              "spacing": 16
+            }
+          },
+          "glacial": {
+            "render": {
+              "size": 513,
+              "spacing": 16
+            }
+          },
+          "antecedent": {
+            "render": {
+              "size": 513,
+              "spacing": 16
+            }
+          }
+        },
+        "seconds": 908.1991583329509
+      },
+      "tempered-sixteenth": {
+        "biome": {
+          "preset": "earth",
+          "enabled": true,
+          "temperatureOffsetC": 0,
+          "temperatureContrastC": 48,
+          "temperatureNoiseC": 6,
+          "humidityOffset": 0,
+          "humidityContrast": 0.38,
+          "humidityRegionM": 23000,
+          "humidityLocalM": 3100,
+          "elevationDrying": 0.09,
+          "desertHumidity": 0.35,
+          "forestHumidity": 0.64,
+          "marshHumidity": 0.69,
+          "transitionWidth": 0.095,
+          "snowTemperatureC": -1,
+          "glacierTemperatureC": -10,
+          "treelineTemperatureC": 9,
+          "erosion": 1,
+          "weatheringContrast": 0.16,
+          "bedrockRegionM": 19000,
+          "bedrockContrast": 1,
+          "graniteBias": 0,
+          "sandstoneBias": 0,
+          "rockReliefM": 12,
+          "beddingThicknessM": 125,
+          "duneHeightM": 0,
+          "duneSpacingM": 205,
+          "duneFieldM": 4600,
+          "duneWindDegrees": 32
+        },
+        "radius": 131072,
+        "site": "Steep coast",
+        "siteId": "coast",
+        "checks": {
+          "processGridM": 128,
+          "iceStepYears": 0.0625,
+          "years": 14000,
+          "marineGroundingPressure": false,
+          "maxIceThicknessM": 832.0118860157669,
+          "peakSlidingMPerYear": 104.23481278525745,
+          "limitedFaceFluxPct": 0.00012898898598123765,
+          "iceBudgetResidualPctSnowfall": -1.9643445918460563e-13,
+          "marineDischargePctSnowfall": 73.42200832379952,
+          "remainingIceKm3": 0.043461923954405096,
+          "newSeaKm2": 1.46944,
+          "maxCutM": 207.03006848857274,
+          "cutKm3": 3.270195892113402
+        },
+        "series": {
+          "proto": {
+            "render": {
+              "size": 513,
+              "spacing": 16
+            }
+          },
+          "glacial": {
+            "render": {
+              "size": 513,
+              "spacing": 16
+            }
+          },
+          "antecedent": {
+            "render": {
+              "size": 513,
+              "spacing": 16
+            }
+          }
+        },
+        "seconds": 852.1596368750324
+      },
+      "talus": {
+        "biome": {
+          "preset": "earth",
+          "enabled": true,
+          "temperatureOffsetC": 0,
+          "temperatureContrastC": 48,
+          "temperatureNoiseC": 6,
+          "humidityOffset": 0,
+          "humidityContrast": 0.38,
+          "humidityRegionM": 23000,
+          "humidityLocalM": 3100,
+          "elevationDrying": 0.09,
+          "desertHumidity": 0.35,
+          "forestHumidity": 0.64,
+          "marshHumidity": 0.69,
+          "transitionWidth": 0.095,
+          "snowTemperatureC": -1,
+          "glacierTemperatureC": -10,
+          "treelineTemperatureC": 9,
+          "erosion": 1,
+          "weatheringContrast": 0.16,
+          "bedrockRegionM": 19000,
+          "bedrockContrast": 1,
+          "graniteBias": 0,
+          "sandstoneBias": 0,
+          "rockReliefM": 12,
+          "beddingThicknessM": 125,
+          "duneHeightM": 0,
+          "duneSpacingM": 205,
+          "duneFieldM": 4600,
+          "duneWindDegrees": 32
+        },
+        "radius": 131072,
+        "site": "Steep coast",
+        "siteId": "coast",
+        "checks": {
+          "processGridM": 128,
+          "iceStepYears": 0.125,
+          "years": 14000,
+          "marineGroundingPressure": false,
+          "maxIceThicknessM": 834.0953596950347,
+          "peakSlidingMPerYear": 104.23415261937642,
+          "limitedFaceFluxPct": 0.06856343046449664,
+          "iceBudgetResidualPctSnowfall": 1.3649729352125493e-13,
+          "marineDischargePctSnowfall": 73.4122032550812,
+          "remainingIceKm3": 0.04345506875597799,
+          "newSeaKm2": 1.48224,
+          "maxCutM": 212.71500734884717,
+          "cutKm3": 3.3453471750682815,
+          "talus": {
+            "iterations": 120,
+            "cutM3": 338878921.77571356,
+            "depositedM3": 338878921.7757135,
+            "massResidualM3": -8.521601557731628e-08,
+            "maximumApronM": 310.89486824832545,
+            "maximumRetreatM": 155.72053440514287
+          }
+        },
+        "series": {
+          "proto": {
+            "render": {
+              "size": 513,
+              "spacing": 16
+            }
+          },
+          "glacial": {
+            "render": {
+              "size": 513,
+              "spacing": 16
+            }
+          },
+          "antecedent": {
+            "render": {
+              "size": 513,
+              "spacing": 16
+            }
+          },
+          "talus": {
+            "render": {
+              "size": 513,
+              "spacing": 16
+            }
+          }
+        },
+        "seconds": 4.300473209004849
+      },
+      "talus-double": {
+        "biome": {
+          "preset": "earth",
+          "enabled": true,
+          "temperatureOffsetC": 0,
+          "temperatureContrastC": 48,
+          "temperatureNoiseC": 6,
+          "humidityOffset": 0,
+          "humidityContrast": 0.38,
+          "humidityRegionM": 23000,
+          "humidityLocalM": 3100,
+          "elevationDrying": 0.09,
+          "desertHumidity": 0.35,
+          "forestHumidity": 0.64,
+          "marshHumidity": 0.69,
+          "transitionWidth": 0.095,
+          "snowTemperatureC": -1,
+          "glacierTemperatureC": -10,
+          "treelineTemperatureC": 9,
+          "erosion": 1,
+          "weatheringContrast": 0.16,
+          "bedrockRegionM": 19000,
+          "bedrockContrast": 1,
+          "graniteBias": 0,
+          "sandstoneBias": 0,
+          "rockReliefM": 12,
+          "beddingThicknessM": 125,
+          "duneHeightM": 0,
+          "duneSpacingM": 205,
+          "duneFieldM": 4600,
+          "duneWindDegrees": 32
+        },
+        "radius": 131072,
+        "site": "Steep coast",
+        "siteId": "coast",
+        "checks": {
+          "processGridM": 128,
+          "iceStepYears": 0.125,
+          "years": 14000,
+          "marineGroundingPressure": false,
+          "maxIceThicknessM": 834.0953596950347,
+          "peakSlidingMPerYear": 104.23415261937642,
+          "limitedFaceFluxPct": 0.06856343046449664,
+          "iceBudgetResidualPctSnowfall": 1.3649729352125493e-13,
+          "marineDischargePctSnowfall": 73.4122032550812,
+          "remainingIceKm3": 0.04345506875597799,
+          "newSeaKm2": 1.48224,
+          "maxCutM": 212.71500734884717,
+          "cutKm3": 3.3453471750682815,
+          "talus": {
+            "iterations": 240,
+            "cutM3": 488865080.7100781,
+            "depositedM3": 488865080.71007806,
+            "massResidualM3": 1.7229467630386353e-08,
+            "maximumApronM": 370.87732838425757,
+            "maximumRetreatM": 201.0701653961155
+          }
+        },
+        "series": {
+          "proto": {
+            "render": {
+              "size": 513,
+              "spacing": 16
+            }
+          },
+          "glacial": {
+            "render": {
+              "size": 513,
+              "spacing": 16
+            }
+          },
+          "antecedent": {
+            "render": {
+              "size": 513,
+              "spacing": 16
+            }
+          },
+          "talus": {
+            "render": {
+              "size": 513,
+              "spacing": 16
+            }
+          }
+        },
+        "seconds": 8.072876541991718
+      },
+      "talus-bounded": {
+        "biome": {
+          "preset": "earth",
+          "enabled": true,
+          "temperatureOffsetC": 0,
+          "temperatureContrastC": 48,
+          "temperatureNoiseC": 6,
+          "humidityOffset": 0,
+          "humidityContrast": 0.38,
+          "humidityRegionM": 23000,
+          "humidityLocalM": 3100,
+          "elevationDrying": 0.09,
+          "desertHumidity": 0.35,
+          "forestHumidity": 0.64,
+          "marshHumidity": 0.69,
+          "transitionWidth": 0.095,
+          "snowTemperatureC": -1,
+          "glacierTemperatureC": -10,
+          "treelineTemperatureC": 9,
+          "erosion": 1,
+          "weatheringContrast": 0.16,
+          "bedrockRegionM": 19000,
+          "bedrockContrast": 1,
+          "graniteBias": 0,
+          "sandstoneBias": 0,
+          "rockReliefM": 12,
+          "beddingThicknessM": 125,
+          "duneHeightM": 0,
+          "duneSpacingM": 205,
+          "duneFieldM": 4600,
+          "duneWindDegrees": 32
+        },
+        "radius": 131072,
+        "site": "Steep coast",
+        "siteId": "coast",
+        "checks": {
+          "processGridM": 128,
+          "iceStepYears": 0.125,
+          "years": 14000,
+          "marineGroundingPressure": false,
+          "maxIceThicknessM": 834.0953596950347,
+          "peakSlidingMPerYear": 104.23415261937642,
+          "limitedFaceFluxPct": 0.06856343046449664,
+          "iceBudgetResidualPctSnowfall": 1.3649729352125493e-13,
+          "marineDischargePctSnowfall": 73.4122032550812,
+          "remainingIceKm3": 0.04345506875597799,
+          "newSeaKm2": 1.48224,
+          "maxCutM": 212.71500734884717,
+          "cutKm3": 3.3453471750682815,
+          "talus": {
+            "iterations": 120,
+            "suppliedDebrisM3": 347542744.062609,
+            "cutM3": 94863392.42100084,
+            "depositedM3": 94863392.42100096,
+            "massResidualM3": 1.130392774939537e-07,
+            "maximumApronM": 240.51582536180535,
+            "maximumRetreatM": 29.31583851996845
+          }
+        },
+        "series": {
+          "proto": {
+            "render": {
+              "size": 513,
+              "spacing": 16
+            }
+          },
+          "glacial": {
+            "render": {
+              "size": 513,
+              "spacing": 16
+            }
+          },
+          "antecedent": {
+            "render": {
+              "size": 513,
+              "spacing": 16
+            }
+          },
+          "talus": {
+            "render": {
+              "size": 513,
+              "spacing": 16
+            }
+          }
+        },
+        "seconds": 8.966431541950442
+      }
+    },
+    "halfToQuarter": {
+      "meanLandM": 1.6736981868743896,
+      "p95LandM": 7.873376369476318,
+      "maxM": 40.548095703125,
+      "wetMaskDifferenceKm2": 0.048128
+    },
+    "quarterToEighth": {
+      "meanLandM": 1.085922122001648,
+      "p95LandM": 4.996801853179932,
+      "maxM": 18.2406005859375,
+      "wetMaskDifferenceKm2": 0.019968
+    },
+    "gridComparisonAtQuarterYear": {
+      "meanLandM": 1.8093042373657227,
+      "p95LandM": 8.49896240234375,
+      "maxM": 19.90435791015625,
+      "wetMaskDifferenceKm2": 0.088832
+    },
+    "eighthToSixteenth": {
+      "meanLandM": 0.7014892101287842,
+      "p95LandM": 3.2781920433044434,
+      "maxM": 7.2183685302734375,
+      "wetMaskDifferenceKm2": 0.014336
+    }
+  },
+  "dissection": {
+    "lakes": {
+      "proto": {
+        "areaKm2": 66.82624,
+        "reliefM": [
+          0.8003995623932125,
+          4.242424003274826,
+          20.2394584255136
+        ],
+        "densityKmPerKm2": 4.370054467047369,
+        "incisedDensityKmPerKm2": 0.0,
+        "nearGridDirectionShare": null,
+        "gullySpacing": {
+          "medianM": null,
+          "cvMedian": null,
+          "transects": 0
+        },
+        "offChannelShortReliefM": 0.8007054376895135,
+        "slopeMedianDegrees": 1.885741363655616,
+        "gentleShare": 0.5732914495862703,
+        "wallShare": 0.20605271222801103,
+        "steepShare": 0.10099601593625498
+      },
+      "productionBed": {
+        "areaKm2": 66.430976,
+        "reliefM": [
+          5.403791494773061,
+          26.97341084669677,
+          49.0353614067336
+        ],
+        "densityKmPerKm2": 2.1057773551038856,
+        "incisedDensityKmPerKm2": 0.3052187983654561,
+        "nearGridDirectionShare": 0.5341880341880342,
+        "gullySpacing": {
+          "medianM": 344.0,
+          "cvMedian": 0.2916720509675722,
+          "transects": 4
+        },
+        "offChannelShortReliefM": 4.30710786729342,
+        "slopeMedianDegrees": 2.328097475869862,
+        "gentleShare": 0.5567715880013565,
+        "wallShare": 0.22796497826556095,
+        "steepShare": 0.15490026821222677
+      },
+      "annecy": {
+        "areaKm2": 53.482496,
+        "reliefM": [
+          3.234989881515503,
+          11.149168968200684,
+          30.042434692382812
+        ],
+        "densityKmPerKm2": 2.7770442862515434,
+        "incisedDensityKmPerKm2": 0.8842278135996678,
+        "nearGridDirectionShare": 0.22096069868995633,
+        "gullySpacing": {
+          "medianM": 304.0,
+          "cvMedian": 0.45275396142329616,
+          "transects": 23
+        },
+        "offChannelShortReliefM": 3.183746814727783,
+        "slopeMedianDegrees": 21.3445987701416,
+        "gentleShare": 0.131555266231404,
+        "wallShare": 0.17136073828715848,
+        "steepShare": 0.03580386375385322
+      }
+    },
+    "coast": {
+      "proto": {
+        "areaKm2": 41.731072,
+        "reliefM": [
+          1.5014820294326237,
+          8.244527668610212,
+          34.39489280058445
+        ],
+        "densityKmPerKm2": 2.854340020535482,
+        "incisedDensityKmPerKm2": 0.10866583297445492,
+        "nearGridDirectionShare": 0.7951807228915663,
+        "gullySpacing": {
+          "medianM": null,
+          "cvMedian": null,
+          "transects": 0
+        },
+        "offChannelShortReliefM": 1.4994042425643201,
+        "slopeMedianDegrees": 28.840722271109183,
+        "gentleShare": 0.015017299339925894,
+        "wallShare": 0.32694525556400755,
+        "steepShare": 0.12080092263146272
+      },
+      "glacial": {
+        "areaKm2": 40.665088,
+        "reliefM": [
+          6.211659419270662,
+          21.812019698113804,
+          49.16777630626039
+        ],
+        "densityKmPerKm2": 2.582463005212921,
+        "incisedDensityKmPerKm2": 1.6649158972212355,
+        "nearGridDirectionShare": 0.246680642907058,
+        "gullySpacing": {
+          "medianM": 272.0,
+          "cvMedian": 0.41739935579996074,
+          "transects": 75
+        },
+        "offChannelShortReliefM": 5.19881875915962,
+        "slopeMedianDegrees": 34.803890518288625,
+        "gentleShare": 0.009669621273166801,
+        "wallShare": 0.49536663980660756,
+        "steepShare": 0.2861099919419823
+      },
+      "geiranger": {
+        "areaKm2": 61.832192,
+        "reliefM": [
+          4.469982624053955,
+          14.204967498779297,
+          39.6676025390625
+        ],
+        "densityKmPerKm2": 2.903053361794628,
+        "incisedDensityKmPerKm2": 0.5087339276380077,
+        "nearGridDirectionShare": 0.28591749644381226,
+        "gullySpacing": {
+          "medianM": null,
+          "cvMedian": null,
+          "transects": 0
+        },
+        "offChannelShortReliefM": 4.335463047027588,
+        "slopeMedianDegrees": 29.07950210571289,
+        "gentleShare": 0.041104284318434,
+        "wallShare": 0.3248762068794197,
+        "steepShare": 0.1296888197009092
+      }
+    }
+  },
+  "planetRouting": {
+    "fine-sills": {
+      "areaKm2": 100,
+      "tolKm": 2,
+      "coarseToFine": {
+        "trunkKm": 6169.544425813049,
+        "withinTolFraction": 0.8115140390535234
+      },
+      "fineToCoarse": {
+        "trunkKm": 5341.084913250063,
+        "withinTolFraction": 0.8539103844358202
+      }
+    },
+    "prior-route": {
+      "areaKm2": 100,
+      "tolKm": 2,
+      "coarseToFine": {
+        "trunkKm": 6179.19535680122,
+        "withinTolFraction": 0.811808424470442
+      },
+      "fineToCoarse": {
+        "trunkKm": 5354.1589557743955,
+        "withinTolFraction": 0.8539230166778844
+      }
+    },
+    "smooth-sills": {
+      "areaKm2": 100,
+      "tolKm": 2,
+      "coarseToFine": {
+        "trunkKm": 6775.352280901814,
+        "withinTolFraction": 0.881213452624991
+      },
+      "fineToCoarse": {
+        "trunkKm": 6092.41704828413,
+        "withinTolFraction": 0.9178358095167081
+      }
+    },
+    "smooth1600": {
+      "areaKm2": 100,
+      "tolKm": 2,
+      "coarseToFine": {
+        "trunkKm": 6927.484510174377,
+        "withinTolFraction": 0.9165393442145704
+      },
+      "fineToCoarse": {
+        "trunkKm": 6275.804747338578,
+        "withinTolFraction": 0.9624850857304912
+      }
+    },
+    "smooth-preserved": {
+      "areaKm2": 100,
+      "tolKm": 2,
+      "coarseToFine": {
+        "trunkKm": 6931.7882601342,
+        "withinTolFraction": 0.9162669273340688
+      },
+      "fineToCoarse": {
+        "trunkKm": 6274.370073003814,
+        "withinTolFraction": 0.9624765077084672
+      }
+    },
+    "restored-lakes-2": {
+      "areaKm2": 100,
+      "tolKm": 2,
+      "coarseToFine": {
+        "trunkKm": 5108.41343543186,
+        "withinTolFraction": 0.8584021614833993
+      },
+      "fineToCoarse": {
+        "trunkKm": 4362.836874194383,
+        "withinTolFraction": 0.927605449914294
+      }
+    },
+    "restored-lakes-5": {
+      "areaKm2": 100,
+      "tolKm": 2,
+      "coarseToFine": {
+        "trunkKm": 5524.927788487765,
+        "withinTolFraction": 0.8797044827378518
+      },
+      "fineToCoarse": {
+        "trunkKm": 4918.253235386359,
+        "withinTolFraction": 0.9276595265616138
+      }
+    },
+    "restored-lakes-12": {
+      "areaKm2": 100,
+      "tolKm": 2,
+      "coarseToFine": {
+        "trunkKm": 6149.348538119439,
+        "withinTolFraction": 0.8933108435131765
+      },
+      "fineToCoarse": {
+        "trunkKm": 5599.663694624282,
+        "withinTolFraction": 0.9346239740358523
+      }
+    }
+  }
+}

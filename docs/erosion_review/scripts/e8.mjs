@@ -1,0 +1,13 @@
+import { readFileSync } from 'node:fs'; import { lem } from './lem2.mjs'; import { createGrid, evolve } from './landscape.mjs';
+const B='/private/tmp/claude-501/-Users-okkokauhanen-work-sphere-spherecraft/9970e9df-977d-4a42-8cf5-9c6d18d9adff/scratchpad';
+const n=641,sp=32,sea=-50,g=createGrid(n,sp,sea);const dist=new Float32Array(g.count*8);for(let i=0;i<g.count;i++)for(let d=0;d<8;d++)dist[i*8+d]=sp*(d<4?1:Math.SQRT2);const area=new Float32Array(g.count).fill(sp*sp);
+const blur=(h,r,m)=>{let o=Float64Array.from(h);for(let p=0;p<3;p++)for(const st of [1,m]){const t=new Float64Array(o.length);for(let y=0;y<m;y++)for(let x=0;x<m;x++){let a=0,w=0;for(let k=-r;k<=r;k++){const X=st===1?x+k:x,Y=st===1?y:y+k;if(X<0||Y<0||X>=m||Y>=m)continue;a+=o[Y*m+X];w++;}t[y*m+x]=a/w;}o=t;}return o;};
+const boxS=(proto,r)=>{let o=Float32Array.from(proto);for(let p=0;p<3;p++)for(const st of [1,n]){const t=new Float32Array(o.length);for(let a=0;a<n;a++){let s=0,w=0;const at=k=>st===1?a*n+k:k*n+a;for(let k=0;k<r;k++){s+=o[at(k)];w++;}for(let k=0;k<n;k++){if(k+r<n){s+=o[at(k+r)];w++;}if(k-r-1>=0){s-=o[at(k-r-1)];w--;}t[at(k)]=s/w;}}o=t;}return o;};
+const crop=a=>{const o=new Float32Array(161*161);for(let y=0;y<161;y++)for(let x=0;x<161;x++)o[y*161+x]=a[(y+240)*n+x+240];return o;};
+const bands=(h,ref)=>{const b1=blur(h,1,161),b3=blur(h,3,161),b8=blur(h,8,161);const rms=(a,b)=>{let s=0,k=0;for(let y=24;y<137;y++)for(let x=24;x<137;x++){const i=y*161+x;if(ref[i]<=sea)continue;s+=(a[i]-b[i])**2;k++;}return Math.sqrt(s/k);};let s=0,k=0;for(let y=20;y<141;y++)for(let x=20;x<141;x++){const i=y*161+x;if(ref[i]<=sea)continue;for(const st of [1,161]){const q=(h[i-2*st]-4*h[i-st]+6*h[i]-4*h[i+st]+h[i+2*st])/16;s+=q*q;k++;}}return [Math.sqrt(s/k),rms(h,b1),rms(b1,b3),rms(b3,b8)];};
+const acc={proto:[],codex:[],textbook:[]};
+for(let i=0;i<8;i++){const b=readFileSync(`${B}/big/${i}/custom-0.f32`);const proto=new Float32Array(b.buffer.slice(b.byteOffset,b.byteOffset+b.length));const base=new Uint8Array(g.count);for(let k=0;k<g.count;k++)base[k]=g.edge[k]||proto[k]<=sea?1:0;
+ const U=Float32Array.from(boxS(proto,24),z=>1.2e-4*Math.min(2.2,Math.max(0,(z-sea)/700)));
+ const r=lem({count:g.count,nb:g.neighbors,dist,area,base,h:Float32Array.from(proto),U,K:1e-6,D:0.012,steps:160,dt:1e4,jitter:.8,diffSub:2});
+ const c=crop(proto);acc.proto.push(bands(c,c));acc.codex.push(bands(crop(evolve(g,proto,{}).height),c));acc.textbook.push(bands(crop(r.h),c));}
+console.log('20 km domain, central 5 km, mean of 8 | ringing, <130 m, 130-350 m, 350-900 m');for(const [k,a] of Object.entries(acc))console.log(k.padEnd(10),[0,1,2,3].map(j=>(a.reduce((s,x)=>s+x[j],0)/8).toFixed(3).padStart(8)).join(''));

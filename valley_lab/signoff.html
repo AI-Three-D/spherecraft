@@ -1,0 +1,57 @@
+<!doctype html>
+<html lang="en">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <link rel="icon" href="data:,">
+    <link rel="stylesheet" href="oracle.css">
+    <title>Erosion reference review · SphereCraft</title>
+    <style>
+        #gallery { grid-template-columns: repeat(2, minmax(0, 1fr)); max-width: 1520px; }
+        #gallery img { aspect-ratio: 1; object-fit: contain; background: #192124; }
+        #gallery[data-view="ground"] img { aspect-ratio: 5 / 3; }
+        nav a[aria-current="page"] { color: #fff; text-decoration-thickness: 2px; }
+        @media (max-width: 700px) { #gallery { grid-template-columns: 1fr; } }
+    </style>
+    <script type="module" src="signoff.js"></script>
+</head>
+<body>
+    <header>
+        <nav aria-label="Review sites">
+            <a href="signoff.html" data-site="alpine">Alpine massif</a> ·
+            <a href="signoff.html?site=lakes" data-site="lakes">Lake district</a> ·
+            <a href="signoff.html?site=plateau" data-site="plateau">Highland plateau</a> ·
+            <a href="signoff.html?site=coast" data-site="coast">Steep coast</a> ·
+            <a href="signoff.html?site=lowland" data-site="lowland">Continental lowland</a> ·
+            <a href="floors.html">Valley floor experiments</a> ·
+            <a href="oracle.html">Exploration archive</a>
+        </nav>
+        <h1 id="site-title">Erosion reference review</h1>
+        <p id="context"></p>
+    </header>
+    <fieldset>
+        <legend>View</legend>
+        <button type="button" data-view="detail" aria-pressed="true">4.3 km hillshade</button>
+        <button type="button" data-view="overhead" aria-pressed="false">8.2 km hillshade</button>
+        <button type="button" data-view="ground" aria-pressed="false">Ground materials</button>
+    </fieldset>
+    <section id="gallery" aria-label="Simulation and measured terrain"></section>
+    <h2>Measured terrain and erosion</h2>
+    <div class="table">
+        <table>
+            <thead><tr><th scope="col">Measure</th><th scope="col">Start</th><th scope="col">Eroded</th><th scope="col">Measured</th></tr></thead>
+            <tbody></tbody>
+        </table>
+    </div>
+    <p>Density and relief use the central 8.2 km at 32 m spacing. Spacing variation uses a 12.3 km crop. The count in parentheses gives the number of qualifying transects.</p>
+    <p id="audit"></p>
+    <p id="timestep"></p>
+    <p id="lakes" hidden></p>
+    <footer>
+        <p><a id="data" href="gallery/signoff/alpine/metrics.json">Run data and source coordinates</a></p>
+        <p><a href="../docs/reference/erosion-target-valley.png">Mountain valley visual target</a></p>
+        <p id="credit"></p>
+        <p>The organisations in charge of the Copernicus programme by law or by delegation do not incur any liability for any use of the Copernicus WorldDEM-30.</p>
+    </footer>
+</body>
+</html>

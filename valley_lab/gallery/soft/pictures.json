@@ -1,0 +1,211 @@
+{
+  "pictures": [
+    {
+      "file": "alpine-soft-ground.jpg",
+      "label": "Alpine massif · Soft profile · Ground materials"
+    },
+    {
+      "file": "alpine-soft-hillshade.jpg",
+      "label": "Alpine massif · Soft profile · Overhead hillshade"
+    },
+    {
+      "file": "alpine-soft-materials.jpg",
+      "label": "Alpine massif · Soft profile · Overhead materials"
+    },
+    {
+      "file": "plateau-soft-ground.jpg",
+      "label": "Highland plateau · Soft profile · Ground materials"
+    },
+    {
+      "file": "plateau-soft-hillshade.jpg",
+      "label": "Highland plateau · Soft profile · Overhead hillshade"
+    },
+    {
+      "file": "plateau-soft-materials.jpg",
+      "label": "Highland plateau · Soft profile · Overhead materials"
+    },
+    {
+      "file": "lowland-soft-ground.jpg",
+      "label": "Continental lowland · Soft profile · Ground materials"
+    },
+    {
+      "file": "lowland-soft-hillshade.jpg",
+      "label": "Continental lowland · Soft profile · Overhead hillshade"
+    },
+    {
+      "file": "lowland-soft-materials.jpg",
+      "label": "Continental lowland · Soft profile · Overhead materials"
+    },
+    {
+      "file": "coast-soft-ground.jpg",
+      "label": "Steep coast · Soft profile · Ground materials"
+    },
+    {
+      "file": "coast-soft-hillshade.jpg",
+      "label": "Steep coast · Soft profile · Overhead hillshade"
+    },
+    {
+      "file": "coast-soft-materials.jpg",
+      "label": "Steep coast · Soft profile · Overhead materials"
+    },
+    {
+      "file": "lakes-soft-ground.jpg",
+      "label": "Spawn lake district · Soft profile · Ground materials"
+    },
+    {
+      "file": "lakes-soft-hillshade.jpg",
+      "label": "Spawn lake district · Soft profile · Overhead hillshade"
+    },
+    {
+      "file": "lakes-soft-materials.jpg",
+      "label": "Spawn lake district · Soft profile · Overhead materials"
+    }
+  ],
+  "summary": {
+    "alpine-soft": {
+      "timings": {
+        "coarseSampleMs": 117.19999998807907,
+        "routeMs": 430.60000002384186,
+        "fineSampleMs": 149.60000002384186,
+        "prepareMs": 630.4000000357628,
+        "refineMs": 0.09999996423721313
+      },
+      "method": "screened",
+      "metrics": {
+        "relief": [
+          4.050438691482229,
+          10.8139952434799,
+          39.93082090789859
+        ],
+        "ringing": 0.024168951651702155,
+        "steepShare": 0.3850377514068906,
+        "wetSamples": 0,
+        "wetMax": 0,
+        "landUnderSea": 0,
+        "meanCut": 6.434892890220228,
+        "meanFill": 0.5110976204743612,
+        "depth": 48.76942274305566,
+        "depth90": 86.733642578125,
+        "lowerSideShare": 0.2375249500998004,
+        "reachSamples": 501
+      },
+      "passes": 8
+    },
+    "plateau-soft": {
+      "timings": {
+        "coarseSampleMs": 128.19999998807907,
+        "routeMs": 399.5,
+        "fineSampleMs": 146.5,
+        "prepareMs": 381.5,
+        "refineMs": 0
+      },
+      "method": "screened",
+      "metrics": {
+        "relief": [
+          1.9510794874697432,
+          8.295164704857953,
+          31.87620943489242
+        ],
+        "ringing": 0.03988403063083735,
+        "steepShare": 0.09219300788939586,
+        "wetSamples": 1045,
+        "wetMax": 0,
+        "landUnderSea": 0,
+        "meanCut": 1.6807355027202358,
+        "meanFill": 0.16736225743417535,
+        "depth": 13.336467626801323,
+        "depth90": 30.542489056018894,
+        "lowerSideShare": 0.06909090909090909,
+        "reachSamples": 275
+      },
+      "passes": 8
+    },
+    "lowland-soft": {
+      "timings": {
+        "coarseSampleMs": 123.19999998807907,
+        "routeMs": 434.89999997615814,
+        "fineSampleMs": 146.30000001192093,
+        "prepareMs": 1213.8999999761581,
+        "refineMs": 0.10000002384185791
+      },
+      "method": "screened",
+      "metrics": {
+        "relief": [
+          2.119074301757602,
+          3.99815971137506,
+          12.501555813595845
+        ],
+        "ringing": 0.02849765708859249,
+        "steepShare": 0.0059049508110757725,
+        "wetSamples": 0,
+        "wetMax": 0,
+        "landUnderSea": 0,
+        "meanCut": 23.46865769480333,
+        "meanFill": 0.00037527634626055106,
+        "depth": 3.7893797332279675,
+        "depth90": 20.266815185546875,
+        "lowerSideShare": 0.25854700854700857,
+        "reachSamples": 468
+      },
+      "passes": 8
+    },
+    "coast-soft": {
+      "timings": {
+        "coarseSampleMs": 111.29999995231628,
+        "routeMs": 398.7000000476837,
+        "fineSampleMs": 140.69999998807907,
+        "prepareMs": 1215.0999999642372,
+        "refineMs": 0
+      },
+      "method": "screened",
+      "metrics": {
+        "relief": [
+          3.0117187538044132,
+          8.77624994321557,
+          32.146390404797174
+        ],
+        "ringing": 0.027448839651875008,
+        "steepShare": 0.06326714844100785,
+        "wetSamples": 51590,
+        "wetMax": 0,
+        "landUnderSea": 0,
+        "meanCut": 23.80329715808462,
+        "meanFill": 0.0005957264582074183,
+        "depth": 18.86573610353193,
+        "depth90": 44.24577917028364,
+        "lowerSideShare": 0.16037735849056603,
+        "reachSamples": 530
+      },
+      "passes": 8
+    },
+    "lakes-soft": {
+      "timings": {
+        "coarseSampleMs": 121.19999998807907,
+        "routeMs": 413.4000000357628,
+        "fineSampleMs": 134.89999997615814,
+        "prepareMs": 1993,
+        "refineMs": 0
+      },
+      "method": "screened",
+      "metrics": {
+        "relief": [
+          1.7485531178586151,
+          4.644944991775792,
+          17.194046087216282
+        ],
+        "ringing": 0.014439828939887921,
+        "steepShare": 0.14120286770299448,
+        "wetSamples": 2891,
+        "wetMax": 0,
+        "landUnderSea": 0,
+        "meanCut": 17.410900965765002,
+        "meanFill": 0.06894558784974324,
+        "depth": 12.01971435546875,
+        "depth90": 20.386067882317093,
+        "lowerSideShare": 0.14343845371312308,
+        "reachSamples": 983
+      },
+      "passes": 8
+    }
+  }
+}
