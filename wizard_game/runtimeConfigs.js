@@ -75,11 +75,11 @@ function nextPow2(n) {
   return p;
 }
 export function createEngineConfig() {
-  const vertexSpacingMeters = 1;
+  const vertexSpacingMeters = 0.5;
   const chunkSegments = 128;
 
   const chunksPerAtlas = 8;
-  const chunkSizeMeters = vertexSpacingMeters * chunkSegments; // 128 (derived)
+  const chunkSizeMeters = vertexSpacingMeters * chunkSegments; // 64 (derived)
   const samplesPerChunk = chunkSegments + 1;           // 129 (derived)
   const minAtlasSize = chunksPerAtlas * samplesPerChunk; // 1032 (derived)
   const textureSize = nextPow2(minAtlasSize);          // 2048 (derived)
@@ -212,7 +212,7 @@ export function createEngineConfig() {
         settings: {
           ...FAIR_WEATHER_CLOUD_LOOK,
           cloudDetail: 'high',
-          // The planet is ~820 km around; Earth-sized system and weather tiles
+          // The planet is ~1,650 km around; Earth-sized system and weather tiles
           // would leave one weather state over the whole planet.
           systemTileKm: 500,
           largeWeatherTileKm: 260,
@@ -531,7 +531,7 @@ export function createEngineConfig() {
     gpuQuadtree: {
       enabled: true,
       tileTextureSize: 128,
-      minTileSizeMeters: 128,
+      minTileSizeMeters: chunkSizeMeters,
       maxVisibleTiles: 2048,//2048,
       queueCapacity: 131072,
       tilePoolSize: 2048,           // was 1024 — halves eviction pressure at high speed
@@ -1138,7 +1138,7 @@ export function createGameDataConfig() {
           id: 'test-planet',
           enabled: true,
           name: 'TestPlanet',
-          chunksPerFace: 2048,
+          chunksPerFace: 8192,
           origin: { x: 0, y: 0, z: 0 },
           hasAtmosphere: true,
           atmosphereHeightRatio: 0.2,
