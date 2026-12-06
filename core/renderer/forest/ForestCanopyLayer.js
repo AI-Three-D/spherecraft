@@ -143,7 +143,7 @@ fn splat(@builtin(global_invocation_id) id: vec3<u32>) {
         let uv = (vec2<f32>(t.c.patchCoord) + t.c.fraction) / f32(1u << patchLevel);
         let d = normalize(ecoFaceDirection(face, uv));
         let at = levelTexel(L, d);
-        let width = t.width;
+        let width = mix(0.85, 1.15, u01(ecoDraw(t.c.hash, 7u)));
         // The crown's radius: the disc with the area the tree hides from above as drawn (its impostor's frames about the
         // zenith: ForestImpostors coverRadii), so a porous pine's crown is drawn as small as the ground it hides and a
         // dense spruce's as wide, whatever the stand's density.
@@ -539,11 +539,11 @@ fn crownOccupancy(tc: vec2<f32>, layer: i32) -> f32 {
 // The crown levels and the statistical ones draw with their own pipelines (this constant): each compiles only its own
 // work, so neither carries the other's registers (as one shader, the canopy cost twice as much from 600 m).
 override STATISTICAL: bool = false;
-// The crown levels' leaves as the trees beside them show them: lit leaf clusters with gaps into the crown's dark
-// inside, at the scale of the impostors' texels (about 0.4 m, coarser with distance). The crowns here are smooth
-// heightfield domes: the same speckle in cells fixed to the world, of that texel or the pixel, whichever is larger,
-// brightness about 1 on average. (Without it the canopy's crowns were two to four times smoother than the trees they take
-// over from: each tree turned to a smooth blob as the camera rose.)
+// The crown levels' leaves as the trees beside them show them: their impostors draw each texel (about 0.4 m, coarser
+// with distance) by chance (forestDraw.wgsl.js coverageCut), so a crown is lit leaf clusters with gaps into its dark
+// inside. The crowns here are smooth heightfield domes: the same speckle in cells fixed to the world, of the impostors'
+// texel or the pixel, whichever is larger, brightness about 1 on average. (Without it the canopy's crowns were two to
+// four times smoother than the trees they take over from: each tree turned to a smooth blob as the camera rose.)
 const LEAF_CELL: f32 = 0.45;
 const LEAF_GAPS: f32 = 0.25;     // the share of a crown's cells that look into its dark inside
 const LEAF_GAP: f32 = 0.3;       // their brightness
@@ -563,7 +563,7 @@ fn leafSpeckle(wpos: vec3<f32>, pixel: f32) -> f32 {
     let b = leafCell(floor(wpos / (LEAF_CELL * exp2(l0 + 1.0))), u32(l0) + 1u);
     return 1.0 + LEAF_SPECKLE * mix(a, b, w) / sqrt(w * w + (1.0 - w) * (1.0 - w));
 }
-const LEAF_SPECKLE: f32 = 0.6;
+const LEAF_SPECKLE: f32 = 1.0;
 const BAND: f32 = 48.0;
 // The last crown level hands over to the first statistical one over a wider band, by dither (they draw the forest in
 // different ways, so one cannot morph onto the other): the last 160 texels of its square, the last 30 % of its reach.

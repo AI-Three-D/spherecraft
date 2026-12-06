@@ -26,9 +26,8 @@ export const FOREST_DEFAULTS = Object.freeze({
     reach: 480, fadeStart: 300, geometryEnd: 260,
     // Projected bounding radius in pixels above which a tree takes LOD0, LOD1, LOD2 (below: impostor).
     lodPixels: [280, 110, 45],
-    // Trees are placed by the area their crowns hide as drawn (forestTreeAt): 1.15 makes up for trees under the stand's
-    // top (smaller crowns) and crowns overlapping.
-    density: 1.15, treeCapacity: 196608,
+    // Crowns cover about 60 % of their disc seen from above: placing for the stand's cover takes ~1.6 discs' worth.
+    density: 1.6, treeCapacity: 196608,
     // Stand masks (forestField.wgsl.js FOREST_FIELD_DEFAULTS).
     standScale: 700, standLow: 0.2, standHigh: 0.42, standDetailScale: 45, standDetailStrength: 0.12,
     // Shadow cascades: half widths (m), map size per cascade, depth range (m), biases (m).
@@ -105,12 +104,12 @@ export class ForestPass {
         const list = await buildForestArchetypes({ keys: SPECIES_KEYS, variants: VARIANTS });
         this.assets = uploadForestArchetypes(d, list);
         this.impostors = await new ForestImpostors(d).bake(this.assets);
-        // Each archetype seen from above as drawn (its impostor's frames about the zenith, through the camera's cut): the
+        // Each archetype seen from above as drawn (its impostor's frames about the zenith, as the camera's cut draws them): the
         // canopy mesh's crowns take that size, so its crown levels hide as much ground as the trees.
         // (Its colour too, ForestPass.topColors, is not used: a pine as drawn from a few hundred metres is mostly orange
         // limbs, its needles thinner than the impostors' texels, and pine woods turned brown far off. Until the trees'
         // far forms keep their needles, the canopy keeps its species' foliage colour.)
-        const top = await this.impostors.topView(this.assets, this.config.impostorAlpha);
+        const top = await this.impostors.topView(this.assets);
         top.radii.forEach((r, a) => { if (r > 0) d.queue.writeBuffer(this.assets.archetypeTable, (a * 8 + 7) * 4, new Float32Array([r])); });
         this.coverRadii = top.radii;
         this.topColors = top.colors;

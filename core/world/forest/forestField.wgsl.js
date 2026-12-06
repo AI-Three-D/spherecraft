@@ -66,15 +66,12 @@ fn forestCanopy(dir: vec3<f32>, radius: f32, suitability: f32, canopy: vec4<f32>
     let n = ecoNoise3(world / FOREST_STAND_SCALE, FOREST_SEED ^ 31u) * 0.62 + ecoNoise3(world / (FOREST_STAND_SCALE * 0.27), FOREST_SEED ^ 37u) * 0.38;
     // The share above the threshold grows with suitability (noise sums gather about 0.5).
     let threshold = 0.5 + (0.55 - suitability) * 0.7;
-    // Closed stands (their cover reaching 0.65 and more) keep a roof: a ragged but defined edge, clearings inside. Open
-    // ones (a pine heath) thin out to single trees at their edge and in groves.
-    let closed = smoothstep(0.45, 0.65, canopy.y);
     // A ragged outline: finer noise moves the stand's edge by tens of metres (its finest octave dropped at coarse
     // footprints), and the forest thins out over a wide margin toward it, to groups and single trees in the open
     // (FOREST_EDGE_OUT outward, FOREST_EDGE inward, in noise units; the cover falls faster than the mask).
     let ragW = 1.0 - saturate(footprint / 55.0 - 0.5);
     let rag = (ecoNoise3(world / 55.0, FOREST_SEED ^ 41u) - 0.5) * 0.1 * ragW + (ecoNoise3(world / 160.0, FOREST_SEED ^ 43u) - 0.5) * 0.07;
-    var stand = smoothstep(threshold - mix(FOREST_EDGE_OUT, FOREST_EDGE, closed), threshold + FOREST_EDGE, n + rag);
+    var stand = smoothstep(threshold - FOREST_EDGE_OUT, threshold + FOREST_EDGE, n + rag);
     stand = stand * mix(0.35, 1.0, stand);
     stand = mix(stand, saturate(suitability * 1.25 - 0.15) * 0.8, saturate(footprint / (FOREST_STAND_SCALE * 0.27) - 0.4));
     var gaps = 1.0 - FOREST_DETAIL_STRENGTH * (1.0 - smoothstep(0.22, 0.3, ecoNoise3(world / FOREST_DETAIL_SCALE, FOREST_SEED ^ 73u)));
@@ -84,10 +81,7 @@ fn forestCanopy(dir: vec3<f32>, radius: f32, suitability: f32, canopy: vec4<f32>
     // Groves and glades inside a stand (70-210 m): from under half the stand's cover to a fifth over it, so a forest is
     // not one even canopy; at coarse footprints its mean (0.82).
     let grove = ecoNoise3(world / 75.0, FOREST_SEED ^ 47u) * 0.6 + ecoNoise3(world / 210.0, FOREST_SEED ^ 53u) * 0.4;
-    let thinning = mix(mix(0.45, 1.2, smoothstep(0.3, 0.7, grove)), 0.82, saturate(footprint / 75.0 - 0.5));
-    // Closed stands: clearings (about a tenth of the stand, tens of metres across), the canopy closed elsewhere.
-    let clearings = mix(smoothstep(0.24, 0.32, grove), 0.9, saturate(footprint / 75.0 - 0.5));
-    let groves = mix(thinning, clearings, closed);
+    let groves = mix(mix(0.45, 1.2, smoothstep(0.3, 0.7, grove)), 0.82, saturate(footprint / 75.0 - 0.5));
     var cover = mix(canopy.x, canopy.y, coverNoise) * stand * gaps * groves * step(0.02, suitability);
     // Thinned by stocking (Boolean model: lambda * stocking, so cover' = 1 - (1 - cover)^stocking), opened by clearings.
     cover = (1.0 - pow(1.0 - min(cover, 0.97), forestStocking(world, footprint))) * (1.0 - forestOpen(world, footprint));

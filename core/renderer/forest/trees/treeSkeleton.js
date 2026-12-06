@@ -780,21 +780,14 @@ const FORM_PARAMS = {
     snag: { height: 0.95, trunkRadius: 1.15 },
 };
 
-/**
- * Grow one archetype of a form (species.js FORMS). scale varies the species' size a little per variant. grown: the
- * species' forest-grown form (species.js FOREST_GROWN), for its mature variants listed there and its old form.
- */
-export function growSkeleton(species, seed, form = 'mature', { variant = 0, grown = null } = {}) {
+/** Grow one archetype of a form (species.js FORMS). scale varies the species' size a little per variant. */
+export function growSkeleton(species, seed, form = 'mature') {
     const sk = new Skeleton(species, seed);
     const P = { ...species.params };
     const R = sk.random;
     const vary = 1 + R.signed() * 0.08;
     for (const k of ['height', 'crownRadius']) P[k] *= vary * (1 + R.signed() * 0.05);
     P.trunkRadius *= vary;
-    if (grown && ((form === 'mature' && grown.variants.includes(variant)) || form === 'old')) {
-        P.crownBase = Math.max(P.crownBase, grown.crownBase);
-        P.trunkRadius *= grown.trunk;
-    }
     for (const [k, m] of Object.entries(FORM_PARAMS[form] ?? {})) if (Number.isFinite(P[k])) P[k] = k === 'attractors' || k === 'limbs' ? Math.round(P[k] * m) : P[k] * m;
     sk.form = form;
     sk.crown = form === 'snag' ? growSnag(sk, P, species) : FAMILIES[species.family](sk, P, form);

@@ -235,7 +235,7 @@ fn impostorSample(cell: vec2<f32>, pl: vec3<f32>, R: f32, layer: i32, mip: f32) 
     let shape = textureSampleLevel(impostorShape, linearSampler, at, layer, mip) * inside;
     return ImpSample(color, shape, B.x * dot(pl, B.x) + B.y * dot(pl, B.y));
 }
-struct ImpResult { color: vec4<f32>, n: vec3<f32>, ao: f32, depth: f32, rel: vec3<f32> };
+struct ImpResult { color: vec4<f32>, n: vec3<f32>, ao: f32, depth: f32, rel: vec3<f32>, local: vec3<f32> };
 fn impostorResolve(i: ImpOut) -> ImpResult {
     let t = trees[i.tree];
     let F = treeFrame(t);
@@ -279,6 +279,7 @@ fn impostorResolve(i: ImpOut) -> ImpResult {
     let dz = (0.5 - bs.shape.z / max(bs.color.a, 1e-4)) * 2.0 * R;
     let frameDir = impostorBasis(impostorFrameDir(cells[best])).z;
     let pLocal = bs.depthLocal + frameDir * dz;
+    r.local = pLocal;
     r.rel = centre + (F.ax * (pLocal.x * width) + F.up * pLocal.y + F.az * (pLocal.z * width)) * s;
     let clip = frame.clip * vec4<f32>(r.rel, 1.0);
     r.depth = clamp(clip.z / clip.w, 0.0, 1.0);
@@ -290,31 +291,49 @@ fn impostorResolve(i: ImpOut) -> ImpResult {
     let t = trees[i.tree];
 
     let r = impostorResolve(i);
-    if (r.color.a * (1.0 + IMPOSTOR_MIP_SCALE * i.mip) < frame.misc.z) { discard; }
-    let albedo = (r.color.rgb / r.color.a) * (r.color.rgb / r.color.a) * IMPOSTOR_ALBEDO;
+    if (r.color.a < coverageCut(r.local, i.mip, t)) { discard; }
+    let albedo = (r.color.rgb / r.color.a) * (r.color.rgb / r.color.a);
     let thin = 0.6 * saturate((albedo.g - albedo.r) * 12.0);
-    // Impostors stand past the near cascade: one tap of the shadows does, at the billboard's point moved toward the sun by
-    // the crown's radius: out of its own crown's shadow (at the billboard's plane, through the crown's middle, impostors
-    // read their own shadow, banded where the plane cut the shadow map's depths), and still in its neighbours'. (At the
-    // reconstructed surface the point jumped as the view crossed from one baked frame to the next: patches of a crown
-    // flipped between lit and shaded as the camera moved.)
-    // The crown's own shade, as the meshes take it from the shadow map: its side away from the sun, by the baked normal.
-    let crownR = draw.sphere.z * t.p.w * 0.6;
-    let selfShade = mix(IMPOSTOR_SELF_SHADE, 1.0, smoothstep(-0.2, 0.45, dot(r.n, frame.sunDir.xyz)));
-    let shadow = select(1.0, forestShadowFast(i.rel + frame.sunDir.xyz * crownR) * selfShade, frame.misc.y > 0.5);
+    // Impostors stand past the near cascade: one tap of the shadows does, at the crown's own surface (the reconstructed
+    // point, a little out along its normal). (At the billboard's point, a plane through the crown's middle under its own
+    // top, impostors read their own crowns' shadow: a fifth darker than the meshes they take over from, and banded
+    // where the plane cut through the shadow map's depths. The cut by chance reconstructs the point anyway.)
+    let shadow = select(1.0, forestShadowFast(r.rel + r.n * 0.35), frame.misc.y > 0.5);
     let c = treeLight(albedo, r.n, 1u, r.ao, thin, toEyeOf(i.rel), shadow, treeLightIn(t, 0.7));
     let a = treeAir(t);
     return vec4<f32>(c * a.through + a.scattered, 1.0);
 }
 fn toEyeOf(rel: vec3<f32>) -> vec3<f32> { return -normalize(rel); }
-// The camera's cut, fixed (a cut by chance reshuffled its texels whenever the view turned: impostors boiled as the camera
-// moved). Coarser levels average a crown's leaves with the gaps between them, so its coverage is scaled up with the level
-// (coverage-preserving alpha test, after Golus): a tree hides about as much at every distance as the mesh before it.
-const IMPOSTOR_MIP_SCALE: f32 = 0.3;
-// How much sun reaches a crown's side away from it (its own shadow; matched to the meshes with treeLods.mjs).
-const IMPOSTOR_SELF_SHADE: f32 = 0.45;
-// The LOD1 mesh they are baked from against the LOD2 mesh they take over from: finer, it bakes a lighter crown.
-const IMPOSTOR_ALBEDO: f32 = 0.8;
+fn cutHash(c: vec3<f32>, seed: u32) -> f32 {
+    let q = vec3<u32>(vec3<i32>(c) + vec3<i32>(1 << 20));
+    var h = (q.x * 0x8da6b343u) ^ (q.y * 0xd8163841u) ^ (q.z * 0xcb1ab31fu) ^ (seed * 0x9E3779B1u);
+    h = h ^ (h >> 16u); h = h * 0x7FEB352Du; h = h ^ (h >> 15u); h = h * 0x846CA68Bu; h = h ^ (h >> 16u);
+    return (f32(h >> 8u) + 0.5) / 16777216.0;
+}
+// The camera's cut, drawn by chance (hashed alpha testing, Wyman and McGuire 2017): a texel of coverage a is drawn with
+// probability a, so an impostor hides as much ground as the mesh it stands for. (Under a fixed cut a pine's needle pads,
+// thinner than the impostor's texels and baked at a coverage of 0.2-0.3, were all cut: its impostor was an orange
+// skeleton of limbs where its mesh was a green crown, a quarter less cover, and each tree changed look as it crossed
+// to its impostor while the camera rose or sank.) The chance is fixed to the tree's own surface (its reconstructed
+// point, in cells of the texel's size at this level), so it holds still as the camera moves; two levels are blended
+// with the distribution kept uniform, so it does not pop as the level changes.
+fn coverageCut(local: vec3<f32>, mip: f32, t: Tree) -> f32 {
+    let seed = bitcast<u32>(t.q.x);
+    let texel = 2.0 * draw.sphere.z / ${IMPOSTOR_FRAME_PX}.0;
+    let l0 = floor(mip);
+    let w = mip - l0;
+    let h0 = cutHash(floor(local / (texel * exp2(l0))), seed);
+    let h1 = cutHash(floor(local / (texel * exp2(l0 + 1.0))), seed ^ 0x5bd1e995u);
+    let x = mix(h0, h1, w);
+    let a = min(w, 1.0 - w);
+    var u = x;
+    if (a > 1e-3) {
+        if (x < a) { u = x * x / (2.0 * a * (1.0 - a)); }
+        else if (x < 1.0 - a) { u = (x - 0.5 * a) / (1.0 - a); }
+        else { u = 1.0 - (1.0 - x) * (1.0 - x) / (2.0 * a * (1.0 - a)); }
+    }
+    return clamp(u, 0.02, 0.98);
+}
 @fragment fn impostorShadowFS(i: ImpOut) -> @builtin(frag_depth) f32 {
     let r = impostorResolve(i);
     // A crown's thin parts let the sun through: a stricter cut than the camera's, and the same holes as the meshes.
