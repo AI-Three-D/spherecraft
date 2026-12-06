@@ -6,10 +6,11 @@
 //   medium and obstacles all evaluate the same trees.
 // Needs ECOLOGY_LATTICE_WGSL. All scales in metres, so a bigger planet keeps the same forests.
 
-// standScale: metres across the forest's patches (two octaves); standLow/High: unused (kept for configs); edge: how
-// soft a stand's edge is (noise units); detail: small gaps inside stands (metres, share of area).
+// standScale: metres across the forest's patches (two octaves); standLow/High: unused (kept for configs); edge, edgeOut:
+// how far a stand thins in from its outline and out past it (noise units); detail: small gaps inside stands (metres,
+// share of area).
 export const FOREST_FIELD_DEFAULTS = Object.freeze({
-    standScale: 700, standLow: 0.2, standHigh: 0.42, detailScale: 45, detailStrength: 0.12, edge: 0.035,
+    standScale: 700, standLow: 0.2, standHigh: 0.42, detailScale: 45, detailStrength: 0.12, edge: 0.05, edgeOut: 0.12,
 });
 
 const f = x => (Number.isInteger(x) ? `${x}.0` : `${x}`);
@@ -43,8 +44,8 @@ fn ${name}Extent(cover: f32, world: vec3<f32>, footprint: f32) -> f32 {
 `;
 }
 
-export function buildForestFieldWGSL({ seed = 0, standScale, standLow, standHigh, detailScale, detailStrength, edge } = {}) {
-    const c = { ...FOREST_FIELD_DEFAULTS, ...Object.fromEntries(Object.entries({ standScale, standLow, standHigh, detailScale, detailStrength, edge }).filter(([, v]) => v !== undefined)) };
+export function buildForestFieldWGSL({ seed = 0, standScale, standLow, standHigh, detailScale, detailStrength, edge, edgeOut } = {}) {
+    const c = { ...FOREST_FIELD_DEFAULTS, ...Object.fromEntries(Object.entries({ standScale, standLow, standHigh, detailScale, detailStrength, edge, edgeOut }).filter(([, v]) => v !== undefined)) };
     return /* wgsl */`
 const FOREST_SEED: u32 = ${seed >>> 0}u;
 const FOREST_STAND_SCALE: f32 = ${f(c.standScale)};
@@ -53,6 +54,7 @@ const FOREST_STAND_HIGH: f32 = ${f(Math.max(c.standHigh, c.standLow + 0.001))};
 const FOREST_DETAIL_SCALE: f32 = ${f(c.detailScale)};
 const FOREST_DETAIL_STRENGTH: f32 = ${f(c.detailStrength)};
 const FOREST_EDGE: f32 = ${f(c.edge)};
+const FOREST_EDGE_OUT: f32 = ${f(c.edgeOut)};
 ${buildForestStockingWGSL()}
 
 // The canopy at ground direction dir (unit): (cover 0..1, top m). canopy: the stand's (cover low, high, top low, high).
@@ -64,13 +66,23 @@ fn forestCanopy(dir: vec3<f32>, radius: f32, suitability: f32, canopy: vec4<f32>
     let n = ecoNoise3(world / FOREST_STAND_SCALE, FOREST_SEED ^ 31u) * 0.62 + ecoNoise3(world / (FOREST_STAND_SCALE * 0.27), FOREST_SEED ^ 37u) * 0.38;
     // The share above the threshold grows with suitability (noise sums gather about 0.5).
     let threshold = 0.5 + (0.55 - suitability) * 0.7;
-    var stand = smoothstep(threshold - FOREST_EDGE, threshold + FOREST_EDGE, n);
-    stand = mix(stand, saturate(suitability * 1.25 - 0.15), saturate(footprint / (FOREST_STAND_SCALE * 0.27) - 0.4));
+    // A ragged outline: finer noise moves the stand's edge by tens of metres (its finest octave dropped at coarse
+    // footprints), and the forest thins out over a wide margin toward it, to groups and single trees in the open
+    // (FOREST_EDGE_OUT outward, FOREST_EDGE inward, in noise units; the cover falls faster than the mask).
+    let ragW = 1.0 - saturate(footprint / 55.0 - 0.5);
+    let rag = (ecoNoise3(world / 55.0, FOREST_SEED ^ 41u) - 0.5) * 0.1 * ragW + (ecoNoise3(world / 160.0, FOREST_SEED ^ 43u) - 0.5) * 0.07;
+    var stand = smoothstep(threshold - FOREST_EDGE_OUT, threshold + FOREST_EDGE, n + rag);
+    stand = stand * mix(0.35, 1.0, stand);
+    stand = mix(stand, saturate(suitability * 1.25 - 0.15) * 0.8, saturate(footprint / (FOREST_STAND_SCALE * 0.27) - 0.4));
     var gaps = 1.0 - FOREST_DETAIL_STRENGTH * (1.0 - smoothstep(0.22, 0.3, ecoNoise3(world / FOREST_DETAIL_SCALE, FOREST_SEED ^ 73u)));
     gaps = mix(gaps, 1.0 - 0.15 * FOREST_DETAIL_STRENGTH, saturate(footprint / FOREST_DETAIL_SCALE - 0.5));
     var coverNoise = ecoNoise3(world / 90.0, FOREST_SEED ^ 83u);
     coverNoise = mix(coverNoise, 0.5, saturate(footprint / 90.0 - 0.5));
-    var cover = mix(canopy.x, canopy.y, coverNoise) * stand * gaps * step(0.02, suitability);
+    // Groves and glades inside a stand (70-210 m): from under half the stand's cover to a fifth over it, so a forest is
+    // not one even canopy; at coarse footprints its mean (0.82).
+    let grove = ecoNoise3(world / 75.0, FOREST_SEED ^ 47u) * 0.6 + ecoNoise3(world / 210.0, FOREST_SEED ^ 53u) * 0.4;
+    let groves = mix(mix(0.45, 1.2, smoothstep(0.3, 0.7, grove)), 0.82, saturate(footprint / 75.0 - 0.5));
+    var cover = mix(canopy.x, canopy.y, coverNoise) * stand * gaps * groves * step(0.02, suitability);
     // Thinned by stocking (Boolean model: lambda * stocking, so cover' = 1 - (1 - cover)^stocking), opened by clearings.
     cover = (1.0 - pow(1.0 - min(cover, 0.97), forestStocking(world, footprint))) * (1.0 - forestOpen(world, footprint));
     let top = mix(canopy.z, canopy.w, ecoNoise3(world / 110.0, FOREST_SEED ^ 97u));

@@ -75,6 +75,12 @@ export class GameInputManager {
     }
 
     _onMouseMove(event) {
+        // Captured (first person): the pointer stays put, its movement is all there is; summed until read.
+        if (document.pointerLockElement === this.canvas) {
+            this.mouseDelta.x += event.movementX || 0;
+            this.mouseDelta.y += event.movementY || 0;
+            return;
+        }
         const rect = this.canvas.getBoundingClientRect();
         const x = event.clientX - rect.left;
         const y = event.clientY - rect.top;

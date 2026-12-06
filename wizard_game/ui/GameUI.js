@@ -3,6 +3,7 @@ import { MidNearDebugPanel } from '../../tools/MidNearDebugPanel.js';
 import { clamp01 } from '../../shared/math/index.js';
 import { createAdaptiveQualityConfig } from '../../core/AdaptiveQuality.js';
 import { GRASS_THICKNESS_TIERS, grassThicknessIndex, setGrassThickness } from '../../core/renderer/grass/GrassPass.js';
+import { FOREST_DENSITY_TIERS } from '../../core/renderer/forest/ForestPass.js';
 import { BiomeTour } from './BiomeTour.js';
 
 /**
@@ -166,6 +167,9 @@ export class GameUI {
                 <span id="grass-thickness-status" class="note"></span>
                 <button id="grass-thickness-next" type="button" title="Next thickness (Shift+B)">Next</button>
             </div>
+            <h2>Forest</h2>
+            <label>Density <select id="forest-density-setting" style="width:170px">${FOREST_DENSITY_TIERS.map((t, i) => `<option value="${i}">${t.name} (${t.scale}×)</option>`).join('')}<option value="-1" disabled>Custom</option></select></label>
+            <div class="note" id="forest-density-status"></div>
             <h2>Forest floor tour</h2>
             <label>Biome <select id="biome-tour-biome" style="width:170px"></select></label>
             <div class="row">
@@ -297,6 +301,24 @@ export class GameUI {
             this._grassLabel = !config ? '' : `Grass: ${i >= 0 ? `${i} ${GRASS_THICKNESS_TIERS[i].name}` : 'custom'}`;
         };
         this._syncGrassThickness();
+        // The forest's density (ForestPass.setDensity, FOREST_DENSITY_TIERS): every stand's cover scaled, live.
+        const density = settings.querySelector('#forest-density-setting');
+        const densityStatus = settings.querySelector('#forest-density-status');
+        const forest = () => this.engine?.renderer?.quadtreeTerrainRenderer?.forest ?? null;
+        density.addEventListener('change', () => {
+            const t = FOREST_DENSITY_TIERS[Number(density.value)];
+            if (t && forest()) forest().setDensity(t.scale);
+            this._syncForestDensity();
+        });
+        this._syncForestDensity = () => {
+            const f = forest();
+            density.disabled = !f;
+            const i = f ? FOREST_DENSITY_TIERS.findIndex(t => Math.abs(t.scale - f.density) < 1e-3) : -1;
+            if (document.activeElement !== density) density.value = String(i);
+            densityStatus.textContent = !f ? 'Forest unavailable (start with ?forest=1)'
+                : `Every stand's canopy cover × ${f.density}. Any value 0.05-2: gameEngine.renderer.quadtreeTerrainRenderer.forest.setDensity(x).`;
+        };
+        this._syncForestDensity();
         // The forest tour (BiomeTour.js): an ecosystem chosen here, its places in turn by Next place or P (Shift+P: the next
         // ecosystem).
         const tourStatus = settings.querySelector('#biome-tour-status');
@@ -646,6 +668,7 @@ export class GameUI {
         const target = weather?.getWeatherPreview().target;
         this._hudContent.querySelector('[data-hud="weather"]').textContent = weather?.effects[target]?.label ?? target ?? 'Weather unavailable';
         this._syncGrassThickness?.();
+        this._syncForestDensity?.();
         this._syncBiomeTour?.();
         this._hudContent.querySelector('[data-hud="grass"]').textContent = this._grassLabel ?? '';
     }
