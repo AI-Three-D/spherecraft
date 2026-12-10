@@ -83,8 +83,8 @@ struct WaterParams {
     // rgb: the sky the water reflects, at full day (the sky pass draws this; the
     // lighting's ambient colour is neither its colour nor its level); a: wind.
     sky: vec4<f32>,
-    simFade: vec4<f32>,        // xy: distant motion altitude fade (m); z: dry-bank cut cap (m)
-    // x: 1 whitewater look on; y unused; z: far water from here (m); w: unsolved
+    simFade: vec4<f32>,        // xy: distant motion altitude fade (m); z: dry-bank cut cap; w: shallow tint depth (m)
+    // x: 1 whitewater look on; y: shallow tint fade distance; z: far water from here (m); w: unsolved
     // lakes are not drawn closer than this (m) (their grid-cell outline and coarse
     // level look wrong up close).
     riverLook: vec4<f32>,
@@ -102,7 +102,7 @@ struct WaterParams {
     // Near water (WaterGpuData.near): closer than near.y (m) a mesh draws
     // the lakes' surface (core/renderer/water/NearWaterRenderer.js) and the
     // terrain shading keeps only the water's body, faded in from near.x;
-    // z = 1 on, 0 off (the terrain shading draws all of the water).
+    // z = 1 on, 0 off (the terrain shading draws all of the water); w: weather wind, 0..1.
     near: vec4<f32>,
     open: vec4<f32>,           // rgb: albedo of open water, where no bed shows; a: how ruffled close still water is, 0..1
     // The sea (WaterGpuData.sea): x its level (m above the sphere), y 1 on; z metres
@@ -879,7 +879,10 @@ fn waterSkyColor(up: vec3<f32>, elevation: f32, lightDir: vec3<f32>, skyRadiance
     let horizon = low * low * low;
     return waterParams.sky.rgb * day * (1.0 + 0.5 * (1.0 - day) * horizon)
         + vec3<f32>(0.225, 0.165, 0.105) * dusk * (0.45 + 0.55 * horizon)
-        + skyRadiance * 0.1;
+        // Ambient light tracks moonlight and the host's night-sky fill. The
+        // daylight sky is already represented above; after sunset this term
+        // supplies the cool sky that is still visible over the landscape.
+        + skyRadiance * mix(1.5, 0.1, day);
 }
 
 // The light the water's column sends back: the deep colour over shallows, the
@@ -890,7 +893,10 @@ fn waterBodyLight(
     lightDir: vec3<f32>, sunRadiance: vec3<f32>, skyRadiance: vec3<f32>,
 ) -> vec3<f32> {
     let open = max(smoothstep(1.0, 7.0, depthM), smoothstep(400.0, 1000.0, dist));
-    let albedo = mix(waterParams.deepColor.rgb, waterParams.open.rgb, open);
+    let shore = (1.0 - smoothstep(0.0, waterParams.simFade.w, depthM)) *
+        (1.0 - smoothstep(0.5 * waterParams.riverLook.y, waterParams.riverLook.y, dist));
+    let albedo = mix(mix(waterParams.deepColor.rgb, waterParams.open.rgb, open),
+        vec3<f32>(0.095, 0.14, 0.105), shore * 0.4);
     return albedo * (skyRadiance + sunRadiance * max(dot(up, lightDir), 0.0)) * (0.84 + 0.32 * waterWindNow);
 }
 
@@ -959,10 +965,22 @@ fn waterSurfaceTerms(
     let sigma = (0.05 + 0.09 * waterWindNow) * waterParams.sky.a;
     let cosN = max(dot(face, V), 0.0);
     let cosRough = min(sqrt(cosN * cosN + 2.56 * sigma * sigma), 1.0);
-    let fres = 0.02 + 0.98 * pow(1.0 - cosRough, 5.0);
+    let fresnel = 0.02 + 0.98 * pow(1.0 - cosRough, 5.0);
+    // At a distance many unresolved facets contribute to each pixel. Retain
+    // some sky reflection even from above, fading it in after the detailed
+    // water, so lakes and rivers do not become featureless dark silhouettes.
+    let farShare = smoothstep(0.55 * waterParams.lakeDetailM, waterParams.lakeDetailM, dist);
+    let night = 1.0 - smoothstep(-0.25, 0.05, dot(up, lightDir));
+    let fres = mix(fresnel, max(fresnel, mix(0.16, 0.42, night)), farShare);
     // Rough water shows a higher sky than its mirror direction does.
     let elevation = sqrt(pow(max(dot(reflect(-V, face), face), 0.0), 2.0) + 4.0 * sigma * sigma);
-    return vec4<f32>(waterSkyColor(up, elevation, lightDir, skyRadiance) * waterParams.deepColor.a * fres + sunRadiance * waterGlitter(V, up, face, lightDir, sigma), fres);
+    // Broad ripples remain visible after the close surface hands over. Move the
+    // field slowly in world space and fade it before the ripples alias.
+    let rippleVisibility = farShare * (1.0 - smoothstep(3.0, 12.0, footM));
+    let ripple = waterWindNoise(worldPos / 14.0 + vec3<f32>(0.018, 0.0, -0.013) * waterParams.time) - 0.5;
+    let reflectedSky = waterSkyColor(up, elevation, lightDir, skyRadiance) *
+        (0.8 + 0.4 * waterWindNow) * (1.0 + (0.06 + 0.24 * waterParams.near.w) * ripple * rippleVisibility);
+    return vec4<f32>(reflectedSky * waterParams.deepColor.a * fres + sunRadiance * waterGlitter(V, up, face, lightDir, sigma), fres);
 }
 
 // Water colour over a bed: its body (the bed seen through the water column

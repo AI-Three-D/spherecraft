@@ -41,6 +41,16 @@ const slots = (gpu, c) => [gpu.index[c] & 0x7fff, (gpu.index[c] >>> 15) & 0x7fff
 const cam = { x: 0, y: 0, z: 200000 };
 
 describe('WaterGpuData', () => {
+    it('passes bounded weather wind to the water surface even when the near mesh is disabled', () => {
+        const gpu = new WaterGpuData(stubDevice(), { gridN: 4, planetRadius: 131072 });
+        gpu.near.enabled = false;
+        gpu.update(fakeService(), cam, 0, { windSpeed: 10 });
+        expect(new Float32Array(gpu._params)[43]).toBeCloseTo(0.5);
+        gpu.update(fakeService(), cam, 1, { windSpeed: 100 });
+        expect(new Float32Array(gpu._params)[43]).toBe(1);
+        gpu.update(fakeService(), cam, 2);
+        expect(new Float32Array(gpu._params)[43]).toBeCloseTo(0.4);
+    });
     it('removes invalidated river segments', () => {
         const gpu=new WaterGpuData(stubDevice(),{gridN:4,planetRadius:131072,maxMaskLayers:2});
         const svc=fakeService(),points=new Float32Array(40);
@@ -364,10 +374,10 @@ describe('WaterGpuData', () => {
         const gpu = new WaterGpuData(stubDevice(), { gridN: 4, planetRadius: 131072 });
         const svc = fakeService();
         gpu.update(svc, cam, 0);
-        expect([...new Float32Array(gpu.paramsData, 160, 4)]).toEqual([1000, 1600, 1, 0]);
+        expect([...new Float32Array(gpu.paramsData, 160, 3)]).toEqual([1000, 1600, 1]);
         gpu.near.enabled = false;
         gpu.update(svc, cam, 0);
-        expect([...new Float32Array(gpu.paramsData, 160, 4)]).toEqual([0, 0, 0, 0]);
+        expect([...new Float32Array(gpu.paramsData, 160, 3)]).toEqual([0, 0, 0]);
     });
 
     it('packs a valid altitude range for distant water motion', () => {

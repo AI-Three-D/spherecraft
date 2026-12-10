@@ -46,6 +46,8 @@ export const WATER_LOOK_DEFAULTS = Object.freeze({
     closeRuffle: 0.35,
     closeLace: 0.2,
     shoreSoftM: 0.06,                 // waterline fade-in depth: crisp, the ground draws the shore
+    shoreTintDepthM: 6.0,             // depth over which the lake bed affects the water colour
+    shoreTintFadeM: 5000,             // fade the shallow-water tint at distant LODs
     // Lakes whose shore is not solved yet are hidden closer than this (m).
     unsolvedLakeHideM: 2500,
     structuredRiverSurface: true,
@@ -413,8 +415,9 @@ export class WaterGpuData {
      * @param {object} svc            WaterService
      * @param {{x,y,z}} cameraPos     world position (planet centred at origin)
      * @param {number} time           seconds
+     * @param {{windSpeed?: number} | null} environment  live weather, if available
      */
-    update(svc, cameraPos, time = 0) {
+    update(svc, cameraPos, time = 0, environment = null) {
         if (svc?.state === 'ready' && svc.lakeCells) {
             if (!this._ready) { this._buildInitialIndex(svc); this._ready = true; }
             if (svc.version !== this._appliedVersion) {
@@ -471,7 +474,8 @@ export class WaterGpuData {
         f.set([L.skyColor[0], L.skyColor[1], L.skyColor[2], L.wind], 16);
         f[20] = Math.max(0, L.distantMotionFadeStartM);
         f[21] = Math.max(f[20] + 1, L.distantMotionFadeEndM);
-        f.set([this.whitewaterLook ? 1 : 0, 0, L.structuredRiverSurfaceStartM, L.unsolvedLakeHideM ?? 2500], 24);
+        f[23] = Math.max(0.01, L.shoreTintDepthM);
+        f.set([this.whitewaterLook ? 1 : 0, Math.max(1, L.shoreTintFadeM), L.structuredRiverSurfaceStartM, L.unsolvedLakeHideM ?? 2500], 24);
         // River cross-section (waterWgsl.js WaterParams.carve / .bank). The
         // shading uses it too, so it is set even with the carve off.
         const C = { ...RIVER_CARVE_DEFAULTS, ...(this.carve ?? {}) };
@@ -481,6 +485,10 @@ export class WaterGpuData {
         f.set([C.widthVar, C.wobble, C.bankVar, C.islandHeightM], 36);
         const nr = this.near;
         f.set(nr.enabled ? [nr.fadeStartM, nr.fadeEndM, 1, 0] : [0, 0, 0, 0], 40);
+        // Wind is a normalized weather signal for the far ripple field. Keep a
+        // moderate default for hosts that do not provide an environment.
+        f[43] = Number.isFinite(environment?.windSpeed)
+            ? Math.min(1, Math.max(0, environment.windSpeed / 20)) : 0.4;
         f.set([L.openColor[0], L.openColor[1], L.openColor[2], L.closeRuffle], 44);
         const sea = this.sea;
         f.set([sea.levelM, sea.available && sea.enabled ? 1 : 0, this.heightScale, L.farTexelCover ? 1 : 0], 48);

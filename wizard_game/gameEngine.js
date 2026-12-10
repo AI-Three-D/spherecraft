@@ -1610,7 +1610,7 @@ this.renderer.leafNormalTextureManager = this.leafNormalTextureManager;
         if (cam && this.waterGpuData) {
             const rel = { x: cam.x - origin.x, y: cam.y - origin.y, z: cam.z - origin.z };
             if (precompute) this._tickWhitewater(rel);
-            this.waterGpuData.update(this.waterService, rel, performance.now() / 1000);
+            this.waterGpuData.update(this.waterService, rel, performance.now() / 1000, this.environmentState);
             this.riverFieldService?.update(rel);
             if (!precompute) this._tickWhitewater(rel);
         }
