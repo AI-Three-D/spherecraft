@@ -6,9 +6,7 @@ A procedural planet engine on raw WebGPU: GPU-generated cube-sphere terrain stre
 
 ![Aerial view](aerial.png)
 
-| Sunrise | Sunset |
-|---|---|
-| ![Sunrise](sunrise.png) | ![Sunset](sunset.png) |
+![Sunrise](sunrise.png)
 
 ---
 
