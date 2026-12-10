@@ -1,5 +1,5 @@
 // Flat-tier lab: renders the game headless in the system Chrome at a fixed
-// camera pose, per terrain-fix prototype (wizard_game/terrainFixPrototypes.js),
+// camera pose, per terrain-fix prototype (planet/terrainFixPrototypes.js),
 // and measures what the eye judged so far:
 // - which LOD draws each pixel (terrain debug 90) and each tile's extent
 //   (debug 107, a colour per tile), for the tile-edge mask;
@@ -119,7 +119,7 @@ function analyse(images) {
 
 const results = [];
 try {
-    await page.goto(`${baseUrl}/wizard_game/standalone.html?labNoClouds=1&terrainFix=${fixes[0]}`, { waitUntil: 'load', timeout: 120000 });
+    await page.goto(`${baseUrl}/planet/index.html?labNoClouds=1&terrainFix=${fixes[0]}`, { waitUntil: 'load', timeout: 120000 });
     await page.waitForFunction(() => window.gameEngine?.camera && window.gameEngine?.renderer?.quadtreeTileManager?.tileStreamer?.tileGenerator,
         { timeout: 240000, polling: 1000 });
     await page.addStyleTag({ content: 'body * { visibility: hidden !important; } #gameCanvas { visibility: visible !important; }' });
@@ -154,7 +154,7 @@ try {
 
     for (const fix of fixes) {
         const applied = await page.evaluate(async (n) => {
-            const m = await import('/wizard_game/terrainFixPrototypes.js');
+            const m = await import('/planet/terrainFixPrototypes.js');
             if (m.terrainFixIndexOf(window.gameEngine.engineConfig.rendering.terrainShader) === n) return 'already';
             const r = await m.applyTerrainFixLive(window.gameEngine, n);
             return `${r.proto.name} regenerated=${r.regenerated} rebuilt=${r.rebuilt}`;

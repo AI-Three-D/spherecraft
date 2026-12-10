@@ -57,7 +57,7 @@ try {
         const b64 = await page.evaluate(async (scene, sunModel, skyModel, directModel, fitParams, iw, ih, passes) => {
             const c = cloudLab.clouds;
             const { DEFAULT_CLOUD_SETTINGS } = await import('/core/renderer/volumetricClouds/VolumetricCloudsModule.js');
-            const { createEngineConfig } = await import('/wizard_game/runtimeConfigs.js');
+            const { createEngineConfig } = await import('/planet/runtimeConfigs.js');
             const { WEATHER_CONFIG } = await import('/templates/configs/weatherConfig.js');
             const { TeacherGpu } = await import('/neural_lab/teacherGpu.js');
             const { renderShader } = await import('/neural_lab/render.wgsl.js');

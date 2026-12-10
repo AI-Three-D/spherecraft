@@ -282,7 +282,7 @@ export class EngineConfig {
         normalMapMaxLod: requireInt(terrainShader.normalMapMaxLod ?? 2, 'rendering.terrainShader.normalMapMaxLod', -1),
         // These 4 were previously missing here entirely — EngineConfig
         // builds its output object field-by-field, so any raw
-        // wizard_game/runtimeConfigs.js value not explicitly listed gets
+        // planet/runtimeConfigs.js value not explicitly listed gets
         // silently dropped, regardless of what's set there. That meant
         // terrainChunkFragmentShaderBuilder.js's own hardcoded fallbacks
         // (4500/1000/28000/2500, matched here) always won — confirmed via
@@ -398,6 +398,9 @@ export class EngineConfig {
       grass: createGrassConfig(rendering.grass),
       forest: createForestConfig(rendering.forest),
       skyColorContrast: requireNumber(rendering.skyColorContrast ?? 0, 'rendering.skyColorContrast'),
+      moonDisc: {
+        brightness: requireNumber(rendering.moonDisc?.brightness ?? 0.3, 'rendering.moonDisc.brightness')
+      },
       // Night look in the tonemap (0 = off): at full night colour moves `grade` (0..1) of the way
       // toward blue night vision, and exposure changes by `exposure` (+1 doubles, -0.2 is 20 % darker).
       nightLook: {

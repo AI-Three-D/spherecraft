@@ -20,7 +20,7 @@ try {
         userDataDir: '/private/tmp/spherecraft-river-20261029', args: ['--enable-unsafe-webgpu', '--enable-gpu', '--enable-webgpu-developer-features', '--no-first-run', '--no-default-browser-check', '--disable-background-timer-throttling', '--disable-renderer-backgrounding', '--disable-backgrounding-occluded-windows'] });
     const page = await browser.newPage();
     for (const f of ['lakeRecovery/pageInstrument.js', 'terrainDetail/gpuTimer.js']) await page.evaluateOnNewDocument(fs.readFileSync(path.join(root, 'tools/perf', f), 'utf8'));
-    await page.goto('http://127.0.0.1:8232/wizard_game/standalone.html?regionalTerrain=0&regionalBanks=organic&waterPrecompute=1&lodHeight=ground' + (config.urlExtra ?? ''), { waitUntil: 'domcontentloaded', timeout: 180000 });
+    await page.goto('http://127.0.0.1:8232/planet/index.html?regionalTerrain=0&regionalBanks=organic&waterPrecompute=1&lodHeight=ground' + (config.urlExtra ?? ''), { waitUntil: 'domcontentloaded', timeout: 180000 });
     await page.waitForFunction(() => window.gameEngine?.waterService?.precomputed === true && window.gameEngine?.getLoadingStatus?.()?.complete, { timeout: 600000, polling: 500 });
     await page.evaluate(() => { const g = window.gameEngine, w = g.renderer.weatherController; w._pickNewWeatherTarget = () => {}; w.setWeather('clear', true); window.__lr.daylightAt([-1, 0, 0], .75);
         const st = document.createElement('style'); st.textContent = 'body > *:not(#gameCanvas){visibility:hidden !important}'; document.head.appendChild(st);

@@ -22,7 +22,7 @@ await page.evaluateOnNewDocument(()=>{
 const sleep=ms=>new Promise(r=>setTimeout(r,ms));
 const frames=[];
 try {
-    await page.goto('http://localhost:8181/wizard_game/standalone.html?regionalTerrain=256&regionalBasins=1&regionalRivers=1',{waitUntil:'domcontentloaded',timeout:120000});
+    await page.goto('http://localhost:8181/planet/index.html?regionalTerrain=256&regionalBasins=1&regionalRivers=1',{waitUntil:'domcontentloaded',timeout:120000});
     await page.waitForFunction(()=>window.gameEngine?.waterGpuData?._ready,{timeout:120000});
     report.publication=await page.evaluate(()=>{
         // Diagnostic-only: inspect rendering behind the normal startup overlay.

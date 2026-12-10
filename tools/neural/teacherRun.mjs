@@ -156,7 +156,7 @@ try {
             if (window.cloudLabError) throw new Error(window.cloudLabError);
             const c = cloudLab.clouds;
             const { DEFAULT_CLOUD_SETTINGS } = await import('/core/renderer/volumetricClouds/VolumetricCloudsModule.js');
-            const { createEngineConfig } = await import('/wizard_game/runtimeConfigs.js');
+            const { createEngineConfig } = await import('/planet/runtimeConfigs.js');
             const { WEATHER_CONFIG } = await import('/templates/configs/weatherConfig.js');
             const { TeacherGpu } = await import('/neural_lab/teacherGpu.js');
             const { RECORD_FIELDS } = await import('/neural_lab/teacher.wgsl.js');

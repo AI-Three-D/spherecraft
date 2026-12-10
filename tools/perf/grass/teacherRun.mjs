@@ -34,7 +34,7 @@ try {
     });
     const page = await browser.newPage();
     await page.setViewport({ width: 1600, height: 900, deviceScaleFactor: 1 });
-    await page.goto(`http://127.0.0.1:${PORT}/wizard_game/standalone.html`, { waitUntil: 'domcontentloaded', timeout: 180000 });
+    await page.goto(`http://127.0.0.1:${PORT}/planet/index.html`, { waitUntil: 'domcontentloaded', timeout: 180000 });
     await page.waitForFunction(() => window.gameEngine?.getLoadingStatus?.()?.complete, { timeout: 240000, polling: 250 });
     await page.evaluate(async () => {
         const R = window.R = await import('/tools/perf/grass/grassRig.js');

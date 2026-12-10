@@ -19,7 +19,7 @@ try {
     page.on('pageerror',e=>console.log('PAGE ERROR',String(e)));
     page.on('console',m=>{if(m.type()==='error'||/\[Water\].*(ready|precompute|mountain)/i.test(m.text()))console.log(m.text().slice(0,1200));});
     await page.evaluateOnNewDocument(fs.readFileSync(path.join(root,'tools/perf/lakeRecovery/pageInstrument.js'),'utf8'));
-    await page.goto('http://127.0.0.1:8220/wizard_game/standalone.html?regionalTerrain=0&regionalBanks=organic&riverSim=off&waterPrecompute=1',{waitUntil:'domcontentloaded',timeout:180000});
+    await page.goto('http://127.0.0.1:8220/planet/index.html?regionalTerrain=0&regionalBanks=organic&riverSim=off&waterPrecompute=1',{waitUntil:'domcontentloaded',timeout:180000});
     await page.waitForFunction(()=>window.gameEngine?.waterService?.precomputed&&window.gameEngine?.getLoadingStatus?.()?.complete,{timeout:600000});
     await page.evaluate(()=>{
         const g=window.gameEngine,w=g.renderer.weatherController;

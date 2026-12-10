@@ -272,7 +272,7 @@ async function open(url) {
             },
         };
     }, game, cloudBufferCapture);
-    const target = game ? '/wizard_game/standalone.html' : '/cloud_lab/?radius=131&dpr=1.5';
+    const target = game ? '/planet/index.html' : '/cloud_lab/?radius=131&dpr=1.5';
     await page.goto(new URL(target, url).href, { waitUntil: 'domcontentloaded' });
     await page.waitForFunction(isGame => isGame
         ? window.gameEngine?.camera && window.volumetricClouds
@@ -571,7 +571,7 @@ async function setCase(page, test, overrides) {
             if (!Object.hasOwn(defaults, key)) delete c.settings[key];
         }
         const runtimeSettings = !isGame
-            ? (await import('/wizard_game/runtimeConfigs.js')).createEngineConfig().rendering.volumetricClouds.settings
+            ? (await import('/planet/runtimeConfigs.js')).createEngineConfig().rendering.volumetricClouds.settings
             : {};
         const settings = { ...runtimeSettings, coverage: 0.20 };
         const { weatherPreset, ...extra } = test.extra;

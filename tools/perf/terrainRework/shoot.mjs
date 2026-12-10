@@ -86,7 +86,7 @@ try {
     const query = new URLSearchParams({ lakeCells: '1', labNoClouds: '1', ...(spec.query ?? {}) });
     if (spec.selection !== undefined) query.set('terrainRework', spec.selection);
     const t0 = Date.now();
-    await page.goto(`${spec.base ?? 'http://127.0.0.1:8790'}/wizard_game/standalone.html?${query}`, { waitUntil: 'load', timeout: 180000 });
+    await page.goto(`${spec.base ?? 'http://127.0.0.1:8790'}/planet/index.html?${query}`, { waitUntil: 'load', timeout: 180000 });
     await page.waitForFunction(() => window.qtDiag?.regional && window.gameEngine?.waterService?._sampler
         && window.gameEngine?.renderer?.quadtreeTileManager, { timeout: 300000, polling: 1000 });
     console.log(`ready in ${((Date.now() - t0) / 1000).toFixed(0)} s`);

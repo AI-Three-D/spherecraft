@@ -46,7 +46,7 @@ try{
     const mountain=process.argv.includes('--mountain');
     const query=mountain?'regionalWhitewater=1&regionalRiverCourse=organic&regionalView=river'
         :'regionalLargeLake=organic&regionalOrganicRiver=1&regionalView=river';
-    report.url=`http://localhost:8181/wizard_game/standalone.html?${query}`;
+    report.url=`http://localhost:8181/planet/index.html?${query}`;
     await page.goto(report.url,{waitUntil:'domcontentloaded',timeout:120000});
     await page.waitForFunction(()=>window.gameEngine?.waterGpuData?._ready,{timeout:120000});
     await page.waitForFunction(()=>window.gameEngine?.getLoadingStatus?.()?.complete===true,{timeout:120000});

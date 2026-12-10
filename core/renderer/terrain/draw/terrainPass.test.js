@@ -50,7 +50,7 @@ describe('terrain pass shaders', () => {
         }
     });
     it('validates the forest floor under each stand\'s canopy, from the registry', () => {
-        const compiled = compileEcologyRegistry(JSON.parse(readFileSync(new URL('../../../../wizard_game/world/ecology.json', import.meta.url), 'utf8')));
+        const compiled = compileEcologyRegistry(JSON.parse(readFileSync(new URL('../../../../planet/world/ecology.json', import.meta.url), 'utf8')));
         const floors = forestFloorSurfaces(compiled);
         const spruce = floors.find(f => f.stand === standNumericId('boreal', 'spruce'));
         expect(spruce.shares).toEqual({ moss: 0.85 });

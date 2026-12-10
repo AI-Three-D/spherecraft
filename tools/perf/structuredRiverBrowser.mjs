@@ -46,7 +46,7 @@ try {
     const queries=frameCost||distantDiagnostic?['1']:surfaceComparison||lodComparison||bodyComparison?['1','0']:['1','reference'];
     for(const query of queries) {
         mode=query===queries[0]?'prototype':'reference';
-        await page.goto(`http://localhost:8181/wizard_game/standalone.html?regionalTerrain=256&regionalBasins=1&regionalRivers=${surfaceComparison||readbackComparison||lodComparison||bodyComparison?'1':query}${surfaceComparison?'&regionalRiverSurface='+query:''}${mountain?'&regionalWhitewater=1':''}${lodComparison?'&shapeLod='+query:''}`,{waitUntil:'domcontentloaded',timeout:120000});
+        await page.goto(`http://localhost:8181/planet/index.html?regionalTerrain=256&regionalBasins=1&regionalRivers=${surfaceComparison||readbackComparison||lodComparison||bodyComparison?'1':query}${surfaceComparison?'&regionalRiverSurface='+query:''}${mountain?'&regionalWhitewater=1':''}${lodComparison?'&shapeLod='+query:''}`,{waitUntil:'domcontentloaded',timeout:120000});
         await page.waitForFunction(()=>window.gameEngine?.waterService?.state==='ready',{timeout:120000});
         report[mode]=await page.evaluate(()=>{
             const g=window.gameEngine,t=g.renderer.quadtreeTileManager.tileStreamer.terrainGenerator;

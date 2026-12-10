@@ -1,6 +1,6 @@
 {
   "mode": "off",
-  "url": "http://127.0.0.1:8765/wizard_game/standalone.html",
+  "url": "http://127.0.0.1:8765/planet/index.html",
   "cases": [
     {
       "pose": {

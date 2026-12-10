@@ -3,7 +3,7 @@ import fs from 'node:fs';import {createRequire} from 'node:module';import crypto
 const req=createRequire(new URL('../../../terrain-lab/package.json',import.meta.url));const {default:puppeteer}=await import(req.resolve('puppeteer-core'));
 const output=process.env.WATER_OUTPUT??'tools/perf/structured-terrain-results/planet-water-density/game';fs.mkdirSync(output,{recursive:true});
 const browser=await puppeteer.launch({executablePath:'/Applications/Google Chrome.app/Contents/MacOS/Google Chrome',headless:'new',defaultViewport:{width:1280,height:900},protocolTimeout:180000,args:['--enable-gpu','--no-first-run','--no-default-browser-check']});
-const page=await browser.newPage(),report={url:'http://localhost:8181/wizard_game/standalone.html',browser:await browser.version(),errors:[],gpuErrors:[],resources:[],sources:[],views:[]},reads=[];
+const page=await browser.newPage(),report={url:'http://localhost:8181/planet/index.html',browser:await browser.version(),errors:[],gpuErrors:[],resources:[],sources:[],views:[]},reads=[];
 page.on('pageerror',e=>report.errors.push(String(e)));page.on('console',m=>{if(m.text().startsWith('[PlanetWaterGPU]'))report.gpuErrors.push(m.text());});
 page.on('response',r=>{const pathname=new URL(r.url()).pathname;if(r.status()>=400)report.resources.push({pathname,status:r.status()});if(/\.(js|html)$/.test(pathname))reads.push(r.text().then(v=>{
  report.sources.push({pathname,sha256:crypto.createHash('sha256').update(v).digest('hex')});

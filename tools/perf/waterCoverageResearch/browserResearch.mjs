@@ -15,7 +15,7 @@ page.on('pageerror',e=>report.errors.push(String(e)));
 await page.evaluateOnNewDocument(fs.readFileSync('tools/perf/lakeRecovery/pageInstrument.js','utf8'));
 await page.evaluateOnNewDocument(()=>{const original=GPUAdapter.prototype.requestDevice;GPUAdapter.prototype.requestDevice=function(desc={}){return original.call(this,{...desc,requiredFeatures:[...new Set([...(desc.requiredFeatures??[]),...(this.features.has('timestamp-query')?['timestamp-query']:[])])]});};});
 try{
- await page.goto(`http://127.0.0.1:${port}/wizard_game/standalone.html?regionalTerrain=0&regionalBanks=organic&riverSim=off&waterPrecompute=1`,{waitUntil:'domcontentloaded',timeout:180000});
+ await page.goto(`http://127.0.0.1:${port}/planet/index.html?regionalTerrain=0&regionalBanks=organic&riverSim=off&waterPrecompute=1`,{waitUntil:'domcontentloaded',timeout:180000});
  await page.waitForFunction(()=>window.gameEngine?.waterService?.precomputed===true&&window.gameEngine?.getLoadingStatus?.()?.complete,{timeout:600000});
  const all=JSON.parse(fs.readFileSync('tools/perf/structured-terrain-results/water-look-2026-10-12/views-hold-all.json','utf8'));
  for(const name of ['o4-star','owner-s3-shore','o4-mouth']){

@@ -12,7 +12,7 @@ if (![0,128,256].includes(cells)) throw new Error('Expected 0, 128 or 256 cells'
 const output = '/tmp/spherecraft-browser-probe';
 fs.mkdirSync(output, { recursive: true });
 const start = Date.now();
-const report = { cells, url: `http://localhost:8181/wizard_game/standalone.html?regionalTerrain=${cells}`,
+const report = { cells, url: `http://localhost:8181/planet/index.html?regionalTerrain=${cells}`,
     started: new Date().toISOString(), roam, events: [], samples: [], errors: [] };
 const browser = await puppeteer.launch({
     executablePath: '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome',

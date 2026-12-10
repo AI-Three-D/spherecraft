@@ -174,9 +174,9 @@ console.log('Shadow comparison:', JSON.stringify(report));
 const imp = p => import(pathToFileURL(path.join(root, p)).href);
 const { Logger } = await imp('shared/Logger.js');
 Logger.setLevel(2);
-const { WorldConfigLoader } = await imp('wizard_game/WorldConfigLoader.js');
+const { WorldConfigLoader } = await imp('planet/WorldConfigLoader.js');
 class DiskLoader extends WorldConfigLoader {
-    async _fetchJSON(name) { return JSON.parse(fs.readFileSync(path.join(root, 'wizard_game/world', name), 'utf8')); }
+    async _fetchJSON(name) { return JSON.parse(fs.readFileSync(path.join(root, 'planet/world', name), 'utf8')); }
 }
 const { engineConfig, gameDataConfig } = await new DiskLoader('./world').load();
 const { PlanetConfig } = await imp('templates/configs/planetConfig.js');
@@ -190,7 +190,7 @@ const bundle = Object.assign({}, ...modules.slice(0, -1));
 const base = modules.at(-1);
 bundle.baseGenerators = { earthLike: { constants: base.createEarthlikeConstants, base: base.createEarthlikeBase } };
 const tileTypes = await imp('templates/configs/tileTypes.js');
-const { createTerrainThemeForPlanet } = await imp('wizard_game/TerrainThemeFactory.js');
+const { createTerrainThemeForPlanet } = await imp('planet/TerrainThemeFactory.js');
 const theme = createTerrainThemeForPlanet({ ...tileTypes, terrainShaderBundle: bundle }, planetConfig);
 const { TextureCache } = await imp('core/texture/textureCache.js');
 const { WebGPUTerrainGenerator } = await imp('core/world/webgpuTerrainGenerator.js');

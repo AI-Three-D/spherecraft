@@ -57,7 +57,7 @@ try {
         const extra=Object.entries({SHAPE_RADIUS:'shapeRadius',SHAPE_POTENTIAL:'shapePotential',SHAPE_MIN_LEVEL:'shapeMinLevel',
             SHAPE_SURFACE:'shapeSurface',SHAPE_RISES:'shapeRises',SHAPE_MIN_WET:'shapeMinWet'}).filter(([key])=>process.env[key]!=null)
             .map(([key,query])=>'&'+query+'='+encodeURIComponent(process.env[key])).join('');
-        await page.goto(`http://localhost:8181/wizard_game/standalone.html?regionalTerrain=256&${query}&shapeCells=${Number(process.env.SHAPE_CELLS??128)}${region}${enclosure}${extra}${process.argv.includes('--depression')?'&regionalDepression=1':''}`,{waitUntil:'domcontentloaded',timeout:120000});
+        await page.goto(`http://localhost:8181/planet/index.html?regionalTerrain=256&${query}&shapeCells=${Number(process.env.SHAPE_CELLS??128)}${region}${enclosure}${extra}${process.argv.includes('--depression')?'&regionalDepression=1':''}`,{waitUntil:'domcontentloaded',timeout:120000});
         await page.waitForFunction(()=>window.gameEngine?.waterService?.state==='ready',{timeout:120000});
         const run=await page.evaluate(()=>({mode:null,waterReadyAtMs:performance.now(),initialLoadComplete:window.gameEngine.isInitialLoadComplete(),
             roots:window.gameEngine.terrainGenerator.regionalTerrain.timings,water:window.gameEngine.waterService.timings}));

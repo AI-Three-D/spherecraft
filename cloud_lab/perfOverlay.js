@@ -60,7 +60,7 @@ export class PerfOverlay {
         const avg = this.intervals.reduce((s, v) => s + v, 0) / n;
         const sorted = [...this.intervals].sort((a, b) => a - b);
         const p99 = sorted[Math.min(n - 1, Math.floor(n * 0.99))];
-        this.fpsEl.textContent = (1000 / avg).toFixed(0);
+        //this.fpsEl.textContent = (1000 / avg).toFixed(0);
         this.msEl.textContent = `${avg.toFixed(1)} ms avg · ${p99.toFixed(1)} ms p99`;
         const stats = this.timer?.supported ? this.timer.stats() : [];
         const total = stats.find(s => s.name === 'total');
