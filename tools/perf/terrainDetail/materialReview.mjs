@@ -15,7 +15,7 @@ if (!out || (arm !== 'compare' && !Object.hasOwn(variants, arm)) || !['both', 'm
     throw new Error('Usage: materialReview.mjs OUT_DIR [compare|ground|unlit|atlas] [both|medium|high]');
 }
 await mkdir(out, { recursive: true });
-const url = new URL('/wizard_game/standalone.html', process.env.TERRAIN_REVIEW_URL ?? 'http://localhost:8000');
+const url = new URL('/planet/index.html', process.env.TERRAIN_REVIEW_URL ?? 'http://localhost:8000');
 const poses = [
     { name: 'ground', pos: [-122700.50, -18459.63, 44221.32], look: [-122691.53, -18377.12, 44218.02] },
     { name: 'slope', pos: [-122561.86, -18446.60, 46057.79], look: [-122619.88, -18406.43, 46079.44] },

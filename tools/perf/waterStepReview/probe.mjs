@@ -5,7 +5,7 @@ const req=createRequire(new URL('../../../../terrain-lab/package.json',import.me
 const {default:puppeteer}=await import(req.resolve('puppeteer-core'));
 const browser=await puppeteer.connect({browserURL:'http://127.0.0.1:9226',defaultViewport:{width:1440,height:900,deviceScaleFactor:1},protocolTimeout:900000});
 try {
-    const page=(await browser.pages()).find(p=>p.url().includes('standalone.html'));
+    const page=(await browser.pages()).find(p=>p.url().includes('index.html'));
     if(!page)throw new Error('No diagnostic scene');
     const source=fs.readFileSync(process.argv[2],'utf8');
     const result=await page.evaluate(source);

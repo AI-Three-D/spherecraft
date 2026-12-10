@@ -9,7 +9,7 @@ if (!out || !['survey', 'review', 'timing', 'full', 'startup', 'snapshot'].inclu
 }
 const defaultPoses = new URL('./poses.json', import.meta.url);
 const poses = ['survey', 'startup'].includes(mode) ? [] : JSON.parse(await readFile(posesFile ?? defaultPoses, 'utf8'));
-const url = new URL('/wizard_game/standalone.html', process.env.BIOME_REVIEW_URL ?? 'http://127.0.0.1:8000');
+const url = new URL('/planet/index.html', process.env.BIOME_REVIEW_URL ?? 'http://127.0.0.1:8000');
 const cold = process.env.BIOME_REVIEW_COLD_GPU === '1';
 const saveSnapshot = mode === 'snapshot' || process.env.BIOME_REVIEW_SAVE_SNAPSHOT === '1';
 const terrainOnly = process.env.BIOME_REVIEW_TERRAIN_ONLY === '1';

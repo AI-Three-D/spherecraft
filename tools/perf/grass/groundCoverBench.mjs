@@ -1,6 +1,6 @@
 /* global process */
 // The ground cover (GROUND_COVER_FINDINGS.md) priced part by part, in each ecosystem of ecology.json at the first place
-// the biome tour finds (wizard_game/ui/BiomeTour.js, the mock forest on). Whole GPU frames with the arms interleaved in
+// the biome tour finds (planet/ui/BiomeTour.js, the mock forest on). Whole GPU frames with the arms interleaved in
 // one session, on the method of grassBench.mjs: a steady load right before each frame (the GPU lowers its clock between
 // short frames), a frame counted from where the load ends to its last pass.
 // node tools/perf/grass/groundCoverBench.mjs OUT_DIR [--detail high|medium] [--rounds 3] [--biomes boreal,marsh] [--arms bare,floor] [--views standing] [--no-shots]
@@ -56,7 +56,7 @@ try {
     page.on('console', m => { if (m.type() === 'error' && !m.text().startsWith('Failed to load resource:')) errors.push(m.text().slice(0, 800)); });
     await page.setViewport({ width: 1728, height: 900, deviceScaleFactor: 1 });
     for (const file of ['../lakeRecovery/pageInstrument.js', '../terrainDetail/gpuTimer.js']) await page.evaluateOnNewDocument(await readFile(new URL(file, import.meta.url), 'utf8'));
-    await page.goto(`http://127.0.0.1:${PORT}/wizard_game/standalone.html`, { waitUntil: 'domcontentloaded', timeout: 180000 });
+    await page.goto(`http://127.0.0.1:${PORT}/planet/index.html`, { waitUntil: 'domcontentloaded', timeout: 180000 });
     await page.waitForFunction(() => window.gameEngine?.getLoadingStatus?.()?.complete, { timeout: 240000, polling: 250 });
     const info = await page.evaluate(async (q) => {
         const R = window.R = await import('/tools/perf/grass/grassRig.js');
@@ -69,7 +69,7 @@ try {
         r.volumetricClouds.settings.cloudDetail = q;
         r.volumetricClouds.resetHistory?.();
         const qtr = r.quadtreeTerrainRenderer;
-        const { BiomeTour } = await import('/wizard_game/ui/BiomeTour.js');
+        const { BiomeTour } = await import('/planet/ui/BiomeTour.js');
         window.__tour = new BiomeTour(g, t => { window.__tourStatus = t; });
         const t0 = performance.now();
         while (!window.__tour.field?.ready && performance.now() - t0 < 60000) await R.wait(500);

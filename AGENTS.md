@@ -2,11 +2,11 @@
 Short map of the current code so agents can jump to the right place and make safe changes.
 
 ## Runtime & Entry
-- Launch via `wizard_game/standalone.html` and serve with `python3 server.py`.
-- `wizard_game/standalone.html` contains the active inline module bootstrap.
+- Launch via `planet/index.html` and serve with `python3 server.py`.
+- `planet/index.html` contains the active inline module bootstrap.
 - That bootstrap builds `EngineConfig`/`GameDataConfig`, constructs `GameEngine`, and installs `window.qtDiag` GPU quadtree diagnostics helpers.
 
-## Core Loop (`wizard_game/gameEngine.js`)
+## Core Loop (`planet/gameEngine.js`)
 - Owns canvas setup, config validation, timekeeping, camera mode, input, UI, and high-level bootstrapping.
 - Builds the active planet (`PlanetConfig`), star system (`StarSystem`), altitude zoning (`AltitudeZoneManager`), chunk mapping (`SphericalChunkMapper`), and environment snapshot (`EnvironmentState`).
 - Creates shared GPU resources used across systems:
@@ -66,7 +66,7 @@ Short map of the current code so agents can jump to the right place and make saf
 ## Environment, Time & Lighting
 - `core/environment/EnvironmentState.js` is now a lightweight mutable snapshot for weather, wind, cloud coverage/layers, fog, and water state.
 - `core/renderer/environment/WeatherController.js` drives the live environment update logic and GPU weather simulation.
-- `wizard_game/gameTime.js` controls day progression.
+- `planet/gameTime.js` controls day progression.
 - `core/celestial/StarSystem.js` drives sun/moon/body directions and can sync to game-time day length.
 - `core/lighting/lightingController.js` computes lighting directions and writes results into `UniformManager`.
 - Clustered lighting lives in `core/lighting`.
@@ -87,12 +87,12 @@ Short map of the current code so agents can jump to the right place and make saf
 - Texture atlas builders/managers live in `core/texture`.
 
 ## Gameplay & UI
-- `wizard_game/GameInputManager.js` handles keys/mouse input.
-- `wizard_game/game` contains spaceship, altitude control, and gameplay-side controllers.
-- `wizard_game/ui/GameUI.js` owns HUD/debug panels, including terrain debug mode controls and mid/near asset debug UI.
+- `planet/GameInputManager.js` handles keys/mouse input.
+- `planet/game` contains spaceship, altitude control, and gameplay-side controllers.
+- `planet/ui/GameUI.js` owns HUD/debug panels, including terrain debug mode controls and mid/near asset debug UI.
 
 ## Config Knobs (`templates/configs`)
-- `wizard_game/runtimeConfigs.js` is the main assembly point for `EngineConfig` and `GameDataConfig`.
+- `planet/runtimeConfigs.js` is the main assembly point for `EngineConfig` and `GameDataConfig`.
 - Prefer adding/changing knobs in config classes instead of hardcoding values in runtime systems.
 - Important config domains include:
   - rendering and lighting
@@ -103,15 +103,15 @@ Short map of the current code so agents can jump to the right place and make saf
   - texture/tile/transition settings
 
 ## Diagnostics & Debugging
-- `window.qtDiag` in the browser console exposes GPU quadtree inspection helpers from the inline module in `wizard_game/standalone.html`.
+- `window.qtDiag` in the browser console exposes GPU quadtree inspection helpers from the inline module in `planet/index.html`.
 - Terrain debug mode is split between:
   - generator debug modes in `WebGPUTerrainGenerator`
   - fragment debug modes in the terrain renderer/material path
 - `GameUI` exposes debug controls for terrain modes, surface tuning, teleporting, and mid/near asset debugging.
 
 ## General Instructions For Agents
-- Keep changes config-driven: prefer editing `wizard_game/runtimeConfigs.js`, `EngineConfig`, `GameDataConfig`, and planet config builders over sprinkling constants.
-- Run locally with `python3 server.py` and open `wizard_game/standalone.html`; browser console logging is a primary debug channel.
+- Keep changes config-driven: prefer editing `planet/runtimeConfigs.js`, `EngineConfig`, `GameDataConfig`, and planet config builders over sprinkling constants.
+- Run locally with `python3 server.py` and open `planet/index.html`; browser console logging is a primary debug channel.
 - WebGPU is the supported backend. The old backend preference flag and material-name layout inference have been removed.
 - Preserve the world/render split:
   - world modules decide data, generation, residency, and selection

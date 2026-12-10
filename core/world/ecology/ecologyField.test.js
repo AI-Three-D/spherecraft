@@ -13,7 +13,7 @@ import { buildObstacleAppendWGSL, buildObstacleFinalizeWGSL, buildObstacleReadWG
 
 const valid = code => expect(() => validate(parseWgsl(code))).not.toThrow();
 const earth = normalizeBiomeLandscape({ preset: 'earth' });
-const game = JSON.parse(readFileSync(new URL('../../../wizard_game/world/ecology.json', import.meta.url), 'utf8'));
+const game = JSON.parse(readFileSync(new URL('../../../planet/world/ecology.json', import.meta.url), 'utf8'));
 
 describe('ecology shaders', () => {
     it('validate: the habitat writer, with the landscape rules and without', () => {

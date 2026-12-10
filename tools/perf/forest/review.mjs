@@ -8,7 +8,7 @@ import puppeteer from 'puppeteer-core';
 const [out, mode = 'all'] = process.argv.slice(2);
 if (!out || !['off', 'all'].includes(mode)) throw new Error('Pass an output directory and off or all');
 await mkdir(out, { recursive: true });
-const url = new URL('/wizard_game/standalone.html', process.env.FOREST_REVIEW_URL ?? 'http://127.0.0.1:8000');
+const url = new URL('/planet/index.html', process.env.FOREST_REVIEW_URL ?? 'http://127.0.0.1:8000');
 if (mode === 'all') url.searchParams.set('propReview', 'all');
 const dir = [-0.47547777, 0.08958277, -0.87515474];
 const poses = [

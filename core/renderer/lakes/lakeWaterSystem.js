@@ -363,7 +363,7 @@ export class LakeWaterSystem {
     /**
      * Numeric placement report for every lake, sourced from the real
      * setLakes()/update() pipeline — not a side diagnostic.
-     * window.lakeReport() in standalone.html.
+     * window.lakeReport() in index.html.
      */
     getDebugPlacementReport() {
         return {
@@ -388,7 +388,7 @@ export class LakeWaterSystem {
     /**
      * World-space centers of every lake whose real resident placement has
      * resolved and is currently rendered — for wayfinding tools (e.g.
-     * window.flyToLake() in standalone.html). Not used by rendering itself.
+     * window.flyToLake() in index.html). Not used by rendering itself.
      */
     getReadyLakeCenters() {
         return this._lakes

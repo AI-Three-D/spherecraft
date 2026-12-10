@@ -36,7 +36,7 @@ fs.mkdirSync(out, { recursive: true });
 const views = JSON.parse(fs.readFileSync(path.resolve(args.views), 'utf8'));
 const port = Number(args.port ?? 8193);
 const query = args.query ?? 'regionalTerrain=0&regionalBanks=organic&riverSim=off&waterPrecompute=1';
-const url = `http://127.0.0.1:${port}/wizard_game/standalone.html?${query}`;
+const url = `http://127.0.0.1:${port}/planet/index.html?${query}`;
 const report = { url, startedAt: new Date().toISOString(), args, views, captures: [], errors: [], console: [] };
 process.on('unhandledRejection', (e) => { report.unhandled = String(e?.stack || e).slice(0, 300); });
 const save = () => fs.writeFileSync(path.join(out, 'report.json'), JSON.stringify(report, null, 1));

@@ -18,7 +18,7 @@ import { createEarthlikeConstants, createEarthlikeBase } from '../../../../templ
 import { createLakeLandConstants, createLakeLandBase } from '../../../../templates/terrain-shaders/base/lakeLandBase.wgsl.js';
 import { TILE_TYPES, TILE_CATEGORIES } from '../../../../templates/configs/tileTypes.js';
 import { TerrainGenerationConfig } from '../../../../templates/configs/terrainGenerationConfig.js';
-import worldTerrain from '../../../../wizard_game/world/terrain.json';
+import worldTerrain from '../../../../planet/world/terrain.json';
 import { createRegionalTerrainBakeWgsl, createRegionalTerrainBoundsWgsl } from '../../terrain-generator/regionalTerrain.wgsl.js';
 import {createRegionalValleyAnchorWgsl} from '../../terrain-generator/regionalValleyFeature.wgsl.js';
 import {createRegionalShapeBakeWgsl} from '../../terrain-generator/regionalShape.wgsl.js';
@@ -30,7 +30,7 @@ import { createRegionalBasinCertificateWgsl, createRegionalRouteHeightWgsl, crea
 // with naga (wgpu's shader compiler, as WebAssembly): catches WGSL syntax,
 // scope and type errors without a GPU.
 
-// Same bundle as wizard_game/gameEngine.js TERRAIN_SHADER_BUNDLE.
+// Same bundle as planet/gameEngine.js TERRAIN_SHADER_BUNDLE.
 const TERRAIN_SHADER_BUNDLE = {
     createTerrainCommon,
     createSurfaceCommon,

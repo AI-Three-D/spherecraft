@@ -8,7 +8,7 @@
  *
  * To create a game-specific world view:
  *
- *   // wizard_game/WorldEditorView.js
+ *   // planet/WorldEditorView.js
  *   import { WorldViewBase }     from '../tools/studio/views/WorldViewBase.js';
  *   import { StudioWorldEngine } from '../tools/studio/StudioWorldEngine.js';
  *   import { WorldConfigLoader } from './WorldConfigLoader.js';

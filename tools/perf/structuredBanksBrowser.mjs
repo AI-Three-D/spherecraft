@@ -61,7 +61,7 @@ try{
     for(mode of (baselineOnly?['baseline']:candidateOnly?['banks']:['baseline','banks'])){
         phase='navigation';
         const prefix=mountain?'regionalWhitewater=1&regionalRiverCourse=organic':'regionalLargeLake=organic&regionalOrganicRiver=1';
-        await page.goto(`http://localhost:8181/wizard_game/standalone.html?${prefix}&regionalBanks=${mode==='banks'?'organic':'legacy'}`,
+        await page.goto(`http://localhost:8181/planet/index.html?${prefix}&regionalBanks=${mode==='banks'?'organic':'legacy'}`,
             {waitUntil:'domcontentloaded',timeout:120000});
         phase='water-publication';
         await page.waitForFunction(()=>window.gameEngine?.waterGpuData?._ready,{timeout:120000});

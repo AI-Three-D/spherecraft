@@ -251,8 +251,8 @@ def main():
                 self.wfile.write(data)
                 return
             site = parse_qs(request.query).get("terrainPreviewSite", [""])[0]
-            if request.path == "/wizard_game/standalone.html" and (site in SITES or args.compare):
-                html = (ROOT / "wizard_game/standalone.html").read_text(encoding="utf-8")
+            if request.path == "/planet/index.html" and (site in SITES or args.compare):
+                html = (ROOT / "planet/index.html").read_text(encoding="utf-8")
                 script = ""
                 if site in SITES:
                     position, target = SITES[site]
@@ -389,7 +389,7 @@ def main():
             query += "&terrainRework="
         if args.compare:
             query = "terrainPreviewSite=24"
-        print(f"Preview: http://127.0.0.1:{args.port}/wizard_game/standalone.html?{query}", flush=True)
+        print(f"Preview: http://127.0.0.1:{args.port}/planet/index.html?{query}", flush=True)
         server.serve_forever()
 
 

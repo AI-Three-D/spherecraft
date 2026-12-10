@@ -30,7 +30,7 @@ experiment. The lab is not integrated with the planet and is not a finished
 forest renderer.
 
 The in-game forest (`core/renderer/forest/`) is enabled with
-`wizard_game/standalone.html?forest=1`: mesh trees near, octahedral impostors to 1.4 km, the realized canopy on the
+`planet/index.html?forest=1`: mesh trees near, octahedral impostors to 1.4 km, the realized canopy on the
 terrain beyond and from orbit, cascaded shadows for every receiver, the forest's haze and light shafts, Hi-Z occlusion
 of the last frame (shared with ground cover) and trunks in the obstacle table. See the 2026-11-29 entry of the
 [design log](DESIGN_LOG.md). Bench and screenshots at fixed poses: `node tools/perf/forest/bench.mjs OUT [poses]`.

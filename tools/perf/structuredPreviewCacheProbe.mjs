@@ -10,7 +10,7 @@ const staleSource=execFileSync('git',['show','HEAD:core/world/quadtree/QuadtreeG
 if(staleSource.includes('setRegionalTerrain('))throw new Error('Reference must predate the regional traversal API');
 fs.writeFileSync(`${output}/stale-quadtree-reference.js`,staleSource);
 const managerSource=fs.readFileSync('core/world/quadtree/GPUQuadtreeTerrain.js','utf8');
-const report={url:'http://localhost:8181/wizard_game/standalone.html?regionalLargeLake=organic&regionalView=basin',runs:[],
+const report={url:'http://localhost:8181/planet/index.html?regionalLargeLake=organic&regionalView=basin',runs:[],
     notes:['Emulates an old cached unversioned quadtree response, then verifies the actual preview with versioned imports.',
         'This controlled reproduction does not establish the contents of the owner’s browser cache.']};
 const browser=await puppeteer.launch({executablePath:'/Applications/Google Chrome.app/Contents/MacOS/Google Chrome',

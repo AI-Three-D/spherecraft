@@ -1,6 +1,6 @@
 {
   "mode": "all",
-  "url": "http://127.0.0.1:8765/wizard_game/standalone.html?propReview=all",
+  "url": "http://127.0.0.1:8765/planet/index.html?propReview=all",
   "cases": [
     {
       "pose": {

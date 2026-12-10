@@ -18,7 +18,7 @@ try {
     const page = await browser.newPage(), errors = [], warnings = [], samples = [];
     page.on('pageerror', e => errors.push(String(e)));
     page.on('console', m => { if (['warning', 'error'].includes(m.type()) && /\[Water\]|GPU/i.test(m.text())) warnings.push(m.text()); });
-    await page.goto('http://127.0.0.1:8233/wizard_game/standalone.html' + query, { waitUntil: 'domcontentloaded', timeout: 180000 });
+    await page.goto('http://127.0.0.1:8233/planet/index.html' + query, { waitUntil: 'domcontentloaded', timeout: 180000 });
     if (poseName) {
         await page.waitForFunction(early => window.gameEngine?._initialLoadState && window.qtDiag?.regional?.useCamera && (early || window.gameEngine.getLoadingStatus?.()?.complete), { timeout: 180000 }, early);
         let view;

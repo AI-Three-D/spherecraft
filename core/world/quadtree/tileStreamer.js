@@ -374,7 +374,7 @@ class TileArrayPool {
 
     // splatIndex specifically must NOT zero-fill: decodeTileId(0) is a real,
     // valid tile id (id 0 happens to be WATER_1 in this catalog — see
-    // wizard_game/world/biomes.json), so a plain zero-filled layer decodes
+    // planet/world/biomes.json), so a plain zero-filled layer decodes
     // to "this whole tile is water" instead of "no data yet". Confirmed via
     // debug-mode elimination that this — not the queue-drop bug fixed
     // separately in _queueRefinement — is what painted resident-but-not-

@@ -1,5 +1,5 @@
 {
-  "url": "http://127.0.0.1:8780/wizard_game/standalone.html?forest=1",
+  "url": "http://127.0.0.1:8780/planet/index.html?forest=1",
   "cases": [
     {
       "pose": "floor-backlit",

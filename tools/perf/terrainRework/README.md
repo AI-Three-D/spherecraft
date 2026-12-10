@@ -9,7 +9,7 @@ Serve this checkout with `python3 server.py`, then use system Chrome and WebGPU:
 node tools/perf/terrainRework/views.mjs /tmp/terrain-review http://127.0.0.1:8000
 ```
 
-Open `wizard_game/standalone.html` for the unified stack. The demo world's
+Open `planet/index.html` for the unified stack. The demo world's
 `terrain.json` selects tectonic relief, directional mountain ranges, regional
 foothills and the other landforms described below. Terrain tiles, the lake table and
 river planning use the same startup settings. For a pre-rework comparison,
@@ -259,13 +259,13 @@ shared province/climate assignment are needed first.
 ### Completed caldera landform (2026-11-20)
 
 Caldera volcanoes are part of both production base generators. The demo world
-enables them in `wizard_game/world/terrain.json`; the reusable configuration
+enables them in `planet/world/terrain.json`; the reusable configuration
 defaults to disabled. `?calderas=0` and `?calderas=1` select the startup state
 on the regular game server. Use `calderas=0` when reproducing historical
 comparisons from before this feature.
 
 On the comparison server, open
-`/wizard_game/standalone.html?lakeCells=1&terrainPreviewSite=16&terrainRework=&calderas=1`.
+`/planet/index.html?lakeCells=1&terrainPreviewSite=16&terrainRework=&calderas=1`.
 Site 16 is an aerial view of an isolated caldera, 18 looks into its bowl, and
 17 shows a snowy example. The **Caldera volcanoes** checkbox preserves the
 camera on reload. It is independent of the eight `terrainRework` switches.

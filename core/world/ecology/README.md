@@ -142,7 +142,7 @@ With realized forest empty, nothing changes in the game.
 - `windGust(rel)` is 3D noise over world position, continuous across faces and at the poles.
 - Grass bends and sways on it. Branch response is the forest's own, on top.
 
-## The ecosystem registry (`ecologyRegistry.js`, `wizard_game/world/ecology.json`)
+## The ecosystem registry (`ecologyRegistry.js`, `planet/world/ecology.json`)
 
 **Ecosystems:**
 - Each matches a landscape cover class (`biomeCover`) within a band of temperature (°C) and humidity.

@@ -27,7 +27,7 @@ if (!process.argv[2] || (fs.existsSync(out) && fs.readdirSync(out).length)) thro
 fs.mkdirSync(out, { recursive: true });
 const only = arg('--only')?.split(','), compare = arg('--compare') && path.resolve(arg('--compare'));
 const PORT = 8232;
-const URL_PATH = '/wizard_game/standalone.html?regionalTerrain=0&regionalBanks=organic&riverSim=off&waterPrecompute=1' + (arg('--url-extra') ?? '');
+const URL_PATH = '/planet/index.html?regionalTerrain=0&regionalBanks=organic&riverSim=off&waterPrecompute=1' + (arg('--url-extra') ?? '');
 const poses = [
     ...(arg('--poses') ? JSON.parse(fs.readFileSync(path.resolve(arg('--poses')), 'utf8')) : []),
     ...JSON.parse(fs.readFileSync(path.join(root, 'tools/perf/waterStepReview/userFailures.json'), 'utf8')),
