@@ -51,6 +51,20 @@ describe('WaterGpuData', () => {
         gpu.update(fakeService(), cam, 2);
         expect(new Float32Array(gpu._params)[43]).toBeCloseTo(0.4);
     });
+    it('passes moon direction and attenuates its reflected light with cloud cover', () => {
+        const gpu = new WaterGpuData(stubDevice(), { gridN: 4, planetRadius: 131072 });
+        const lighting = { moonLightDirection: { value: { x: 0, y: 1, z: 0 } }, moonLightIntensity: { value: 0.1 } };
+        gpu.update(fakeService(), cam, 0, { cloudCoverage: 0 }, lighting);
+        expect(new Float32Array(gpu._params)[55]).toBeCloseTo(0.1);
+        gpu.update(fakeService(), cam, 1, { cloudCoverage: 1 }, lighting);
+        expect(new Float32Array(gpu._params)[55]).toBeCloseTo(0.02);
+        expect(new Float32Array(gpu._params)[56]).toBe(1);
+        expect(new Float32Array(gpu._params)[58]).toBeCloseTo(0.1);
+        expect(new Float32Array(gpu._params)[59]).toBeCloseTo(0.035);
+        expect(new Float32Array(gpu._params)[60]).toBe(3);
+        gpu.update(fakeService(), cam, 2);
+        expect(new Float32Array(gpu._params)[55]).toBe(0);
+    });
     it('removes invalidated river segments', () => {
         const gpu=new WaterGpuData(stubDevice(),{gridN:4,planetRadius:131072,maxMaskLayers:2});
         const svc=fakeService(),points=new Float32Array(40);
@@ -374,7 +388,7 @@ describe('WaterGpuData', () => {
         const gpu = new WaterGpuData(stubDevice(), { gridN: 4, planetRadius: 131072 });
         const svc = fakeService();
         gpu.update(svc, cam, 0);
-        expect([...new Float32Array(gpu.paramsData, 160, 3)]).toEqual([1000, 1600, 1]);
+        expect([...new Float32Array(gpu.paramsData, 160, 3)]).toEqual([2000, 3000, 1]);
         gpu.near.enabled = false;
         gpu.update(svc, cam, 0);
         expect([...new Float32Array(gpu.paramsData, 160, 3)]).toEqual([0, 0, 0]);

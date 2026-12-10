@@ -176,7 +176,7 @@ fn whiteSurface(wp: vec3<f32>, N0: vec3<f32>, xy: vec2<f32>, vel: vec2<f32>, foa
         let cameraHeight = length(U.cameraPos - U.origin) - waterParams.planetRadius;
         gust = waterWind(wp, dist * 0.0011 / max(abs(dot(V, level)), 0.03), cameraHeight);
     }
-    let ruffle = near * waterParams.open.a * (0.4 + 1.2 * gust);
+    let ruffle = near * waterParams.open.a * (0.4 + 1.2 * gust) * (0.55 + 0.9 * waterParams.near.w);
     // How long the pattern travels before it fades into its other phase. Longer is
     // calmer; too long and shear between vertices draws it into zigzags.
     let T = 1.2;
@@ -212,11 +212,18 @@ fn whiteSurface(wp: vec3<f32>, N0: vec3<f32>, xy: vec2<f32>, vel: vec2<f32>, foa
     nearWaterRelief = 1.0 + near * clamp(2.0 * dot(N - N0, L), -0.2, 0.3);
     let Nf = N * select(-1.0, 1.0, dot(N, V) >= 0.0);
     var fres = 0.02 + 0.98 * pow(1.0 - max(dot(Nf, V), 0.0), 5.0);
+    let night = 1.0 - smoothstep(-0.15, 0.2, dot(level, L));
+    fres = mix(fres, max(fres, 0.25), night * still);
     let R = reflect(-V, Nf);
-    let spec = pow(max(dot(R, L), 0.0), 240.0) * 1.6;
     // Glitter is the statistics of the whole surface: on the solver's normal it stopped
     // at every cross-wave, in a straight line.
-    var reflected = waterSkyColor(level, abs(dot(R, N0)), L, sky) * waterParams.deepColor.a * fres + sun * (spec + (0.2 + 0.8 * smoothstep(0.4, 1.2, px)) * waterGlitter(V, level, level, L, 0.1));
+    // Resolved groups of wave facets break the broad highlight into moving
+    // glints. Fade them before they become sub-pixel to avoid sparkly aliasing.
+    let glintDetail = 1.0 - smoothstep(1.0, 4.0, px);
+    let glintNoise = waterNoise(xy * vec2<f32>(0.10, 0.18) + vec2<f32>(0.018, -0.011) * W.time);
+    let glintModulation = mix(1.0, 0.45 + 1.1 * smoothstep(0.35, 0.8, glintNoise), glintDetail);
+    var reflected = waterSkyColor(level, abs(dot(R, N0)), L, sky) * waterParams.deepColor.a * fres +
+        (sun * (waterParams.glints.x * waterGlitter(V, level, Nf, L, 0.08)) + waterMoonGlitter(V, level, Nf, 0.08)) * glintModulation;
     // Far still water is the distant surface whichever tier draws it: the solver's blocks
     // and the field's pages end in straight lines across a lake.
     nearWaterAerated = smoothstep(0.8, 2.5, length(vel));

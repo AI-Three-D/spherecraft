@@ -26,11 +26,15 @@ import { riverMouths, riverMouthAt, riverWaterLevels } from './riverMouth.js';
 
 export const WATER_LOOK_DEFAULTS = Object.freeze({
     deepColor: [0.02, 0.07, 0.082],   // albedo of shallow water (lit by sky + sun); toned from Whitewater's cyan by the owner
-    openColor: [0.018, 0.040, 0.060], // albedo of open water, where no bed shows
+    openColor: [0.010, 0.026, 0.045], // albedo of open water, where no bed shows
     // The sky as the sky pass draws it at full day, before tone mapping (measured
     // over this atmosphere: sRGB 140 177 196 at exposure 0.75).
     skyColor: [0.24, 0.405, 0.55],
     reflection: 1,                    // sky reflection strength (x skyColor)
+    sunGlitterGain: 3,               // shared across near and distant water
+    moonGlitterGain: 16,             // visible moon reflection from the host's night-light intensity
+    nightSkyFloorClear: 0.1,         // reflected sky on a clear moonless night
+    nightSkyFloorCloudy: 0.035,      // reflected sky beneath complete cloud cover
     wind: 1,                          // scales the slopes wind gives the water (waterWgsl.js waterWind)
     distantMotionFadeStartM: 12000,    // camera altitude at which distant wind motion starts fading
     distantMotionFadeEndM: 30000,      // orbital water is stationary beyond this altitude
@@ -41,13 +45,13 @@ export const WATER_LOOK_DEFAULTS = Object.freeze({
     // Level of detail of still water: closer than this (m) it has the surface moving water
     // has (whitewaterLook.wgsl.js), fading into the distant water's statistics from 55 % of it.
     // Under the near meshes' fadeStartM: the terrain shading draws only the distant surface.
-    lakeDetailM: 900,
+    lakeDetailM: 2000,
     // Close still water: how ruffled, and how much lace it shows in the gusts, 0..1.
     closeRuffle: 0.35,
-    closeLace: 0.2,
+    closeLace: 0,
     shoreSoftM: 0.06,                 // waterline fade-in depth: crisp, the ground draws the shore
-    shoreTintDepthM: 6.0,             // depth over which the lake bed affects the water colour
-    shoreTintFadeM: 5000,             // fade the shallow-water tint at distant LODs
+    shoreTintDepthM: 3.0,             // depth over which the lake bed affects the water colour
+    shoreTintFadeM: 2500,             // fade the shallow-water tint at distant LODs
     // Lakes whose shore is not solved yet are hidden closer than this (m).
     unsolvedLakeHideM: 2500,
     structuredRiverSurface: true,
@@ -76,8 +80,8 @@ export const WATER_SEA_DEFAULTS = Object.freeze({
 // (rendering.terrainShader.aerialFadeStartMeters, 400) the mesh applies it.
 export const WATER_NEAR_DEFAULTS = Object.freeze({
     enabled: true,
-    fadeStartM: 1000,
-    fadeEndM: 1600,
+    fadeStartM: 2000,
+    fadeEndM: 3000,
 });
 
 // lakeEdgeAt: past this far (m) inside a drawn edge, distance no longer decides.
@@ -415,9 +419,10 @@ export class WaterGpuData {
      * @param {object} svc            WaterService
      * @param {{x,y,z}} cameraPos     world position (planet centred at origin)
      * @param {number} time           seconds
-     * @param {{windSpeed?: number} | null} environment  live weather, if available
+     * @param {{windSpeed?: number, cloudCoverage?: number} | null} environment  live weather, if available
+     * @param {object | null} lighting  host lighting uniforms, if available
      */
-    update(svc, cameraPos, time = 0, environment = null) {
+    update(svc, cameraPos, time = 0, environment = null, lighting = null) {
         if (svc?.state === 'ready' && svc.lakeCells) {
             if (!this._ready) { this._buildInitialIndex(svc); this._ready = true; }
             if (svc.version !== this._appliedVersion) {
@@ -492,6 +497,14 @@ export class WaterGpuData {
         f.set([L.openColor[0], L.openColor[1], L.openColor[2], L.closeRuffle], 44);
         const sea = this.sea;
         f.set([sea.levelM, sea.available && sea.enabled ? 1 : 0, this.heightScale, L.farTexelCover ? 1 : 0], 48);
+        const moonDir = lighting?.moonLightDirection?.value;
+        const moonIntensity = lighting?.moonLightIntensity?.value;
+        const clouds = Number.isFinite(environment?.cloudCoverage) ? Math.min(1, Math.max(0, environment.cloudCoverage)) : 0;
+        const validMoon = Number.isFinite(moonDir?.x) && Number.isFinite(moonDir?.y) && Number.isFinite(moonDir?.z) &&
+            Math.hypot(moonDir.x, moonDir.y, moonDir.z) > 1e-6;
+        f.set(validMoon ? [moonDir.x, moonDir.y, moonDir.z, Math.max(0, Number.isFinite(moonIntensity) ? moonIntensity : 0) * (1 - 0.8 * clouds)] : [0, 1, 0, 0], 52);
+        f.set([clouds, Math.max(0, L.moonGlitterGain), Math.max(0, L.nightSkyFloorClear), Math.max(0, L.nightSkyFloorCloudy)], 56);
+        f.set([Math.max(0, L.sunGlitterGain), 0, 0, 0], 60);
         this.device.queue.writeBuffer(this.paramsBuffer, 0, p);
     }
 

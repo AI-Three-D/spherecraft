@@ -36,7 +36,7 @@ import {
 } from './nearWaterSurface.wgsl.js';
 
 // Grid vertices per side (odd: a row and a column through the camera). At
-// 1.6 km range: ~0.7 m apart at the camera, ~70 m at the edge.
+// The grid is densest near the camera and gets coarser toward its extent.
 const GRID_N = 97;
 // Lakes and river stretches are listed again when the camera has moved this
 // far (m), and this much beyond the range.

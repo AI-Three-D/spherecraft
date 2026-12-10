@@ -1610,7 +1610,7 @@ this.renderer.leafNormalTextureManager = this.leafNormalTextureManager;
         if (cam && this.waterGpuData) {
             const rel = { x: cam.x - origin.x, y: cam.y - origin.y, z: cam.z - origin.z };
             if (precompute) this._tickWhitewater(rel);
-            this.waterGpuData.update(this.waterService, rel, performance.now() / 1000, this.environmentState);
+            this.waterGpuData.update(this.waterService, rel, performance.now() / 1000, this.environmentState, this.renderer?.uniformManager?.uniforms);
             this.riverFieldService?.update(rel);
             if (!precompute) this._tickWhitewater(rel);
         }
@@ -1697,7 +1697,7 @@ this.renderer.leafNormalTextureManager = this.leafNormalTextureManager;
         return this.waterGpuData.debugMode;
     }
 
-    /** qtDiag.water.look({ deepColor, openColor, skyColor, reflection, wind, absorption, lakeDetailM, closeRuffle, closeLace, shoreSoftM, enabled }) */
+    /** qtDiag.water.look({ deepColor, openColor, skyColor, reflection, wind, absorption, lakeDetailM, closeRuffle, closeLace, shoreSoftM, sunGlitterGain, moonGlitterGain, nightSkyFloorClear, nightSkyFloorCloudy, enabled }) */
     setWaterLook(look = {}) {
         if (!this.waterGpuData) return null;
         const { enabled, ...rest } = look;
