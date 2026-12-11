@@ -200,7 +200,7 @@ export class StarSystem {
         // Convert angle to phase (0 = new, 0.5 = full)
         // cos(0) = 1 (moon in line with sun = new moon)
         // cos(π) = -1 (moon opposite sun = full moon)
-        let phase = Math.acos(cosAngle) / Math.PI;
+        let phase = Math.acos(Math.max(-1, Math.min(1, cosAngle))) / (2 * Math.PI);
         
         // Adjust for waxing/waning
         if (!isWaxing) {
@@ -308,7 +308,8 @@ export class StarSystem {
         const localUp = new Vector3(localPos.x, localPos.y, localPos.z).normalize();
         if (localUp.lengthSq() < 0.0001) localUp.set(0, 1, 0);
         const elevation = Math.asin(Math.max(-1, Math.min(1, direction.dot(localUp))));
-        const isAboveHorizon = elevation > -0.0145; // ~0.83° for atmospheric refraction
+        const horizonElevation = this._moonHorizonElevation(localPos);
+        const isAboveHorizon = elevation > horizonElevation - 0.0145;
         
         // Angular diameter
         const angularDiameter = moon.getAngularDiameter(distance);
@@ -321,6 +322,7 @@ export class StarSystem {
             distance,
             angularDiameter,
             elevation,
+            horizonElevation,
             isAboveHorizon,
             phase: phaseInfo.phase,
             illumination: phaseInfo.illumination,
@@ -335,6 +337,13 @@ export class StarSystem {
      * direction (0, 0.5, 0.5) with a hard-coded elevation: it never moved, and for most places it sat
      * on the horizon, lighting clouds only at grazing angles.
      */
+    _moonHorizonElevation(localPos) {
+        const distance = Math.hypot(localPos.x, localPos.y, localPos.z);
+        const radius = this.currentBody?.radius ?? 0;
+        if (radius <= 0 || distance <= radius) return 0;
+        return -Math.acos(Math.min(1, radius / distance));
+    }
+
     _getDefaultMoonInfo(localPos = { x: 0, y: 0, z: 0 }) {
         let direction = new Vector3(0, 0.5, 0.5).normalize();
         if (this.currentBody && this.primaryStar) {
@@ -351,7 +360,8 @@ export class StarSystem {
             distance: 384400000,
             angularDiameter: 0.009,
             elevation,
-            isAboveHorizon: elevation > -0.0145,
+            horizonElevation: this._moonHorizonElevation(localPos),
+            isAboveHorizon: elevation > this._moonHorizonElevation(localPos) - 0.0145,
             phase: 0.5,
             illumination: 1.0,
             phaseName: 'Full Moon'

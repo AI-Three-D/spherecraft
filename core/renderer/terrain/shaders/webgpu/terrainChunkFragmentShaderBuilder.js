@@ -1115,6 +1115,11 @@ struct FragmentUniforms {
     // each frame by QuadtreeTerrainRenderer. Formerly _debugPad1/_debugPad2.
     tierFadeStart: f32,
     tierFadeEnd: f32,
+    _hoverData: array<vec4<f32>, 5>,
+    moonDirection: vec3<f32>,
+    moonIntensity: f32,
+    moonColor: vec3<f32>,
+    _moonPad: f32,
 };
 
 @group(0) @binding(1) var<uniform> fragUniforms: FragmentUniforms;
@@ -4898,6 +4903,8 @@ ${enableRain ? `
             // average grass) that maps to ~14% sRGB at exposure=0.75.
             finalColor = max(finalColor, baseColor * 0.30);
 `}
+            let moonDiffuse = max(dot(worldNormal, normalize(fragUniforms.moonDirection)), 0.0);
+            finalColor += baseColor * fragUniforms.moonColor * fragUniforms.moonIntensity * moonDiffuse;
             if (debugMode == 71) {
                 return vec4<f32>(finalColor, 1.0);
             }

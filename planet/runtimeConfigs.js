@@ -153,8 +153,8 @@ export function createEngineConfig() {
       // Baseline picked in game; darker suits survival play (a torch to see by at night).
       nightLook: { grade: 0.2, exposure: -0.05, sky: 0.35, clouds: 0.3 },
       skyColorContrast: 0.95,
-      // Moon disc: HDR brightness of the drawn disc (the moonlight on the scene is set elsewhere).
-      moonDisc: { brightness: 6.0 },
+      // Moon disc: visual size and HDR brightness; neither changes the orbit or moonlight.
+      moonDisc: { brightness: 2.0, angularDiameterScale: 9.0 },
       pixelRatio: 1.5,
       maxFps: 60, // 0 = unlimited; adjustable in the in-game Settings.
       adaptive: {

@@ -22,7 +22,7 @@ import { grassMediumWGSL } from '../../../grass/grassMedium.wgsl.js';
 import { SLICE_PERIOD_M } from '../../../grass/grassSlices.js';
 import { GRASS_FIELD_WGSL } from '../../../grass/grassField.wgsl.js';
 
-export const TERRAIN_PASS_FLOATS = 64;
+export const TERRAIN_PASS_FLOATS = 72;
 /** The ground's daylight, in the shader's floats h, h2, h3 (the grass blades far off take it too: grassWgsl.js). Needs step3. */
 export const GROUND_LIGHT_WGSL = /* wgsl */`
 // Daylight on the ground (terrainChunkFragmentShaderBuilder.js terrainLight).
@@ -69,6 +69,8 @@ struct Frame {
     normalEnd: f32, useAtlasMode: f32, grassReach: f32, time: f32,   // time: seconds, wrapped (a mire's ripples)
     // The camera's position less its float (camera): what a float some 131 km from the centre cannot hold (vertex).
     cameraLow: vec3<f32>, pad2: f32,
+    moonDir: vec3<f32>, moonIntensity: f32,
+    moonColor: vec3<f32>, moonPad: f32,
 };
 `;
 
@@ -928,6 +930,7 @@ ${grassLook ? `
     albedo *= 1.0 - 0.5 * marshShore;
     n = normalize(mix(n, up, marshWater));
     var color = albedo * lightAt(n, shape, up, h3(frame.sunDir), h3(frame.sun), h3(frame.ambient), open, leaf, land);
+    color += albedo * h3(frame.moonColor) * h(frame.moonIntensity) * max(dot(n, h3(frame.moonDir)), 0.0);
 ${grassLook ? `
     // As the blades far off (grassWgsl.js fsMain): light through them from behind, strongest toward the sun, and the
     // hotspot, where with the sun behind the viewer the canopy's shadows hide behind the blades that cast them.

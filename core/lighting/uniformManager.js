@@ -162,6 +162,7 @@ export class UniformManager {
         if (this.uniforms.moonLightDirection) {
             this.uniforms.moonLightDirection.value.copy(lighting.moonDirection);
             this.uniforms.moonLightIntensity.value = lighting.moonIntensity;
+            this.uniforms.moonLightColor.value.copy(lighting.moonColor);
         }
 
         if (this.currentPlanetConfig) {

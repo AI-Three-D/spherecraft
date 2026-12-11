@@ -849,9 +849,11 @@ updateLighting(starSystem) {
             // The moon goes after the sky: the sky pass is opaque and covers anything drawn before it.
             if (this.moonRenderer && starSystem) {
                 const camPos = this.camera.position;
-                const moonInfo = starSystem.getMoonInfo({ x: camPos.x, y: camPos.y, z: camPos.z });
+                const origin = this.planetConfig?.origin ?? { x: 0, y: 0, z: 0 };
+                const moonInfo = starSystem.getMoonInfo({ x: camPos.x - origin.x, y: camPos.y - origin.y, z: camPos.z - origin.z });
                 const sunDir = this.lightingController.getSunDirection();
                 this.moonRenderer.intensity = this.engineConfig?.rendering?.moonDisc?.brightness ?? this.moonRenderer.intensity;
+                this.moonRenderer.angularDiameterScale = this.engineConfig?.rendering?.moonDisc?.angularDiameterScale ?? 1;
                 this.moonRenderer.update(this.camera, moonInfo, sunDir);
                 this.moonRenderer.render(this.camera);
             }
