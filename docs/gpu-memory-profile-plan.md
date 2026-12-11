@@ -74,8 +74,8 @@ Medium can initially target 512–1,024 MiB nominal and High roughly 2–3 GiB; 
 From this branch, install the project's dev dependencies, serve the repository (for example `python3 -m http.server 18765 --bind 127.0.0.1`), then run:
 
 ```sh
-node tools/perf/memory/profile.mjs 'http://127.0.0.1:18765/wizard_game/standalone.html?detail=high' /tmp/spherecraft-memory-profile.json
-PROFILE_SECONDS=15 node tools/perf/memory/profile.mjs 'http://127.0.0.1:18765/wizard_game/standalone.html?detail=low' /tmp/spherecraft-memory-low.json
+node tools/perf/memory/profile.mjs 'http://127.0.0.1:18765/planet/index.html?detail=high' /tmp/spherecraft-memory-profile.json
+PROFILE_SECONDS=15 node tools/perf/memory/profile.mjs 'http://127.0.0.1:18765/planet/index.html?detail=low' /tmp/spherecraft-memory-low.json
 ```
 
 Set `CHROME_PATH` for Chrome elsewhere. `PUPPETEER_ROOT` can point at another checkout containing `node_modules`. The probe waits for the quadtree manager, samples after the requested elapsed seconds, forces a page JS GC before each sample and writes per-resource JSON. It also tracks the highest sum between creation and explicit destruction events, from navigation until each sample. Chrome's WebGPU support and flags differ by OS. Use platform tooling and full user-flow runs in addition to this headless probe.

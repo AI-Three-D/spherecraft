@@ -4,7 +4,7 @@ import { createRequire } from 'node:module';
 import fs from 'node:fs';
 const require = createRequire(`${process.env.PUPPETEER_ROOT ?? process.cwd()}/package.json`);
 const puppeteer = require('puppeteer-core');
-const url = process.argv[2] ?? 'http://127.0.0.1:18765/wizard_game/standalone.html';
+const url = process.argv[2] ?? 'http://127.0.0.1:18765/planet/index.html';
 const output = process.argv[3] ?? '/tmp/spherecraft-memory-profile.json';
 const browser = await puppeteer.launch({
     executablePath: process.env.CHROME_PATH ?? '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome',
@@ -40,7 +40,7 @@ await page.evaluateOnNewDocument(() => {
         const original = GPUDevice.prototype[name];
         GPUDevice.prototype[name] = function(desc) {
             const object = original.call(this, desc), id = ++next;
-            const stack = new Error().stack?.split('\n').slice(2).filter(line => /\/(core|wizard_game|shared|templates)\//.test(line)).slice(0, 4).map(line => line.trim()).join(' <- ') ?? 'unknown';
+            const stack = new Error().stack?.split('\n').slice(2).filter(line => /\/(core|planet|shared|templates)\//.test(line)).slice(0, 4).map(line => line.trim()).join(' <- ') ?? 'unknown';
             const bytes = sizeOf(desc);
             records.set(id, { kind, bytes, label: desc.label ?? '', stack, format: desc.format ?? '', size: desc.size, mipLevelCount: desc.mipLevelCount, destroyed: false, finalized: false });
             nominalBytes += bytes ?? 0;
