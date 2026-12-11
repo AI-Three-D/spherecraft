@@ -942,7 +942,8 @@ this.renderer.leafNormalTextureManager = this.leafNormalTextureManager;
                     .add(dir.clone().multiplyScalar(this.planetConfig.radius));
             }
             const spawnHeight = this.gameDataConfig?.spawn?.height ?? 800;
-            const spawnPos = new Vector3(origin.x, origin.y, origin.z)
+            const cameraPosition = this.gameDataConfig?.spawn?.cameraPosition;
+            const spawnPos = cameraPosition ? new Vector3(...cameraPosition) : new Vector3(origin.x, origin.y, origin.z)
                 .add(dir.clone().multiplyScalar(this.planetConfig.radius + spawnHeight));
             spawnX = spawnPos.x; spawnY = spawnPos.y; spawnZ = spawnPos.z;
 
@@ -957,7 +958,7 @@ this.renderer.leafNormalTextureManager = this.leafNormalTextureManager;
             // wait budget. Without this, the river's carved channel (a
             // narrow, fine-scale feature) is still coarse/flat when the
             // world is revealed. See RIVER_WALKING_SKELETON_LOG.md, Session 4.
-            this.renderer.quadtreeTileManager?.prewarmWorldPosition?.(anchorPos);
+            this.renderer.quadtreeTileManager?.prewarmWorldPosition?.(cameraPosition ? spawnPos : anchorPos);
         }
 
         this.spaceship.reset(spawnX, spawnY, spawnZ);
@@ -1023,6 +1024,13 @@ this.renderer.leafNormalTextureManager = this.leafNormalTextureManager;
                 };
             });
             await this._registerNPCs();
+        }
+        const spawnView = this.gameDataConfig?.spawn;
+        if (spawnView?.cameraPosition && spawnView?.cameraTarget) {
+            this.cameraMode = 'manual';
+            this.camera.unfollow();
+            this.camera.setPosition(...spawnView.cameraPosition);
+            this.camera.lookAt(...spawnView.cameraTarget);
         }
         this._initialLoadState = this._createInitialLoadState();
         Logger.info('[GameEngine] Initialization complete');

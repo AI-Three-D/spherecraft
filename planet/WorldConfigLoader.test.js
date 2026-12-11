@@ -31,6 +31,17 @@ describe('rendering power settings', () => {
  });
 });
 describe('world water authoring configuration',()=>{
+ it('loads a complete, distinct startup camera pose',()=>{
+  const loader=new WorldConfigLoader();
+  const spawn=loader._buildGameDataConfig({}, worldPlanet, {}).spawn;
+  expect(spawn.cameraPosition).toEqual([-244804.7,-36605.0,88646.5]);
+  expect(spawn.cameraTarget).toEqual([-244802.3,-36611.6,88646.2]);
+  for (const pose of [
+   {cameraPosition:[1,2,3]},
+   {cameraPosition:[1,2,3],cameraTarget:[1,2,3]},
+   {cameraPosition:[1,2],cameraTarget:[1,2,3]},
+  ]) expect(()=>loader._buildGameDataConfig({}, {spawn:pose}, {})).toThrow();
+ });
  it('loads an optional lake-cell spawn direction from the world',()=>{
   const loader=new WorldConfigLoader();
   const direction=loader._buildGameDataConfig(worldTerrain, worldPlanet, {}).spawn.lakeCellDirection;

@@ -78,6 +78,42 @@
             height: 100vh;
             cursor: crosshair;
         }
+
+        #controls-guide {
+            position: fixed;
+            left: 50%;
+            bottom: 9vh;
+            transform: translateX(-50%);
+            z-index: 301;
+            pointer-events: none;
+            text-align: center;
+            opacity: 0;
+            visibility: hidden;
+            color: #f4f8fa;
+            text-shadow: 0 2px 6px #000;
+        }
+        #controls-guide.visible {
+            visibility: visible;
+            animation: controls-guide-fade 5s forwards;
+        }
+        @keyframes controls-guide-fade {
+            0%, 80% { opacity: 1; visibility: visible; }
+            100% { opacity: 0; visibility: hidden; }
+        }
+        #controls-guide h2 { font-size: 19px; margin-bottom: 12px; }
+        .controls-keys { display: grid; grid-template-columns: repeat(5, 48px); gap: 5px; justify-content: center; }
+        .controls-keys kbd {
+            display: grid;
+            place-items: center;
+            min-height: 45px;
+            border: 1px solid #aac2c8;
+            border-bottom-width: 3px;
+            border-radius: 6px;
+            background: rgba(15, 29, 34, 0.88);
+            font: 700 16px system-ui, sans-serif;
+        }
+        .controls-keys small { display: block; font-size: 9px; font-weight: 400; }
+        .controls-shift { grid-column: span 2; }
         
         #game-ui {
             position: absolute;
@@ -461,6 +497,14 @@
         </main>
     </div>
     <canvas id="gameCanvas"></canvas>
+    <div id="controls-guide" aria-label="Controls: W A S D to move, Q and E to move down and up, Shift for speed, V to change camera mode.">
+        <h2>Controls</h2>
+        <div class="controls-keys" aria-hidden="true">
+            <kbd>Q<small>down</small></kbd><kbd>W<small>forward</small></kbd><kbd>E<small>up</small></kbd><span></span><span></span>
+            <kbd>A<small>left</small></kbd><kbd>S<small>back</small></kbd><kbd>D<small>right</small></kbd><span></span><span></span>
+            <kbd class="controls-shift">Shift <small>speed</small></kbd><span></span><kbd>V<small>view</small></kbd>
+        </div>
+    </div>
     
     <div id="loading-screen">
         <div class="loading-shell">
@@ -4415,7 +4459,10 @@
                             loadingScreen.style.opacity = '0';
                             loadingScreen.style.visibility = 'hidden';
                             setTimeout(() => {
-                                if(!gameEngine.renderer.backend.deviceLoss&&!renderFailure)loadingScreen.style.display = 'none';
+                                if(!gameEngine.renderer.backend.deviceLoss&&!renderFailure) {
+                                    loadingScreen.style.display = 'none';
+                                    document.getElementById('controls-guide').classList.add('visible');
+                                }
                             }, 720);
                         }
                     }
