@@ -26,8 +26,8 @@ export const FAIR_WEATHER_CLOUD_LOOK = Object.freeze({
   isolatedPuffSuppression: 0.12,
   detailPixelFootprint: 0.85,
   farAverageDensity: 0.12,
-  distantBanks: 1,
-  // Retain individual clouds within 20 km, then blend to broader distant banks.
+  // Keep the same cloud field in the distance; the synthetic banks form a flat lens when viewed edge-on.
+  distantBanks: 0,
   distantBanksStartKm: 20,
   distantBanksEndKm: 30,
   distantBanksTileKm: 21,
@@ -222,8 +222,8 @@ export function createEngineConfig() {
           // Matches the terrain's twilight band, so dusk dims the deck gradually instead of a
           // lit/dark front sweeping across the sky.
           twilightSoftness: 0.1,
-          // From orbit a few slabs replace the raymarch.
-          farProxy: true,
+          // Use the same cloud field from orbit: the slab proxy changes its coverage and lighting.
+          farProxy: false,
           // Time evolution: the weather pattern morphs and cloud shapes rise (km/s, real time).
           weatherEvolveKmS: 0.02,
           boilKmS: 0.004,
