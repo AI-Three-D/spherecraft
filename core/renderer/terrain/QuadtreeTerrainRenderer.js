@@ -80,7 +80,7 @@ export class QuadtreeTerrainRenderer {
             Math.max(0, this._lodSegments.length - 1);
 
         if (this.engineConfig.rendering?.terrainShader?.groundMaterials === true) {
-            this._ground ??= await createGroundMaterials(this.backend.device);
+            this._ground ??= await createGroundMaterials(this.backend.device, { size: this.engineConfig.rendering.terrainShader.groundMaterialSize ?? 1024 });
             if (!this._landLight && this.engineConfig.rendering.terrainShader.landLight) {
                 this._landLight = new TerrainLightMap(this.backend.device);
                 await this._landLight.initialize();

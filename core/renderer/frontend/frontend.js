@@ -239,7 +239,7 @@ export class Frontend {
                 propTextureManager: this.propTextureManager,
                 leafAlbedoTextureManager: this.leafAlbedoTextureManager,
                 leafNormalTextureManager: this.leafNormalTextureManager,
-                quality:        'medium',
+                quality:        this.engineConfig?.detailLevel ?? 'medium',
                 debug: {
                     enabled: false,
                     readback: false,

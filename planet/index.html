@@ -451,6 +451,15 @@
     </style>
 </head>
 <body>
+    <div id="detail-start" style="position:fixed;inset:0;z-index:10000;display:grid;place-items:center;background:radial-gradient(circle at 50% 30%,#1d3345,#070d18 75%);font-family:system-ui,sans-serif">
+        <main style="width:min(440px,90vw);padding:32px;border:1px solid #456274;border-radius:16px;background:#101d2be8;box-shadow:0 20px 70px #0009">
+            <h1 style="margin-bottom:12px">Choose detail level</h1>
+            <p style="color:#b9c9d4;line-height:1.5;margin-bottom:20px">Choose the level that suits your device. You can change it later in Settings.</p>
+            <label for="start-detail" style="display:block;margin-bottom:8px">Detail level</label>
+            <select id="start-detail" style="width:100%;padding:12px;font-size:16px;border-radius:6px"><option value="low">Low — reduced memory</option><option value="medium">Medium</option><option value="high">High</option></select>
+            <button id="start-game" type="button" style="width:100%;margin-top:20px;padding:12px;background:#9be9ef;color:#10232d;border:0;border-radius:6px;font-size:16px;font-weight:700;cursor:pointer">Start game</button>
+        </main>
+    </div>
     <canvas id="gameCanvas"></canvas>
     
     <div id="loading-screen">
@@ -539,6 +548,7 @@
         import { FrameLoop } from './FrameLoop.js';
         import { WorldConfigLoader } from './WorldConfigLoader.js';
         import { createEngineConfig, createGameDataConfig, FAIR_WEATHER_CLOUD_LOOK } from './runtimeConfigs.js';
+        import { applyDetailLevel, validDetailLevel, DETAIL_STORAGE_KEY } from './detailLevels.js';
         import { CLOUD_DETAIL_TIERS } from '../core/renderer/volumetricClouds/cloudDetailTiers.js';
         import { GRASS_THICKNESS_TIERS, grassThicknessIndex, setGrassThickness } from '../core/renderer/grass/GrassPass.js';
         import { TERRAIN_FIX_PROTOTYPES, applyTerrainFixToConfig, applyTerrainFixLive, terrainFixIndexOf } from './terrainFixPrototypes.js';
@@ -4071,6 +4081,7 @@
                     console.warn('[Standalone] Falling back to runtime configs:', loaderError);
                     worldConfigLoader = null;
                 }
+                applyDetailLevel(engineConfig, window.__selectedDetailLevel);
 
                 // Apply review switches before terrain and water initialize.
                 const placementQueries = new URLSearchParams(location.search);
@@ -4899,11 +4910,26 @@
         
         // Handle window resize
         window.addEventListener('resize', () => {
-            gameEngine.handleResize();
+            gameEngine?.handleResize();
         });
         
         // Start when page loads
-        window.addEventListener('load', init);
+        window.addEventListener('load', () => {
+            const start = document.getElementById('detail-start');
+            const select = document.getElementById('start-detail');
+            const query = new URLSearchParams(location.search).get('detail');
+            let saved = null;
+            try { saved = localStorage.getItem(DETAIL_STORAGE_KEY); } catch { /* storage may be disabled */ }
+            select.value = validDetailLevel(query ?? saved);
+            const begin = () => {
+                window.__selectedDetailLevel = validDetailLevel(select.value);
+                try { localStorage.setItem(DETAIL_STORAGE_KEY, window.__selectedDetailLevel); } catch { /* optional */ }
+                start.remove();
+                init();
+            };
+            document.getElementById('start-game').addEventListener('click', begin, { once: true });
+            if (query && ['low', 'medium', 'high'].includes(query)) begin();
+        });
         
         // Expose for debugging
         window.gameEngine = gameEngine;

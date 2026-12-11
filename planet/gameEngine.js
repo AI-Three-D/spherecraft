@@ -19,6 +19,7 @@ import { SphericalChunkMapper } from '../core/planet/sphericalChunkMapper.js';
 import { StarSystem } from '../core/celestial/StarSystem.js';
 import { EngineConfig } from '../core/EngineConfig.js';
 import { AdaptiveQualityController } from '../core/AdaptiveQuality.js';
+import { DETAIL_LEVELS, validDetailLevel } from './detailLevels.js';
 import { GameDataConfig } from './GameDataConfig.js';
 import { Logger } from '../shared/Logger.js';
 import { GameUI } from './ui/GameUI.js';
@@ -198,12 +199,13 @@ const TERRAIN_THEME = {
     terrainShaderBundle: TERRAIN_SHADER_BUNDLE,
 };
 
-function updateCanvasResolution(canvas, pixelRatio) {
+function updateCanvasResolution(canvas, pixelRatio, maxRenderSize = null) {
     const displayWidth = canvas.clientWidth;
     const displayHeight = canvas.clientHeight;
 
-    const width = Math.max(1, Math.floor(displayWidth * pixelRatio));
-    const height = Math.max(1, Math.floor(displayHeight * pixelRatio));
+    const scale = maxRenderSize ? Math.min(pixelRatio, maxRenderSize[0] / Math.max(1, displayWidth), maxRenderSize[1] / Math.max(1, displayHeight)) : pixelRatio;
+    const width = Math.max(1, Math.floor(displayWidth * scale));
+    const height = Math.max(1, Math.floor(displayHeight * scale));
 
     if (canvas.width !== width || canvas.height !== height) {
         canvas.width = width;
@@ -235,7 +237,7 @@ export class GameEngine {
         // Apply log level from config
         Logger.setLevel(this.engineConfig.logLevel);
 
-        updateCanvasResolution(this.canvas, this.adaptiveQuality.pixelRatio);
+        updateCanvasResolution(this.canvas, this.adaptiveQuality.pixelRatio, this.engineConfig.rendering.maxRenderSize);
         this.chunkSize = this.engineConfig.chunkSizeMeters;
 
         this.textureCache = new TextureCache();
@@ -567,7 +569,7 @@ export class GameEngine {
             this.starSystem = StarSystem.createTestSystem(this.planetConfig, starSystemOptions);
         }
 
-        updateCanvasResolution(this.canvas, this.adaptiveQuality.pixelRatio);
+        updateCanvasResolution(this.canvas, this.adaptiveQuality.pixelRatio, this.engineConfig.rendering.maxRenderSize);
 
         this.inputManager = new GameInputManager(this.canvas);
 
@@ -619,7 +621,10 @@ await this.proceduralTextureGenerator.initialize();
 this.textureManager = new TextureAtlasManager(false, gpuDevice, this.proceduralTextureGenerator, {
     TILE_CONFIG: this.planetConfig.tileConfig || TILE_CONFIG,
     TEXTURE_LEVELS,
-    ATLAS_CONFIG,
+    ATLAS_CONFIG: Object.fromEntries(Object.entries(ATLAS_CONFIG).map(([level, config]) => [level, {
+        ...config,
+        ...(level === TEXTURE_LEVELS.MACRO ? { proceduralTextureSize: DETAIL_LEVELS[validDetailLevel(this.engineConfig.detailLevel)].macroAtlasSize } : {})
+    }])),
     TEXTURE_CONFIG: this.planetConfig.atlasConfig || TEXTURE_CONFIG,
     TextureConfigHelper,
     SEASONS,
@@ -636,6 +641,7 @@ this.renderer.textureManager = this.textureManager;
 await this.textureManager.initializeAtlases(true);
 
 // ── Prop texture atlas (for streamed assets) ──────────────────────────
+if (this.engineConfig.features.streamedAssets !== false) {
 this.propTextureManager = new PropTextureManager({
     gpuDevice,
     proceduralTextureGenerator: this.proceduralTextureGenerator,
@@ -699,6 +705,7 @@ await this.leafNormalTextureManager.buildPropAtlas(leafNormalDefinitions);
 this.renderer.propTextureManager = this.propTextureManager;
 this.renderer.leafAlbedoTextureManager = this.leafAlbedoTextureManager;
 this.renderer.leafNormalTextureManager = this.leafNormalTextureManager;
+}
 
         this.terrainGenerator = new WebGPUTerrainGenerator(
             this.renderer.backend.device,
@@ -1640,6 +1647,7 @@ this.renderer.leafNormalTextureManager = this.leafNormalTextureManager;
      * `?whitewater=off`, or at any time qtDiag.water.whitewater(false).
      */
     _tickWhitewater(camRel) {
+        if (!DETAIL_LEVELS[validDetailLevel(this.engineConfig.detailLevel)].whitewater) return;
         const cfg = this.planetConfig?.terrainGeneration?.waterGraph?.whitewater ?? {};
         const gpu = this.waterGpuData;
         if (!gpu?._ready) return;
@@ -1894,7 +1902,7 @@ this.renderer.leafNormalTextureManager = this.leafNormalTextureManager;
             return;
         }
 
-        const result = updateCanvasResolution(this.canvas, this.adaptiveQuality.pixelRatio);
+        const result = updateCanvasResolution(this.canvas, this.adaptiveQuality.pixelRatio, this.engineConfig.rendering.maxRenderSize);
 
         if (result.changed) {
             this._applyResize(result.width, result.height);
