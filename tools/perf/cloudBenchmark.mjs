@@ -47,6 +47,11 @@ const grazing = { altitudeKm: 6.54, latDeg: -6.81, lonDeg: 19.64, headingDeg: 4.
 const reportedClimb = { altitudeKm: 4.95, latDeg: -9.2119, lonDeg: 19.5367, headingDeg: 16.3647, pitchDeg: -10.0762 };
 const reportedLow = { ...reportedClimb, headingDeg: -0.771, pitchDeg: -9.4809 };
 const orbit = { ...above, altitudeKm: 125, pitchDeg: -56 };
+// Camera position and look direction from an orbital striping report.
+const reportedOrbit = { altitudeKm: 62.7324, latDeg: -15.8265, lonDeg: 19.2753, headingDeg: -34.317, pitchDeg: -72.824 };
+const reportedOrbitTransition = { altitudeKm: 63.0113, latDeg: -7.8993, lonDeg: 19.5373, headingDeg: -160.304, pitchDeg: -42.572 };
+// Cloud deck seen while climbing (reported camera HUD).
+const reportedLens = { altitudeKm: 7.7243, latDeg: -7.8996, lonDeg: 19.5366, headingDeg: -139.108, pitchDeg: -9.993 };
 const entry = (name, view, elevation, extra = {}, azimuth = 235, moon = false) =>
     ({ name, view, elevation, azimuth, moon, extra });
 const motion = (test, headingPerFrame, climbPerFrame = 0, longitudePerFrame = 0, latitudePerFrame = 0) =>
@@ -143,6 +148,32 @@ const gameCases = [
     motion(entry('game-weather-storm-ground-pan', ground, 8, { weatherPreset: 'storm' }), 0.41, 0, 0.002),
     motion(entry('game-weather-rain-ground-pan', ground, 35, { weatherPreset: 'rain' }), 0.41, 0, 0.002),
     entry('game-orbit-clouds', orbit, 35),
+    entry('game-orbit-clouds-no-cirrus', orbit, 35, { cirrusOff: true }),
+    entry('game-orbit-clouds-cirrus', orbit, 35, { cumulusOff: true }),
+    entry('game-reported-cloudy-orbit', reportedOrbit, 35, { weatherPreset: 'cloudy' }),
+    entry('game-reported-cloudy-orbit-cirrus', reportedOrbit, 35, { weatherPreset: 'cloudy', cumulusOff: true }),
+    entry('game-reported-cloudy-orbit-cumulus', reportedOrbit, 35, { weatherPreset: 'cloudy', cirrusOff: true }),
+    entry('game-reported-cloudy-transition', reportedOrbitTransition, 35,
+        { weatherPreset: 'cloudy', weatherFrom: 'clear', weatherVariant: 'Large clouds', weatherProgress: 0.54 }),
+    entry('game-reported-cloudy-transition-no-history', reportedOrbitTransition, 7,
+        { weatherPreset: 'cloudy', weatherFrom: 'clear', weatherVariant: 'Field of cells', weatherProgress: 0.41,
+            cloudDetail: 'medium', godRays: false, mountainClouds: false, localMist: false, reprojection: false }),
+    motion(entry('game-reported-cloudy-transition-pan', reportedOrbitTransition, 35,
+        { weatherPreset: 'cloudy', weatherFrom: 'clear', weatherVariant: 'Large clouds', weatherProgress: 0.54 }), 0.2),
+    motion(entry('game-reported-cloudy-transition-climb', { ...reportedOrbitTransition, altitudeKm: 30 }, 35,
+        { weatherPreset: 'cloudy', weatherFrom: 'clear', weatherVariant: 'Field of cells', weatherProgress: 0.41 }), 0.1, 2),
+    ...[
+        ['full', {}], ['no-cirrus', { cirrusOff: true }], ['cirrus', { cumulusOff: true }],
+        ['no-history', { reprojection: false }], ['no-god-rays', { godRays: false }],
+    ].map(([label, options]) => entry(`game-reported-lens-${label}`, reportedLens, 35,
+        { weatherPreset: 'cloudy', weatherFrom: 'clear', weatherVariant: 'Large clouds', weatherProgress: 0.45, ...options })),
+    motion(entry('game-reported-lens-climb', { ...reportedLens, altitudeKm: 4.5 }, 7,
+        { weatherPreset: 'cloudy', weatherFrom: 'clear', weatherVariant: 'Clouds under a veil', weatherProgress: 0.29 }), 0.1, 0.35),
+    ...[
+        ['full', {}], ['no-cirrus', { cirrusOff: true }], ['cirrus', { cumulusOff: true }],
+        ['orbit-proxy', { farProxy: true }],
+    ].map(([label, options]) => entry(`game-reported-shell-${label}`, { ...reportedOrbitTransition, altitudeKm: 100 }, 35,
+        { weatherPreset: 'cloudy', weatherFrom: 'clear', weatherVariant: 'Large clouds', weatherProgress: 0.75, ...options })),
     motion(entry('game-orbit-cloud-pan', orbit, 35), 0.25),
     motion(entry('game-orbit-cloud-climb', { ...orbit, altitudeKm: 65 }, 35), 0.10, 2.5),
     { ...motion(entry('game-cache-weather-handoff', { ...horizon, lonDeg: 2.3 }, 35), 0.12, 0, 0.10), cloudDeltaSeconds: 1 / 30 },
@@ -574,7 +605,7 @@ async function setCase(page, test, overrides) {
             ? (await import('/planet/runtimeConfigs.js')).createEngineConfig().rendering.volumetricClouds.settings
             : {};
         const settings = { ...runtimeSettings, coverage: 0.20 };
-        const { weatherPreset, ...extra } = test.extra;
+        const { weatherPreset, weatherFrom, weatherVariant, weatherProgress, ...extra } = test.extra;
         Object.assign(c.settings, defaults, settings, motion, extra, overrides);
         if (weatherPreset) {
             const { WEATHER_CONFIG } = await import('/templates/configs/weatherConfig.js');
@@ -624,8 +655,17 @@ async function setCase(page, test, overrides) {
         // The usual form of each weather, so that runs match.
         weather._random = () => 0;
         weather.config.variantChangeChancePerSecond = 0;
+        if (weatherFrom && !weather.setWeather(weatherFrom, true)) throw new Error(`Weather preset unavailable: ${weatherFrom}`);
         weather.setWeatherPreview?.(preset);
-        if (!weather.setWeather(preset, true)) throw new Error(`Weather preset unavailable: ${preset}`);
+        if (!weather.setWeather(preset, !weatherFrom)) throw new Error(`Weather preset unavailable: ${preset}`);
+        if (weatherVariant) {
+            const effect = weather.effects[preset];
+            const form = effect.variants.find(variant => variant.name === weatherVariant);
+            if (!form) throw new Error(`Weather variant unavailable: ${weatherVariant}`);
+            weather._variant = { effect, form, other: form, share: 0 };
+            if (!weatherFrom) weather._currentEffectSnapshot = weather._createEffectSnapshot(preset);
+        }
+        if (weatherFrom) weather._transitionProgress = weatherProgress ?? 0.5;
         const gt = ge.gameTime;
         const hour = test.azimuth === 55 ? 18 + test.elevation / 15 : (90 - test.elevation) / 15;
         gt.dayStartTime = gt._frozenAt - ((gt.currentDay - gt.startDay) + hour / 24) * gt.dayDurationMs;
@@ -661,7 +701,8 @@ async function setCase(page, test, overrides) {
             ge.camera.lookAt(target.x, target.y, target.z);
             gameState.camera = { ...gameState.camera, position: { x, y, z }, target };
         };
-        ge.renderer._cloudConfig.coverageFromWeather = { min: c.settings.coverage, max: c.settings.coverage };
+        ge.renderer._cloudConfig.coverageFromWeather = weatherFrom ? cloudBench.coverageFromWeather
+            : { min: c.settings.coverage, max: c.settings.coverage };
         c.enabled = !test.extra.cumulusOff;
         ge.renderer.cloudRenderer.enabled = !test.extra.cirrusOff;
         ge.renderer.cloudRenderer.setCirrusQuality(test.extra.cirrusQuality ?? 'high');
