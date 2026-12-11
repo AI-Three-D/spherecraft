@@ -76,7 +76,7 @@ taller towers stand among shallower fields.
 
 `Frontend` creates the module and a `CloudCompositePass` when `features.volumetricClouds` is on (the cirrus
 shell in `core/renderer/clouds` is separate, under `features.clouds`); options live under
-`rendering.volumetricClouds` (`wizard_game/runtimeConfigs.js`). After opaque and transparent geometry it binds
+`rendering.volumetricClouds` (`planet/runtimeConfigs.js`). After opaque and transparent geometry it binds
 the scene depth (`setSceneDepth`), runs the cloud compute and composites into the HDR target before bloom and
 tonemapping. Planet size and atmosphere come from the planet's `atmosphereSettings` (metres → km), coverage
 follows the weather's `cloudCoverage`, and the C key toggles clouds. The raymarch stops at the nearest

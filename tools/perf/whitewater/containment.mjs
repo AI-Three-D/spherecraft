@@ -29,7 +29,7 @@ const saveMap = (r, path) => {
 };
 try {
     // CONTAIN_URL: the page (127.0.0.1, not localhost: another checkout's server may answer on ::1).
-    await page.goto(process.env.CONTAIN_URL ?? 'http://127.0.0.1:8000/wizard_game/standalone.html?lakeCells=1', { waitUntil: 'load', timeout: 120000 });
+    await page.goto(process.env.CONTAIN_URL ?? 'http://127.0.0.1:8000/planet/index.html?lakeCells=1', { waitUntil: 'load', timeout: 120000 });
     await page.waitForFunction(() => window.gameEngine?.waterService?.state === 'ready' && window.qtDiag?.regional, { timeout: 180000, polling: 1000 });
     await page.evaluate(async () => { (await import('/shared/Logger.js')).Logger.setLevel(2); });
     for (const pose of poses) {

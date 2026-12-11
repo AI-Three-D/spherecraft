@@ -19,7 +19,7 @@ try {
         const page = await browser.newPage();
         const errors = [];
         page.on('pageerror', error => errors.push(error.message));
-        await page.goto(`${base}/wizard_game/standalone.html?lakeCells=1&mountainRangeModel=${scenario.mountain}&foothillModel=${scenario.foothill}`,
+        await page.goto(`${base}/planet/index.html?lakeCells=1&mountainRangeModel=${scenario.mountain}&foothillModel=${scenario.foothill}`,
             { waitUntil: 'load', timeout: 120000 });
         await page.waitForFunction(() => window.gameEngine?.waterService?._lakeCells?.rivers?.table &&
             window.gameEngine?.waterService?._sampler && window.gameEngine?.waterService?.state === 'ready',

@@ -3,7 +3,7 @@
 import { readFile } from 'node:fs/promises';
 import puppeteer from 'puppeteer-core';
 const [dirArg = '-128300,-14720,30260', eyeArg = '3000'] = process.argv.slice(2);
-const url = new URL('/wizard_game/standalone.html?forest=1', process.env.FOREST_REVIEW_URL ?? 'http://127.0.0.1:8780');
+const url = new URL('/planet/index.html?forest=1', process.env.FOREST_REVIEW_URL ?? 'http://127.0.0.1:8780');
 const browser = await puppeteer.launch({ executablePath: '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome', headless: true, protocolTimeout: 600000,
     args: ['--enable-unsafe-webgpu', '--disable-background-timer-throttling', '--disable-renderer-backgrounding'] });
 try {

@@ -10,7 +10,7 @@ Read it before touching any file under `tools/studio/`.
 
 Spherecraft Studio is an in-browser editor for Spherecraft — a WebGPU-based procedural world engine. The engine is **not Three.js**: it is a custom WebGPU renderer using WGSL shaders, running in the browser via the WebGPU API. The studio lives at
 `tools/studio/studio.html` and is separate from the game entry point
-(`wizard_game/standalone.html`).
+(`planet/index.html`).
 
 **Target user:** an indie developer iterating on a procedural web game. The goal is fast
 iteration — change a parameter, see the result in under a second.
@@ -46,7 +46,7 @@ templates/
     ├── postprocessing.json  ← exposure + bloom (all real-time)
     └── engine.json          ← rendering quality, camera, macro config
 
-wizard_game/                 ← game folder (pattern for all future game folders)
+planet/                 ← game folder (pattern for all future game folders)
 ├── studio.html              ← LEAN entry: just links studio.css + imports studio-entry.js
 ├── studio-entry.js          ← 3-line bootstrap: startStudio({ world: WorldEditorView })
 ├── WorldEditorView.js       ← game-specific world view: creates StudioWorldEngine with themes
@@ -61,7 +61,7 @@ wizard_game/                 ← game folder (pattern for all future game folder
 ### How the config pipeline works
 
 ```
-wizard_game/world/*.json
+planet/world/*.json
        │
        ▼
 WorldConfigLoader.load()
@@ -71,7 +71,7 @@ WorldConfigLoader.load()
        ├──► StudioWorldEngine (studio world view)
        │      terrain rendering + WASD camera, no game logic
        │
-       └──► GameEngine (standalone.html, future: loads from JSON too)
+       └──► GameEngine (index.html, future: loads from JSON too)
               full game with characters, inventory, etc.
 ```
 
@@ -190,7 +190,7 @@ developer shipping a real web game. Tasks are ordered by impact-to-effort ratio.
 - API: `new OrbitCamera(canvas)` → `.viewMatrix` (Float32Array, column-major)
 - Input: left-drag = orbit, right-drag = pan, scroll = zoom.
 - Should produce a WebGPU-compatible view matrix (right-handed, Y-up).
-- Reference: the game's free-fly camera in `wizard_game/GameInputManager.js` for input
+- Reference: the game's free-fly camera in `planet/GameInputManager.js` for input
   conventions.
 
 #### 1.3 HDR tone-mapping panel (ToneAdjustPanel)

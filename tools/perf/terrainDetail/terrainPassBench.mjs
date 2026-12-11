@@ -63,7 +63,7 @@ try {
     page.on('console', m => { if (m.type() === 'error' && !m.text().startsWith('Failed to load resource:')) errors.push(m.text().slice(0, 800)); if (/terrain pass/.test(m.text())) console.log(m.text().slice(0, 400)); });
     await page.setViewport({ width: 1728, height: 900, deviceScaleFactor: 1 });
     for (const file of ['../lakeRecovery/pageInstrument.js', './gpuTimer.js']) await page.evaluateOnNewDocument(await readFile(new URL(file, import.meta.url), 'utf8'));
-    await page.goto(`http://127.0.0.1:${PORT}/wizard_game/standalone.html`, { waitUntil: 'domcontentloaded', timeout: 180000 });
+    await page.goto(`http://127.0.0.1:${PORT}/planet/index.html`, { waitUntil: 'domcontentloaded', timeout: 180000 });
     await page.waitForFunction(() => window.gameEngine?.getLoadingStatus?.()?.complete, { timeout: 240000, polling: 250 });
     const info = await page.evaluate(() => {
         const g = window.gameEngine, w = g.renderer.weatherController;

@@ -23,7 +23,7 @@ try {
     await page.click('#jump');await page.waitForFunction(()=>!document.querySelector('#toggle').disabled,{timeout:30000});
     await page.screenshot({path:path.join(out,'original.png')});
     await page.click('#toggle');await page.waitForFunction(()=>!document.querySelector('#toggle').disabled,{timeout:60000});
-    const game=page.frames().find(f=>f.url().includes('standalone.html'));
+    const game=page.frames().find(f=>f.url().includes('index.html'));
     const metadata=await game.evaluate(()=>window.__connectedPrototype?.metadata??null);
     if(!metadata){await page.screenshot({path:path.join(out,'failure.png')});throw new Error('Mask toggle failed: '+await page.$eval('#status',e=>e.textContent));}
     await new Promise(r=>setTimeout(r,1000));await page.screenshot({path:path.join(out,'cached-mask.png')});

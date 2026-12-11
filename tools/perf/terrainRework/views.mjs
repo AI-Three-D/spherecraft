@@ -133,7 +133,7 @@ try {
     } else if (selection === undefined && process.env.TERRAIN_REWORK_ROLLING_SOURCE) {
         query.set('terrainRework', 'mountains,foothills,valleys,coast,coves');
     }
-    await page.goto(`${base}/wizard_game/standalone.html?${query}`, { waitUntil: 'load', timeout: 120000 });
+    await page.goto(`${base}/planet/index.html?${query}`, { waitUntil: 'load', timeout: 120000 });
     await page.waitForFunction(() => window.gameEngine?.waterService?._sampler && window.qtDiag?.regional && window.gameEngine?.renderer?.quadtreeTileManager,
         { timeout: 240000, polling: 1000 });
     if (process.env.TERRAIN_REWORK_RANGE_SOURCE && !rangeIntercepts) throw new Error('Range shader was not intercepted');

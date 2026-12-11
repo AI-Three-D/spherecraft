@@ -24,7 +24,7 @@
  *   engine.dispose();
  *
  * All heavy imports come from core/ and templates/ which are stable.
- * wizard_game/ is never imported here — the caller provides configs.
+ * planet/ is never imported here — the caller provides configs.
  */
 
 import { Frontend }              from '../../core/renderer/frontend/frontend.js';
@@ -34,7 +34,7 @@ import { SphericalChunkMapper }  from '../../core/planet/sphericalChunkMapper.js
 import { StarSystem }            from '../../core/celestial/StarSystem.js';
 import { AltitudeZoneManager }   from '../../core/planet/altitudeZoneManager.js';
 import { EnvironmentState }      from '../../core/environment/EnvironmentState.js';
-import { GameTime }              from '../../wizard_game/gameTime.js';
+import { GameTime }              from '../../planet/gameTime.js';
 import { TextureCache }          from '../../core/texture/textureCache.js';
 import { TextureAtlasManager }   from '../../core/texture/TextureManager.js';
 import { ProceduralTextureGenerator } from '../../core/texture/webgpu/textureGenerator.js';
@@ -46,9 +46,9 @@ import {
 import { TEXTURE_CONFIG }        from '../../templates/configs/atlasConfig.js';
 import { TILE_LAYER_HEIGHTS, TILE_TRANSITION_RULES } from '../../templates/configs/tileTransitionConfig.js';
 import { WebGPUTerrainGenerator } from '../../core/world/webgpuTerrainGenerator.js';
-import { TerrainRaycaster }      from '../../wizard_game/actors/nav/TerrainRaycaster.js';
+import { TerrainRaycaster }      from '../../planet/actors/nav/TerrainRaycaster.js';
 import { BiomeQuery }            from '../../core/world/BiomeQuery.js';
-import { createTerrainThemeForPlanet } from '../../wizard_game/TerrainThemeFactory.js';
+import { createTerrainThemeForPlanet } from '../../planet/TerrainThemeFactory.js';
 
 export class StudioWorldEngine {
     /**

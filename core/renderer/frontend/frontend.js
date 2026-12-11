@@ -827,14 +827,6 @@ updateLighting(starSystem) {
                 this.starRenderer.opacity = 0;
             }
 
-            if (this.moonRenderer && starSystem) {
-                const camPos = this.camera.position;
-                const moonInfo = starSystem.getMoonInfo({ x: camPos.x, y: camPos.y, z: camPos.z });
-                const sunDir = this.lightingController.getSunDirection();
-                this.moonRenderer.update(this.camera, moonInfo, sunDir);
-                this.moonRenderer.render(this.camera);
-            }
-
 
             if (this.skyRenderer && this.atmosphereSettings) {
                 // Night look: the moonlit sky's own brightness (sky darker than the ground at night).
@@ -852,6 +844,16 @@ updateLighting(starSystem) {
 
             if (this.starRenderer) {
                 this.starRenderer.render();
+            }
+
+            // The moon goes after the sky: the sky pass is opaque and covers anything drawn before it.
+            if (this.moonRenderer && starSystem) {
+                const camPos = this.camera.position;
+                const moonInfo = starSystem.getMoonInfo({ x: camPos.x, y: camPos.y, z: camPos.z });
+                const sunDir = this.lightingController.getSunDirection();
+                this.moonRenderer.intensity = this.engineConfig?.rendering?.moonDisc?.brightness ?? this.moonRenderer.intensity;
+                this.moonRenderer.update(this.camera, moonInfo, sunDir);
+                this.moonRenderer.render(this.camera);
             }
 
             // Cirrus is drawn without depth, in two parts split at each ray's closest approach to the
