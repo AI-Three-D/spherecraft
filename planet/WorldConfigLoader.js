@@ -376,8 +376,16 @@ export class WorldConfigLoader {
             Object.assign(base.time, planet.time);
         }
         if (planet?.spawn) {
-            const { lakeCellDirection, ...spawn } = planet.spawn;
+            const { lakeCellDirection, cameraPosition, cameraTarget, ...spawn } = planet.spawn;
             Object.assign(base.spawn, spawn);
+            if (cameraPosition != null || cameraTarget != null) {
+                base.spawn.cameraPosition = requireNumberArray(cameraPosition, 'spawn.cameraPosition', 3);
+                base.spawn.cameraTarget = requireNumberArray(cameraTarget, 'spawn.cameraTarget', 3);
+                if (base.spawn.cameraPosition.length !== 3 || base.spawn.cameraTarget.length !== 3 ||
+                    base.spawn.cameraPosition.every((value, i) => value === base.spawn.cameraTarget[i])) {
+                    throw new Error('spawn camera position and target must be distinct 3D vectors');
+                }
+            }
             if (lakeCellDirection != null) {
                 const direction = requireNumberArray(lakeCellDirection, 'spawn.lakeCellDirection', 3);
                 const [x, y, z] = direction;

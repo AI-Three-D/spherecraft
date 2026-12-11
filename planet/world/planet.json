@@ -24,6 +24,8 @@
     "timeScale":    10
   },
   "spawn": {
+    "cameraPosition": [-244804.7, -36605.0, 88646.5],
+    "cameraTarget": [-244802.3, -36611.6, 88646.2],
     "height":       800,
     "lakeCellDirection": [-0.933487, -0.137419, 0.331237],
     "spawnOnSunSide": true,
