@@ -2,6 +2,7 @@
 import { MidNearDebugPanel } from '../../tools/MidNearDebugPanel.js';
 import { clamp01 } from '../../shared/math/index.js';
 import { createAdaptiveQualityConfig } from '../../core/AdaptiveQuality.js';
+import { DETAIL_STORAGE_KEY, validDetailLevel } from '../detailLevels.js';
 import { GRASS_THICKNESS_TIERS, grassThicknessIndex, setGrassThickness } from '../../core/renderer/grass/GrassPass.js';
 import { BiomeTour } from './BiomeTour.js';
 
@@ -152,8 +153,11 @@ export class GameUI {
                 <span id="weather-preview-status" class="note"></span>
                 <button id="weather-next-variant" type="button" title="Another form of the same weather">Next variation</button>
             </div>
+            <h2>Detail level</h2>
+            <label>Overall detail <select id="overall-detail"><option value="low">Low</option><option value="medium">Medium</option><option value="high">High</option></select></label>
+            <div class="note">Changing overall detail reloads the world.</div>
             <h2>Cloud detail</h2>
-            <label>Detail level <select id="detail-preset"><option value="low">Low</option><option value="medium">Medium</option><option value="high">High</option><option value="custom" disabled>Custom</option></select></label>
+            <label>Cloud detail <select id="detail-preset"><option value="low">Low</option><option value="medium">Medium</option><option value="high">High</option><option value="custom" disabled>Custom</option></select></label>
             <div class="note">Presets set cloud rendering and the options below. Changes are applied immediately.</div>
             <label>God rays <input type="checkbox" data-feature="godRays"></label>
             <label>Mountain clouds <input type="checkbox" data-feature="mountainClouds"></label>
@@ -198,6 +202,15 @@ export class GameUI {
             if (settings.hidden && this.debugControls) this.debugControls.style.display = 'none';
         });
         settings.addEventListener('keydown', event => event.stopPropagation());
+        const overallDetail = settings.querySelector('#overall-detail');
+        overallDetail.value = validDetailLevel(this.engine.engineConfig.detailLevel);
+        overallDetail.addEventListener('change', () => {
+            const level = validDetailLevel(overallDetail.value);
+            try { localStorage.setItem(DETAIL_STORAGE_KEY, level); } catch { /* query carries the selection */ }
+            const url = new URL(location.href);
+            url.searchParams.set('detail', level);
+            location.assign(url.href);
+        });
         const weather = this.engine.renderer?.weatherController;
         const weatherSelect = settings.querySelector('#weather-preview');
         this._weatherPreviewStatus = settings.querySelector('#weather-preview-status');

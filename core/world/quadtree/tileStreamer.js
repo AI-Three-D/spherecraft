@@ -879,8 +879,14 @@ export class TileStreamer {
         let layerSetBytes = 0;
         for (const type of this.streamedTypes) {
             const format = this.textureFormats[type] || 'rgba32float';
-            layerSetBytes += this.tileTextureSize * this.tileTextureSize *
-                             gpuFormatBytesPerTexel(format);
+            const unmipped = ['height', 'tile', 'scatter', 'splatData', 'splatIndex',
+                'splatValid', 'resolvedColor', 'climate', 'coarseColor'].includes(type);
+            let size = this.tileTextureSize;
+            do {
+                layerSetBytes += size * size * gpuFormatBytesPerTexel(format);
+                if (unmipped || !gpuFormatIsFilterable(format) || size === 1) break;
+                size = Math.max(1, Math.floor(size / 2));
+            } while (true);
         }
         const maxLayersByBudget = Math.max(1, Math.floor(this.maxPoolBytes / Math.max(layerSetBytes, 1)));
         const clampedPool = Math.min(this.tilePoolSize, maxLayers, maxLayersByBudget);
