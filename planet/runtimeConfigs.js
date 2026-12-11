@@ -1161,7 +1161,7 @@ export function createGameDataConfig() {
             scaleHeightRayleighRatio: 0.1,  // Fraction of atmosphere thickness where density drops to 1/e
             scaleHeightMieRatio: 0.015,     // Same for Mie scattering (typically thinner)
             mieAnisotropy: 0.76,            // Forward scattering preference (0.76 = Earth-like)
-            visualDensity: 0.35,            // 1.0 = Earth-like, 1.5-2 = hazier, 0.5 = thinner
+            visualDensity: 0.5,             // 1.0 = Earth-like, 1.5-2 = hazier, 0.5 = thinner
             sunIntensity: 20.0              // Sun brightness multiplier
           },
           altitudeZones: {
