@@ -399,7 +399,8 @@ export class EngineConfig {
       forest: createForestConfig(rendering.forest),
       skyColorContrast: requireNumber(rendering.skyColorContrast ?? 0, 'rendering.skyColorContrast'),
       moonDisc: {
-        brightness: requireNumber(rendering.moonDisc?.brightness ?? 0.3, 'rendering.moonDisc.brightness')
+        brightness: requireNumber(rendering.moonDisc?.brightness ?? 0.3, 'rendering.moonDisc.brightness'),
+        angularDiameterScale: Math.max(0.01, requireNumber(rendering.moonDisc?.angularDiameterScale ?? 1, 'rendering.moonDisc.angularDiameterScale'))
       },
       // Night look in the tonemap (0 = off): at full night colour moves `grade` (0..1) of the way
       // toward blue night vision, and exposure changes by `exposure` (+1 doubles, -0.2 is 20 % darker).
