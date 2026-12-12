@@ -88,14 +88,17 @@ export class SegmentPool {
     /**
      * Room for one segment, with its record and draw written. Its vertices
      * and indices are for the caller to copy in.
-     * @param {{ vertexCount: number, indexCount: number, originX: number, originY: number, level: number }} s
+     * @param {{ vertexCount: number, indexCount: number, originX: number, originY: number, level: number, cellFine: number, cell: number, depth: number }} s
      */
     add(s) {
         const slot = this.slots.allocate(1);
         if (slot < 0) throw new Error(`segments: more than ${this.slots.size}`);
         const firstVertex = this._allocate('vertices', this.vertexRanges, s.vertexCount, VERTEX_BYTES);
         const firstIndex = this._allocate('indices', this.indexRanges, s.indexCount, INDEX_BYTES);
-        this.device.queue.writeBuffer(this.records, slot * SEGMENT_BYTES, new Int32Array([s.originX, s.originY, s.level, firstVertex]));
+        const record = new ArrayBuffer(SEGMENT_BYTES);
+        new Int32Array(record).set([s.originX, s.originY, s.level, firstVertex, 0, 0, s.depth, 0]);
+        new Float32Array(record).set([s.cellFine, s.cell], 4);
+        this.device.queue.writeBuffer(this.records, slot * SEGMENT_BYTES, record);
         this.device.queue.writeBuffer(this.draws, slot * DRAW_BYTES, new Uint32Array([s.indexCount, 1, firstIndex, firstVertex, slot]));
         return { ...s, slot, firstVertex, firstIndex, bytes: s.vertexCount * VERTEX_BYTES + s.indexCount * INDEX_BYTES };
     }

@@ -2,17 +2,12 @@
 // generate, and how drawn tiles stitch to coarser neighbours.
 //
 // It follows production's LOD rule (quadtreeTraversal.wgsl.js,
-// shouldSubdivideWithCenter) with two additions under test here:
-//   - equal depth: every tile whose closed footprint touches the hole decides
-//     from the hole's nearest point instead of its own centre, so all of them
-//     stop at the same depth D;
-//   - readiness gate: the hole region descends to a depth only when every
-//     tile it needs there is resident, so it never mixes depths while
-//     streaming (production instead falls back tile by tile to ancestors).
-//     Where the hole is cut, its insert mesh for that depth must be there too.
-// Elsewhere a tile is drawn coarser until its four children are resident.
+// shouldSubdivideWithCenter). Tiles that touch a hole being cut are the
+// exception: insert/segmentCut.js decides those, together with the segments
+// that fill the hole. A tile is drawn coarser until its four children are
+// resident.
 
-import { rectTouchesHole, rectOverlapsHole, nearestHolePoint } from './hole.js';
+import { countCells, rectTouchesHole, rectOverlapsHole } from './hole.js';
 
 export const EDGE_STITCH_FLAG = 0x80000000;
 
@@ -70,6 +65,13 @@ export class PatchTree {
         return !!b && b.x0 > p.x0 && b.y0 > p.y0 && b.x1 < p.x1 && b.y1 < p.y1;
     }
 
+    /** Is every cell of the tile cut? */
+    insideHole(hole, t) {
+        const L = hole.latticeFine, x0 = Math.floor((t.x0 - hole.originX) / L), y0 = Math.floor((t.y0 - hole.originY) / L);
+        const x1 = Math.ceil((t.x1 - hole.originX) / L) - 1, y1 = Math.ceil((t.y1 - hole.originY) / L) - 1;
+        return countCells(hole, x0, y0, x1, y1) === (x1 - x0 + 1) * (y1 - y0 + 1);
+    }
+
     /** Production's screen-space error test, quantized to whole steps as there. */
     wantsSplit(depth, distanceM, { lodFactor, threshold, quantize = 4 }) {
         if (depth >= this.maxDepth) return false;
@@ -101,68 +103,23 @@ export class PatchTree {
      * @param {number} o.threshold
      * @param {number} [o.quantize=4]
      * @param {object|null} o.hole            from hole.js, or null
-     * @param {boolean} [o.equalDepth=true]   the hole-region rule (off: every tile decides alone)
-     * @param {{x:number,y:number}} [o.cameraFine]  the camera projected onto the face, fine units
-     * @param {(depth: number) => boolean} [o.insertReady]   is the mesh that fills the hole at this depth there?
-     * @param {(x: number, y: number) => number} [o.holeDistanceTo]  distanceTo for the hole itself, which reaches below the surface
+     * @param {((tile: object) => boolean)|null} [o.splitsAtHole]   is this tile, which touches the hole, split? null: the hole is not cut
      */
-    select({ resident, distanceTo, lodFactor, threshold, quantize = 4, hole = null, equalDepth = true, cameraFine = null,
-        insertReady = () => true, holeDistanceTo = distanceTo }) {
+    select({ resident, distanceTo, lodFactor, threshold, quantize = 4, hole = null, splitsAtHole = null }) {
         const lod = { lodFactor, threshold, quantize };
         const root = this.root();
-        const result = {
-            drawn: [], requests: [], retain: new Set([root.key]),
-            hole: { inside: false, desiredDepth: -1, tilesReadyDepth: -1, readyDepth: -1, carveDepth: -1, active: false, distanceM: Infinity },
-        };
+        const result = { drawn: [], requests: [], retain: new Set([root.key]) };
         if (!resident(root.key)) {
             result.requests.push({ ...root, priority: 0 });
             return result;
         }
-        const useHole = !!hole && this.holeInside(hole);
-        const region = useHole && equalDepth;
-        const h = result.hole;
-        if (useHole) {
-            h.inside = true;
-            h.carveDepth = this.carveDepth(hole.latticeFine);
-        }
-
-        // Desired depth of the hole region and how far down it is ready.
-        if (region) {
-            // The hole's nearest point to the camera's projection onto the face.
-            const c = cameraFine ?? { x: (hole.bounds.x0 + hole.bounds.x1) / 2, y: (hole.bounds.y0 + hole.bounds.y1) / 2 };
-            const p = nearestHolePoint(hole, c.x, c.y);
-            h.distanceM = holeDistanceTo(p.x, p.y);
-            let d = this.rootDepth;
-            while (this.wantsSplit(d, h.distanceM, lod)) d++;
-            h.desiredDepth = d;
-            // S(k): the children of every touching tile at k - 1. All of them
-            // must be resident before the region is drawn at k.
-            let ready = this.rootDepth;
-            let blocked = false;
-            for (let k = this.rootDepth + 1; k <= d; k++) {
-                for (const parent of this.touchingAt(hole, k - 1)) {
-                    for (const child of this.children(parent)) {
-                        result.retain.add(child.key);
-                        if (!resident(child.key)) {
-                            blocked = true;
-                            result.requests.push({ ...child, priority: k * 1e9 + distanceTo((child.x0 + child.x1) / 2, (child.y0 + child.y1) / 2) });
-                        }
-                    }
-                }
-                if (!blocked) ready = k;
-            }
-            h.tilesReadyDepth = ready;
-            // The finest depth whose insert is built; uncut above the carve depth if none is.
-            while (ready >= h.carveDepth && !insertReady(ready)) ready--;
-            h.readyDepth = ready;
-            h.active = ready >= h.carveDepth;
-        }
+        const useHole = !!hole && !!splitsAtHole;
 
         const visit = (t) => {
-            const touches = region && rectTouchesHole(hole, t.x0, t.y0, t.x1, t.y1);
+            const touches = useHole && rectTouchesHole(hole, t.x0, t.y0, t.x1, t.y1);
             let split;
             if (touches) {
-                split = t.depth < h.readyDepth;
+                split = splitsAtHole(t);
             } else {
                 const dist = distanceTo((t.x0 + t.x1) / 2, (t.y0 + t.y1) / 2);
                 split = this.wantsSplit(t.depth, dist, lod);
@@ -178,9 +135,8 @@ export class PatchTree {
                 for (const c of this.children(t)) visit(c);
                 return;
             }
-            const cuts = useHole && t.depth >= h.carveDepth && (region ? h.active : true)
-                && rectOverlapsHole(hole, t.x0, t.y0, t.x1, t.y1);
-            result.drawn.push({ ...t, touchesHole: touches || (useHole && !region && rectTouchesHole(hole, t.x0, t.y0, t.x1, t.y1)), cutsHole: cuts });
+            const cutsHole = touches && rectOverlapsHole(hole, t.x0, t.y0, t.x1, t.y1);
+            result.drawn.push({ ...t, touchesHole: touches, cutsHole, gone: cutsHole && this.insideHole(hole, t) });
         };
         visit(root);
 

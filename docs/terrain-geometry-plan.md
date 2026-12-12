@@ -58,31 +58,29 @@ consists of that depth's own vertices, with full detail. The coarsest such depth
 feature's **carve depth**. Coarser than that, the hole isn't cut. Instead the feature
 displaces the heightfield as an approximation (see [below](#beyond-the-carve-depth)).
 
-### One depth for the whole hole region
+### Depths around a hole
 
-*This is what the lab does today. It suits small features only;
-[segments](#segments-lod-for-large-features) replace it.*
+Tiles that touch a hole can be at different depths, together with the segments that fill it.
+Three rules keep the two in step (`carve_lab/insert/segmentCut.js`):
 
-Every tile whose **closed** footprint touches the hole makes its subdivision decision from
-the hole's nearest point to the camera, not from its own centre. They all decide the same
-way at every depth, so the region ends at one depth, D. Production's traversal
-(`shouldSubdivideWithCenter`) only needs a different distance for these tiles.
+- **Rim.** A segment on the rim has the depth of the tile it stands in.
+- **Across the rim.** Where the rim runs along a tile edge, the tiles on both sides have the
+  same depth. Otherwise normal stitching would move the rim's vertices on one side only.
+- **At least the carve depth.** A hole is cut as a whole or not at all, so every tile that
+  touches it (even at a corner) is at the carve depth or finer.
 
-- "Closed" matters. A rim can run exactly along a tile edge. The tile on the other side
-  must then be at depth D too, or normal stitching would move its edge vertices.
-- The cost: a 256 m hole at the finest depth forces about 5×5 64 m tiles to full
-  resolution, including its far side. A per-frame cap on fine-depth holes will be needed.
-- A distance-based scheme with smoother transitions may come later. The first version
-  splits by the nearest distance.
+The last rule limits the size of a feature to what can be at the carve depth at once: about
+2 km from the camera with an 8 m lattice. Cutting only the near part needs the heightfield
+version of the rest, [below](#beyond-the-carve-depth).
 
-### Readiness gate
+### Batches instead of a gate
 
-The region moves to a finer depth only when every tile it needs there is resident. Until
-then it keeps drawing the previous depth. Production instead falls back tile by tile to
-ancestor data (`preferCompleteMaterialLayers`). Inside a hole region that fallback would
-put a coarser rim next to the insert, so the region has to switch as a whole.
-
-This gate is the main change to the streamer. The lab implements it (`carve_lab/patchTree.js`).
+Production falls back tile by tile to ancestor data while streaming
+(`preferCompleteMaterialLayers`). At a hole that would put a coarser rim next to the insert.
+So changes there are made in batches. A batch is a valid set of depths a few changes closer to
+the wanted one. It is drawn only when all its tiles and segments exist, then all at once. A
+seam never waits for one of its sides, and what is drawn is always closed. This is the main
+change to the streamer.
 
 ### Cutting the terrain: index lists
 
@@ -100,14 +98,12 @@ degenerate.
 
 ### The insert
 
-Each hole has **one insertion mesh** per depth, made of segments, built by
-`carve_lab/insert/`. Its boundary is exactly the rim's vertices at that depth. The region
-draws at a depth only when that depth's mesh is built, so the readiness gate covers meshes
-as well as tiles. The mesh for the depth wanted now is built first, then the coarser ones.
+Each hole is filled by segments, built by `carve_lab/insert/`. Their outer boundary is exactly
+the rim's vertices.
 
 - **The rim joins by reference.** The insert's rim vertices store a reference, not a
-  position: a tile and a grid vertex in it, taken from a tile that keeps a cell there. The
-  insert's vertex shader resolves it through the terrain's own vertex function, from the
+  position: a column, and which quarter around it the terrain keeps. The insert's vertex
+  shader finds the tile drawn in that quarter and resolves the vertex through the terrain's own vertex function, from the
   same shader module. Both outputs are marked `@invariant`. The lab finds no gap pixels at
   any depth; production's terrain shader will need `@invariant` too.
 - **A fixed grid.** The mesher is Surface Nets. Its columns are the terrain's vertices at that
@@ -154,64 +150,59 @@ thick. The generator clamps what doesn't fit and says why.
 
 ### Segments: LOD for large features
 
-*Built so far: segments at one depth for the whole feature. Mixed depths are the next step.*
-One depth per hole, the one its nearest point needs, stops scaling at about 128–256 m: the far end is as fine as the near end. A 512 × 256 m gorge, 70 m deep,
-has 2.0 million triangles in 242 segments and 24 MiB at the finest depth, and holds 45 tiles
-at 64 m.
+*Built in the lab.* Each segment has its own depth, by its own distance.
 
 **Segments are cubes, not tiles.** A 600 m cliff stands in one or two 64 m tiles, but its
 foot and its rim can be 600 m apart from the camera's point of view. So space is split in
 height too: an octree lined up with the tile quadtree. A segment is a cube of 64³ cells, so
-four of them cover a tile's footprint, and only cubes that contain surface exist. Each one chooses its depth from its own distance.
-An empty cube costs one test, so the number of segments follows the rock's area, not the
-volume or the size of the feature.
+four of them cover a tile's footprint, and only cubes that can contain surface exist. The
+number of segments follows the rock's area, not the volume or the size of the feature.
 
-**A core and a shell.** Neighbouring segments may differ by one depth. Each segment is two
-meshes:
+**A core and a shell.** Segments that touch, even at a corner, differ by one depth at most.
+Each is two meshes:
 
-- The **core** is everything except the outermost two cells. It depends on nothing outside
-  the segment, is built once and is cached.
-- The **shell** is the outer two cells, plus the faces that connect to the neighbours. It is
-  rebuilt when a neighbour changes depth. It holds roughly an eighth of the triangles.
+- The **core** involves only cells 1 to 62. It depends on nothing outside the segment.
+- The **shell** is the rest, with the seams. It depends on which of the 26 neighbours are
+  coarser, equal or finer, and is built for that combination.
 
-The finer side does all the work at a shared face, so a segment never depends on its finer
-neighbours. On that face the finer shell uses the *coarser* side's field, interpolated
-between the coarse samples, and fades to its own field across the shell. This matters because
-the field itself differs by depth: each depth leaves out detail it can't carry and thickens
-thin parts. Without the rule, the two sides would disagree about which points are rock, and
-no stitching could close the gap. With it, every place where the fine side has surface on the
-face lies in a coarse cell that has a vertex to connect to.
+**Seams close by three rules.**
 
-At equal depth the same shell code runs with a ratio of one. Vertices that both sides need are
-computed twice from the same integer coordinates, as segments at one depth already do. A
-coarser side's vertices can be stored exactly too: one of its steps is two of the finer side's.
+1. *The coarsest field wins.* A sample that touches a coarser segment takes that segment's
+   field: its value where the coarse grid has a sample, the average of the coarse samples around
+   it elsewhere. The field itself differs by depth, because each depth leaves out detail it can't
+   carry and thickens thin parts. Without this rule the two sides would disagree about which
+   points are rock, and no stitching could close the gap.
+2. *The finest segment builds.* Each grid edge the surface crosses gives one polygon through the
+   cells around it. The finest segments around the edge are the candidates, and a fixed order
+   picks one. So a coarse segment leaves out what a finer neighbour builds, and its shell does
+   depend on finer neighbours too.
+3. *Copies are exact.* A shell computes the neighbours' vertices it needs, the coarser ones on
+   the coarser grid, through the same code and from the same numbers as their owner. Positions
+   are whole steps of 1/512 cell, and two steps are one of the coarser segment's.
 
-**What is still missing for mixed depths:**
+Equal neighbours are the same case with nothing coarser.
 
-- The shell, and a depth per segment.
-- The reference ground is still a grid measured per feature. It has to be one function for the
-  whole world (the generator's height without its fine detail).
-- The ground's heights are still gathered over the rectangle around the whole hole. They should
-  be gathered per segment, with a fixed rule for which tile a shared column is read from,
-  because tiles compute shared points slightly differently.
+**Still to do for landforms of many kilometres:**
+
+- The reference ground is a grid measured per feature. It has to be one function for the whole
+  world (the generator's height without its fine detail).
+- All possible segments of a feature are listed up front at every depth. That should happen only
+  near the camera.
 - A landform much larger than about 16 km needs several anchors, and two segments that share a
   vertex must then use the same one for it.
 
-**At the rim** the terrain tile and the segments touching it must have the same depth. Both
-take it from the same distance. On steep ground one tile's rim can span
-several segments on top of each other, which must then all have the tile's depth. A rim vertex on an edge next to a coarser *terrain*
-tile must follow that tile's stitching; going through the terrain's vertex function does this,
-but the insert also has to collapse the vertices in between, as `snapToStitchedVertex` does.
+**At the rim** the terrain tile and the segments on the rim have the same depth, decided from
+the tile's distance. On steep ground one tile's rim can span
+several segments on top of each other, which must then all have the tile's depth. A rim vertex next to a coarser *terrain*
+tile follows that tile's stitching, because it goes through the terrain's vertex function.
 
 **One depth apart at most.** Production's traversal has no such rule. If a cube splits when it
-is nearer than *k* times its size, *k* ≥ √3 guarantees it. Production's threshold gives about
-1.8 at 1440 pixels height and 1.0 at 800 (75° field of view), so it has to be enforced.
+is nearer than *k* times its size, *k* ≥ √3 guarantees it. A cube is half a tile, so production's
+threshold gives about 3.7 at 1440 pixels height and 2.0 at 800 (75° field of view). The rim rule
+can still force exceptions, so the cut enforces it.
 
-**The readiness gate works per segment.** A segment splits when its children are ready, with
-their terrain tiles if they touch the rim. There is no region that switches as a whole.
-
-**Popping** gets milder, because only one segment changes at a time and at about the same
-pixel size. If it still shows, vertices can slide to the coarser surface over distance, where
+**Popping** is milder than with one depth, because only a few segments change at a time and at
+about the same pixel size. It has not been judged in motion yet. If it still shows, vertices can slide to the coarser surface over distance, where
 both depths have the same topology.
 
 #### Alternatives considered
@@ -507,9 +498,11 @@ design topic.
         12-byte vertices, shared buffers. The gorge looks the same. Every mesh tried was closed
         across segments (82 with different settings, plus steep mountain sites), and 108 views
         showed no gaps.
-     2. **Segments at mixed depths.** Cores and shells, one depth apart at most, gate per
-        segment. The region rule goes. Checked by forcing random depths, then by flying
-        through a 512 m gorge and comparing triangles and memory with today's.
+     2. **Segments at mixed depths.** Done. Every mesh tried was closed: 88 with random depths
+        falling from finest to coarsest as steeply as allowed, over six shapes and five lattice
+        spacings, 25 on mountain sites, and 21 caught in the middle of a fly-through.
+        108 views with three mixes of depths showed exactly the same empty pixels as without
+        the hole.
      3. **A stand-in landform in the lab's heightfield.** A simple height change applied to the
         lab's tiles at every depth, made from deliberately coarse data
         ([what the erosion data could provide](#what-the-erosion-data-could-provide)). It gives large features a place to stand and keeps the
@@ -534,7 +527,7 @@ may be outside the current work altogether. The lab experiments until then. Know
 - **Terrain streaming and drawing.** These don't depend on how heights are made:
   - One shared distance for rim tiles and their segments in `quadtreeTraversal.wgsl.js`, and
     at most one depth between neighbours there.
-  - The readiness gate per segment in `tileStreamer.js`.
+  - Batches around holes in `tileStreamer.js`.
   - The cut-tile bucket in `TerrainPass.js`.
 - **Heights.** These depend on the new generation:
   - Where cliffs go: found in the stored land shape (steep, tall, long enough), or recorded by
@@ -561,17 +554,29 @@ else on the GPU.
 
 Insert meshing, default gorge (192 × 96 m patch, 30 m deep, with a bridge):
 
-| Depth | Cell | GPU time | Segments | Triangles | Mesh |
+| Depth | Cell | Cores | Shells | Triangles | Mesh |
 | --- | --- | --- | --- | --- | --- |
-| 9 | 8 m | 1.2 ms | 2 | 1,204 | 0.01 MiB |
-| 10 | 4 m | 4.9 ms | 6 | 4,406 | 0.05 MiB |
-| 11 | 2 m | 8.8 ms | 8 | 17,026 | 0.2 MiB |
-| 12 | 1 m | 12.5 ms | 15 | 68,004 | 0.8 MiB |
-| 13 | 0.5 m | 61 ms | 35 | 276,588 | 3.2 MiB |
+| 9 | 8 m | 1.6 ms | 2.5 ms | 1,204 | 0.02 MiB |
+| 10 | 4 m | 7.8 ms | 6.8 ms | 4,406 | 0.06 MiB |
+| 11 | 2 m | 8.8 ms | 9.8 ms | 17,026 | 0.2 MiB |
+| 12 | 1 m | 14.7 ms | 11.5 ms | 68,004 | 0.9 MiB |
+| 13 | 0.5 m | 65.8 ms | 49.9 ms | 276,588 | 3.4 MiB |
 
-About 1.1 ms per cube at the finest depth, with 20 of 55 cubes turning out empty. That is a
-quarter more time than one mesh per hole took (49 ms), for less than half the memory. Builds
-are spread over frames (6 cubes per frame by default).
+A piece takes about 1 ms at the finest depth. Shells hold about an eighth of the triangles but
+cost nearly as much as cores, because their passes still run over the whole cube. That, and
+cubes that turn out to be empty, are the first things to improve. Ten pieces are built per
+frame by default.
+
+A 512 × 256 m gorge, 70 m deep, at 800 pixels height:
+
+| Camera | Triangles | Drawn |
+| --- | --- | --- |
+| All at the finest depth | 1.96 million | 24.6 MiB |
+| From one end | 0.77 million | 9.5 MiB |
+| From the middle | 1.55 million | 19.3 MiB |
+
+The finest depth reaches about 130 m, half of this gorge, so the saving grows with the size of
+the feature.
 
 Drawing at 1280 × 800: with the insert culled or off screen it costs about 0.5 ms. Seen from
 the gorge floor, where it fills most of the screen, the terrain pass goes from 1.6 to 8.2 ms.

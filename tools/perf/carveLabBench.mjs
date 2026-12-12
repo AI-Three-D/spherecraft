@@ -13,7 +13,7 @@
 //   CARVE_BENCH_PRESETS=GEOMETRY       generation output presets to benchmark ('' to skip)
 //   CARVE_BENCH_TILES=6                tiles per depth
 //   CARVE_BENCH_HOLE_BUILDS=50         hole index rebuilds ('0' to skip)
-//   CARVE_BENCH_INSERT_BUILDS=5        insert meshings per depth ('0' to skip)
+//   CARVE_BENCH_INSERT_BUILDS=3        insert meshings per depth ('0' to skip)
 //   CARVE_BENCH_HEADFUL=1              show the browser
 //   CHROME_PATH                        Chrome binary
 // Exact pass timings need unquantized timestamps; the script enables WebGPU
@@ -29,7 +29,7 @@ const views = (process.env.CARVE_BENCH_VIEWS ?? 'overview,rim,floor,bridge').spl
 const presets = (process.env.CARVE_BENCH_PRESETS ?? 'GEOMETRY').split(',').filter(Boolean);
 const tilesPerDepth = Number(process.env.CARVE_BENCH_TILES ?? 6);
 const holeBuilds = Number(process.env.CARVE_BENCH_HOLE_BUILDS ?? 50);
-const insertBuilds = Number(process.env.CARVE_BENCH_INSERT_BUILDS ?? 5);
+const insertBuilds = Number(process.env.CARVE_BENCH_INSERT_BUILDS ?? 3);
 const width = Number(process.env.CARVE_BENCH_WIDTH ?? 1280);
 const height = Number(process.env.CARVE_BENCH_HEIGHT ?? 800);
 
@@ -60,7 +60,7 @@ try {
         const settled = await page.evaluate(() => carveLab.settle({ timeoutMs: 60000 }));
         await new Promise(r => setTimeout(r, 300));
         const state = await page.evaluate(() => ({
-            hole: carveLab.selection?.hole, drawn: carveLab.selection?.drawn.length,
+            drawn: carveLab.selection?.drawn.length,
             cut: carveLab.selection?.drawn.filter(t => t.cutsHole).length, pool: carveLab.pool.used,
             hud: document.querySelector('#hud').innerText,
         }));
@@ -96,7 +96,7 @@ try {
         if (result) {
             report.benchmarks.push(result);
             console.log(`\ninsert meshing (${result.generator}):`);
-            console.table(result.rows.map(r => ({ depth: r.depth, cellM: r.cellM, gpuMs: +r.gpuMs.toFixed(2), wallMs: +r.wallMs.toFixed(1), segments: r.segments, triangles: r.triangles, MiB: +(r.bytes / 2 ** 20).toFixed(2) })));
+            console.table(result.rows.map(r => ({ depth: r.depth, cellM: r.cellM, coresMs: +r.coreMs.toFixed(2), shellsMs: +r.shellMs.toFixed(2), pieces: r.pieces, triangles: r.triangles, MiB: +(r.bytes / 2 ** 20).toFixed(2) })));
         }
     }
     report.errors = errors;

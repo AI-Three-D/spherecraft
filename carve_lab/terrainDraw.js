@@ -3,7 +3,7 @@
 // hole's removed cells optionally as a translucent ghost, the insert that
 // fills the hole, and a sky behind.
 
-import { buildLabTerrainWGSL, UNIFORM_BYTES, INSERT_UNIFORM_BYTES, TILE_BYTES } from './labTerrain.wgsl.js';
+import { buildLabTerrainWGSL, UNIFORM_BYTES, INSERT_UNIFORM_BYTES, MAX_INSERT_TILES, TILE_BYTES } from './labTerrain.wgsl.js';
 import { holeIndicesCPU } from './holeIndex.js';
 import { packFrame } from './patchFrame.js';
 
@@ -75,7 +75,7 @@ export class LabTerrainRenderer {
             wireFront: insert('vsInsertWire', 'front'), wireNone: insert('vsInsertWire', 'none'),
         };
         this.insertUniforms = device.createBuffer({ label: 'lab insert uniforms', size: INSERT_UNIFORM_BYTES, usage: U.UNIFORM | U.COPY_DST });
-        this.insertTiles = device.createBuffer({ label: 'lab insert tiles', size: 4 * 1024, usage: U.STORAGE | U.COPY_DST });
+        this.insertTiles = device.createBuffer({ label: 'lab insert tiles', size: 4 * MAX_INSERT_TILES, usage: U.STORAGE | U.COPY_DST });
         this._insertGroup = null;
         this._insertVersion = -1;
         this.ghost = device.createRenderPipeline({
@@ -160,26 +160,26 @@ export class LabTerrainRenderer {
 
     /**
      * Upload what the insert needs this frame: its place relative to the
-     * camera and which drawn instance each tile around the hole is.
-     * @param {object} mesh           insertMesher.js
+     * camera and which drawn instance covers each bit of ground around it.
      * @param {import('./carvedFeature.js').CarvedFeature} feature
      * @param {number[]} camera       planet-centred metres, float64
      * @param {object[]} ordered      drawn tiles in instance order
      */
-    writeInsert(mesh, feature, camera, ordered) {
-        const { table } = mesh, { hole, frame, tree } = feature;
-        const data = new ArrayBuffer(INSERT_UNIFORM_BYTES), f = new Float32Array(data), u = new Uint32Array(data);
-        f.set(frame.anchor.map((a, i) => a - camera[i]), 0);
-        u[3] = mesh.depth;
-        f.set([mesh.originX, mesh.originY, mesh.spanFine, hole.latticeFine], 4);
-        u.set([table.width, table.height], 8);
-        f.set([tree.fineMeters, tree.cellFine(mesh.depth), frame.x - hole.originX, frame.y - hole.originY, frame.heightM, mesh.grid.cell], 10);
+    writeInsert(feature, camera, ordered) {
+        const { hole, frame, tree } = feature, b = hole.bounds, span = tree.span(tree.maxDepth);
+        const x0 = Math.ceil(b.x0 / span) - 1, y0 = Math.ceil(b.y0 / span) - 1, width = Math.floor(b.x1 / span) - x0 + 1, height = Math.floor(b.y1 / span) - y0 + 1;
+        if (width * height > MAX_INSERT_TILES) throw new Error(`insert: ${width} × ${height} tiles around the hole`);
+        const data = new ArrayBuffer(INSERT_UNIFORM_BYTES), f = new Float32Array(data), i = new Int32Array(data);
+        f.set([...frame.anchor.map((a, k) => a - camera[k]), hole.latticeFine], 0);
+        i.set([hole.originX, hole.originY, x0 * span - hole.originX, y0 * span - hole.originY, width, height, span], 4);
+        f.set([tree.fineMeters, frame.x - hole.originX, frame.y - hole.originY, frame.heightM], 11);
         f.set(packFrame(frame), 16);
         this.device.queue.writeBuffer(this.insertUniforms, 0, data);
-        const instances = new Uint32Array(table.width * table.height);
-        ordered.forEach((t, i) => {
-            const x = t.x - table.x0, y = t.y - table.y0;
-            if (t.depth === mesh.depth && x >= 0 && y >= 0 && x < table.width && y < table.height) instances[y * table.width + x] = i;
+        const instances = new Uint32Array(width * height);
+        ordered.forEach((t, n) => {
+            for (let y = Math.max(t.y0 / span, y0); y < Math.min(t.y1 / span, y0 + height); y++) {
+                for (let x = Math.max(t.x0 / span, x0); x < Math.min(t.x1 / span, x0 + width); x++) instances[(y - y0) * width + x - x0] = n;
+            }
         });
         this.device.queue.writeBuffer(this.insertTiles, 0, instances);
     }
@@ -198,7 +198,7 @@ export class LabTerrainRenderer {
 
     /**
      * @param {GPURenderPassEncoder} pass
-     * @param {object} d  uncut (count, first instances 0..uncut-1), cut [{instance, offset}], cull, ghost, insert (mesh or null), wire
+     * @param {object} d  uncut (count, first instances 0..uncut-1), cut [{instance, offset}], cull, ghost, insert (segments or null), wire
      */
     draw(pass, { uncut, cut, cull = 'front', ghost = false, insert = null, wire = false }) {
         pass.setBindGroup(0, this.bindGroup);
@@ -222,11 +222,11 @@ export class LabTerrainRenderer {
             pass.setBindGroup(1, this._bindInsert());
             if (wire) {
                 pass.setPipeline(cull === 'none' ? this.insertPipelines.wireNone : this.insertPipelines.wireFront);
-                for (const g of insert.segments) pass.draw(g.indexCount, 1, g.firstIndex, g.slot);
+                for (const g of insert) pass.draw(g.indexCount, 1, g.firstIndex, g.slot);
             } else {
                 pass.setPipeline(cull === 'none' ? this.insertPipelines.none : this.insertPipelines.front);
                 pass.setIndexBuffer(this.segmentPool.indices, 'uint16');
-                for (const g of insert.segments) this.segmentPool.draw(pass, g);
+                for (const g of insert) this.segmentPool.draw(pass, g);
             }
         }
         if (ghost) {

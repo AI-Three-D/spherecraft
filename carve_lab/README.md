@@ -23,14 +23,13 @@ Nothing stops the camera going under the ground, so you can look up through the 
   production's geometry outputs, formats and tile size. They are copied into one
   texture-array layer per tile, as production's pool does.
 - **Tile selection.** The selection follows production's screen-space error rule
-  (`quadtreeTraversal.wgsl.js`) and adds the two hole rules under test:
-  - **Equal depth.** Every tile whose closed footprint touches the hole decides from the
-    hole's nearest point, so the whole region sits at one depth.
-  - **Readiness gate.** The region only moves to a finer depth once all of its tiles there
-    are resident and, where the hole is cut, its mesh for that depth is built.
-
-  The rest of the patch is drawn coarser until a tile's four children are resident. The
-  selection logic is `patchTree.js`.
+  (`quadtreeTraversal.wgsl.js`, here `patchTree.js`). A tile is drawn coarser until its four
+  children are resident. Tiles that touch the hole are decided together with the segments
+  that fill it (`insert/segmentCut.js`):
+  - each segment goes by its own distance, and segments that touch differ by one depth at
+    most;
+  - on the rim, segments and the tiles on both sides have the same depth;
+  - changes are made in batches that are drawn only when complete.
 - **Vertex placement.** It uses production's WGSL: the cube point, the height between
   texels, and the LOD seam stitching from `terrainChunkVertexShaderBuilder.js`. Stitch
   records use production's format. Positions are camera-relative and the view is
@@ -44,9 +43,8 @@ Nothing stops the camera going under the ground, so you can look up through the 
   - One compute pass builds the lists for every cut tile (`holeIndex.js`). There is no
     `discard`.
 - **The feature.** A generator (`features/`) describes it and the mesher (`insert/`) builds
-  one mesh per depth on the GPU, in segments of 64³ cells, joined to the terrain's own
-  vertices at the rim. After a
-  change, the old feature stays up until the new one is ready. When a setting can't be
+  segments of 64³ cells on the GPU, each at its own depth, joined to each other and to the
+  terrain's own vertices at the rim. After a change, the old feature stays up until the new one is ready. When a setting can't be
   built, the generator adjusts it and says so under the HUD.
   - **Patch.** A rectangle, 48–512 m by 32–256 m, along x or y. **Trim to gorge** cuts only
     the cells the gorge needs.
@@ -56,18 +54,22 @@ Nothing stops the camera going under the ground, so you can look up through the 
     gorge is at most 32 m wide and deep enough.
   - **Rock.** Layers, ledges, joints, buttresses, gullies, scree and boulders.
   - The **Empty hole** generator cuts without filling, in the shapes of `hole.js`.
-- **The HUD** shows the depth the hole region wants, the depth it's ready at, and whether
-  and where the hole is cut, and the mesh's size and build time.
+- **The HUD** shows whether and where the hole is cut, what is being prepared, and the
+  insert's segments by depth, triangles and memory.
 
 Views: **Rim** sits beside the hole, **Grazing** is low across it, **From below** is under
 the ground looking up through it, **Gorge floor** and **Land bridge** come from the
 generator. Shading modes include faceted geometric normals, tile
 depth, tile IDs, and **Cracks** (surfaces grey, everything else magenta: magenta seen from
 above is a gap, or the edge of the patch), and **Segments** (a colour each). Overlays show triangles, tile edges (coloured by depth), lattice lines,
-the rim and the hole region. **Show removed cells** draws the hole's cells as a translucent
+the rim and the tiles at the hole. **Show removed cells** draws the hole's cells as a translucent
 ghost. **Draw undersides** turns off production's front-face culling, and **Mark
 undersides** then colours surfaces seen from below. **Freeze selection** keeps the current
-tiles so you can fly around them.
+tiles and segments so you can fly around them.
+
+Under **LOD & streaming**, **Segment depths** replaces the distance rule for testing: one depth
+everywhere, or **random**, which is finest around a few random points and falls off as steeply
+as the rules allow. The **Tile depth** shading shows the result.
 
 **Check mesh** reads the drawn segments back and checks that together every edge inside them
 is shared and that the rim has exactly the hole's outline. `carveLab.countGaps()` counts magenta pixels
@@ -112,7 +114,8 @@ Benchmarks pause drawing and streaming so they have the GPU to themselves:
   times production's full output set instead of the geometry outputs; the other presets
   are `EMERGENCY` and `MATERIAL`.
 - **Bench hole index.** Rebuilds the current cut tiles' index lists 50 times.
-- **Bench insert.** Meshes the current feature 5 times at every depth that is ready.
+- **Bench insert.** Builds the current feature's cores and shells 3 times at every depth whose
+  tiles are loaded.
 
 Results are kept in `carveLab.lastResult`; **Copy last result** copies them as JSON. On
 GPUs that run passes concurrently, a tile's summed pass time can exceed its latency.
@@ -143,17 +146,18 @@ choose the views, presets and tile counts (see the script's header).
 | `feature` | `gorge` (default) or `open`, the empty hole. |
 | `patchLength`, `topWidth`, `bridge=0`, ... | Any control of the generator, by its key in the generator's `sections` (`holeX`, `holeY` and `shape` for `open`). |
 | `lattice`, `hole=0` | Lattice spacing in metres; no hole at all. |
-| `equalDepth=0` | Every tile picks its own depth, to compare against the rule. |
-| `inflight`, `cubes` | Tiles generated at once; mesh cubes built per frame. |
+| `depths`, `depthSeed` | 0 by distance, 1 random, else one depth for all segments; the random seed. |
+| `batch` | Changes of depth per batch. |
+| `inflight`, `pieces` | Tiles generated at once; segment pieces built per frame. |
 | `layers` | Pool size. |
 | `dpr` | Pixel ratio. |
 
 `window.carveLab` exposes:
 - the world, tree, pool, streamer, profiler, camera, selection and hole;
-- `feature`, `mesher`, `segmentPool`, and `insert` (the mesh being drawn);
+- `feature`, `mesher`, `segmentPool`, and `insert` (the pieces being drawn);
 - `setFeature({ topWidth: 40, ... }, 'gorge')`, `setHole({ lattice, ... })`,
   `placeHole('camera'|'view')`, `goTo(view)` and `settle()`;
-- `checkInsert(depth)` and `countGaps()`;
+- `checkInsert()` and `countGaps()`;
 - the benchmarks.
 
 ## Files
@@ -162,18 +166,18 @@ choose the views, presets and tile counts (see the script's header).
 | --- | --- |
 | `main.js` | Start-up, site search, frame loop, controls, views, benchmarks, API. |
 | `tileSource.js` | The world config and generator, the tile pool, generation queue and telemetry, and CPU heights. |
-| `patchTree.js` | Tile selection, the hole region rules, and stitch records. |
+| `patchTree.js` | Tile selection and stitch records. |
 | `hole.js` | Lattice holes: shapes, touch and overlap tests, nearest point, cut cells. |
 | `features/index.js` | The generator contract and the list of generators. |
 | `features/gorge.js` | The gorge and its land bridge. |
 | `features/openHole.js`, `features/noise.wgsl.js` | The empty hole; WGSL helpers for generators. |
-| `carvedFeature.js` | One placed feature: its hole, the ground it is measured from, its meshes. |
+| `carvedFeature.js` | One placed feature: its hole, the ground it is measured from, the pieces built for it. |
 | `patchFrame.js` | Precise positions around a point on the planet. |
 | `insert/insertMesh.wgsl.js` | The mesher's shaders. |
 | `insert/insertMesher.js` | Runs builds over several frames. |
 | `insert/insertCubes.js` | Which cubes a feature can have surface in. |
 | `insert/segmentPool.js` | The shared buffers all segments live in. |
-| `insert/insertRim.js` | The rim's terrain vertices. |
+| `insert/segmentCut.js` | Which segments and tiles are drawn at what depth, and batches. |
 | `insert/insertCheck.js` | The closed-mesh check across segments. |
 | `holeIndex.js` | The hole index lists: a GPU build plus a CPU reference. |
 | `labTerrain.wgsl.js` | The draw shader for terrain and insert: production vertex placement, the lab's shading and overlays. |

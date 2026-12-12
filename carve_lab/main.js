@@ -5,10 +5,12 @@ import { buildPanel } from '../cloud_lab/labPanel.js';
 import { createWorld, TilePool, TileStreamer, readHeights, destroyTextures } from './tileSource.js';
 import { PatchTree } from './patchTree.js';
 import { FEATURES, featureById, defaultParams, allParams } from './features/index.js';
-import { CarvedFeature } from './carvedFeature.js';
+import { CarvedFeature, GROUND_PAD } from './carvedFeature.js';
 import { InsertMesher } from './insert/insertMesher.js';
 import { SegmentPool } from './insert/segmentPool.js';
 import { checkSegments } from './insert/insertCheck.js';
+import { rimEdges } from './insert/segmentCut.js';
+import { VERTEX_BYTES } from './insert/insertMesh.wgsl.js';
 import { cubePoint } from './patchFrame.js';
 import { HoleIndexBuilder } from './holeIndex.js';
 import { LabTerrainRenderer } from './terrainDraw.js';
@@ -41,14 +43,16 @@ const SITES = ['plains', 'mountain side'];
 const S = {
     site: { terrain: params.get('terrain') === 'mountain' ? 1 : 0 },
     feature: { generator: featureById(params.get('feature')).id, params: {} },
-    hole: { enabled: params.get('hole') !== '0', lattice: num('lattice', 8), equalDepth: params.get('equalDepth') !== '0', insert: true, ghost: false },
-    lod: { threshold: 512, heightSource: 1, freeze: false, quantize: 4 },
-    gen: { maxInFlight: num('inflight', 4), cubesPerFrame: num('cubes', 6) },
+    hole: { enabled: params.get('hole') !== '0', lattice: num('lattice', 8), insert: true, ghost: false },
+    lod: { threshold: 512, heightSource: 1, freeze: false, quantize: 4, depths: num('depths', 0), randomSeed: num('depthSeed', 1), batch: num('batch', 12) },
+    gen: { maxInFlight: num('inflight', 4), piecesPerFrame: num('pieces', 10) },
     view: { mode: 0, wire: false, tileEdges: false, lattice: false, rim: false, region: false, cull: 0, markUnderside: true, sunElevation: 48, sunAzimuth: 150, exposure: 0.7, fog: 0.00003, pixelRatio: num('dpr', 1), fov: 75 },
 };
 // Every generator keeps its own control values; URL parameters set their start.
 for (const g of FEATURES) S.feature.params[g.id] = defaultParams(g, key => params.get(key) ?? undefined);
 const LATTICES = [1, 2, 4, 8, 16, 32];
+/** Pieces in one build, and how many unused ones are kept for coming back. */
+const PIECES_PER_BUILD = 48, PIECES_KEPT = 600;
 
 // ── Start-up ────────────────────────────────────────────────────────────
 
@@ -247,7 +251,7 @@ function changeFeature() { featureDirty = true; showNotes(); }
 function dropFeature(f) {
     if (!f) return;
     mesher?.cancel(f);
-    f.clearMeshes();
+    f.clear(segmentPool);
 }
 function dropFeatures() { dropFeature(feature); dropFeature(nextFeature); feature = nextFeature = null; selection = null; holeBuilder?.setHole(null); }
 
@@ -268,19 +272,81 @@ function stepFeatureChange() {
     if (f && feature) nextFeature = f; else adoptFeature(f);
 }
 
-/** Start the next mesh build either feature needs; the replacement goes first. */
-function scheduleBuilds(sel, nextSel) {
-    for (const [f, s] of [[nextFeature, nextSel], [feature, sel]]) {
-        if (!f?.hasMesh || !s?.hole.inside) continue;
-        if (!f.prepare((x, y) => streamer.heightAt(tree, x, y, groundDepth()))) continue;
-        if (mesher.busy) return;
-        const depth = f.nextBuild(s.hole.carveDepth, s.hole.tilesReadyDepth, s.hole.desiredDepth);
-        if (depth == null) continue;
-        mesher.build(f, depth, tree).then((mesh) => {
-            if (!mesh) return;
-            if (f === feature || f === nextFeature) f.meshes.set(depth, mesh); else mesh.destroy();
-        }).catch((error) => { f.error = error; perf?.showMessage(`Mesh at depth ${depth} failed: ${error.message}`); console.error(error); });
-        return;
+/** Should this cube or tile be split? By distance, or forced for testing. */
+function depthRule(f, height) {
+    const { depths, randomSeed } = S.lod;
+    if (depths === 1) {
+        // Finest around a few random points, falling off as steeply as the rules allow.
+        let h = randomSeed * 7919;
+        const random = () => { h = Math.imul(h ^ (h >>> 15), 0x2c1b3c6d) + 0x6d2b79f5 | 0; return ((h ^ (h >>> 13)) >>> 0) / 2 ** 32; };
+        const all = f.cut.whole, at = (a, b) => a + random() * (b - a);
+        const points = Array.from({ length: 1 + Math.floor(random() * 3) }, () => [at(all.x0, all.x1), at(all.y0, all.y1), at(all.z0, all.z1)]);
+        return n => points.some(p => boxGap(n.box, ...p) < 0.02 * tree.span(n.depth) * tree.fineMeters);
+    }
+    if (depths > 1) return n => n.depth < depths;
+    const lod = { lodFactor: height / (2 * Math.tan(S.view.fov * Math.PI / 360)), threshold: S.lod.threshold, quantize: S.lod.quantize };
+    // Split nodes are kept a little longer, so that nothing flips back and forth at the limit.
+    return (n, split) => tree.wantsSplit(n.depth, boxDistance(n.box) * (split ? 0.88 : 1), lod);
+}
+
+const outside = (v, a, b) => Math.max(a - v, 0, v - b);
+const boxGap = (b, x, y, z) => Math.hypot(outside(x, b.x0, b.x1), outside(y, b.y0, b.y1), outside(z, b.z0, b.z1));
+
+/** Metres from the camera to a box around the current feature (flat, which is close enough at this size). */
+let boxDistance = () => Infinity;
+function boxDistanceFor(f, cameraFine) {
+    if (!cameraFine) return () => Infinity;
+    const x = (cameraFine.x - f.centre.x) * tree.fineMeters, y = (cameraFine.y - f.centre.y) * tree.fineMeters, z = len(camera.position) - world.radius;
+    return b => boxGap(b, x, y, z);
+}
+
+/** The tiles a feature's ground is measured from, and those above them. */
+function groundTiles(f) {
+    const tiles = new Map(), b = f.hole.bounds, pad = GROUND_PAD / tree.fineMeters, inPatch = (v, lo, hi) => Math.min(Math.max(v, lo), hi - 1);
+    for (let d = tree.rootDepth + 1; d <= groundDepth(); d++) {
+        const at = (v, lo, hi) => Math.floor(inPatch(v, lo, hi) / tree.span(d)), p = tree.bounds;
+        for (let y = at(b.y0 - pad, p.y0, p.y1); y <= at(b.y1 + pad, p.y0, p.y1); y++) {
+            for (let x = at(b.x0 - pad, p.x0, p.x1); x <= at(b.x1 + pad, p.x0, p.x1); x++) { const t = tree.tile(d, x, y); tiles.set(t.key, t); }
+        }
+    }
+    return tiles;
+}
+
+/** Advance one feature's cut; returns the tiles it needs, or null when there is nothing to do. */
+function stepFeature(f, cameraFine, height) {
+    if (!f || f.error || !tree.holeInside(f.hole)) return null;
+    if (!f.prepare((x, y) => streamer.heightAt(tree, x, y, groundDepth()))) return { tiles: groundTiles(f), missing: [], changed: false };
+    boxDistance = boxDistanceFor(f, cameraFine);
+    f.distanceM = boxDistance(f.cut.whole);
+    const carve = f.cut.carveDepth, lod = { lodFactor: height / (2 * Math.tan(S.view.fov * Math.PI / 360)), threshold: S.lod.threshold, quantize: S.lod.quantize };
+    // The hole is cut while its nearest point wants the carve depth or finer.
+    const active = carve === tree.rootDepth || tree.wantsSplit(carve - 1, f.distanceM * (f.cut.drawn ? 0.92 : 1), lod) || S.lod.depths > 0;
+    const step = f.cut.update({ wants: depthRule(f, height), distance: boxDistance, active, resident: key => pool.has(key), pieces: f.pieces, budget: S.lod.batch });
+    if (step.changed) {
+        for (const p of f.cut.drawn ? f.cut.drawnPieces : []) f.pieces.get(p.key).used = frame;
+        f.drawnSegments = f.cut.drawn ? f.cut.drawnPieces.map(p => f.pieces.get(p.key).segment).filter(Boolean) : null;
+        forgetPieces(f);
+    }
+    if (step.missing.length && !mesher.busy) {
+        const ready = step.missing.filter(p => p.grids.every(g => g.tiles.every(t => pool.has(t.key)))).slice(0, PIECES_PER_BUILD);
+        if (ready.length) {
+            mesher.build(f, ready).then((built) => {
+                for (const [key, segment] of built ?? []) {
+                    if (f === feature || f === nextFeature) f.pieces.set(key, { segment, used: frame }); else if (segment) segmentPool.remove(segment);
+                }
+            }).catch((error) => { f.error = error; perf?.showMessage(`Meshing failed: ${error.message}`); console.error(error); });
+        }
+    }
+    return step;
+}
+
+/** Drop the pieces not used for longest. */
+function forgetPieces(f) {
+    const inUse = new Set([...(f.cut.drawn ? f.cut.drawnPieces : []), ...(f.cut.batch?.pieces ?? [])].map(p => p.key));
+    const idle = [...f.pieces].filter(([key]) => !inUse.has(key)).sort((a, b) => a[1].used - b[1].used);
+    for (const [key, p] of idle.slice(0, Math.max(0, idle.length - PIECES_KEPT))) {
+        if (p.segment) segmentPool.remove(p.segment);
+        f.pieces.delete(key);
     }
 }
 
@@ -389,26 +455,17 @@ function sunDirection() {
     return norm([0, 1, 2].map(i => n[i] * Math.cos(el) * Math.cos(az) + e[i] * Math.cos(el) * Math.sin(az) + up[i] * Math.sin(el)));
 }
 
-function selectFor(f, cameraFine, height) {
-    const lodFactor = height / (2 * Math.tan(S.view.fov * Math.PI / 360));
+function selectTiles(f, height) {
     const cam = camera.position;
-    const distanceAt = (x, y, h) => {
-        const p = surfacePoint(x, y, h);
-        return Math.hypot(p[0] - cam[0], p[1] - cam[1], p[2] - cam[2]);
-    };
-    const ground = (x, y) => (S.lod.heightSource ? groundAt(x, y) : 0);
-    const camH = len(cam) - world.radius;
     return tree.select({
         resident: (key) => pool.has(key),
-        distanceTo: (x, y) => distanceAt(x, y, ground(x, y)),
-        // The feature fills a range of heights: take the one nearest the camera.
-        holeDistanceTo: (x, y) => {
-            const g = ground(x, y);
-            return distanceAt(x, y, Math.min(Math.max(camH, g - (f?.extent.below ?? 0)), g + (f?.extent.above ?? 0)));
+        distanceTo: (x, y) => {
+            const p = surfacePoint(x, y, S.lod.heightSource ? groundAt(x, y) : 0);
+            return Math.hypot(p[0] - cam[0], p[1] - cam[1], p[2] - cam[2]);
         },
-        lodFactor, threshold: S.lod.threshold, quantize: S.lod.quantize,
-        hole: f?.hole ?? null, equalDepth: S.hole.equalDepth, cameraFine,
-        insertReady: (depth) => !f || f.readyAt(depth),
+        lodFactor: height / (2 * Math.tan(S.view.fov * Math.PI / 360)), threshold: S.lod.threshold, quantize: S.lod.quantize,
+        hole: f?.hole ?? null,
+        splitsAtHole: f?.cut?.drawn ? t => t.depth < f.cut.carveDepth || f.cut.drawn.tiles.has(t.key) : null,
     });
 }
 
@@ -426,22 +483,23 @@ function renderFrame(context, format, dt) {
     const cameraFine = toFine(camera.position);
     stepFeatureChange();
     if (!S.lod.freeze || !selection) {
-        selection = selectFor(feature, cameraFine, height);
-        const next = nextFeature ? selectFor(nextFeature, cameraFine, height) : null;
-        scheduleBuilds(selection, next);
-        if (next) {
-            const h = next.hole;
-            const goal = Math.min(h.desiredDepth, Math.max(h.tilesReadyDepth, selection.hole.readyDepth));
-            // Nothing to wait for: not cut from here, no region rule, or it can be drawn as finely as it should.
-            if (!h.inside || !S.hole.equalDepth || h.desiredDepth < h.carveDepth || h.readyDepth >= goal || nextFeature.error) {
-                adoptFeature(nextFeature);
-                selection = next;
-            } else {
-                const known = new Set(selection.requests.map(q => q.key));
-                selection.requests.push(...next.requests.filter(q => !known.has(q.key)));
-                for (const key of next.retain) selection.retain.add(key);
+        // The replacement goes first: it is what the controls show.
+        const next = stepFeature(nextFeature, cameraFine, height);
+        // Nothing to wait for: it is complete, or it can't be cut here.
+        if (nextFeature && (nextFeature.error || !tree.holeInside(nextFeature.hole) || nextFeature.cut?.settled)) adoptFeature(nextFeature);
+        const own = stepFeature(feature, cameraFine, height);
+        selection = selectTiles(feature, height);
+        const known = new Set(selection.requests.map(q => q.key)), wanted = [];
+        for (const step of [own, next]) {
+            for (const [key, t] of step?.tiles ?? []) {
+                selection.retain.add(key);
+                if (!pool.has(key) && !known.has(key)) { known.add(key); wanted.push({ ...t, priority: t.depth * 1e9 }); }
             }
         }
+        // Tiles for changes near the feature go before the rest of the patch.
+        selection.requests = [...wanted.sort((a, b) => a.priority - b.priority), ...selection.requests];
+        // What is drawn of a feature keeps its tiles.
+        if (feature?.cut?.drawn) for (const key of feature.cut.terrainTiles(feature.cut.drawn).keys()) selection.retain.add(key);
     }
     const hole = feature?.hole ?? null;
     for (const t of selection.drawn) pool.touch(t.key, frame);
@@ -450,11 +508,12 @@ function renderFrame(context, format, dt) {
 
     // Uncut tiles first (one instanced draw), then each cut tile.
     const uncut = selection.drawn.filter(t => !t.cutsHole);
-    const cutTiles = selection.drawn.filter(t => t.cutsHole);
-    const ordered = [...uncut, ...cutTiles];
+    const cutTiles = selection.drawn.filter(t => t.cutsHole && !t.gone);
+    // Tiles with nothing left are not drawn, but their neighbours and the insert still refer to them.
+    const ordered = [...uncut, ...cutTiles, ...selection.drawn.filter(t => t.gone)];
     const encoder = device.createCommandEncoder({ label: 'lab frame' });
     const offsets = holeBuilder.update(encoder, cutTiles, tree);
-    mesher.pump(encoder, S.gen.cubesPerFrame);
+    mesher.pump(encoder, S.gen.piecesPerFrame);
     const layerOf = (key) => pool.layerOf(key);
     const count = renderer.writeTiles(ordered, layerOf, tree.face, tree.edgeStitch(ordered, layerOf));
     renderer.writeUniforms({
@@ -465,9 +524,8 @@ function renderFrame(context, format, dt) {
         overlay: (S.view.wire ? OVERLAY.wire : 0) | (S.view.tileEdges ? OVERLAY.tileEdges : 0) | (S.view.lattice ? OVERLAY.lattice : 0)
             | (S.view.rim ? OVERLAY.rim : 0) | (S.view.region ? OVERLAY.region : 0),
     });
-    const region = selection.hole;
-    shown = S.hole.insert && S.hole.equalDepth && region.active ? feature?.meshes.get(region.readyDepth) ?? null : null;
-    if (shown) renderer.writeInsert(shown, feature, camera.position, ordered);
+    shown = S.hole.insert && feature?.segments.length ? feature.segments : null;
+    if (shown) renderer.writeInsert(feature, camera.position, ordered);
     const target = capture?.texture ?? context.getCurrentTexture();
     const pass = encoder.beginRenderPass({
         label: 'lab draw terrain',
@@ -495,21 +553,22 @@ function updateHud(cameraFine, cut, drawn) {
     const now = performance.now();
     if (now - hudAt < 200) return;
     hudAt = now;
-    const h = selection.hole, hole = feature?.hole;
+    const hole = feature?.hole, cutNow = feature?.cut;
     const depths = {};
     for (const t of selection.drawn) depths[t.depth] = (depths[t.depth] ?? 0) + 1;
     const holeText = !hole ? 'no hole'
-        : !h.inside ? 'hole outside the patch'
-            : `hole ${hole.width}×${hole.height} cells of ${hole.latticeFine * tree.fineMeters} m · cut from depth ${h.carveDepth} `
-            + (S.hole.equalDepth ? `· region wants ${h.desiredDepth}, ready ${h.readyDepth} · ${h.active ? `<b>cut</b> in ${cut} tiles` : 'not cut (too coarse)'} · nearest ${h.distanceM.toFixed(0)} m`
-                : `· each tile alone · cut in ${cut} tiles`);
+        : !tree.holeInside(hole) ? 'hole outside the patch'
+            : `hole ${hole.width}×${hole.height} cells of ${hole.latticeFine * tree.fineMeters} m · cut from depth ${tree.carveDepth(hole.latticeFine)} · `
+            + `${cutNow?.drawn ? `<b>cut</b> in ${cut} tiles` : 'not cut (too far, or loading)'} · nearest ${feature.distanceM?.toFixed(0) ?? '–'} m`
+            + `${cutNow?.batch ? ` · <span class="warn">preparing ${cutNow.batch.pieces.filter(p => !feature.pieces.has(p.key)).length} pieces</span>` : ''}`;
+    const byDepth = {};
+    for (const g of shown ?? []) if (!g.shell) byDepth[g.depth] = (byDepth[g.depth] ?? 0) + 1;
     const pos = cameraFine ? `${((cameraFine.x - tree.bounds.x0) * tree.fineMeters).toFixed(0)}, ${((cameraFine.y - tree.bounds.y0) * tree.fineMeters).toFixed(0)} m in patch` : 'off the patch';
     const above = cameraFine && streamer.heightAt(tree, cameraFine.x, cameraFine.y) != null ? 'above ground' : 'above sea level (no ground data here)';
-    const insert = shown ? `insert depth ${shown.depth}: ${shown.segments.length} segments, ${(shown.indexCount / 3).toLocaleString()} triangles · built in ${shown.buildMs.toFixed(0)} ms · `
-        + `${feature.meshes.size} depths hold ${([...feature.meshes.values()].reduce((a, m) => a + m.bytes, 0) / 2 ** 20).toFixed(1)} MiB of a ${(segmentPool.bytes / 2 ** 20).toFixed(0)} MiB pool · scratch ${(mesher.scratchBytes / 2 ** 20).toFixed(0)} MiB<br>` : '';
-    const building = mesher.busy ? ` · <span class="warn">building depth ${mesher.job.depth}</span>` : '';
+    const insert = shown ? `insert: ${(shown.reduce((a, g) => a + g.indexCount, 0) / 3).toLocaleString()} triangles in ${shown.length} pieces · cubes by depth ${Object.entries(byDepth).map(([d, n]) => `${d}:${n}`).join(' ')} · `
+        + `${(shown.reduce((a, g) => a + g.bytes, 0) / 2 ** 20).toFixed(1)} MiB drawn, ${(segmentPool.usedBytes / 2 ** 20).toFixed(1)} kept of a ${(segmentPool.bytes / 2 ** 20).toFixed(0)} MiB pool · scratch ${(mesher.scratchBytes / 2 ** 20).toFixed(0)} MiB<br>` : '';
     hud.innerHTML = `${camera.heightAboveGround.toFixed(1)} m ${above} · ${camera.speed.toFixed(1)} m/s · ${pos}<br>`
-        + `${holeText}${building}<br>${insert}`
+        + `${holeText}<br>${insert}`
         + `drawn ${drawn} (by depth ${Object.entries(depths).map(([d, n]) => `${d}:${n}`).join(' ')}) · pool ${pool.used}/${pool.layers}`
         + `${holeBuilder.overflow ? ` · <span class="warn">${holeBuilder.overflow} cut tiles over capacity</span>` : ''}`
         + `${S.lod.freeze ? ' · <span class="warn">LOD frozen</span>' : ''}`;
@@ -544,7 +603,6 @@ function buildPanelSections() {
             { label: 'Cut a hole', type: 'toggle', ...bind(S.hole, 'enabled', holeChanged) },
             { label: 'Draw the insert', type: 'toggle', ...bind(S.hole, 'insert') },
             { label: 'Lattice', type: 'select', options: LATTICES.map(m => [m, `${m} m (from depth ${tree.carveDepth(m / tree.fineMeters)})`]), ...bind(S.hole, 'lattice', featureChanged) },
-            { label: 'Equal depth', type: 'toggle', ...bind(S.hole, 'equalDepth') },
             { label: 'Show removed cells', type: 'toggle', ...bind(S.hole, 'ghost') },
         ] },
         { title: 'View', open: true, controls: [
@@ -566,8 +624,11 @@ function buildPanelSections() {
         { title: 'LOD & streaming', controls: [
             { label: 'Error threshold (px)', min: 64, max: 2048, step: 16, digits: 0, ...bind(S.lod, 'threshold') },
             { label: 'Distance from', type: 'select', options: [[0, 'sea level (game default)'], [1, 'ground']], ...bind(S.lod, 'heightSource') },
+            { label: 'Segment depths', type: 'select', options: [[0, 'by distance'], [1, 'random (test)'], ...Array.from({ length: tree.maxDepth - tree.rootDepth }, (_, i) => [tree.rootDepth + 1 + i, `all at ${tree.rootDepth + 1 + i}`])], ...bind(S.lod, 'depths') },
+            { label: 'Random seed', min: 1, max: 99, step: 1, digits: 0, ...bind(S.lod, 'randomSeed') },
+            { label: 'Changes per batch', min: 1, max: 200, step: 1, digits: 0, ...bind(S.lod, 'batch') },
             { label: 'Freeze selection', type: 'toggle', ...bind(S.lod, 'freeze') },
-            { label: 'Mesh cubes / frame', min: 1, max: 128, step: 1, digits: 0, ...bind(S.gen, 'cubesPerFrame') },
+            { label: 'Mesh pieces / frame', min: 1, max: 128, step: 1, digits: 0, ...bind(S.gen, 'piecesPerFrame') },
             { label: 'Tiles in flight', min: 1, max: 16, step: 1, digits: 0, ...bind(S.gen, 'maxInFlight') },
         ] },
     ];
@@ -601,7 +662,7 @@ function regenerate() {
 
 function showCheck(c) {
     perf.showMessage(!c ? 'No insert is drawn right now: fly closer.'
-        : `Depth ${c.depth}: ${c.segments} segments, ${c.triangles.toLocaleString()} triangles, ${c.open} open edges inside, ${c.rimEdges} rim edges of ${c.expectedRimEdges}. ${c.ok ? 'Closed.' : 'NOT closed.'}`);
+        : `Depths ${c.depths}: ${c.pieces} pieces, ${c.triangles.toLocaleString()} triangles, ${c.open} open edges inside, ${c.rimEdges} rim edges of ${c.expectedRimEdges}. ${c.ok ? 'Closed.' : 'NOT closed.'}`);
 }
 
 async function newSite() {
@@ -732,41 +793,44 @@ async function benchHoleIndex({ builds = 50 } = {}) {
     return result;
 }
 
-/** Mesh the current feature `builds` times at every depth that is ready, with the GPU to itself. */
-async function benchInsert({ builds = 5 } = {}) {
+/** Build the current feature's pieces `builds` times at every depth whose tiles are there, with the GPU to itself. */
+async function benchInsert({ builds = 3 } = {}) {
     const f = feature;
-    if (!f?.hasMesh || !f.ground) { perf.showMessage('No feature with a mesh here.'); return null; }
-    const { carveDepth, tilesReadyDepth } = selection.hole;
-    if (!(tilesReadyDepth >= carveDepth)) { perf.showMessage('Too far away: no depth is ready to cut.'); return null; }
+    if (!f?.hasMesh || !f.cut) { perf.showMessage('No feature with a mesh here.'); return null; }
     perf.showMessage('Benchmarking insert meshing…');
     const result = await exclusive(async () => {
         mesher.cancel();
+        await mesher.prepare(f.generator).ready;
         const rows = [];
-        for (let depth = carveDepth; depth <= tilesReadyDepth; depth++) {
-            let mesh = null;
-            const wall = [], scope = `bench insert ${depth} #${performance.now()}`;
-            for (let i = 0; i <= builds; i++) {
-                if (i === 1) profiler.scope = scope;        // the first build warms up
-                const t0 = performance.now();
-                const done = mesher.build(f, depth, tree);
-                await mesher.prepare(f.generator).ready;
-                while (mesher.busy) {
-                    const encoder = device.createCommandEncoder({ label: 'lab insert bench' });
-                    mesher.pump(encoder, Infinity);
-                    device.queue.submit([encoder.finish()]);
-                    mesher.afterSubmit();
-                    await wait(0);
+        for (let depth = f.cut.carveDepth; depth <= tree.maxDepth; depth++) {
+            const pieces = f.cut.pieces(f.cut.cutFor(n => n.depth < depth));
+            for (const p of pieces) p.grids = f.cut.tilesFor(p);
+            if (!pieces.every(p => p.grids.every(g => g.tiles.every(t => pool.has(t.key))))) break;
+            const row = { depth, cellM: tree.cellFine(depth) * tree.fineMeters, pieces: pieces.length, triangles: 0, bytes: 0, segments: 0 };
+            for (const shell of [0, 1]) {
+                const part = pieces.filter(p => p.shell === shell), scope = `bench insert ${depth} ${shell} #${performance.now()}`;
+                for (let i = 0; i <= builds; i++) {
+                    if (i === 1) profiler.scope = scope;        // the first build warms up
+                    const done = mesher.build(f, part);
+                    while (mesher.busy) {
+                        const encoder = device.createCommandEncoder({ label: 'lab insert bench' });
+                        mesher.pump(encoder, Infinity);
+                        device.queue.submit([encoder.finish()]);
+                        mesher.afterSubmit();
+                        await wait(0);
+                    }
+                    for (const g of (await done).values()) {
+                        if (!g) continue;
+                        if (i === builds) { row.triangles += g.indexCount / 3; row.bytes += g.bytes; row.segments++; }
+                        segmentPool.remove(g);
+                    }
                 }
-                mesh?.destroy();
-                mesh = await done;
-                if (i > 0) wall.push(performance.now() - t0);
+                profiler.scope = null;
+                await profiler.flush();
+                row[shell ? 'shellMs' : 'coreMs'] = profiler.stats({ scope }).reduce((a, p) => a + p.totalMs, 0) / builds;
             }
-            profiler.scope = null;
-            await profiler.flush();
-            const gpu = profiler.stats({ scope }).reduce((a, p) => a + p.totalMs, 0) / builds;
-            rows.push({ depth, cellM: mesh.grid.cell, gpuMs: gpu, wallMs: wall.reduce((a, b) => a + b, 0) / builds, triangles: mesh.indexCount / 3, vertices: mesh.vertexCount,
-                segments: mesh.segments.length, cubes: mesh.cubes, bytes: mesh.bytes });
-            mesh.destroy();
+            row.gpuMs = row.coreMs + row.shellMs;
+            rows.push(row);
         }
         return { kind: 'insert', generator: f.generator.id, values: f.values, builds, rows, quantized: profiler.quantized, at: new Date().toISOString() };
     });
@@ -790,22 +854,30 @@ async function readRanges(buffer, ranges) {
     return ranges.map(([, bytes], i) => new Uint32Array(all, starts[i], bytes / 4));
 }
 
-/** Read an insert's segments back and check that together they are closed except along the rim. */
-async function checkInsert(depth = shown?.depth) {
-    const f = feature, mesh = f?.meshes.get(depth);
-    if (!mesh) return null;
+/**
+ * Read the drawn pieces back and check that together they are closed except
+ * along the rim, and that the rim has exactly the terrain's edges.
+ */
+async function checkInsert() {
+    const f = feature, drawn = f?.segments, cutNow = f?.cut?.drawn;
+    if (!drawn?.length) return null;
     const [vertices, indices] = await Promise.all([
-        readRanges(segmentPool.vertices, mesh.segments.map(g => [g.firstVertex * 12, g.vertexCount * 12])),
-        readRanges(segmentPool.indices, mesh.segments.map(g => [g.firstIndex * 2, g.indexCount * 2])),
+        readRanges(segmentPool.vertices, drawn.map(g => [g.firstVertex * VERTEX_BYTES, g.vertexCount * VERTEX_BYTES])),
+        readRanges(segmentPool.indices, drawn.map(g => [g.firstIndex * 2, g.indexCount * 2])),
     ]);
-    const result = checkSegments(mesh.segments.map((g, i) => ({ ...g, words: vertices[i], indices: new Uint16Array(indices[i].buffer, indices[i].byteOffset, g.indexCount) })));
-    // The hole's outline, in cells of this depth.
-    const { hole } = f, per = hole.latticeFine / tree.cellFine(depth);
-    const at = (x, y) => x >= 0 && y >= 0 && x < hole.width && y < hole.height && hole.mask[y * hole.width + x] === 1;
-    let outline = 0;
-    for (let y = 0; y <= hole.height; y++) for (let x = 0; x <= hole.width; x++) outline += (at(x, y) !== at(x - 1, y)) + (at(x, y) !== at(x, y - 1));
-    result.expectedRimEdges = outline * per;
-    return { depth, segments: mesh.segments.length, cubes: mesh.cubes, ...result, ok: result.open === 0 && result.rimEdges === result.expectedRimEdges };
+    const result = checkSegments(drawn.map((g, i) => ({ ...g, words: vertices[i], indices: new Uint16Array(indices[i].buffer, indices[i].byteOffset, g.indexCount) })));
+    // The hole's outline in cells of the tile each part of it is drawn in. Both sides must agree.
+    const tileDepth = (x, y) => {
+        for (let d = f.cut.carveDepth; ; d++) if (!cutNow.tiles.has(tree.key(d, Math.floor(x / tree.span(d)), Math.floor(y / tree.span(d))))) return d;
+    };
+    let expected = 0, uneven = 0;
+    for (const e of rimEdges(f.hole)) {
+        const middle = (e.from + e.to) / 2, side = o => (e.axis ? tileDepth(middle, e.at + o) : tileDepth(e.at + o, middle));
+        if (side(0.5) !== side(-0.5)) uneven++;
+        expected += f.hole.latticeFine / tree.cellFine(side(e.inside * 0.5));
+    }
+    const depths = [...new Set(drawn.map(g => g.depth))].sort((a, b) => a - b).join(' ');
+    return { depths, pieces: drawn.length, ...result, openVertices: undefined, expectedRimEdges: expected, uneven, ok: result.open === 0 && uneven === 0 && result.rimEdges === expected };
 }
 
 /**
@@ -874,7 +946,7 @@ Object.defineProperties(lab, Object.getOwnPropertyDescriptors({
         let quiet = 0;
         while (performance.now() < end && quiet < quietFrames) {
             await wait(50);
-            quiet = streamer.queue.length === 0 && streamer.inFlight.size === 0 && !featureDirty && !nextFeature && !mesher.busy ? quiet + 1 : 0;
+            quiet = streamer.queue.length === 0 && streamer.inFlight.size === 0 && !featureDirty && !nextFeature && !mesher.busy && (!feature || feature.error || !tree.holeInside(feature.hole) || feature.cut?.settled) ? quiet + 1 : 0;
         }
         return quiet >= quietFrames;
     },

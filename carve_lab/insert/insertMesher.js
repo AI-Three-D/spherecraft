@@ -1,54 +1,62 @@
-// Runs the insert mesher (insertMesh.wgsl.js): one build at a time, a few
-// cubes per frame, into shared scratch buffers. When all cubes are done, each
-// one that holds surface is copied into the segment pool.
+// Runs the insert mesher (insertMesh.wgsl.js): one build of several pieces
+// (cores and shells, segmentCut.js) at a time, a few per frame, into shared
+// scratch buffers. When all are done, each one that holds surface is copied
+// into the segment pool.
 
 import { packFrame } from '../patchFrame.js';
-import { buildInsertHeightsWGSL, buildInsertMeshWGSL, INSERT_CONTROL_WGSL, SEGMENT, CUBE_SAMPLES, CUBE_CELLS, VERTEX_BYTES, BUILD_BYTES } from './insertMesh.wgsl.js';
-import { buildRim } from './insertRim.js';
-import { listCubes } from './insertCubes.js';
+import {
+    buildInsertColumnsWGSL, buildInsertMeshWGSL, INSERT_CONTROL_WGSL, SEGMENT, CUBE_SAMPLES, CUBE_CELLS, CUBE_COLUMNS, PARENT_SAMPLES, PARENT_CELLS, PARENT_COLUMNS,
+    COLUMNS, CELL_WORDS, FIELD_WORDS, VERTEX_BYTES, BUILD_BYTES,
+} from './insertMesh.wgsl.js';
 
-const UNIFORM_STEP = 256;
+const UNIFORM_STEP = 512;
 const FEATURE_BYTES = 1024;
-/** Vertices a cube can number with 16-bit indices. */
-const MAX_CUBE_VERTICES = 65536;
+/** Vertices a piece can number with 16-bit indices. */
+const MAX_PIECE_VERTICES = 65536;
+/** First guess at a piece's vertices; a build that overflows is repeated with more room. */
+const PIECE_VERTICES = 7000;
+const ENTRY_POINTS = ['sampleField', 'conform', 'findCells', 'placeVertices', 'placeRim', 'connect'];
 
 export class InsertMesher {
+    /**
+     * @param {GPUDevice} device
+     * @param {object} o
+     * @param {object} o.pool          tile heights (tileSource.js)
+     * @param {object} o.segmentPool
+     * @param {number} [o.segments]    cells along a tile
+     */
     constructor(device, { pool, segmentPool, segments = 128 }) {
         Object.assign(this, { device, pool, segmentPool, segments });
         this.programs = new Map();          // generator id -> { layout, pipelines }
         this.job = null;
-        this.scratch = { vertexCapacity: 0, indexCapacity: 0, startCapacity: 0 };
-        this.stats = { builds: 0, retries: 0 };
-        const C = GPUShaderStage.COMPUTE;
-        this.heightsLayout = device.createBindGroupLayout({
-            label: 'lab insert heights',
-            entries: [
-                { binding: 0, visibility: C, buffer: { type: 'uniform' } },
-                { binding: 1, visibility: C, texture: { sampleType: 'unfilterable-float', viewDimension: '2d-array' } },
-                { binding: 2, visibility: C, buffer: { type: 'read-only-storage' } },
-                { binding: 3, visibility: C, buffer: { type: 'storage' } },
-            ],
+        this.stats = { builds: 0, pieces: 0, retries: 0 };
+        const C = GPUShaderStage.COMPUTE, U = GPUBufferUsage;
+        const uniform = { binding: 0, visibility: C, buffer: { type: 'uniform', hasDynamicOffset: true, minBindingSize: BUILD_BYTES } };
+        const storage = (binding) => ({ binding, visibility: C, buffer: { type: 'storage' } });
+        const readOnly = (binding) => ({ binding, visibility: C, buffer: { type: 'read-only-storage' } });
+        this.columnsLayout = device.createBindGroupLayout({
+            label: 'lab insert columns',
+            entries: [uniform, { binding: 1, visibility: C, texture: { sampleType: 'unfilterable-float', viewDimension: '2d-array' } }, readOnly(2), storage(3)],
         });
-        this.heights = device.createComputePipeline({
-            label: 'lab insert heights',
-            layout: device.createPipelineLayout({ bindGroupLayouts: [this.heightsLayout] }),
-            compute: { module: device.createShaderModule({ label: 'lab insert heights', code: buildInsertHeightsWGSL({ segments }) }), entryPoint: 'main' },
+        this.controlLayout = device.createBindGroupLayout({ label: 'lab insert control', entries: [uniform, storage(1), storage(2), storage(3)] });
+        this.meshLayout = device.createBindGroupLayout({
+            label: 'lab insert mesh',
+            entries: [uniform, { binding: 1, visibility: C, buffer: { type: 'uniform' } }, readOnly(2), readOnly(3), readOnly(4), ...[5, 6, 7, 8, 9].map(storage)],
         });
-        this.counters = device.createBuffer({ label: 'lab insert counters', size: 16, usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST | GPUBufferUsage.COPY_SRC });
-        this.dispatchArgs = device.createBuffer({ label: 'lab insert dispatch args', size: 12, usage: GPUBufferUsage.STORAGE | GPUBufferUsage.INDIRECT });
-        this.controlLayout = device.createBindGroupLayout({
-            label: 'lab insert control',
-            entries: [
-                { binding: 0, visibility: C, buffer: { type: 'uniform', hasDynamicOffset: true, minBindingSize: 32 } },
-                ...[1, 2, 3].map(binding => ({ binding, visibility: C, buffer: { type: 'storage' } })),
-            ],
+        const pipeline = (label, layout, code, entryPoint) => device.createComputePipeline({
+            label: `lab insert ${label}`, layout: device.createPipelineLayout({ bindGroupLayouts: [layout] }),
+            compute: { module: device.createShaderModule({ label: `lab insert ${label}`, code }), entryPoint },
         });
-        const controlModule = device.createShaderModule({ label: 'lab insert control', code: INSERT_CONTROL_WGSL });
-        const control = entryPoint => device.createComputePipeline({
-            label: `lab insert ${entryPoint}`, layout: device.createPipelineLayout({ bindGroupLayouts: [this.controlLayout] }), compute: { module: controlModule, entryPoint },
-        });
-        this.beginCube = control('beginCube');
-        this.sizePlacing = control('sizePlacing');
+        this.columnsPipeline = pipeline('columns', this.columnsLayout, buildInsertColumnsWGSL({ segments }), 'main');
+        this.beginPiece = pipeline('begin', this.controlLayout, INSERT_CONTROL_WGSL, 'beginPiece');
+        this.sizePlacing = pipeline('size placing', this.controlLayout, INSERT_CONTROL_WGSL, 'sizePlacing');
+        const buffer = (label, size, usage = 0) => device.createBuffer({ label: `lab insert ${label}`, size, usage: U.STORAGE | usage });
+        this.counters = buffer('counters', 16, U.COPY_DST | U.COPY_SRC);
+        this.dispatchArgs = buffer('dispatch args', 12, U.INDIRECT);
+        this.scratch = {
+            vertexCapacity: 0, indexCapacity: 0, startCapacity: 0,
+            columns: buffer('columns', COLUMNS * 2 * 4), field: buffer('field', FIELD_WORDS * 4), cells: buffer('cell vertices', CELL_WORDS * 4),
+        };
     }
 
     get busy() { return this.job !== null; }
@@ -58,38 +66,31 @@ export class InsertMesher {
         let program = this.programs.get(generator.id);
         if (program) return program;
         const { device } = this;
-        const C = GPUShaderStage.COMPUTE;
-        const layout = device.createBindGroupLayout({
-            label: `lab insert mesh (${generator.id})`,
-            entries: [
-                { binding: 0, visibility: C, buffer: { type: 'uniform', hasDynamicOffset: true, minBindingSize: BUILD_BYTES } },
-                { binding: 1, visibility: C, buffer: { type: 'uniform' } },
-                ...[2, 3, 4].map(binding => ({ binding, visibility: C, buffer: { type: 'read-only-storage' } })),
-                ...[5, 6, 7, 8, 9].map(binding => ({ binding, visibility: C, buffer: { type: 'storage' } })),
-            ],
-        });
         const module = device.createShaderModule({ label: `lab insert mesh (${generator.id})`, code: buildInsertMeshWGSL(generator) });
-        const pipelineLayout = device.createPipelineLayout({ bindGroupLayouts: [layout] });
-        program = { layout, pipelines: null, ready: null };
-        program.ready = Promise.all(['sampleField', 'findCells', 'placeVertices', 'placeRim', 'connect'].map(entryPoint => device.createComputePipelineAsync({
-            label: `lab insert ${entryPoint} (${generator.id})`, layout: pipelineLayout, compute: { module, entryPoint },
-        }))).then((pipelines) => { program.pipelines = pipelines; });
+        const layout = device.createPipelineLayout({ bindGroupLayouts: [this.meshLayout] });
+        program = { pipelines: null, ready: null };
+        program.ready = Promise.all(ENTRY_POINTS.map(entryPoint => device.createComputePipelineAsync({
+            label: `lab insert ${entryPoint} (${generator.id})`, layout, compute: { module, entryPoint },
+        }))).then((pipelines) => { program.pipelines = Object.fromEntries(ENTRY_POINTS.map((name, i) => [name, pipelines[i]])); });
         this.programs.set(generator.id, program);
         return program;
     }
 
     /**
-     * Start meshing `feature` (carvedFeature.js) at `depth`. The tiles around
-     * the hole at that depth must be in the pool until the first pump().
-     * @returns {Promise<object|null>} the mesh (all its segments), or null when cancelled
+     * Start building pieces of one feature. Their tiles (`piece.grids`) must
+     * stay in the pool until the build is done.
+     * @returns {Promise<Map<string, object|null>|null>} segment per piece key (null: no surface), or null when cancelled
      */
-    build(feature, depth, tree) {
+    build(feature, pieces) {
         if (this.job) throw new Error('insert: a build is already running');
-        const program = this.prepare(feature.generator);
         let resolve, reject;
         const done = new Promise((a, b) => { resolve = a; reject = b; });
-        const job = this.job = { feature, depth, tree, program, resolve, reject, cancelled: false, next: 0, startedAt: performance.now(), buffers: [], attempts: 0 };
-        this._setUp(job);
+        this.job = {
+            feature, pieces, program: this.prepare(feature.generator), resolve, reject, cancelled: false, next: 0, attempts: 0, buffers: [],
+            estimate: Math.max(60000, pieces.length * PIECE_VERTICES), layers: pieces.map(p => p.grids.map(g => g.tiles.map(t => this.pool.layerOf(t.key)))),
+        };
+        const missing = this.job.layers.flat(2).some(l => l < 0);
+        if (missing) { this._fail(this.job, new Error('insert: a tile the build needs is not in the pool')); return done; }
         return done;
     }
 
@@ -98,166 +99,135 @@ export class InsertMesher {
         const job = this.job;
         if (!job || (feature && job.feature !== feature)) return;
         job.cancelled = true;
-        this._finish(job, null);
+        this._release(job);
+        job.resolve(null);
     }
 
-    _finish(job, result) {
-        for (const b of job.buffers) b.destroy();
-        job.buffers = [];
+    _release(job) {
+        for (const b of job.buffers.splice(0)) b.destroy();
         if (this.job === job) this.job = null;
-        job.resolve(result);
     }
 
-    _buffer(job, label, data, usage) {
-        const buffer = this.device.createBuffer({ label: `lab insert ${label}`, size: Math.max(16, typeof data === 'number' ? data : data.byteLength), usage: usage | GPUBufferUsage.COPY_DST });
-        if (typeof data !== 'number') this.device.queue.writeBuffer(buffer, 0, data);
-        job.buffers.push(buffer);
-        return buffer;
-    }
+    _fail(job, error) { this._release(job); job.reject(error); }
 
-    _setUp(job) {
-        const { feature, depth, tree } = job;
-        const { hole, generator } = feature;
-        const U = GPUBufferUsage;
-        const cellFine = tree.cellFine(depth), cell = cellFine * tree.fineMeters;
-        const rim = job.rim = buildRim(hole, tree, depth);
-        const cellsX = rim.columnsX - 1, cellsY = rim.columnsY - 1;
-        job.grid = { cellsX, cellsY, cell };
-        job.cubes = listCubes(hole, tree, depth, (x0, y0, x1, y1) => feature.heightRange(x0, y0, x1, y1));
-        if (!job.cubes.length) throw new Error('insert: the feature has no cubes');
-
-        // First guess at the mesh's size: the plan area plus walls; a build that overflows is repeated.
-        const wallCells = 4 * Math.max(cellsX, cellsY) * feature.extent.below / cell;
-        job.estimate = Math.ceil((cellsX * cellsY + wallCells) * 1.4) + 2 * rim.rimCount + 8192;
-
-        const info = new Uint32Array(rim.info.length + rim.rim.length / 2);
-        info.set(rim.info);
-        for (let i = 0; i < rim.rimCount; i++) info.set(rim.rim.subarray(i * 4, i * 4 + 2), rim.info.length + i * 2);
-        job.columnInfo = this._buffer(job, 'column info', info, U.STORAGE);
-        job.columns = this._buffer(job, 'columns', rim.info.length * 4, U.STORAGE);
-        const featureData = new Float32Array(feature.packed.table.length + feature.ground.data.length);
-        featureData.set(feature.packed.table, 0);
-        featureData.set(feature.ground.data, feature.packed.table.length);
-        job.featureData = this._buffer(job, 'feature data', featureData, U.STORAGE);
+    /** Buffers that every build of a feature shares. */
+    _featureBuffers(feature) {
+        if (feature.gpu) return feature.gpu;
+        const { device } = this, U = GPUBufferUsage;
+        const upload = (label, data, usage) => {
+            const buffer = device.createBuffer({ label: `lab insert ${label}`, size: Math.max(16, data.byteLength), usage: usage | U.COPY_DST });
+            device.queue.writeBuffer(buffer, 0, data);
+            return buffer;
+        };
+        const { generator, packed, ground, hole } = feature;
+        const data = new Float32Array(packed.table.length + ground.data.length);
+        data.set(packed.table, 0);
+        data.set(ground.data, packed.table.length);
         const fields = new Float32Array(FEATURE_BYTES / 4);
         generator.uniforms.forEach((name, i) => {
-            const value = feature.packed.uniforms[name];
+            const value = packed.uniforms[name];
             if (!Number.isFinite(value)) throw new Error(`${generator.id}: uniform ${name} is ${value}`);
             fields[i] = value;
         });
-        job.featureUniforms = this._buffer(job, 'feature uniforms', fields, U.UNIFORM);
-        job.buildUniforms = this._buffer(job, 'build uniforms', UNIFORM_STEP * job.cubes.length, U.UNIFORM);
-
-        const { table } = rim, span = tree.span(depth);
-        const layers = new Int32Array(table.width * table.height).fill(-1);
-        for (const t of tree.touchingAt(hole, depth)) layers[(t.y - table.y0) * table.width + t.x - table.x0] = this.pool.layerOf(t.key);
-        job.layers = this._buffer(job, 'tile layers', layers, U.STORAGE);
-        const p = new ArrayBuffer(48), i32 = new Int32Array(p), f32 = new Float32Array(p);
-        i32.set([hole.originX - table.x0 * span, hole.originY - table.y0 * span, cellFine, span, rim.columnsX, rim.columnsY, table.width, table.height]);
-        f32.set([feature.heightScale, feature.frame.heightM, 1, 0], 8);
-        job.heightsUniforms = this._buffer(job, 'heights uniforms', new Uint8Array(p), U.UNIFORM);
+        feature.gpu = { data: upload('feature data', data, U.STORAGE), uniforms: upload('feature uniforms', fields, U.UNIFORM), mask: upload('hole mask', Uint32Array.from(hole.mask), U.STORAGE) };
+        return feature.gpu;
     }
 
-    _ensureScratch(job, vertexCapacity) {
-        const { device, scratch } = this;
-        const U = GPUBufferUsage;
-        if (!scratch.field) {
-            scratch.field = device.createBuffer({ label: 'lab insert field', size: CUBE_SAMPLES ** 3 * 4, usage: U.STORAGE });
-            scratch.cells = device.createBuffer({ label: 'lab insert cell vertices', size: (2 * CUBE_CELLS ** 3 + CUBE_CELLS ** 2) * 4, usage: U.STORAGE });
-        }
-        if (scratch.startCapacity < job.cubes.length) {
+    _ensureScratch(job) {
+        const { device, scratch } = this, U = GPUBufferUsage;
+        if (scratch.startCapacity < job.pieces.length) {
             scratch.starts?.destroy();
-            scratch.startCapacity = Math.max(256, job.cubes.length);
-            scratch.starts = device.createBuffer({ label: 'lab insert cube starts', size: scratch.startCapacity * 8, usage: U.STORAGE | U.COPY_SRC });
+            scratch.startCapacity = Math.max(256, job.pieces.length);
+            scratch.starts = device.createBuffer({ label: 'lab insert piece starts', size: scratch.startCapacity * 8, usage: U.STORAGE | U.COPY_SRC });
         }
-        if (scratch.vertexCapacity < vertexCapacity) {
+        if (scratch.vertexCapacity < job.estimate) {
             scratch.vertices?.destroy(); scratch.indices?.destroy();
-            scratch.vertexCapacity = vertexCapacity;
+            scratch.vertexCapacity = job.estimate;
             // A closed quad mesh has about two triangles per vertex. Indices come six at a time.
-            scratch.indexCapacity = Math.ceil(vertexCapacity * 1.1) * 6;
-            if (Math.max(vertexCapacity * VERTEX_BYTES, scratch.indexCapacity * 2) > device.limits.maxStorageBufferBindingSize) {
-                throw new Error(`insert: ${vertexCapacity} vertices do not fit this device's storage buffers`);
+            scratch.indexCapacity = Math.ceil(job.estimate * 1.1) * 6;
+            if (Math.max(scratch.vertexCapacity * VERTEX_BYTES, scratch.indexCapacity * 2) > device.limits.maxStorageBufferBindingSize) {
+                throw new Error(`insert: ${job.estimate} vertices do not fit this device's storage buffers`);
             }
-            scratch.vertices = device.createBuffer({ label: 'lab insert vertices (scratch)', size: vertexCapacity * VERTEX_BYTES, usage: U.STORAGE | U.COPY_SRC });
+            scratch.vertices = device.createBuffer({ label: 'lab insert vertices (scratch)', size: scratch.vertexCapacity * VERTEX_BYTES, usage: U.STORAGE | U.COPY_SRC });
             scratch.indices = device.createBuffer({ label: 'lab insert indices (scratch)', size: scratch.indexCapacity * 2, usage: U.STORAGE | U.COPY_SRC });
         }
     }
 
-    _bind(job, vertexCapacity) {
-        this._ensureScratch(job, vertexCapacity);
-        const { feature, rim, grid, tree, depth } = job;
-        const { scratch, device } = this;
-        const { ground, frame, hole } = feature;
-        const all = new ArrayBuffer(UNIFORM_STEP * job.cubes.length);
-        job.cubes.forEach((c, n) => {
+    _bind(job) {
+        this._ensureScratch(job);
+        const { device, scratch } = this, { feature } = job, { tree, hole, frame, ground, packed } = feature;
+        const gpu = this._featureBuffers(feature);
+        const all = new ArrayBuffer(UNIFORM_STEP * job.pieces.length);
+        job.pieces.forEach((p, n) => {
             const i32 = new Int32Array(all, n * UNIFORM_STEP, BUILD_BYTES / 4), f32 = new Float32Array(all, n * UNIFORM_STEP, BUILD_BYTES / 4);
-            i32.set([c.cornerX, c.cornerY, c.z * SEGMENT], 0);
-            f32[3] = frame.heightM;
-            i32.set([grid.cellsX, grid.cellsY, n, rim.info.length], 4);
-            f32.set([tree.cellFine(depth), grid.cell], 8);
-            i32.set([scratch.vertexCapacity, scratch.indexCapacity, feature.packed.table.length, ground.width, ground.height], 10);
-            f32.set([ground.step, ground.x, ground.y, frame.x - hole.originX, frame.y - hole.originY], 15);
-            f32.set(packFrame(frame), 20);
+            for (let g = 0; g < 2; g++) {
+                const cellFine = tree.cellFine(p.cube.depth) << g, o = g * 8;
+                i32.set([p.cube.cornerX >> g, p.cube.cornerY >> g, (p.cube.z * SEGMENT) >> g, g * CUBE_COLUMNS ** 2], o);
+                f32.set([cellFine, cellFine * tree.fineMeters], o + 4);
+                i32.set([g ? PARENT_COLUMNS : CUBE_COLUMNS, Math.max(1, hole.latticeFine / cellFine)], o + 6);
+                const tiles = p.grids[g];
+                if (!tiles) continue;
+                for (let y = 0; y < tiles.height; y++) for (let x = 0; x < tiles.width; x++) i32[60 + g * 4 + y * 2 + x] = job.layers[n][g][y * tiles.width + x];
+                i32.set([tiles.baseX, tiles.baseY, tiles.width, tiles.height], 68 + g * 4);
+            }
+            i32.set([p.coarser, p.finer, p.equal, p.shell, scratch.vertexCapacity, scratch.indexCapacity, n, packed.table.length, ground.width, ground.height], 16);
+            f32.set([ground.step, frame.heightM, ground.x, ground.y, frame.x - hole.originX, frame.y - hole.originY], 26);
+            i32.set([hole.width, hole.height], 32);
+            const lattice = hole.latticeFine * tree.fineMeters;
+            f32.set([hole.latticeFine, feature.heightScale, hole.width * lattice / 2, hole.height * lattice / 2, 0, 0], 34);
+            f32.set(packFrame(frame), 40);
         });
-        device.queue.writeBuffer(job.buildUniforms, 0, all);
+        const uniforms = device.createBuffer({ label: 'lab insert build', size: all.byteLength, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST });
+        job.buffers.push(uniforms);
+        device.queue.writeBuffer(uniforms, 0, all);
         device.queue.writeBuffer(this.counters, 0, new Uint32Array(4));
-        const entry = (binding, buffer, size) => ({ binding, resource: { buffer, ...(size ? { size } : {}) } });
-        job.group = device.createBindGroup({
-            layout: job.program.layout,
-            entries: [entry(0, job.buildUniforms, BUILD_BYTES), entry(1, job.featureUniforms), entry(2, job.featureData), entry(3, job.columns), entry(4, job.columnInfo),
-                entry(5, scratch.field), entry(6, scratch.cells), entry(7, this.counters), entry(8, scratch.vertices), entry(9, scratch.indices)],
+        const group = (layout, resources) => device.createBindGroup({
+            layout, entries: resources.map((r, binding) => ({ binding, resource: r instanceof GPUBuffer ? { buffer: r, ...(binding === 0 ? { size: BUILD_BYTES } : {}) } : r })),
         });
-        job.controlGroup = device.createBindGroup({
-            layout: this.controlLayout,
-            entries: [entry(0, job.buildUniforms, 32), entry(1, this.counters), entry(2, this.dispatchArgs), entry(3, scratch.starts)],
-        });
+        job.groups = {
+            columns: group(this.columnsLayout, [uniforms, this.pool.views.get('height'), gpu.mask, scratch.columns]),
+            control: group(this.controlLayout, [uniforms, this.counters, this.dispatchArgs, scratch.starts]),
+            mesh: group(this.meshLayout, [uniforms, gpu.uniforms, gpu.data, scratch.columns, gpu.mask, scratch.field, scratch.cells, this.counters, scratch.vertices, scratch.indices]),
+        };
     }
 
-    /** Record up to `maxCubes` cubes of the running build. Call afterSubmit() once the encoder is submitted. */
-    pump(encoder, maxCubes = 8) {
+    /** Record up to `maxPieces` pieces of the running build. Call afterSubmit() once the encoder is submitted. */
+    pump(encoder, maxPieces = 8) {
         const job = this.job;
         if (!job || job.reading || !job.program.pipelines) return;
         try {
-            if (!job.group) this._bind(job, Math.max(job.estimate, this.scratch.vertexCapacity));
+            if (!job.groups) this._bind(job);
         } catch (error) { this._fail(job, error); return; }
-        const pass = encoder.beginComputePass({ label: `lab insert mesh d${job.depth}` });
-        if (!job.heightsDone) {
-            pass.setPipeline(this.heights);
-            pass.setBindGroup(0, this.device.createBindGroup({
-                layout: this.heightsLayout,
-                entries: [{ binding: 0, resource: { buffer: job.heightsUniforms } }, { binding: 1, resource: this.pool.views.get('height') },
-                    { binding: 2, resource: { buffer: job.layers } }, { binding: 3, resource: { buffer: job.columns } }],
-            }));
-            pass.dispatchWorkgroups(Math.ceil(job.rim.columnsX / 8), Math.ceil(job.rim.columnsY / 8));
-            job.heightsDone = true;
-        }
-        const [sample, find, place, placeRim, connect] = job.program.pipelines;
-        const groups = (n) => Math.ceil(n / 4);
-        const cubeOf = (pipeline, size) => { pass.setPipeline(pipeline); pass.dispatchWorkgroups(groups(size), groups(size), groups(size)); };
-        for (let n = 0; n < maxCubes && job.next < job.cubes.length; n++, job.next++) {
-            const offset = [job.next * UNIFORM_STEP];
-            pass.setBindGroup(0, job.controlGroup, offset);
-            pass.setPipeline(this.beginCube);
-            pass.dispatchWorkgroups(1);
-            pass.setBindGroup(0, job.group, offset);
-            cubeOf(sample, CUBE_SAMPLES);
-            cubeOf(find, CUBE_CELLS);
-            pass.setBindGroup(0, job.controlGroup, offset);
-            pass.setPipeline(this.sizePlacing);
-            pass.dispatchWorkgroups(1);
-            pass.setBindGroup(0, job.group, offset);
-            pass.setPipeline(place);
+        const pass = encoder.beginComputePass({ label: 'lab insert mesh' });
+        const p = job.program.pipelines, groups = (n) => Math.ceil(n / 4);
+        for (let n = 0; n < maxPieces && job.next < job.pieces.length; n++, job.next++) {
+            const { shell, coarser } = job.pieces[job.next], offset = [job.next * UNIFORM_STEP];
+            const run = (pipeline, x, y = 1, z = 1) => { pass.setPipeline(pipeline); pass.dispatchWorkgroups(x, y, z); };
+            const cells = (pipeline, size, extra = 0) => run(pipeline, groups(size), groups(size), groups(size + extra));
+            const parent = shell && coarser;
+            pass.setBindGroup(0, job.groups.columns, offset);
+            run(this.columnsPipeline, Math.ceil(CUBE_COLUMNS / 8), Math.ceil(CUBE_COLUMNS / 8), parent ? 2 : 1);
+            pass.setBindGroup(0, job.groups.control, offset);
+            run(this.beginPiece, 1);
+            pass.setBindGroup(0, job.groups.mesh, offset);
+            cells(p.sampleField, CUBE_SAMPLES, parent ? PARENT_SAMPLES : 0);
+            if (parent) cells(p.conform, CUBE_SAMPLES);
+            cells(p.findCells, CUBE_CELLS, parent ? PARENT_CELLS : 0);
+            pass.setBindGroup(0, job.groups.control, offset);
+            run(this.sizePlacing, 1);
+            pass.setBindGroup(0, job.groups.mesh, offset);
+            pass.setPipeline(p.placeVertices);
             pass.dispatchWorkgroupsIndirect(this.dispatchArgs, 0);
-            pass.setPipeline(placeRim);
-            pass.dispatchWorkgroups(Math.ceil(CUBE_CELLS / 8), Math.ceil(CUBE_CELLS / 8));
-            cubeOf(connect, SEGMENT);
+            run(p.placeRim, Math.ceil((SEGMENT + 1) / 8), Math.ceil((SEGMENT + 1) / 8));
+            cells(p.connect, SEGMENT + 1);
         }
         pass.end();
-        if (job.next >= job.cubes.length) {
-            job.reading = this.device.createBuffer({ label: 'lab insert counters (read)', size: 8 * (job.cubes.length + 1), usage: GPUBufferUsage.MAP_READ | GPUBufferUsage.COPY_DST });
+        if (job.next >= job.pieces.length) {
+            const bytes = 8 * job.pieces.length;
+            job.reading = this.device.createBuffer({ label: 'lab insert counters (read)', size: bytes + 8, usage: GPUBufferUsage.MAP_READ | GPUBufferUsage.COPY_DST });
             job.buffers.push(job.reading);
-            encoder.copyBufferToBuffer(this.counters, 0, job.reading, 8 * job.cubes.length, 8);
-            encoder.copyBufferToBuffer(this.scratch.starts, 0, job.reading, 0, 8 * job.cubes.length);
+            encoder.copyBufferToBuffer(this.scratch.starts, 0, job.reading, 0, bytes);
+            encoder.copyBufferToBuffer(this.counters, 0, job.reading, bytes, 8);
             job.collect = true;
         }
     }
@@ -269,67 +239,51 @@ export class InsertMesher {
         this._collect(job).catch((error) => { if (!job.cancelled) this._fail(job, error); });
     }
 
-    _fail(job, error) {
-        for (const b of job.buffers) b.destroy();
-        job.buffers = [];
-        if (this.job === job) this.job = null;
-        job.reject(error);
-    }
-
     async _collect(job) {
         await job.reading.mapAsync(GPUMapMode.READ);
         if (job.cancelled) return;
-        const starts = new Uint32Array(job.reading.getMappedRange().slice(0));       // per cube, then the totals
-        const [vertexCount, indexCount] = starts.subarray(job.cubes.length * 2);
-        job.reading.unmap();
+        const starts = new Uint32Array(job.reading.getMappedRange().slice(0));       // per piece, then the totals
+        const [vertexCount, indexCount] = starts.subarray(job.pieces.length * 2);
         const { scratch, device, segmentPool } = this;
         if (vertexCount > scratch.vertexCapacity || indexCount > scratch.indexCapacity) {
             // Start over with room for what was counted.
             if (++job.attempts > 3) throw new Error(`insert: ${vertexCount} vertices, ${indexCount} indices overflow`);
             this.stats.retries++;
-            job.reading = null;
-            job.group = null;
+            for (const b of job.buffers.splice(0)) b.destroy();
+            job.reading = job.groups = null;
             job.next = 0;
             job.estimate = Math.ceil(Math.max(vertexCount, indexCount / 6) * 1.1);
             return;
         }
-        const { rim, depth, feature, tree } = job;
-        const cellFine = tree.cellFine(depth), segments = [], copies = [];
+        const result = new Map(), copies = [], { tree } = job.feature;
         try {
-            job.cubes.forEach((c, n) => {
+            job.pieces.forEach((p, n) => {
                 const [firstVertex, firstIndex, endVertex, endIndex] = starts.subarray(n * 2, n * 2 + 4);
-                if (endIndex === firstIndex) return;        // no surface in this cube
-                if (endVertex - firstVertex > MAX_CUBE_VERTICES) throw new Error(`insert: a cube has ${endVertex - firstVertex} vertices`);
+                if (endIndex === firstIndex) { result.set(p.key, null); return; }
+                if (endVertex - firstVertex > MAX_PIECE_VERTICES) throw new Error(`insert: a piece has ${endVertex - firstVertex} vertices`);
+                const { cube } = p, cellFine = tree.cellFine(cube.depth);
                 const segment = segmentPool.add({
-                    x: c.x, y: c.y, z: c.z, vertexCount: endVertex - firstVertex, indexCount: endIndex - firstIndex,
-                    originX: c.cornerX * cellFine, originY: c.cornerY * cellFine, level: c.z * SEGMENT,
+                    cube, shell: p.shell, vertexCount: endVertex - firstVertex, indexCount: endIndex - firstIndex,
+                    originX: cube.cornerX * cellFine, originY: cube.cornerY * cellFine, level: cube.z * SEGMENT, cellFine, cell: cellFine * tree.fineMeters, depth: cube.depth,
                 });
-                segments.push(segment);
-                copies.push([firstVertex, firstIndex]);
+                result.set(p.key, segment);
+                copies.push([segment, firstVertex, firstIndex]);
             });
         } catch (error) {
-            for (const g of segments) segmentPool.remove(g);
+            for (const [g] of copies) segmentPool.remove(g);
             throw error;
         }
         const encoder = device.createCommandEncoder({ label: 'lab insert copy' });
-        segments.forEach((g, n) => {
-            encoder.copyBufferToBuffer(scratch.vertices, copies[n][0] * VERTEX_BYTES, segmentPool.vertices, g.firstVertex * VERTEX_BYTES, g.vertexCount * VERTEX_BYTES);
-            encoder.copyBufferToBuffer(scratch.indices, copies[n][1] * 2, segmentPool.indices, g.firstIndex * 2, g.indexCount * 2);
-        });
+        for (const [g, firstVertex, firstIndex] of copies) {
+            encoder.copyBufferToBuffer(scratch.vertices, firstVertex * VERTEX_BYTES, segmentPool.vertices, g.firstVertex * VERTEX_BYTES, g.vertexCount * VERTEX_BYTES);
+            encoder.copyBufferToBuffer(scratch.indices, firstIndex * 2, segmentPool.indices, g.firstIndex * 2, g.indexCount * 2);
+        }
         device.queue.submit([encoder.finish()]);
         this.stats.builds++;
-        const { hole } = feature, span = tree.span(depth);
-        const sum = (key) => segments.reduce((a, g) => a + g[key], 0);
-        this._finish(job, {
-            depth, segments, vertexCount: sum('vertexCount'), indexCount: sum('indexCount'), bytes: sum('bytes'), table: rim.table,
-            originX: hole.originX - rim.table.x0 * span, originY: hole.originY - rim.table.y0 * span, spanFine: span,
-            grid: job.grid, cubes: job.cubes.length, buildMs: performance.now() - job.startedAt,
-            destroy() { for (const g of segments.splice(0)) segmentPool.remove(g); },
-        });
+        this.stats.pieces += job.pieces.length;
+        this._release(job);
+        job.resolve(result);
     }
 
-    get scratchBytes() {
-        const s = this.scratch;
-        return (s.vertices?.size ?? 0) + (s.indices?.size ?? 0) + (s.field?.size ?? 0) + (s.cells?.size ?? 0);
-    }
+    get scratchBytes() { return Object.values(this.scratch).reduce((a, b) => a + (b?.size ?? 0), 0); }
 }

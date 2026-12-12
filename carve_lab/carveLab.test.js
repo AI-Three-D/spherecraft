@@ -6,13 +6,13 @@ import { buildHoleIndexWGSL, holeIndicesCPU, stripSlot } from './holeIndex.js';
 import { buildLabTerrainWGSL } from './labTerrain.wgsl.js';
 import { FEATURES, allParams, defaultParams, featureById } from './features/index.js';
 import { gorgePlan, MAX_BRIDGE_SPAN, STATIONS } from './features/gorge.js';
-import { buildInsertHeightsWGSL, buildInsertMeshWGSL, INSERT_CONTROL_WGSL, BUILD_BYTES, SEGMENT, STEPS } from './insert/insertMesh.wgsl.js';
-import { buildRim, checkEdges, CELL_INSIDE, COLUMN_PLAIN, NO_RIM } from './insert/insertRim.js';
+import { buildInsertColumnsWGSL, buildInsertMeshWGSL, INSERT_CONTROL_WGSL, BUILD_BYTES, SEGMENT, STEPS } from './insert/insertMesh.wgsl.js';
 import { cubePoint, framePosition, packFrame, patchFrame, FRAME_BYTES } from './patchFrame.js';
 import { CarvedFeature } from './carvedFeature.js';
 import { RangeAllocator } from './insert/segmentPool.js';
 import { listCubes } from './insert/insertCubes.js';
-import { checkSegments } from './insert/insertCheck.js';
+import { checkEdges, checkSegments } from './insert/insertCheck.js';
+import { rimEdges } from './insert/segmentCut.js';
 import { stripGridIndices } from '../core/renderer/terrain/draw/TerrainPass.js';
 
 const valid = code => expect(() => validate(parseWgsl(code))).not.toThrow();
@@ -29,7 +29,7 @@ describe('carve lab shaders', () => {
     });
 
     it('validates the insert mesher for every generator, and for a minimal one', () => {
-        valid(buildInsertHeightsWGSL());
+        valid(buildInsertColumnsWGSL());
         valid(INSERT_CONTROL_WGSL);
         for (const g of FEATURES) if (g.wgsl) valid(buildInsertMeshWGSL(g));
         valid(buildInsertMeshWGSL({
@@ -102,56 +102,19 @@ describe('holes on the lattice', () => {
 });
 
 describe('patch selection', () => {
-    // A camera standing at a fine-unit point, `height` metres up; distances on a flat face.
-    const flat = (tree, at, height) => (x, y) => Math.hypot((x - at.x) * tree.fineMeters, (y - at.y) * tree.fineMeters, height);
-    const everything = () => true;
-
-    function scene(holeShape = 'ellipse') {
-        const tree = patch();
-        const s = tree.span(7);
-        const centre = { x: 64 * s + s * 0.37, y: 70 * s + s * 0.61 };
-        const hole = holeAt({ shape: holeShape, sizeXm: 200, sizeYm: 120, latticeMeters: 8, fineMeters: tree.fineMeters, cx: centre.x, cy: centre.y, seed: 4 });
-        return { tree, hole, centre };
-    }
-
-    it('draws every tile touching the hole at one depth, and partitions the patch', () => {
-        const { tree, hole, centre } = scene();
-        const camera = { x: centre.x + 400, y: centre.y - 300 };   // off to the side of the hole
-        const r = tree.select({ resident: everything, distanceTo: flat(tree, camera, 30), lodFactor: 704, threshold: 512, hole, cameraFine: camera });
-        const touching = r.drawn.filter(t => t.touchesHole);
-        expect(touching.length).toBeGreaterThan(4);
-        expect(new Set(touching.map(t => t.depth)).size).toBe(1);
-        expect(touching[0].depth).toBe(r.hole.desiredDepth);
-        expect(r.hole.active).toBe(true);
-        // The drawn tiles cover the patch exactly once.
-        const area = r.drawn.reduce((a, t) => a + (t.x1 - t.x0) * (t.y1 - t.y0), 0);
-        expect(area).toBe(tree.span(7) ** 2);
-        // Without the rule the region mixes depths (the case the rule exists for).
-        const free = tree.select({ resident: everything, distanceTo: flat(tree, camera, 30), lodFactor: 704, threshold: 512, hole, equalDepth: false, cameraFine: camera });
-        expect(new Set(free.drawn.filter(t => t.touchesHole).map(t => t.depth)).size).toBeGreaterThan(1);
-    });
-
-    it('holds the region at the deepest depth that is fully resident', () => {
-        const { tree, hole, centre } = scene();
-        const camera = { x: centre.x, y: centre.y + 900 };
-        const distanceTo = flat(tree, camera, 20);
-        const opts = { distanceTo, lodFactor: 704, threshold: 512, hole, cameraFine: camera };
-        const desired = tree.select({ resident: everything, ...opts }).hole.desiredDepth;
-        // One missing tile in the hole region at the desired depth keeps the whole region one level up.
-        const target = tree.touchingAt(hole, desired)[0];
-        const r = tree.select({ resident: key => key !== target.key, ...opts });
-        expect(r.hole.readyDepth).toBe(desired - 1);
-        expect(new Set(r.drawn.filter(t => t.touchesHole).map(t => t.depth))).toEqual(new Set([desired - 1]));
-        expect(r.requests.map(q => q.key)).toContain(target.key);
-    });
-
-    it('does not cut the hole while the region is coarser than the lattice', () => {
-        const { tree, hole, centre } = scene();
-        const camera = { x: centre.x, y: centre.y };
-        const r = tree.select({ resident: everything, distanceTo: flat(tree, camera, 20000), lodFactor: 704, threshold: 512, hole, cameraFine: camera });
-        expect(r.hole.desiredDepth).toBeLessThan(r.hole.carveDepth);
-        expect(r.hole.active).toBe(false);
-        expect(r.drawn.some(t => t.cutsHole)).toBe(false);
+    it('leaves the tiles at a hole to the cut, and partitions the patch', () => {
+        const tree = patch(), s = tree.span(7), centre = { x: 64 * s + s * 0.37, y: 70 * s + s * 0.61 };
+        const hole = holeAt({ shape: 'rect', sizeXm: 400, sizeYm: 320, latticeMeters: 8, fineMeters: tree.fineMeters, cx: centre.x, cy: centre.y });
+        const opts = { resident: () => true, distanceTo: () => 1500, lodFactor: 704, threshold: 512, hole };
+        const uncut = tree.select(opts);
+        expect(uncut.drawn.some(t => t.touchesHole || t.cutsHole)).toBe(false);
+        const r = tree.select({ ...opts, splitsAtHole: t => t.depth < 12 });
+        expect(new Set(r.drawn.filter(t => t.touchesHole).map(t => t.depth))).toEqual(new Set([12]));
+        expect(r.drawn.reduce((a, t) => a + (t.x1 - t.x0) * (t.y1 - t.y0), 0)).toBe(tree.span(7) ** 2);
+        // Tiles with no cell left are marked: they are not drawn.
+        const gone = r.drawn.filter(t => t.gone);
+        expect(gone.length).toBeGreaterThan(0);
+        for (const t of gone) expect(tileHoleCells(hole, t.x0, t.y0, tree.cellFine(t.depth)).every(Boolean)).toBe(true);
     });
 
     it('writes production stitch records towards coarser neighbours only', () => {
@@ -178,24 +141,6 @@ describe('patch selection', () => {
     });
 });
 
-describe('insert readiness', () => {
-    it('keeps the region at the finest depth whose insert is built, and uncut when none is', () => {
-        const tree = patch(), s = tree.span(7);
-        const centre = { x: 64 * s + s / 2, y: 70 * s + s / 2 };
-        const hole = holeAt({ shape: 'rect', sizeXm: 192, sizeYm: 96, latticeMeters: 8, fineMeters: tree.fineMeters, cx: centre.x, cy: centre.y });
-        const select = insertReady => tree.select({
-            resident: () => true, distanceTo: (x, y) => Math.hypot((x - centre.x) * 0.5, (y - centre.y) * 0.5, 20), lodFactor: 704, threshold: 512, hole, cameraFine: centre, insertReady,
-        });
-        expect(select(() => true).hole.readyDepth).toBe(13);
-        const partly = select(d => d === 10 || d === 11);
-        expect(partly.hole).toMatchObject({ tilesReadyDepth: 13, readyDepth: 11, active: true });
-        expect(new Set(partly.drawn.filter(t => t.touchesHole).map(t => t.depth))).toEqual(new Set([11]));
-        const none = select(() => false);
-        expect(none.hole.active).toBe(false);
-        expect(none.drawn.some(t => t.cutsHole)).toBe(false);
-    });
-});
-
 describe('patch frame', () => {
     it('places points as the planet does, for every face', () => {
         const radius = 262144, fineGrid = 128 * 2 ** 13;
@@ -209,49 +154,7 @@ describe('patch frame', () => {
             }
             expect(packFrame(f).byteLength).toBe(FRAME_BYTES);
         }
-        expect(BUILD_BYTES).toBe(80 + FRAME_BYTES);
-    });
-});
-
-describe('insert rim', () => {
-    const tree = patch(), s = tree.span(7);
-    const L = 16;
-    // An L-shaped hole whose left side lies on a tile edge at depth 13.
-    const tileEdge = 64 * s + 10 * tree.span(13);
-    const hole = createHole({ latticeFine: L, originX: tileEdge, originY: 70 * s + 10 * tree.span(13) + 3 * L, width: 3, height: 3, mask: new Uint8Array([1, 1, 1, 1, 0, 0, 1, 0, 0]) });
-
-    it('finds every rim vertex once and takes it from a tile that keeps a cell there', () => {
-        for (const depth of [9, 11, 13]) {
-            const cell = tree.cellFine(depth), span = tree.span(depth), per = L / cell;
-            const r = buildRim(hole, tree, depth);
-            expect(r.rimCount).toBe(12 * per);        // outline of 12 lattice edges, closed
-            for (let i = 0; i < r.rimCount; i++) {
-                const [tile, vertex, cx, cy] = r.rim.subarray(i * 4, i * 4 + 4);
-                const tx = r.table.x0 + tile % r.table.width, ty = r.table.y0 + Math.floor(tile / r.table.width);
-                const gx = vertex % 129, gy = Math.floor(vertex / 129);
-                // The referenced grid vertex is at the column.
-                expect(tx * span + gx * cell).toBe(hole.originX + cx * cell);
-                expect(ty * span + gy * cell).toBe(hole.originY + cy * cell);
-                const t = tree.tile(depth, tx, ty);
-                expect(rectTouchesHole(hole, t.x0, t.y0, t.x1, t.y1)).toBe(true);
-                // At least one of the tile's own cells at that vertex is kept.
-                const kept = tileHoleCells(hole, t.x0, t.y0, cell);
-                expect([[gx - 1, gy - 1], [gx, gy - 1], [gx - 1, gy], [gx, gy]].some(([x, y]) => x >= 0 && y >= 0 && x < 128 && y < 128 && !kept[y * 128 + x])).toBe(true);
-                expect(r.info[cy * r.columnsX + cx] & NO_RIM).toBe(i);
-                expect(r.info[cy * r.columnsX + cx] & COLUMN_PLAIN).not.toBe(0);
-            }
-            expect(r.info.reduce((n, w) => n + ((w & CELL_INSIDE) !== 0 ? 1 : 0), 0)).toBe(hole.cellCount * per * per);
-        }
-    });
-
-    it('tells open edges from rim edges', () => {
-        // A square fan around vertex 4; 0-3 are the rim.
-        const fan = new Uint32Array([0, 1, 4, 1, 2, 4, 2, 3, 4, 3, 0, 4]);
-        expect(checkEdges(fan, v => v, v => v < 4)).toMatchObject({ open: 0, rimEdges: 4, degenerate: 0 });
-        expect(checkEdges(fan.subarray(0, 9), v => v, v => v < 4).open).toBe(2);
-        // Repeated vertices match by key.
-        const split = new Uint32Array([0, 1, 4, 1, 2, 5, 2, 3, 4, 3, 0, 5]);
-        expect(checkEdges(split, v => (v === 5 ? 4 : v), v => v < 4).open).toBe(0);
+        expect(BUILD_BYTES).toBe(160 + FRAME_BYTES + 64);
     });
 });
 
@@ -311,23 +214,6 @@ describe('gorge generator', () => {
     });
 });
 
-describe('placed feature', () => {
-    it('waits for ground heights, then meshes the wanted depth first', () => {
-        const tree = patch(), s = tree.span(7), gorge = featureById('gorge');
-        const f = new CarvedFeature({ generator: gorge, params: defaultParams(gorge), centre: { x: 64.5 * s, y: 70.5 * s }, latticeMeters: 8, tree, world: { radius: 262144, heightScale: 1 } });
-        expect(tree.holeInside(f.hole)).toBe(true);
-        expect(f.prepare(() => null)).toBe(false);
-        expect(f.nextBuild(9, 13, 13)).toBe(null);
-        expect(f.prepare(() => 100)).toBe(true);
-        expect(f.groundAt(10, -20)).toBeCloseTo(100);
-        expect(f.readyAt(13)).toBe(false);
-        const order = [];
-        for (let d; (d = f.nextBuild(9, 12, 13)) != null;) { order.push(d); f.meshes.set(d, { destroy() {} }); }
-        expect(order).toEqual([12, 11, 10, 9]);
-        expect(f.nextBuild(9, 8, 8)).toBe(null);
-    });
-});
-
 describe('segments', () => {
     it('allocates ranges without overlap and merges what is freed', () => {
         const r = new RangeAllocator(100);
@@ -380,16 +266,145 @@ describe('segments', () => {
         expect(gorge.extent(v, [-5, -5, 5, 5]).below).toBeGreaterThan(v.depth);
         expect(gorge.extent(v, [-5, 100, 5, 120]).below).toBe(0);
     });
+});
 
-    it('matches vertices that two segments share', () => {
-        // Two triangles across the face between cubes (0,0,0) and (1,0,0): the shared edge is stored in both.
-        const word = (x, y, z) => [x | (y << 16), z, 0];
-        const at = (cube, x, y, z) => word((x - cube * SEGMENT + 1) * STEPS, (y + 1) * STEPS, (z + 1) * STEPS);
-        const a = [63, 5, 5], b = [63, 6, 5], c = [62, 5, 5], d = [64, 5, 5];
-        const left = { x: 0, y: 0, z: 0, words: Uint32Array.from([a, b, c].flatMap(p => at(0, ...p))), indices: Uint16Array.of(0, 1, 2) };
-        const right = { x: 1, y: 0, z: 0, words: Uint32Array.from([b, a, d].flatMap(p => at(1, ...p))), indices: Uint16Array.of(0, 1, 2) };
-        const r = checkSegments([left, right]);
-        expect(r.shared).toBe(2);
-        expect(r.open).toBe(4);             // six edges, less the shared one from each side
+describe('closed-mesh check', () => {
+    it('tells open edges from rim edges', () => {
+        // A square fan around vertex 4; 0-3 are the rim.
+        const fan = new Uint32Array([0, 1, 4, 1, 2, 4, 2, 3, 4, 3, 0, 4]), keys = [0, 1, 2, 3, 4];
+        expect(checkEdges(fan, keys, v => v < 4)).toMatchObject({ open: 0, rimEdges: 4, degenerate: 0 });
+        expect(checkEdges(fan.subarray(0, 9), keys, v => v < 4).open).toBe(2);
+        // Repeated vertices match by key.
+        expect(checkEdges(new Uint32Array([0, 1, 4, 1, 2, 5, 2, 3, 4, 3, 0, 5]), [0, 1, 2, 3, 4, 4], v => v < 4).open).toBe(0);
+    });
+
+    it('matches vertices between segments of different depths', () => {
+        // The same three points, stored by a cube with cells of 1 fine unit and by one with cells of 2.
+        const word = (cellFine, origin, p) => { const q = p.map((v, i) => ((v - origin[i]) / cellFine + 2) * STEPS); return [q[0] | (q[1] << 16), q[2], 0]; };
+        const a = [64, 10, 6], b = [64, 12, 6], c = [63, 11, 6], d = [66, 11, 6];
+        const fine = { originX: 0, originY: 0, level: 0, cellFine: 1, words: Uint32Array.from([a, b, c].flatMap(p => word(1, [0, 0, 0], p))), indices: Uint16Array.of(0, 1, 2) };
+        const coarse = { originX: 64, originY: 0, level: 0, cellFine: 2, words: Uint32Array.from([b, a, d].flatMap(p => word(2, [64, 0, 0], p))), indices: Uint16Array.of(0, 1, 2) };
+        expect(checkSegments([fine, coarse])).toMatchObject({ shared: 2, open: 4 });
+    });
+});
+
+describe('segment cut', () => {
+    const tree = patch(), s = tree.span(7), gorge = featureById('gorge');
+    // Hills, so that the rim spans several cubes in height.
+    const hills = (x, y) => 800 + 25 * Math.sin(x / 130) + 18 * Math.cos(y / 90);
+    const place = (params, centre, latticeMeters = 8) => {
+        const f = new CarvedFeature({ generator: gorge, params: { ...defaultParams(gorge), ...params }, centre, latticeMeters, tree, world: { radius: 262144, heightScale: 1 } });
+        expect(f.prepare(hills)).toBe(true);
+        return f;
+    };
+    const features = () => [
+        place({}, { x: 64.5 * s + 77, y: 70.5 * s - 310 }),
+        place({ trim: true, patchLength: 320, patchWidth: 160, diagonal: 0.8 }, { x: 64.5 * s + 900, y: 70.4 * s }),
+        // Its rim runs along tile edges on every side.
+        place({ patchLength: 128, patchWidth: 128 }, { x: 64.5 * s, y: 70.5 * s }),
+    ];
+    const random = (seed) => { let a = seed; return () => { a = Math.imul(a ^ (a >>> 15), 0x2c1b3c6d) + 0x9e3779b9 | 0; return ((a ^ (a >>> 13)) >>> 0) / 2 ** 32; }; };
+    const byChance = (seed, share) => { const memo = new Map(), r = random(seed); return (n) => { if (!memo.has(n.key)) memo.set(n.key, r() < share); return memo.get(n.key); }; };
+
+    function checkRules(cut, state) {
+        const leaves = cut.leaves(state), side = c => 2 ** (tree.maxDepth - c.depth);
+        // Cubes that touch differ by one depth at most, and no two overlap.
+        for (let i = 0; i < leaves.length; i++) {
+            for (let j = i + 1; j < leaves.length; j++) {
+                const a = leaves[i], b = leaves[j], sa = side(a), sb = side(b);
+                const gap = ['x', 'y', 'z'].map(k => Math.max(a[k] * sa - (b[k] + 1) * sb, b[k] * sb - (a[k] + 1) * sa));
+                expect(Math.max(...gap)).toBeGreaterThanOrEqual(0);
+                if (Math.max(...gap) === 0) expect(Math.abs(a.depth - b.depth)).toBeLessThanOrEqual(1);
+            }
+        }
+        // The rim: cube, its tile and the tile across the rim have one depth.
+        const tileDepth = (x, y) => { for (let d = cut.carveDepth; ; d++) if (!state.tiles.has(tree.key(d, Math.floor(x / tree.span(d)), Math.floor(y / tree.span(d))))) return d; };
+        for (const c of leaves) if (c.rim) expect(tileDepth(c.x * tree.span(c.depth) / 2 + 1, c.y * tree.span(c.depth) / 2 + 1)).toBe(c.depth);
+        for (const e of rimEdges(cut.feature.hole)) {
+            const m = (e.from + e.to) / 2, at = o => (e.axis ? tileDepth(m, e.at + o) : tileDepth(e.at + o, m));
+            expect(at(0.5)).toBe(at(-0.5));
+        }
+        return leaves;
+    }
+
+    it('keeps its rules for any wishes', () => {
+        for (const f of features()) {
+            for (const share of [0, 0.25, 0.5, 1]) checkRules(f.cut, f.cut.cutFor(byChance(7 + share * 10, share)));
+            const all = f.cut.leaves(f.cut.cutFor(() => true));
+            expect(new Set(all.map(c => c.depth))).toEqual(new Set([13]));
+        }
+    });
+
+    it('keeps its rules on the way between any two wishes, and gets there', () => {
+        for (const f of features()) {
+            let state = f.cut.cutFor(() => false);
+            for (const [seed, share] of [[1, 0.5], [2, 0.3], [3, 1], [4, 0.4], [5, 0]]) {
+                const wanted = f.cut.cutFor(byChance(seed, share));
+                let steps = 0;
+                for (; !state.equals(wanted) && steps < 300; steps++) {
+                    const next = f.cut.stepTowards(state, wanted, 8, () => 1);
+                    expect(next.equals(state)).toBe(false);
+                    state = next;
+                    if (steps % 7 === 0) checkRules(f.cut, state);
+                }
+                expect(state.equals(wanted)).toBe(true);
+                checkRules(f.cut, state);
+            }
+        }
+    });
+
+    it('describes each neighbour the same way from both sides', () => {
+        let mixed = 0;
+        for (const f of features()) for (const seed of [1, 2, 3, 4, 5, 6, 7, 8]) {
+            const pieces = f.cut.pieces(f.cut.cutFor(byChance(seed, 0.3))).filter(p => p.shell);
+            const shells = new Map(pieces.map(p => [p.cube.key, p]));
+            for (const p of pieces) {
+                expect(p.coarser & p.finer || p.coarser & p.equal || p.finer & p.equal).toBe(0);
+                if (p.coarser) mixed++;
+                for (let bit = 0; bit < 27; bit++) {
+                    const { depth, x, y, z } = p.cube, [dx, dy, dz] = [bit % 3 - 1, Math.floor(bit / 3) % 3 - 1, Math.floor(bit / 9) - 1];
+                    if ((p.equal >> bit) & 1) expect((shells.get(`${depth}/${x + dx}/${y + dy}/${z + dz}`).equal >> (26 - bit)) & 1).toBe(1);
+                    if ((p.coarser >> bit) & 1) expect(shells.get(`${depth - 1}/${(x + dx) >> 1}/${(y + dy) >> 1}/${(z + dz) >> 1}`).finer).not.toBe(0);
+                }
+            }
+        }
+        expect(mixed).toBeGreaterThan(20);
+    });
+
+    it('draws a batch only when all its tiles and pieces are there', () => {
+        const f = features()[0], pieces = new Map(), resident = new Set();
+        const step = (wants) => f.cut.update({ wants, distance: () => 1, active: true, resident: k => resident.has(k), pieces });
+        const first = step(() => true);
+        expect(f.cut.drawn).toBe(null);
+        // Nothing is loaded: the coarsest version comes first.
+        expect(new Set(first.missing.map(p => p.cube.depth))).toEqual(new Set([f.cut.carveDepth]));
+        for (const k of first.tiles.keys()) resident.add(k);
+        for (const p of first.missing.slice(1)) pieces.set(p.key, {});
+        expect(step(() => true).changed).toBe(false);
+        pieces.set(first.missing[0].key, {});
+        expect(step(() => true).changed).toBe(true);
+        expect(f.cut.drawn.size).toBe(0);
+        for (let i = 0; i < 200 && !f.cut.settled; i++) {
+            const r = step(() => true);
+            for (const k of r.tiles.keys()) resident.add(k);
+            for (const p of r.missing) pieces.set(p.key, {});
+        }
+        expect(f.cut.settled).toBe(true);
+        expect(new Set(f.cut.leaves(f.cut.drawn).map(c => c.depth))).toEqual(new Set([13]));
+        f.cut.update({ active: false });
+        expect(f.cut.drawn).toBe(null);
+    });
+
+    it('builds pieces from tiles that touch the hole', () => {
+        for (const f of features()) {
+            for (const p of f.cut.pieces(f.cut.cutFor(byChance(11, 0.5)))) {
+                const grids = f.cut.tilesFor(p);
+                expect(grids.length).toBe(p.coarser ? 2 : 1);
+                for (const g of grids) {
+                    expect(g.width * g.height).toBeLessThanOrEqual(4);
+                    for (const t of g.tiles) expect(rectTouchesHole(f.hole, t.x0, t.y0, t.x1, t.y1) || f.values.trim).toBeTruthy();
+                }
+            }
+        }
     });
 });

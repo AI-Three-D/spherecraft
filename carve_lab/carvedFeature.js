@@ -1,11 +1,14 @@
 // One feature placed on the patch: its hole, the smoothed ground it is
-// measured from, its local frame, and its meshes (one per quadtree depth).
+// measured from, its local frame, and the pieces built for it so far.
 
 import { createHole } from './hole.js';
 import { patchFrame } from './patchFrame.js';
+import { SegmentCut } from './insert/segmentCut.js';
 
 /** Spacing of the smoothed ground's grid, metres. */
 const GROUND_STEP = 8;
+/** How far beyond the hole that grid reaches, at most, metres. */
+export const GROUND_PAD = 3 * GROUND_STEP;
 
 export class CarvedFeature {
     /**
@@ -37,7 +40,10 @@ export class CarvedFeature {
         this.extent = this.hasMesh ? generator.extent(values) : { below: 0, above: 0 };
         this.packed = this.hasMesh ? { table: new Float32Array(1), ...generator.pack(values) } : null;
         this.ground = null;
-        this.meshes = new Map();        // depth -> mesh (insertMesher.js)
+        this.cut = null;                // segmentCut.js, once the ground is known
+        this.pieces = new Map();        // key -> { segment or null when empty, used }
+        this.drawnSegments = null;
+        this.gpu = null;                // buffers every build of this feature uses (insertMesher.js)
         this.error = null;
         this.createdAt = performance.now();
     }
@@ -76,6 +82,7 @@ export class CarvedFeature {
         // How far the drawn ground may stand off this one: what was smoothed away, plus finer detail.
         this.groundSlackM = Math.min(2 * off + 2, 24);
         this.frame = patchFrame({ face: this.tree.face, x: this.centre.x, y: this.centre.y, heightM: anchorM, fineGrid: this.tree.fineGrid, radius: this.radius });
+        if (this.tree.holeInside(this.hole)) this.cut = new SegmentCut(this, this.tree);
         return true;
     }
 
@@ -88,7 +95,7 @@ export class CarvedFeature {
     }
 
     /** Lowest and highest the surface can be over a rectangle (fine units), metres above the planet's radius. */
-    heightRange(x0, y0, x1, y1) {
+    heightRange(x0, y0, x1, y1, withFeature = true) {
         const g = this.ground, m = this.tree.fineMeters;
         const rect = [(x0 - this.centre.x) * m, (y0 - this.centre.y) * m, (x1 - this.centre.x) * m, (y1 - this.centre.y) * m];
         const clampTo = (v, n) => Math.min(Math.max(v, 0), n - 1);
@@ -99,29 +106,22 @@ export class CarvedFeature {
                 hi = Math.max(hi, g.data[j * g.width + i]);
             }
         }
-        const { below, above } = this.generator.extent(this.values, rect);
+        const { below, above } = withFeature && this.hasMesh ? this.generator.extent(this.values, rect) : { below: 0, above: 0 };
         return [this.frame.heightM + lo - below - this.groundSlackM, this.frame.heightM + hi + above + this.groundSlackM];
     }
 
-    /** Can the hole be drawn at this depth: is its mesh there (or does it have none)? */
-    readyAt(depth) { return !this.hasMesh || this.meshes.has(depth); }
+    /** Lowest and highest the ground can be over a rectangle (fine units), metres above the planet's radius. */
+    groundRange(x0, y0, x1, y1) { return this.heightRange(x0, y0, x1, y1, false); }
 
-    /**
-     * The next depth to mesh: the one wanted now, then the others down to it,
-     * so moving away later finds them ready.
-     */
-    nextBuild(carveDepth, tilesReady, desired) {
-        if (!this.hasMesh || !this.ground || this.error) return null;
-        const now = Math.min(tilesReady, desired);
-        if (now < carveDepth) return null;
-        if (!this.meshes.has(now)) return now;
-        for (let d = now - 1; d >= carveDepth; d--) if (!this.meshes.has(d)) return d;
-        return null;
-    }
+    /** Segments being drawn. */
+    get segments() { return this.drawnSegments ?? []; }
 
-    clearMeshes() {
-        for (const m of this.meshes.values()) m.destroy();
-        this.meshes.clear();
+    clear(segmentPool) {
+        for (const p of this.pieces.values()) if (p.segment) segmentPool.remove(p.segment);
+        this.pieces.clear();
+        this.drawnSegments = null;
+        for (const b of Object.values(this.gpu ?? {})) b.destroy();
+        this.gpu = null;
     }
 }
 

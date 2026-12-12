@@ -142,9 +142,9 @@ export class ProfilePanel {
     }
 
     showInsertBench(result) {
-        const rows = result.rows.map(r => `<tr><td>${r.depth}</td><td>${r.cellM}</td><td>${f3(r.gpuMs)}</td><td>${f3(r.wallMs)}</td><td>${r.triangles.toLocaleString()}</td><td>${(r.bytes / 2 ** 20).toFixed(1)}</td></tr>`).join('');
+        const rows = result.rows.map(r => `<tr><td>${r.depth}</td><td>${r.cellM}</td><td>${f3(r.coreMs)}</td><td>${f3(r.shellMs)}</td><td>${r.triangles.toLocaleString()}</td><td>${(r.bytes / 2 ** 20).toFixed(1)}</td></tr>`).join('');
         this.benchEl.innerHTML = `<b>Insert benchmark</b> (${esc(result.generator)}; ${result.builds} builds per depth)
-            <table><tr><th>depth</th><th>cell m</th><th>GPU ms</th><th>wall ms</th><th>triangles</th><th>MiB</th></tr>${rows}</table>`;
+            <table><tr><th>depth</th><th>cell m</th><th>cores GPU ms</th><th>shells</th><th>triangles</th><th>MiB</th></tr>${rows}</table>`;
     }
 
     showMessage(text) { this.benchEl.textContent = text; }
