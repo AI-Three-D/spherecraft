@@ -247,7 +247,7 @@ export class SkyRenderer {
         u[25] = this._currentSpaceLOD;  // Space LOD fade (0 = ground, 1 = space)
 
         u[26] = this.colorContrast;
-        u[27] = 0.0;  // Reserved
+        u[27] = Number.isFinite(this.groundLevelM) ? this.groundLevelM : 0;   // the sea's level (frontend.js)
         // Moonlit sky: the lighting controller's moon (direction, and intensity relative to the sun).
         const moonDir = uniformManager?.uniforms?.moonLightDirection?.value;
         const moonLen = moonDir ? Math.hypot(moonDir.x, moonDir.y, moonDir.z) : 0;
@@ -344,7 +344,7 @@ struct SkyUniforms {
     time: f32,
     spaceLOD: f32,
     colorContrast: f32,
-    _pad1: f32,
+    groundLevel: f32,       // the sea's level, m from planetRadius (rays under its horizon end in the ground)
     moonDirection: vec3<f32>,
     moonIntensity: f32,     // moon light relative to the sun (0 when it is down)
 }
@@ -395,7 +395,7 @@ struct SkyUniforms {
     time: f32,
     spaceLOD: f32,
     colorContrast: f32,
-    _pad1: f32,
+    groundLevel: f32,       // the sea's level, m from planetRadius (rays under its horizon end in the ground)
     moonDirection: vec3<f32>,
     moonIntensity: f32,     // moon light relative to the sun (0 when it is down)
 }
@@ -861,7 +861,11 @@ fn main(input: VertexOutput) -> @location(0) vec4<f32> {
     let pixelAngle = max(length(dpdx(rayDir)), length(dpdy(rayDir)));
     let rayOrigin = uniforms.cameraPosition;
 
-    let planetHit = raySphereIntersect(rayOrigin, rayDir, uniforms.planetCenter, uniforms.planetRadius);
+    // Rays under the sea's horizon end in the sea or the land (drawn over this). The sphere at 0 m stood above a
+    // sea at -50 m: from a camera under 0 m (a shore, a coastal plain) every ray left it and the whole sky was
+    // masked black. The sea's sphere, and never above the camera.
+    let planetHit = raySphereIntersect(rayOrigin, rayDir, uniforms.planetCenter,
+        min(uniforms.planetRadius + uniforms.groundLevel, length(rayOrigin - uniforms.planetCenter) - 1.0));
     let atmoHit = raySphereIntersect(rayOrigin, rayDir, uniforms.planetCenter, uniforms.atmosphereRadius);
     let atmoHeight = uniforms.atmosphereRadius - uniforms.planetRadius;
     

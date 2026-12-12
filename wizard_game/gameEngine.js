@@ -716,6 +716,10 @@ this.renderer.leafNormalTextureManager = this.leafNormalTextureManager;
         }
 
         window.addEventListener('keydown', (e) => {
+            // Debug: the forest tour (BiomeTour.js), its next place; with Shift the next ecosystem.
+            if ((e.key === 'p' || e.key === 'P') && !e.repeat && !e.target?.closest?.('input, textarea, select')) {
+                this.ui?.stepBiomeTour?.(e.shiftKey);
+            }
             if (e.key === 'b') {
                 const cc = this.actorManager?.cameraController;
                 if (cc) {
@@ -1325,6 +1329,68 @@ this.renderer.leafNormalTextureManager = this.leafNormalTextureManager;
             confirmedLakes: this.planetConfig?.terrainGeneration?.erosionSeeds?.confirmed,
             lakeIndex,
         });
+    }
+
+    /**
+     * Sets the player down at a direction from the planet's centre, height metres over the ground there (debug tours:
+     * BiomeTour.js).
+     */
+    async teleportToDirection(dir, { height = 3 } = {}) {
+        if (!this.planetConfig || !this.camera) return;
+        const l = Math.hypot(dir[0], dir[1], dir[2]) || 1;
+        const up = [dir[0] / l, dir[1] / l, dir[2] / l];
+        const sampled = await this.waterService?._sampler?.sampleDirsNatural?.(new Float32Array([...up, 0]));
+        const ground = Number.isFinite(sampled?.[0]) ? sampled[0] : 0;
+        const origin = this.planetConfig.origin || { x: 0, y: 0, z: 0 };
+        const r = this.planetConfig.radius + ground + height;
+        const [x, y, z] = [origin.x + up[0] * r, origin.y + up[1] * r, origin.z + up[2] * r];
+        if (this.spaceship?.reset) {
+            // Ship uses Z-up while world uses Y-up; swap Y/Z for follow mode (see teleportToLatLon).
+            this.spaceship.reset(x, z, y);
+        }
+        // The walking player: its state lives on the GPU (the movement resolver), seeded anew; it falls the last metres.
+        const actors = this.actorManager, player = actors?._playerActor;
+        if (player) {
+            player.setPosition(x, y, z);
+            actors._buffers?.seedState(player.gpuSlot, x, y, z, player.yaw ?? 0);
+        }
+        if (this.cameraMode === 'character') {
+            // The character camera follows the player.
+        } else if (this.cameraMode === 'follow') {
+            this.camera.follow(this.spaceship);
+            this.camera.resetOrbit();
+        } else {
+            this.camera.setPosition(x, y, z);
+            this.camera.lookAt(origin.x, origin.y, origin.z);
+        }
+    }
+
+    /**
+     * Holds the time of day at which the sun stands this high (the sine of its elevation) over a direction, rising
+     * (debug tours). T resumes the day.
+     */
+    holdDaylightAt(dir, sunUp = 0.6) {
+        const s = this.starSystem, body = s?.currentBody, time = this.gameTime;
+        if (!body || !time || !s.primaryStar) return;
+        const l = Math.hypot(dir[0], dir[1], dir[2]) || 1;
+        const saved = body.currentRotation;
+        let best = Infinity, rotation = 0, before = null;
+        for (let i = 0; i <= 1440; i++) {
+            body.currentRotation = i * Math.PI * 2 / 1440;
+            const d = body.getStarDirection(s.primaryStar).direction;
+            const h = (d.x * dir[0] + d.y * dir[1] + d.z * dir[2]) / l;
+            // Rising: higher than a moment before.
+            if (before !== null && h > before && Math.abs(h - sunUp) < best) { best = Math.abs(h - sunUp); rotation = body.currentRotation; }
+            before = h;
+        }
+        body.currentRotation = saved;
+        if (!s.useGameTimeRotation) { body.currentRotation = rotation; return; }
+        const fraction = rotation / (Math.PI * 2);
+        const now = time._frozenAt ?? Date.now();
+        const days = Math.floor((now - time.dayStartTime) / time.dayDurationMs);
+        time.dayStartTime = now - (days + fraction) * time.dayDurationMs;
+        time.setFrozen(true);
+        time.update();
     }
 
     teleportToLatLon(latDeg, lonDeg, options = {}) {

@@ -267,20 +267,22 @@ export class TileAddress {
         // Each column = direction [left, right, down, up].
         // Value = [targetFace, targetX, targetY] evaluated with current cx/cy/max.
         //
-        // This is the same winding used by ChunkManager._wrapFaceCoord.
+        // For the cube mapping the tiles are drawn with (getCubePoint: face 0 (1, y, -x), 1 (-1, y, x),
+        // 2 (x, 1, -y), 3 (x, -1, y), 4 (x, y, 1), 5 (-x, y, -1)); instanceBufferBuilder.wgsl.js wrapNeighbor and
+        // gpuQuadtreeDiagnosticHelpers.js wrapNeighborGridJS hold the same table.
         const table = [
             // Face 0 (+X)
-            [[4, max, cy],       [5, 0,       cy],       [3, max,     cx],       [2, max,     max - cx]],
+            [[4, max, cy],       [5, 0,       cy],       [3, max,     max - cx], [2, max,     cx      ]],
             // Face 1 (−X)
-            [[5, max, cy],       [4, 0,       cy],       [3, 0,       max - cx], [2, 0,       cx      ]],
+            [[5, max, cy],       [4, 0,       cy],       [3, 0,       cx      ], [2, 0,       max - cx]],
             // Face 2 (+Y)
-            [[1, cy,  0  ],      [0, max - cy, max],     [4, cx,      max],      [5, max - cx, 0     ]],
+            [[1, max - cy, max], [0, cy,      max],      [4, cx,      max],      [5, max - cx, max   ]],
             // Face 3 (−Y)
-            [[1, max - cy, max], [0, cy,       0  ],     [5, max - cx, max],     [4, cx,       0     ]],
+            [[1, cy,       0  ], [0, max - cy, 0 ],      [5, max - cx, 0  ],     [4, cx,       0     ]],
             // Face 4 (+Z)
             [[1, max, cy],       [0, 0,       cy],       [3, cx,      max],      [2, cx,       0     ]],
             // Face 5 (−Z)
-            [[0, max, cy],       [1, 0,       cy],       [3, max - cx, max],     [2, max - cx, 0     ]]
+            [[0, max, cy],       [1, 0,       cy],       [3, max - cx, 0  ],     [2, max - cx, max   ]]
         ];
 
         const entry = table[face]?.[dir];

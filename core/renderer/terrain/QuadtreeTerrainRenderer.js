@@ -9,6 +9,20 @@ import { TerrainGeometryBuilder } from './geometry/terrainGeometryBuilder.js';
 import { TerrainMaterialBuilder } from './materials/terrainMaterialBuilder.js';
 import { createGroundMaterials } from './materials/groundMaterials.js';
 import { TerrainLightMap } from './light/TerrainLightMap.js';
+import { TerrainPass } from './draw/TerrainPass.js';
+import { GrassPass } from '../grass/GrassPass.js';
+import { ForestPass, forestAges } from '../forest/ForestPass.js';
+import { buildForestFieldWGSL } from '../../world/forest/forestField.wgsl.js';
+import { createForestObstacleWriter } from '../forest/ForestObstacles.js';
+import { ForestCanopyLayer } from '../forest/ForestCanopyLayer.js';
+import { VARIANTS } from '../forest/trees/species.js';
+import { EcologyField } from '../../world/ecology/EcologyField.js';
+import { ObstacleCells } from '../../world/ecology/ObstacleCells.js';
+import { createGrassGrain } from '../grass/grassGrain.js';
+import { createGrassPortraits } from '../grass/grassPortraits.js';
+import { createGrassSlices } from '../grass/grassSlices.js';
+import { usesBiomeLandscape } from '../../world/terrain-generator/biomeLandscapeConfig.js';
+import { aerialFadeRange } from './shaders/webgpu/terrainChunkFragmentShaderBuilder.js';
 import { computeSolidTierFadeDistances } from '../../world/quadtree/solidTierFade.js';
 import { Logger } from '../../../shared/Logger.js';
 
@@ -39,6 +53,10 @@ export class QuadtreeTerrainRenderer {
         this._overlayMaterials = new Map();
         this._ground = null;
         this._landLight = null;
+        /** Draws the terrain when it can (TerrainPass.js). */
+        this.pass = null;
+        /** Grass blades over it (GrassPass.js), with the pass only. */
+        this.grass = null;
         this._wetness = 0;
         this._lodIndexCounts = [];
         this._lodSegments = null;
@@ -69,12 +87,145 @@ export class QuadtreeTerrainRenderer {
             }
         }
         await this._buildGeometriesAndMaterials();
+        await this._createPass();
 
         // Feed index counts back to the tile manager so indirect draw args are correct
         this.tileManager?.updateLodIndexCounts(this._lodIndexCounts);
 
         this._initialized = true;
         Logger.info('[QuadtreeTerrainRenderer] Initialized');
+    }
+
+    async _createPass() {
+        const shader = this.engineConfig.rendering?.terrainShader ?? {};
+        const textures = this.tileManager?.getArrayTextures?.() ?? {};
+        const usable = shader.terrainPass !== false && this._ground && this._landLight && shader.solidColorTierEnabled === true
+            && shader.solidColorTierEdgeBlendEnabled !== true && this.engineConfig.features?.shadows === false
+            && this.planetConfig?.engineConfig?.splatConfig?.fixedMaterialFamiliesEnabled === true
+            && ['height', 'normal', 'splatData', 'splatIndex', 'coarseColor'].every(name => textures[name]?._isArray)
+            && TerrainPass.supported(this.backend.device, this.tileManager);
+        if (!usable) return;
+        // As the materials do (terrainMaterialBuilder.js enableBiomeClimate).
+        const terrain = this.planetConfig?.terrainGeneration;
+        const biome = usesBiomeLandscape(terrain) && textures.climate?._isArray === true && textures.climate._isFilterable === true ? terrain.biomeLandscape : null;
+        // The grain of grass far off (grassGrain.js): worn by the terrain's grass, and by the far blades.
+        const grassConfig = this.engineConfig.rendering?.grass;
+        if (grassConfig?.enabled && !this._grain) this._grain = createGrassGrain(this.backend.device);
+        // Portraits of the field, rendered from its own blades (grassPortraits.js): the far grass as the blades look from afar.
+        if (grassConfig?.enabled && !this._portraits) this._portraits = await createGrassPortraits(this.backend.device);
+        // Slices of the field, from its own blades (grassSlices.js): past the blades the terrain traces its sight line through
+        // them. An experiment, off: only made when asked for (rendering.grass.slices; TerrainPass options.slices too).
+        if (grassConfig?.enabled && grassConfig.slices === true && !this._slices) this._slices = await createGrassSlices(this.backend.device);
+        // The ecology field (core/world/ecology/EcologyField.js): habitat and realized forest per pool layer, read by the
+        // terrain pass and grass (light under the canopy) and by what grows.
+        const ecologyConfig = this.engineConfig.rendering?.ecology;
+        if (ecologyConfig?.enabled !== false && !this._ecology) {
+            const ecology = new EcologyField({
+                device: this.backend.device, tileManager: this.tileManager, planetConfig: this.planetConfig, biome,
+                registry: this.engineConfig.ecology?.registry ?? null, config: ecologyConfig,
+            });
+            try {
+                await ecology.initialize();
+                this._ecology = ecology;
+            } catch (error) {
+                ecology.destroy();
+                Logger.warn(`[QTR] ecology field unavailable: ${error?.message ?? error}`);
+            }
+        }
+        // The obstacle table (core/world/ecology/ObstacleCells.js): discs in world cells about the camera, made in layer
+        // order (geology, trees, deadfall) for what grows to keep clear of.
+        if (ecologyConfig?.enabled !== false && !this._obstacles) {
+            const obstacles = new ObstacleCells({ device: this.backend.device, tileManager: this.tileManager, planetConfig: this.planetConfig, config: ecologyConfig?.obstacles });
+            try {
+                await obstacles.initialize();
+                this._obstacles = obstacles;
+            } catch (error) {
+                obstacles.destroy();
+                Logger.warn(`[QTR] obstacle table unavailable: ${error?.message ?? error}`);
+            }
+        }
+        const forestConfig = this.engineConfig.rendering?.forest;
+        if (forestConfig?.enabled && !this.forest) {
+            if (!ForestPass.supported(this.backend.device,this.tileManager,this._ecology)) {
+                Logger.warn('[QTR] forest unavailable: ecology or required GPU resources are missing');
+            } else {
+                const forest = new ForestPass({device:this.backend.device,backend:this.backend,tileManager:this.tileManager,
+                    planetConfig:this.planetConfig,ecology:this._ecology,landLight:this._landLight,config:forestConfig});
+                try {
+                    await forest.initialize();
+                    this.forest = forest;
+                }
+                catch (error) { forest.destroy(); this.forest = null; Logger.warn(`[QTR] forest unavailable: ${error?.message ?? error}`); }
+                // The realized canopy (far forest, orbit, light under the canopy) from the trees' own field.
+                if (this.forest) {
+                    try { await this._ecology.setRealizedProducer(buildForestFieldWGSL(this.forest.fieldConfig)); }
+                    catch (error) { Logger.warn(`[QTR] forest canopy producer unavailable: ${error?.message ?? error}`); }
+                }
+                // Trunks into the obstacle table, for the ground layer to keep clear of.
+                if (this.forest && this._obstacles) {
+                    try {
+                        this._forestTrunks = await createForestObstacleWriter({ device: this.backend.device, obstacles: this._obstacles, forest: this.forest,
+                            ecology: this._ecology, tileManager: this.tileManager, variants: VARIANTS,
+                            speciesAges: forestAges() });
+                        this._obstacles.addWriter(this._forestTrunks);
+                    } catch (error) { Logger.warn(`[QTR] forest trunks unavailable: ${error?.message ?? error}`); }
+                }
+            }
+        }
+        const pass = new TerrainPass({
+            device: this.backend.device, backend: this.backend, tileManager: this.tileManager, ground: this._ground, landLight: this._landLight,
+            planetConfig: this.planetConfig, shaderConfig: shader, segments: Math.max(...this._lodSegments), biome, grain: this._grain ?? null,
+            portraits: this._portraits ?? null,
+            slices: this._slices ?? null,
+            ecology: this._ecology ?? null, forestShadow: this.forest ?? null,
+            grassLook: !!grassConfig?.enabled,
+            meshes: Array.from({ length: this._maxGeomLOD + 1 }, (_, lod) => this._geometries.get(lod).index.data),
+        });
+        try {
+            await pass.initialize();
+            this.pass = pass;
+            if (this.forest) {
+                this.forest.air = pass.air;
+                // The forest as one mesh past its trees, to about 8 km.
+                try {
+                    const layer = new ForestCanopyLayer({ device: this.backend.device, forest: this.forest, ecology: this._ecology, tileManager: this.tileManager,
+                        planetConfig: this.planetConfig, format: this.backend.sceneFormat || this.backend.format, speciesAges: forestAges(),
+                        variants: VARIANTS, air: pass.air });
+                    await layer.initialize();
+                    this.forest.canopyLayer = layer;
+                } catch (error) { Logger.warn(`[QTR] forest canopy mesh unavailable: ${error?.message ?? error}`); }
+            }
+        } catch (error) {
+            pass.destroy();
+            this.forest?.destroy();
+            this.forest = null;
+            Logger.warn(`[QTR] terrain pass unavailable, drawing with materials: ${error?.message ?? error}`);
+            return;
+        }
+        // Grass blades over the ground the pass draws (rendering.grass).
+        if (grassConfig?.enabled && GrassPass.supported(this.backend.device, this.tileManager)) {
+            const grass = new GrassPass({
+                device: this.backend.device, backend: this.backend, tileManager: this.tileManager, ground: this._ground,
+                landLight: this._landLight, planetConfig: this.planetConfig, biome, config: grassConfig, grain: this._grain,
+                portraits: this._portraits, ecology: this._ecology ?? null, forestShadow: this.forest ?? null,
+            });
+            try {
+                await grass.initialize();
+                this.grass = grass;
+            } catch (error) {
+                grass.destroy();
+                Logger.warn(`[QTR] grass unavailable: ${error?.message ?? error}`);
+            }
+        }
+    }
+
+    // Whether this frame's terrain is the pass's. Its uniforms are the finest level's, which are made here.
+    _passDraws(camera) {
+        if (!this.pass || this._terrainLayerViewMode !== 0 || !camera || !this.engineConfig.rendering.terrainShader.groundMaterials) return false;
+        const mat = this._materials.get(0);
+        if (!mat) return false;
+        this._applyMaterialUniforms(mat, camera, camera.matrixWorldInverse, camera.projectionMatrix, 0);
+        return this.pass.ready(mat.uniforms);
     }
 
     get geometries() {
@@ -140,6 +291,7 @@ export class QuadtreeTerrainRenderer {
         this._updateWetness(frame?.deltaTime);
         const sun = this.uniformManager?.uniforms?.sunLightDirection?.value;
         const position = frame?.camera?.position;
+        this._drawnByPass = false;
         if (!this._landLight || !sun || !position || !encoder) return;
         const origin = this.planetConfig.origin ?? { x: 0, y: 0, z: 0 };
         const length = Math.hypot(sun.x, sun.y, sun.z) || 1;
@@ -149,6 +301,54 @@ export class QuadtreeTerrainRenderer {
             radius: this.planetConfig.radius, heightScale: this.planetConfig.heightScale,
             sun: [sun.x / length, sun.y / length, sun.z / length],
         });
+        this._tierFade = this._computeTierFadeDistances();
+        this._drawnByPass = this._initialized && this.tileManager?.isReady() && this._passDraws(frame.camera);
+        // The ecology field first: the terrain and grass read it in this frame's commands.
+        if (this._drawnByPass) {
+            const water = this._waterData?.value;
+            this._ecology?.update(encoder, { seaLevel: water?.sea?.enabled ? water.sea.levelM : null });
+            this._forestTrunks?.refresh();
+            this._obstacles?.update(encoder, { camRel: [position.x - origin.x, position.y - origin.y, position.z - origin.z] });
+        }
+        if (this._drawnByPass) {
+            if (this.forest) {
+                const water=this._waterData?.value;
+                this.forest.compute(encoder, {
+                    u: this._materials.get(0).uniforms, camera: frame.camera, deltaTime: frame.deltaTime,
+                    environment: this.uniformManager?.currentEnvironmentState ?? null,
+                    seaLevel: water?.sea?.enabled ? water.sea.levelM : null,
+                    viewportHeight: this.backend._viewport?.height ?? this.backend.canvas?.height,
+                });
+            }
+            if (this.grass) {
+                const water = this._waterData?.value;
+                this.grass.compute(encoder, {
+                    u: this._materials.get(0).uniforms, camera: frame.camera, deltaTime: frame.deltaTime,
+                    environment: this.uniformManager?.currentEnvironmentState ?? null,
+                    seaLevel: water?.sea?.enabled ? water.sea.levelM : null,
+                    viewportHeight: this.backend._viewport?.height ?? this.backend.canvas?.height,
+                });
+            }
+            this.pass.grassReach = this.grass?.drawing ? this.grass.config.distance : 0;
+            this.pass.compute(encoder, {
+                u: this._materials.get(0).uniforms, camera: frame.camera, water: this._waterData?.value ?? null,
+                tierFade: this._tierFade, wetness: this._wetness, airFade: aerialFadeRange(this.engineConfig.rendering.terrainShader),
+            });
+        }
+    }
+
+    /** After every opaque draw of the frame (TerrainModule.renderTransparent): the forest's Hi-Z and air. */
+    afterOpaque() {
+        if (!this.forest?._drawing) return;
+        const backend = this.backend;
+        const target = backend._currentRenderTarget?._gpuRenderTarget;
+        const depthView = target?.depthView ?? backend.getDepthTextureView?.();
+        const colorView = target?.colorViews?.[0] ?? null;
+        const vp = backend._viewport;
+        if (!depthView || !vp?.width) return;
+        backend.endRenderPassForCompute();
+        this.forest.afterOpaque(backend.getCommandEncoder(), { depthView, colorView, width: vp.width, height: vp.height });
+        backend.resumeRenderPass();
     }
 
     render(camera, viewMatrix, projectionMatrix) {
@@ -159,6 +359,22 @@ export class QuadtreeTerrainRenderer {
         const overlayEnabled = this._isHoverOverlayEnabled();
         this._tierFade = this._computeTierFadeDistances();
         this._shadersLeft = 1;
+        if (this._drawnByPass) {
+            const pass = this.backend.getRenderPassEncoder();
+            if (pass) {
+                // The forest first when asked (forestFirst): its trees and canopy hide ground the terrain would shade.
+                if (this.forestFirst) this.forest?.draw(pass);
+                this.pass.draw(pass);
+                if (!this.forestFirst) this.forest?.draw(pass);
+                this.grass?.draw(pass);
+                if (overlayEnabled) {
+                    for (let lod = 0; lod <= this._maxGeomLOD; lod++) {
+                        this._drawTerrainOverlay(lod, this._geometries.get(lod), camera, viewMatrix, projectionMatrix, instanceBuffer, indirectBuffer, this.tileManager.getIndirectArgsOffsetBytes(lod));
+                    }
+                }
+                return;
+            }
+        }
 
         for (let lod = 0; lod <= this._maxGeomLOD; lod++) {
             this._drawTerrainLod(
@@ -172,6 +388,13 @@ export class QuadtreeTerrainRenderer {
             );
         }
     }
+
+    /** What the pass knows of the sea: { about, rect: GPUBuffer }, or null when it does not draw. */
+    getSeaView() {
+        return this._drawnByPass ? { about: this.pass.seaAbout, rect: this.pass.seaView } : null;
+    }
+
+    afterSubmit() { if (this._drawnByPass) this.pass.afterSubmit(); this.forest?.atmosphere?.afterSubmit(); }
 
     // The new shader compiles beside the one in use, which draws until it is ready: no hitch when rain sets in.
     _changeFragment(mat, fragment) {
@@ -492,6 +715,24 @@ export class QuadtreeTerrainRenderer {
         this._geometries.clear();
         this._materials.clear();
         this._overlayMaterials.clear();
+        this.pass?.destroy();
+        this.pass = null;
+        this.forest?.destroy();
+        this.forest = null;
+        this._forestTrunks?.destroy();
+        this._forestTrunks = null;
+        this.grass?.destroy();
+        this.grass = null;
+        this._grain?.destroy();
+        this._grain = null;
+        this._portraits?.destroy();
+        this._portraits = null;
+        this._slices?.destroy();
+        this._slices = null;
+        this._ecology?.destroy();
+        this._ecology = null;
+        this._obstacles?.destroy();
+        this._obstacles = null;
         this._ground?.destroy();
         this._ground = null;
         this._landLight?.dispose();

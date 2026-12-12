@@ -342,6 +342,7 @@ export function installWebGPUTerrainGeneratorPipelineMethods(WebGPUTerrainGenera
                     regionalValleyFeature: !!this.regionalTerrain?.valleyConfig,
                     regionalShape: !!this.regionalTerrain?.shapeData,
                     planetCutMode: this.regionalTerrain?.planetCutMode ?? 0,
+                    oracleFields: this.regionalTerrain?.oracleFields ?? null,
                     // 'lakeLand': heights read the lake table (lakeTable.js).
                     lakeTable: this.lakeTable ? 'read' : null,
                     ...extra,

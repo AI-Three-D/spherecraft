@@ -54,6 +54,8 @@ export class TerrainModule {
     /** All blended water follows opaque geometry from every installed module. @param {RenderFrame} frame */
     renderTransparent(frame) {
         if (!this.source.isReady()) return;
+        // The opaque scene is complete: occlusion depth for next frame, the forest's air (QuadtreeTerrainRenderer).
+        assertSynchronous(this.renderer.afterOpaque?.(frame));
         for (const layer of this.waterLayers) assertSynchronous(layer.render(frame));
     }
 
@@ -64,7 +66,10 @@ export class TerrainModule {
         for (const layer of this.waterLayers) layer.setWaterData?.(data);
     }
 
-    afterSubmit() { assertSynchronous(this.source.resolveFeedbackReadback?.()); }
+    afterSubmit() {
+        assertSynchronous(this.source.resolveFeedbackReadback?.());
+        this.renderer.afterSubmit?.();
+    }
 
     dispose() {
         if (this.disposed) return;

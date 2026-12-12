@@ -7,6 +7,7 @@ import { createBiomeScoringWGSL } from "./biomeScoring.wgsl.js";
 import { createRiverCarveWgsl } from '../../water/riverCarve.wgsl.js';
 import { createRegionalTerrainWgsl } from '../../terrain-generator/regionalTerrain.wgsl.js';
 import { planetCutPreviewWgsl } from '../../terrain-generator/planetCutPreview.wgsl.js';
+import { GROUND_SINE_WGSL, TILE_NORMAL_EDGE_TEXELS } from './tileNormalBand.js';
 import { createRegionalShapeWgsl } from '../../terrain-generator/regionalShape.wgsl.js';
 
 function wgslFloat(value, fallback) {
@@ -370,6 +371,7 @@ fn getSpherePoint(face: i32, u: f32, v: f32) -> vec3<f32> {
     slope: f32,
 };
 
+${GROUND_SINE_WGSL}
 fn slopeFromNormal(nIn: vec3<f32>, upIn: vec3<f32>) -> f32 {
     let n = normalize(nIn);
     let up = normalize(upIn);
@@ -438,12 +440,25 @@ fn heightInputCoord(coord: vec2<i32>) -> vec2<i32> {
 }
 
 ${landscape ? `
+// Less than half a step of the 8-bit climate, the same at a place whichever tile stores it. Temperature and humidity
+// change by a step only every few hundred metres; rounded alone, each step would be a line across smooth ground
+// (snow fields most of all). With this the steps' edges are fine grain and the filtered field follows the true one.
+// A value already on a step keeps it.
+fn landscapeClimateDither(dir: vec3<f32>) -> f32 {
+    var v = bitcast<vec3<u32>>(dir) * 1664525u + 1013904223u;
+    v.x += v.y * v.z; v.y += v.z * v.x; v.z += v.x * v.y;
+    v ^= v >> vec3<u32>(16u);
+    v.x += v.y * v.z;
+    return (f32(v.x >> 8u) / 16777216.0 - 0.5) * (0.98 / 255.0);
+}
+
 fn packLandscapeClimate(ground: vec4<f32>, cover: BiomeCover, ice: f32, dir: vec3<f32>, seed: i32) -> vec4<f32> {
     let neutral = 128.0 / 255.0;
-    if (ground.r <= uniforms.waterParams.y) { return vec4<f32>(ground.zw, neutral, 0.5); }
+    let grain = landscapeClimateDither(dir);
+    if (ground.r <= uniforms.waterParams.y) { return vec4<f32>(ground.zw + grain, neutral, 0.5); }
     let vegetation = cover.grass + cover.forest + 0.68 * cover.marsh + 0.18 * cover.tundra;
     let coverSignal = neutral + vegetation * (1.0 - ice) * (1.0 - neutral) - ice * neutral;
-    return vec4<f32>(ground.zw, coverSignal, biomeProvince_d(dir, seed).x);
+    return vec4<f32>(ground.zw + grain, coverSignal + grain, biomeProvince_d(dir, seed).x + grain);
 }
 
 fn landscapeClimatePayload(ground: vec4<f32>, dir: vec3<f32>, seed: i32) -> vec4<f32> {
@@ -585,6 +600,15 @@ fn computeNormalSlopeFromHeightMapSphere(
     face: i32, u: f32, v: f32, du: f32, dv: f32,
     coordC: vec2<i32>
 ) -> NormalSlope {
+    return normalSlopeFromHeightMapSphere(face, u, v, du, dv, coordC, true);
+}
+
+// fadeEdges: the light's normal, faded to the base heights near the tile's edges (below); without, the ground's own
+// from the tile's stored heights alone, one-sided on its edges, for what the ground is made of (tileNormalBand.js).
+fn normalSlopeFromHeightMapSphere(
+    face: i32, u: f32, v: f32, du: f32, dv: f32,
+    coordC: vec2<i32>, fadeEdges: bool
+) -> NormalSlope {
     let size = vec2<i32>(textureDimensions(heightMap));
     let maxC = size - vec2<i32>(1);
 
@@ -613,13 +637,14 @@ fn computeNormalSlopeFromHeightMapSphere(
     // base height field. The stored micro-height is sensitive to tiny
     // cross-tile UV differences, which shows up as lighting seams exactly on
     // tile edges. A 2-texel band is enough to make the shared border normals
-    // agree while keeping interior detail intact.
+    // agree while keeping interior detail intact. (Flatter than the ground there: what the ground is made of reads its
+    // slope inside the band, tileNormalBand.js.)
     let edgeDistX = min(coordC.x, maxC.x - coordC.x);
     let edgeDistY = min(coordC.y, maxC.y - coordC.y);
     let edgeDist = min(edgeDistX, edgeDistY);
-    // blendT reaches 1 at edgeDist 2: those texels use the height map only.
-    if (edgeDist < 2) {
-        let blendT = clamp(f32(edgeDist) / 2.0, 0.0, 1.0);
+    // blendT reaches 1 at edgeDist ${TILE_NORMAL_EDGE_TEXELS}: those texels use the height map only.
+    if (fadeEdges && edgeDist < ${TILE_NORMAL_EDGE_TEXELS}) {
+        let blendT = clamp(f32(edgeDist) / ${TILE_NORMAL_EDGE_TEXELS}.0, 0.0, 1.0);
         // On an edge column (row), the across-edge neighbours are evaluated,
         // not read, so the adjacent tile computes the same values (see
         // borderBaseHeight).
@@ -710,7 +735,8 @@ fn computeNormalSlopeFromHeightMapFlat(coordC: vec2<i32>) -> NormalSlope {
     createRegionalTerrainWgsl({ enabled: options.regionalTerrain === true, valleyFeature: options.regionalValleyFeature === true, shape: options.regionalShape === true,
       directMacro: !!options.planetCutMode }),
     options.regionalShape===true?createRegionalShapeWgsl():'',
-    planetCutPreviewWgsl(options.regionalTerrain && options.planetCutMode),
+    planetCutPreviewWgsl(options.regionalTerrain && options.planetCutMode, { lakeTable: options.lakeTable,
+      erosion: options.proceduralErosion !== false ? options.erosionFilter : null, fields: options.oracleFields ?? null }),
     base.base({ ...options, biomeLandscape: landscape, planetCutMode: options.regionalTerrain && options.planetCutMode }),
     `
 const WATER_1: u32 = SURFACE_WATER;
@@ -1433,7 +1459,10 @@ if (uniforms.outputType == 0) {
         let tangentNormal = normalize(vec3<f32>(dot(n, tangent), dot(n, bitangent), dot(n, up)));
         let tangentNormalUpper = select(-tangentNormal, tangentNormal, tangentNormal.z >= 0.0);
         let enc = hemiOctEncode(tangentNormalUpper) * 0.5 + 0.5;
-        output = vec4<f32>(enc, slope, 1.0);
+        // Alpha: the ground's own slope (tileNormalBand.js), the light's normal not faded near the edges.
+        var groundN = n;
+        if (uniforms.face >= 0) { groundN = normalSlopeFromHeightMapSphere(uniforms.face, u, v, du, dv, coordC, false).n; }
+        output = vec4<f32>(enc, slope, groundSineEncode(groundN, up));
 
         ` : `
         if (uniforms.face >= 0) {
@@ -1480,7 +1509,7 @@ if (uniforms.outputType == 0) {
 
             let tangentNormalUpper = select(-tangentNormal, tangentNormal, tangentNormal.z >= 0.0);
             let enc = hemiOctEncode(tangentNormalUpper) * 0.5 + 0.5;
-            output = vec4<f32>(enc, slope, 1.0);
+            output = vec4<f32>(enc, slope, groundSineEncode(n, up));
         } else {
             let eps = 1.0;
             let hL = calculateTerrainHeight(wx - eps, wy, uniforms.seed, unitDir);
@@ -1507,7 +1536,7 @@ if (uniforms.outputType == 0) {
 
             let tangentNormalUpper = select(-tangentNormal, tangentNormal, tangentNormal.z >= 0.0);
             let enc = hemiOctEncode(tangentNormalUpper) * 0.5 + 0.5;
-            output = vec4<f32>(enc, slope, 1.0);
+            output = vec4<f32>(enc, slope, groundSineEncode(n, vec3<f32>(0.0, 1.0, 0.0)));
         }
         `}
 

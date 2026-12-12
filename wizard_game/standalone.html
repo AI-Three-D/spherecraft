@@ -509,7 +509,7 @@
     </div>
     
     <div class="controls-hint">
-        Up/Down Arrow Keys: Control Altitude | D: Toggle Debug | T: Freeze/Resume Day-Night | R: Next site (Shift+R: new sites here) | Y: Rocks in the water | J: River bank preview | G: Terrain fix prototype | Shift+G: Ground surfaces | H: Sea and far water prototype | N: Res while moving | Shift+L: Cloud detail | U: Cloud reprojection | M: Cloud lights | Shift+M: Night look | Shift+N: Sunset colour
+        Up/Down Arrow Keys: Control Altitude | D: Toggle Debug | T: Freeze/Resume Day-Night | R: Next site (Shift+R: new sites here) | Y: Rocks in the water | J: River bank preview | G: Terrain fix prototype | Shift+G: Ground surfaces | B: Grass blades | Shift+B: Grass thickness | H: Sea and far water prototype | N: Res while moving | Shift+L: Cloud detail | U: Cloud reprojection | M: Cloud lights | Shift+M: Night look | Shift+N: Sunset colour
     </div>
     <!-- Debug: fly through a few viewing sites (debugSiteStep below). -->
     <div id="river-goto-box" style="position:fixed;right:16px;bottom:56px;z-index:1000;display:flex;flex-direction:column;align-items:flex-end;gap:6px;font:12px monospace;">
@@ -524,8 +524,10 @@
         <button id="bank-preview" type="button" style="padding:6px 10px;background:rgba(20,60,90,.85);color:#fff;border:1px solid #6af;border-radius:4px;cursor:pointer;font:12px monospace;">Banks: existing (J)</button>
         <button id="water-fix" type="button" style="padding:6px 10px;background:rgba(20,60,90,.85);color:#fff;border:1px solid #6af;border-radius:4px;cursor:pointer;font:12px monospace;">Water fix (H)</button>
         <button id="ground-look" type="button" style="padding:6px 10px;background:rgba(20,60,90,.85);color:#fff;border:1px solid #6af;border-radius:4px;cursor:pointer;font:12px monospace;">Ground (Shift+G)</button>
+        <button id="grass-toggle" type="button" style="padding:6px 10px;background:rgba(20,60,90,.85);color:#fff;border:1px solid #6af;border-radius:4px;cursor:pointer;font:12px monospace;">Grass blades (B)</button>
+        <button id="grass-thickness" type="button" style="padding:6px 10px;background:rgba(20,60,90,.85);color:#fff;border:1px solid #6af;border-radius:4px;cursor:pointer;font:12px monospace;">Grass thickness (Shift+B)</button>
         <button id="terrain-fix" type="button" style="padding:6px 10px;background:rgba(20,60,90,.85);color:#fff;border:1px solid #6af;border-radius:4px;cursor:pointer;font:12px monospace;">Terrain fix (G)</button>
-        <button id="planet-cut-preview" type="button" style="padding:6px 10px;background:rgba(20,60,90,.85);color:#fff;border:1px solid #6af;border-radius:4px;cursor:pointer;font:12px monospace;">Planet valleys (Shift+B)</button>
+        <button id="planet-cut-preview" type="button" style="padding:6px 10px;background:rgba(20,60,90,.85);color:#fff;border:1px solid #6af;border-radius:4px;cursor:pointer;font:12px monospace;">Planet valleys (Alt+Shift+B)</button>
         <button id="rock-mode" type="button" style="padding:6px 10px;background:rgba(20,60,90,.85);color:#fff;border:1px solid #6af;border-radius:4px;cursor:pointer;font:12px monospace;">Rocks: wall (Y)</button>
         <button id="river-goto" type="button" style="padding:6px 10px;background:rgba(20,60,90,.85);color:#fff;border:1px solid #6af;border-radius:4px;cursor:pointer;font:12px monospace;">Next site (R)</button>
     </div>
@@ -539,8 +541,9 @@
         import { WorldConfigLoader } from './WorldConfigLoader.js';
         import { createEngineConfig, createGameDataConfig, FAIR_WEATHER_CLOUD_LOOK } from './runtimeConfigs.js';
         import { CLOUD_DETAIL_TIERS } from '../core/renderer/volumetricClouds/cloudDetailTiers.js';
+        import { GRASS_THICKNESS_TIERS, grassThicknessIndex, setGrassThickness } from '../core/renderer/grass/GrassPass.js';
         import { TERRAIN_FIX_PROTOTYPES, applyTerrainFixToConfig, applyTerrainFixLive, terrainFixIndexOf } from './terrainFixPrototypes.js';
-        import { PLANET_CUT_MODES } from '../core/world/terrain-generator/planetCutPreview.js';
+        import { PLANET_CUT_MODES, oracleExportUrl } from '../core/world/terrain-generator/planetCutPreview.js';
         import { WATER_FIX_PROTOTYPES, applyWaterFixLive, waterFixIndexOf } from './waterFixPrototypes.js';
         import { ScreenRaycaster } from './actors/nav/ScreenRaycaster.js';
         import { TerrainRaycaster } from './actors/nav/TerrainRaycaster.js';
@@ -4073,6 +4076,16 @@
 
                 // Apply review switches before terrain and water initialize.
                 const placementQueries = new URLSearchParams(location.search);
+                // Experimental near forest; leave the production default off
+                // while its distant canopy and shared shade are unfinished.
+                if (placementQueries.get('forest') === '1') engineConfig.rendering.forest.enabled = true;
+                // Opt-in baseline for the legacy prop streamer. These switches must
+                // be set before quadtree creation so its asset data is resident.
+                if (placementQueries.get('propReview') === 'all') {
+                    Object.assign(engineConfig.features, {
+                        streamedAssets: true, treesNear: true, treesMid: true, treesFar: true,
+                    });
+                }
                 if (placementQueries.has('biome')) {
                     const biome = normalizeBiomeLandscape({ preset: placementQueries.get('biome') });
                     for (const planet of gameDataConfig.planets) if (planet.enabled) planet.terrain.biomeLandscape = biome;
@@ -4324,6 +4337,21 @@
                         planet.terrain.regionalTerrain = { enabled: true, cells: 128, seamCells: 4, planetCutMode };
                         planet.terrain.waterGraph = { ...planet.terrain.waterGraph,
                             rivers: { ...planet.terrain.waterGraph?.rivers, enabled: false } };
+                        // The erosion oracle owns the terrain and the water: none of the game's own lakes,
+                        // pits or channels; the water service publishes the oracle's lakes and rivers (the
+                        // game carves the rivers' channels into the oracle's terrain) and draws the sea.
+                        // ?oracleRivers=0: the oracle's terrain and lakes alone.
+                        if (planetCutMode === 4) {
+                            // ?oracle=NAME: the export tools/erosion-oracle/game-data/NAME (default current)
+                            const oracleData = oracleExportUrl();
+                            const rivers = new URLSearchParams(location.search).get('oracleRivers') !== '0';
+                            planet.terrain.features = { ...planet.terrain.features,
+                                lakeBasins: false, erosionSeeds: false, riverCarve: false, waterCarve: rivers };
+                            planet.terrain.waterGraph = { ...planet.terrain.waterGraph, enabled: true,
+                                oracleLakes: { lakes: new URL('lakes.json', oracleData).href,
+                                    rivers: rivers ? new URL('rivers.json', oracleData).href : null },
+                                carve: { ...planet.terrain.waterGraph?.carve, enabled: rivers } };
+                        }
                     }
                 }
                 gameEngine = new GameEngine('gameCanvas', engineConfig, gameDataConfig);
@@ -4582,7 +4610,7 @@
         const requestedPlanetCut = Number(new URLSearchParams(location.search).get('planetCut'));
         const planetCutMode = PLANET_CUT_MODES[requestedPlanetCut] ? requestedPlanetCut : 0;
         const planetCutButton = document.getElementById('planet-cut-preview');
-        planetCutButton.textContent = `Planet valleys: ${PLANET_CUT_MODES[planetCutMode]} (Shift+B)`;
+        planetCutButton.textContent = `Planet valleys: ${PLANET_CUT_MODES[planetCutMode]} (Alt+Shift+B)`;
         planetCutButton.title = 'Cycle the terrain comparison. Valleys preview with runtime rivers hidden.';
         function stepPlanetCut() {
             const url = new URL(location.href);
@@ -4613,6 +4641,38 @@
         }
         document.getElementById('ground-look').addEventListener('click', () => groundLookStep());
         setTimeout(groundLookShow, 2000);
+
+        // Debug: grass blades on or off (core/renderer/grass/GrassPass.js). Off, the ground draws the grass canopy alone.
+        function grassShow() {
+            const grass = gameEngine?.renderer?.quadtreeTerrainRenderer?.grass;
+            document.getElementById('grass-toggle').textContent = grass ? `Grass blades: ${grass.enabled ? 'on' : 'off'} (B)` : 'Grass blades: unavailable (B)';
+        }
+        function grassStep() {
+            const grass = gameEngine?.renderer?.quadtreeTerrainRenderer?.grass;
+            if (grass) grass.enabled = !grass.enabled;
+            grassShow();
+        }
+        document.getElementById('grass-toggle').addEventListener('click', () => grassStep());
+        setTimeout(grassShow, 2000);
+
+        // Debug: grass blades' width in turn (GRASS_THICKNESS_TIERS): as made, then four steps to about GrassWorks'.
+        // Live, per frame; the settings panel shows and chooses the same (GameUI.js).
+        function grassThicknessShow() {
+            const config = gameEngine?.renderer?.quadtreeTerrainRenderer?.grass?.config;
+            const i = grassThicknessIndex(config);
+            document.getElementById('grass-thickness').textContent = !config ? 'Grass thickness: unavailable (Shift+B)'
+                : i >= 0 ? `Grass thickness ${i}: ${GRASS_THICKNESS_TIERS[i].name} (Shift+B)` : 'Grass thickness: custom (Shift+B)';
+        }
+        function grassThicknessStep() {
+            const config = gameEngine?.renderer?.quadtreeTerrainRenderer?.grass?.config;
+            if (!config) return;
+            const i = gameEngine.ui?.stepGrassThickness?.() ?? setGrassThickness(config);
+            const t = GRASS_THICKNESS_TIERS[i];
+            grassThicknessShow();
+            debugSay(`Grass thickness ${i} of ${GRASS_THICKNESS_TIERS.length - 1}: ${t.name} (${t.near === t.far ? `${t.near}x at every distance` : `${t.near}x near, ${t.far}x by ${t.to} m`}).`, 'GrassThickness');
+        }
+        document.getElementById('grass-thickness').addEventListener('click', () => grassThicknessStep());
+        setInterval(grassThicknessShow, 1000);
 
         // Debug: sea and far water prototypes in turn (waterFixPrototypes.js,
         // WATER_STATUS.md). Live: no rebuild or regeneration. ?waterFix=N picks
@@ -4848,9 +4908,18 @@
             if (e.key.toLowerCase() === 'g' && !e.repeat && !e.target?.closest?.('input, textarea')) {
                 (e.shiftKey ? groundLookStep : terrainFixStep)();
             }
-            if (e.code === 'KeyB' && e.shiftKey && !e.repeat && !e.ctrlKey && !e.altKey && !e.metaKey
+            // Debug: the planet-cut modes, the next one (Alt+Shift+B: B and Shift+B are the grass's).
+            if (e.code === 'KeyB' && e.shiftKey && e.altKey && !e.repeat && !e.ctrlKey && !e.metaKey
                 && !e.target?.closest?.('input, textarea')) {
                 stepPlanetCut();
+            }
+            // Debug: grass blades on or off.
+            if (e.key.toLowerCase() === 'b' && !e.repeat && !e.shiftKey && !e.target?.closest?.('input, textarea')) {
+                grassStep();
+            }
+            // Debug: grass blades' width, the next step.
+            if (e.key.toLowerCase() === 'b' && !e.repeat && e.shiftKey && !e.ctrlKey && !e.altKey && !e.metaKey && !e.target?.closest?.('input, textarea')) {
+                grassThicknessStep();
             }
             // Debug: sea and far water prototypes, the next one.
             if (e.key.toLowerCase() === 'h' && !e.repeat && !e.target?.closest?.('input, textarea')) {

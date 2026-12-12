@@ -47,13 +47,14 @@ fn faceOf(d: vec3<f32>) -> u32 {
     if (a.y >= a.z) { return select(3u, 2u, d.y > 0.0); }
     return select(5u, 4u, d.z > 0.0);
 }
+// Inverse of getCubePoint: face 0 (1, y, -x), 1 (-1, y, x), 2 (x, 1, -y), 3 (x, -1, y), 4 (x, y, 1), 5 (-x, y, -1).
 fn faceUv(face: u32, d: vec3<f32>) -> vec2<f32> {
     var s = 0.0; var t = 0.0;
     switch (face) {
         case 0u: { s = -d.z / abs(d.x); t = d.y / abs(d.x); }
         case 1u: { s = d.z / abs(d.x); t = d.y / abs(d.x); }
-        case 2u: { s = d.x / abs(d.y); t = d.z / abs(d.y); }
-        case 3u: { s = d.x / abs(d.y); t = -d.z / abs(d.y); }
+        case 2u: { s = d.x / abs(d.y); t = -d.z / abs(d.y); }
+        case 3u: { s = d.x / abs(d.y); t = d.z / abs(d.y); }
         case 4u: { s = d.x / abs(d.z); t = d.y / abs(d.z); }
         default: { s = -d.x / abs(d.z); t = d.y / abs(d.z); }
     }

@@ -233,6 +233,53 @@ fn bedOf(layer: Layer, uv: vec2f) -> Bed {
             let fissure = exposed * (1.0 - smoothstep(0.01, 0.095, cells.f2 - cells.f1)) * (1.0 - 0.72 * frost);
             return Bed(0.18 * w.x - 0.22 * fissure, fissure, frost, 0.0);
         }
+        case 12u: { // boreal forest floor: a carpet of feather moss in cushions over hummocks, needle litter where it is thin
+            var b = soilBed(uv, P, 0.5, s);
+            let cushion = worley(uv, vec2i(i32(P * 9.0)), 0.9, s + 121u);
+            let hummock = worley(uv, vec2i(i32(P * 2.2)), 0.85, s + 122u);
+            let thin = smoothstep(0.08, 0.32, fbm(uv, 5, 4, 0.55, s + 123u) + 0.25 * (cushion.f1 - 0.5));
+            let moss = 1.0 - 0.8 * thin;
+            let fibre = fbm(uv, i32(P * 80.0), 2, 0.5, s + 124u);
+            b.height = 0.3 * b.height + moss * (0.022 * (1.0 - cushion.f1 * cushion.f1) + 0.035 * (1.0 - hummock.f1) + 0.004 * fibre);
+            b.tint = mix(b.tint, sat(0.25 + 0.55 * cushion.id.x + 0.2 * hummock.id.y + 0.3 * fibre), moss);
+            b.kind = select(0.0, 6.0, moss > 0.5);
+            b.aux = moss * (1.0 - 0.5 * cushion.f1);
+            return b;
+        }
+        case 13u: { // pine heath: reindeer lichen in cushions, humus and needles where it parts
+            var b = soilBed(uv, P, 0.5, s);
+            let cushion = worley(uv, vec2i(i32(P * 7.0)), 0.9, s + 141u);
+            let branch = worley(uv, vec2i(i32(P * 60.0)), 0.95, s + 142u);
+            let parted = smoothstep(0.1, 0.35, fbm(uv, 6, 4, 0.55, s + 143u) + 0.3 * (cushion.f1 - 0.5));
+            let lichen = 1.0 - 0.85 * parted;
+            b.height = 0.3 * b.height + lichen * (0.03 * (1.0 - cushion.f1 * cushion.f1) + 0.006 * (1.0 - branch.f1));
+            b.tint = mix(b.tint, sat(0.3 + 0.5 * cushion.id.x + 0.3 * (1.0 - branch.f1)), lichen);
+            b.kind = select(0.0, 6.0, lichen > 0.5);
+            b.aux = lichen * (1.0 - branch.f1);
+            return b;
+        }
+        case 14u: { // broadleaf wood: humus under layers of fallen leaves, moss in patches
+            var b = soilBed(uv, P, 0.6, s);
+            let m = fbm(uv, 4, 4, 0.6, s + 151u);
+            let moss = smoothstep(0.32, 0.5, m) * 0.8;
+            b.height += moss * (0.012 + 0.004 * fbm(uv, 30, 2, 0.5, s + 152u));
+            b.kind = select(0.0, 6.0, moss > 0.4);
+            b.aux = moss;
+            return b;
+        }
+        case 15u: { // a bog: sphagnum in hummocks, a wet sphagnum lawn in the hollows between (moss all over)
+            let hummock = worley(uv, vec2i(i32(P * 2.6)), 0.85, s + 161u);
+            let lumps = fbm(uv, 9, 3, 0.55, s + 162u);
+            let rise = smoothstep(0.25, 0.85, 1.0 - hummock.f1 + 0.4 * lumps);
+            let capitula = worley(uv, vec2i(i32(P * 120.0)), 0.95, s + 163u);
+            let h = 0.07 * rise + 0.004 * (1.0 - capitula.f1) - 0.012 * (1.0 - rise);
+            return Bed(h, rise, sat(0.5 + 0.6 * (hummock.id.x - 0.5) + 0.3 * lumps), 6.0);
+        }
+        case 16u: { // a desert's pavement: pale silt and sand under a close cover of pebbles
+            var b = soilBed(uv, P, 0.35, s);
+            b.tint = sat(0.4 + 0.5 * fbm(uv, 5, 3, 0.5, s + 171u));
+            return b;
+        }
         default: { // mud: silt, worn smooth
             let w = vec2f(fbm(uv, 4, 4, 0.5, s + 51u), fbm(uv, 4, 4, 0.5, s + 52u));
             let h = 0.028 * w.x + 0.004 * fbm(uv, 40, 3, 0.5, s + 53u);
@@ -384,6 +431,15 @@ fn pieceFragment(in: Out) -> Texel {
             h += in.size.y * 0.5 * scatter.style.w * max(0.0, body + grain + lean);
             aux = sat(0.5 + 6.0 * grain);
         }
+        case 5u: { // an oak's leaf: rounded lobes along it, a short stalk
+            let x = t * 2.0 - 1.0;
+            let lobes = 0.62 + 0.38 * abs(sin(t * 3.14159 * 4.5 + 0.6));
+            let edge = (1.0 - x * x) * (0.65 + 0.45 * t) * lobes;
+            keep = abs(s) < edge && t > 0.04;
+            let rib = exp(-abs(s) * 26.0);
+            h += in.size.y * (0.08 * abs(s) * (in.rnd.x - 0.3) + 0.06 * (1.0 - x * x) * (in.rnd.y - 0.4)) + 0.0011 * rib;
+            aux = sat(rib);
+        }
         default: { // clover: three round leaflets
             let q = vec2f(t * 2.0 - 1.0, s);
             var best = 9.0;
@@ -446,6 +502,17 @@ fn colorOf(v: vec4f, uv: vec2f, cavity: f32) -> vec4f { // w roughness
             return vec4f(c * (0.62 + 0.5 * aux), 0.8);
         }
         case 3u: { // fallen leaf
+            if (layer.index == 14u) {
+                // A beech and oak wood's: beech copper and orange, oak a duller brown, some yellow, some dark and decaying.
+                var c = mix(vec3f(0.20, 0.085, 0.032), vec3f(0.27, 0.13, 0.045), fract(tint * 2.3));
+                c = mix(c, vec3f(0.15, 0.095, 0.05), step(0.55, fract(tint * 5.3)));
+                c = mix(c, vec3f(0.27, 0.19, 0.06), step(0.9, fract(tint * 13.0)));
+                c = mix(c, vec3f(0.06, 0.035, 0.02), step(0.82, fract(tint * 7.7)));
+                let blotch = fbm(uv, 90, 2, 0.5, s + 3u);
+                // Weathered and damp: duller and darker than fresh leaves (bright copper read as orange paint in shade).
+                c = mix(c, vec3f(dot(c, vec3f(0.3, 0.55, 0.15))), 0.3) * 0.85;
+                return vec4f(c * (0.85 + 0.3 * blotch) * (1.0 + 0.35 * aux), 0.6);
+            }
             var c = mix(vec3f(0.092, 0.050, 0.024), vec3f(0.205, 0.108, 0.040), fract(tint * 3.1));
             c = mix(c, vec3f(0.245, 0.165, 0.062), smoothstep(0.6, 0.9, fract(tint * 11.0)));
             c = mix(c, vec3f(0.085, 0.092, 0.030), smoothstep(0.8, 0.95, fract(tint * 17.0)));
@@ -457,6 +524,13 @@ fn colorOf(v: vec4f, uv: vec2f, cavity: f32) -> vec4f { // w roughness
             return vec4f(c * (0.65 + 0.6 * aux), 0.8);
         }
         case 5u: {
+            if (layer.index == 16u) {
+                // Pebbles dark with desert varnish, some rusty, a few of pale quartz.
+                var c = mix(vec3f(0.055, 0.04, 0.03), vec3f(0.13, 0.08, 0.05), fract(tint * 3.7));
+                c = mix(c, vec3f(0.20, 0.10, 0.05), step(0.7, fract(tint * 9.1)));
+                c = mix(c, vec3f(0.42, 0.39, 0.34), step(0.92, fract(tint * 17.3)));
+                return vec4f(c * (0.85 + 0.3 * aux), 0.55);
+            }
             var c = stoneColor(tint, aux, uv);
             let lichen = smoothstep(0.20, 0.34, fbm(uv, 34, 3, 0.6, s + 8u)) * layer.look.y;
             c = mix(c, mix(vec3f(0.20, 0.21, 0.15), vec3f(0.23, 0.17, 0.06), step(0.6, fract(tint * 9.0))), lichen * 0.7);
@@ -466,6 +540,28 @@ fn colorOf(v: vec4f, uv: vec2f, cavity: f32) -> vec4f { // w roughness
             if (layer.index == 9u) {
                 let c = mix(vec3f(0.126, 0.147, 0.073), vec3f(0.253, 0.245, 0.137), tint);
                 return vec4f(c, 0.92);
+            }
+            if (layer.index == 13u) {
+                // Reindeer lichen: pale grey-green, cream at its tips, grey in its hollows.
+                var c = mix(vec3f(0.20, 0.215, 0.17), vec3f(0.48, 0.48, 0.38), tint);
+                return vec4f(c * (0.6 + 0.5 * aux), 0.95);
+            }
+            if (layer.index == 15u) {
+                // Sphagnum: a wet olive lawn in the hollows; ochre and rust on the hummocks, their caps wine-red or
+                // yellow-green in patches (muted: a bog reads warm olive-brown from a few metres).
+                let patches = fbm(uv, 6, 3, 0.55, s + 165u);
+                let lawn = mix(vec3f(0.050, 0.068, 0.022), vec3f(0.098, 0.108, 0.036), tint);
+                var top = mix(vec3f(0.140, 0.118, 0.050), vec3f(0.180, 0.145, 0.062), tint);
+                top = mix(top, vec3f(0.118, 0.058, 0.040), smoothstep(0.1, 0.35, patches) * 0.7);
+                top = mix(top, vec3f(0.112, 0.122, 0.040), smoothstep(0.15, 0.4, -patches) * 0.6);
+                let c = mix(lawn, top, smoothstep(0.15, 0.7, aux));
+                return vec4f(c * (0.82 + 0.28 * aux), 0.9);
+            }
+            if (layer.index == 12u) {
+                // Feather moss: olive in the shade of its cushions, yellow-green on their tops and its fronds' tips.
+                var c = mix(vec3f(0.032, 0.040, 0.009), vec3f(0.120, 0.135, 0.030), tint);
+                c = mix(c, vec3f(0.135, 0.118, 0.036), smoothstep(0.7, 0.95, fract(tint * 7.3)) * 0.6);
+                return vec4f(c * (0.7 + 0.45 * aux), 0.92);
             }
             let c = mix(vec3f(0.028, 0.042, 0.008), vec3f(0.085, 0.105, 0.020), tint);
             return vec4f(c, 0.9);
@@ -512,6 +608,18 @@ fn colorOf(v: vec4f, uv: vec2f, cavity: f32) -> vec4f { // w roughness
         case 10u: {
             let c = mix(vec3f(0.15, 0.28, 0.37), vec3f(0.55, 0.65, 0.70), tint);
             return vec4f(c * (1.0 - 0.57 * aux), mix(0.34, 0.69, tint));
+        }
+        case 15u: { // a bog's hollows: wet black-brown peat
+            return vec4f(mix(vec3f(0.03, 0.022, 0.015), vec3f(0.06, 0.045, 0.028), tint), 0.35);
+        }
+        case 16u: { // between a desert's pebbles: pale silt and sand
+            return vec4f(mix(vec3f(0.30, 0.24, 0.17), vec3f(0.42, 0.35, 0.26), tint), 0.9);
+        }
+        case 12u, 13u, 14u: { // between the moss, lichen or leaves: humus, warm brown with rusty specks
+            let specks = smoothstep(0.1, 0.4, fbm(uv, 260, 2, 0.5, s + 131u));
+            var c = mix(vec3f(0.046, 0.036, 0.020), vec3f(0.104, 0.082, 0.046), tint);
+            c = mix(c, vec3f(0.160, 0.105, 0.050), specks * 0.6);
+            return vec4f(c, 0.85);
         }
         default: {
             let dead = smoothstep(0.1, 0.35, fbm(uv, 60, 3, 0.6, s + 5u));

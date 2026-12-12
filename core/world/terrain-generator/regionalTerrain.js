@@ -72,7 +72,7 @@ export function regionalTerrainOptions(options = {}) {
     const shape=regionalShapeOptions(options.shape);
     if(world&&(!basins||shape||placement||valley))throw new Error('Planet placement requires basins and exclusive ownership of shape regions');
     if(shape&&(!basins||placement||valley||(drainage&&drainage.profile!=='terrain'))) throw new Error('Regional shape requires basins and a terrain-following drainage profile, without legacy survey/valley');
-    const planetCutMode = [1, 2, 3].includes(options.planetCutMode) ? options.planetCutMode : 0;
+    const planetCutMode = [1, 2, 3, 4].includes(options.planetCutMode) ? options.planetCutMode : 0;
     return { enabled: options.enabled === true, cells, seamCells, basins, drainage, placement, valley, shape, world, planetCutMode };
 }
 
@@ -106,7 +106,8 @@ export async function createRegionalTerrainData({ device, terrainGenerator: gen,
         regionM: (disableMask & 2) ? 0 : maxHeightM };
     const budgets = terrainDisplacementBudgets({ erosionFilter: gen.erosionFilter,
         microGain: uniformView.getFloat32(220, true), features: gen.terrainFeatures, biomeLandscape: gen.terrainConfig?.biomeLandscape });
-    if (planetCutMode) budgets.planetCutM = 96;
+    // Mode 4 replaces the terrain with the erosion oracle's, which may sit far below the game's own.
+    if (planetCutMode) budgets.planetCutM = planetCutMode === 4 ? 6000 : 96;
     const source = createAdvancedTerrainComputeShader(gen._getAdvancedTerrainShaderOptions({
         regionalTerrain: false, regionalShape:false,regionalValleyFeature:false, waterCarve: false,
     })) + createRegionalTerrainBakeWgsl() + createRegionalTerrainBoundsWgsl(budgets, seamCells);
@@ -122,7 +123,7 @@ export async function createRegionalTerrainData({ device, terrainGenerator: gen,
     let inputParams,basinBuffer,valleyBuffer,shapeData=null,placementData=null;
     let planetCut;
     try {
-        if (planetCutMode) planetCut = await loadPlanetCutPreview(device, gen);
+        if (planetCutMode) planetCut = await loadPlanetCutPreview(device, gen, planetCutMode);
         inputParams = device.createBuffer({ label: 'Regional macro input params', size: 16,
             usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST });
         const basinBytes=176*(worldConfig?worldConfig.maxLakes+worldConfig.maxRivers:drainageConfig?2:1);
@@ -233,6 +234,8 @@ export async function createRegionalTerrainData({ device, terrainGenerator: gen,
         return {
             sourceKey, version, cells, seamCells, size, fields, lowerBounds, foundation, budgets, bindGroupLayout, bindGroup, bindGroupEntries, lodFoundation,
             planetCutMode,
+            // the oracle export's rock fields in its atlas (oracleDetail.wgsl.js ORACLE_FIELDS), null if it has none
+            oracleFields: planetCut?.metadata?.fields ?? null,
             basinsConfig,basins:basinsConfig?.carve===false||valleyFeature?.wet===false?[]:basinPlan.basins,basinPlan,drainageConfig,drainagePlan,placementConfig,placementData,valleyConfig,valleyFeature,shapeConfig,shapeData,worldConfig,
             boundStage: 'natural-final-with-micro-before-intentional-water-excavation',
             regions: Array.from({ length: 6 }, (_, face) => new TileAddress(face, 0, 0, 0)),

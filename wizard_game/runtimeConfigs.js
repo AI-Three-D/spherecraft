@@ -8,6 +8,7 @@ import { GRASS_QUALITY_LEVELS, GRASS_TYPES } from '../templates/configs/grassCon
 import { TILE_LAYER_HEIGHTS, TILE_TRANSITION_RULES } from '../templates/configs/tileTransitionConfig.js';
 import { resolveTreeConfig } from '../templates/configs/treeConfigResolver.js';
 import { WEATHER_CONFIG } from '../templates/configs/weatherConfig.js';
+import { planetScale, CHUNK_SEGMENTS } from './planetScale.js';
 
 const ATLAS_TEXTURE_TYPES = ['height', 'normal', 'tile', 'splatData', 'macro'];
 
@@ -75,11 +76,12 @@ function nextPow2(n) {
   return p;
 }
 export function createEngineConfig() {
-  const vertexSpacingMeters = 1;
-  const chunkSegments = 128;
+  // 1 m by default; ?vertexSpacing=0.5 for finer terrain (planetScale.js)
+  const { vertexSpacingMeters } = planetScale();
+  const chunkSegments = CHUNK_SEGMENTS;
 
   const chunksPerAtlas = 8;
-  const chunkSizeMeters = vertexSpacingMeters * chunkSegments; // 128 (derived)
+  const chunkSizeMeters = vertexSpacingMeters * chunkSegments; // 128 at 1 m, 64 at 0.5 m (derived)
   const samplesPerChunk = chunkSegments + 1;           // 129 (derived)
   const minAtlasSize = chunksPerAtlas * samplesPerChunk; // 1032 (derived)
   const textureSize = nextPow2(minAtlasSize);          // 2048 (derived)
@@ -212,7 +214,7 @@ export function createEngineConfig() {
         settings: {
           ...FAIR_WEATHER_CLOUD_LOOK,
           cloudDetail: 'high',
-          // The planet is ~820 km around; Earth-sized system and weather tiles
+          // The planet is ~820 km around (~1,650 km at ?planetRadius=262144); Earth-sized system and weather tiles
           // would leave one weather state over the whole planet.
           systemTileKm: 500,
           largeWeatherTileKm: 260,
@@ -238,12 +240,30 @@ export function createEngineConfig() {
         nightAmbient: 1.0,
         moonlight: 1.0,
       },
+      // Grass blades over the ground where it is grass (core/renderer/grass/GrassPass.js GRASS_DEFAULTS).
+      grass: {
+        enabled: true,
+      },
+      // The forest (core/renderer/forest/ForestPass.js FOREST_DEFAULTS): ?forest=1 enables it for review.
+      forest: {
+        enabled: false,
+      },
+      // The ecology field under trees and ground cover (core/world/ecology/EcologyField.js ECOLOGY_DEFAULTS). The
+      // registry comes from world/ecology.json (WorldConfigLoader). mockForest: realized forest from habitat, for labs.
+      ecology: {
+        enabled: true,
+        mockForest: false,
+      },
       terrainShader: {
         // Generated ground surfaces (groundMaterials.js) and the light over the land (TerrainLightMap.js).
         groundMaterials: true,
         landLight: true,
         groundFineEndMeters: 150,
         groundDeepEndMeters: 16,
+        // Drawn by TerrainPass.js (false: by the materials, which also have the debug views).
+        terrainPass: true,
+        // Tiles behind land are left out: 4 of 576 views differ by a pixel; costs 0.12 ms, which terrain alone saves only among steep hills.
+        occlusion: false,
         skipHiddenMaterial: true,
         aerialFadeStartMeters: 400,
         aerialFadeEndMeters: 600,
@@ -513,7 +533,7 @@ export function createEngineConfig() {
     gpuQuadtree: {
       enabled: true,
       tileTextureSize: 128,
-      minTileSizeMeters: 128,
+      minTileSizeMeters: chunkSizeMeters,
       maxVisibleTiles: 2048,//2048,
       queueCapacity: 131072,
       tilePoolSize: 2048,           // was 1024 — halves eviction pressure at high speed
@@ -1120,7 +1140,8 @@ export function createGameDataConfig() {
           id: 'test-planet',
           enabled: true,
           name: 'TestPlanet',
-          chunksPerFace: 2048,
+          // 2048 by default (131,072 m at 1 m); ?vertexSpacing and ?planetRadius (planetScale.js)
+          chunksPerFace: planetScale().chunksPerFace,
           origin: { x: 0, y: 0, z: 0 },
           hasAtmosphere: true,
           atmosphereHeightRatio: 0.2,

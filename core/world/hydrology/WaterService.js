@@ -27,6 +27,7 @@ import { RIVER_LEVEL_DEFAULTS, RIVER_SOLVE_VERSION } from './riverRefine.js';
 import { regionalWaterModel,regionalWaterGridN,lakeMaskCells } from './regionalWater.js';
 import { lakeCellMask } from '../terrain-generator/lakeCellShape.js';
 import { LakeCellRivers } from './lakeCellRivers.js';
+import { oracleLakeBasins, oracleRiverRecords } from './oracleWater.js';
 import { MOUNTAIN_LAKE_DEFAULTS, MOUNTAIN_LAKE_VERSION, chooseMountainLakes, drainFrame, mountainBlockFrame, mountainBlocks, pocketSolveFrame } from './mountainLakes.js';
 import { settledMountainPrefix } from './mountainStreaming.js';
 import { pondOverlapGroups, sharedPondFrame } from './pondOverlapGroups.js';
@@ -185,6 +186,12 @@ export class WaterService {
         if (this.state !== 'idle') return;
         const t0 = performance.now();
         try {
+            // The erosion oracle's lakes (?planetCut=4): a fixed list, published once.
+            if (this.config.oracleLakes) {
+                await this._startOracleLakes(this.config.oracleLakes);
+                Logger.info(`[Water] erosion oracle water: ${this.lakes.length} lakes, ${this.riverRecs.size} rivers in ${(performance.now() - t0).toFixed(0)} ms`);
+                return;
+            }
             // Lakes of the 'lakeLand' terrain (lake table): published as they
             // arrive with the terrain, no graph (_tickLakeCells).
             if (this.terrainGenerator.lakeTable) {
@@ -377,6 +384,35 @@ export class WaterService {
             .finally(() => { L.planning = false; });
     }
 
+    // The erosion oracle's water (oracleWater.js; tools/erosion-oracle/game/exportAtlas.mjs): its lakes and
+    // river reaches, published once as structured records, as the regional lakes and rivers are. The river
+    // field bakes on the oracle's terrain through a directions-only sampler.
+    async _startOracleLakes(urls) {
+        const get = async url => {
+            const response = await fetch(url);
+            if (!response.ok) throw new Error(`erosion oracle water unavailable: ${url} (${response.status})`);
+            return response.json();
+        };
+        const [lakes, rivers] = await Promise.all([get(urls.lakes), urls.rivers ? get(urls.rivers) : null]);
+        const N = this.config.gridN;
+        const basins = oracleLakeBasins(lakes, this.radius, N);
+        const records = rivers ? oracleRiverRecords(rivers, { radius: this.radius, gridN: N, carve: this.config.carve,
+            lakeLevels: basins.map(b => b.levelM) }) : [];
+        // regionalWaterModel lists rivers only beside lakes with a carve configured
+        if (records.length && !basins.length) throw new Error('erosion oracle rivers need at least one lake record');
+        Object.assign(this, regionalWaterModel({ sourceKey: 'erosionOracle', basins, drainageConfig: records.length ? { carve: true } : null,
+            drainagePlan: { rivers: records } }, this.radius, N));
+        this._oracleLakes = { lakes: basins.length, rivers: records.length, urls };
+        this.version++;
+        this.state = 'ready';
+        if (records.length) {
+            this._sampler = await createHydrologySampler({ device: this.device, terrainGenerator: this.terrainGenerator,
+                directionsOnly: true, eagerCarved: false });
+            if (this._carveResources) await this._sampler.setWaterCarveResources(this._carveResources);
+            if (this._fieldResources) await this._sampler.setRiverFieldResources(this._fieldResources);
+        }
+    }
+
     _publishLakeCells() {
         const L = this._lakeCells, idOf = new Map(), keys = [], basins = [];
         for (const l of L.known.values()) {
@@ -403,6 +439,7 @@ export class WaterService {
     }
 
     update(cameraPosition) {
+        if (this._oracleLakes) return;
         if (this._lakeCells) {
             if (cameraPosition) {
                 const o = this.planetConfig?.origin ?? { x: 0, y: 0, z: 0 };

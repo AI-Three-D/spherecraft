@@ -3,7 +3,7 @@ import {
     GROUND_KIND, GROUND_MIP_WGSL, buildReliefShader, buildResolveShader, buildStoreShader, buildWideResolveShader, buildWideShader,
 } from './groundMaterialGenerator.wgsl.js';
 
-const SHAPE = Object.freeze({ blade: 0, twig: 1, leaf: 2, stone: 3, clover: 4 });
+const SHAPE = Object.freeze({ blade: 0, twig: 1, leaf: 2, stone: 3, clover: 4, lobed: 5 });
 const cm = x => x / 100;
 
 // One scattered kind of piece. length, width, root, rise in centimetres.
@@ -79,6 +79,48 @@ export const GROUND_LAYERS = Object.freeze([
     { name: 'marsh', periodM: 5.2, mean: [0.067, 0.077, 0.037], slope: 2.1, look: [0.12, 0.3, 0.45, 6], pieces: [
         piece('blade', 'straw', 4100, { length: [8, 22], width: [0.24, 0.51], root: [-0.7, 1.0], rise: 3.2, curl: 0.8, clump: 0.20 }),
         piece('blade', 'blade', 7200, { length: [8, 20], width: [0.32, 0.64], root: [-0.6, 1.5], rise: 4.6, curl: 1.15, tall: 1, clump: 0.16 }),
+    ] },
+    // The boreal forest's floor under its canopy (ecology.json ground type "moss"; terrainPass.wgsl.js floorSurfaceOf):
+    // feather moss in cushions, its fronds lying over them, spruce needles where it is thin, twigs, a few birch leaves.
+    { name: 'moss', periodM: 2.4, mean: [0.060, 0.068, 0.019], slope: 2, look: [0, 0.4, 0.3, 12], deepM: 0.04, pieces: [
+        piece('blade', 'straw', 36000, { length: [0.9, 1.6], width: [0.08, 0.13], root: [-0.4, 1.6], rise: 0.15, curl: 0.15 }),
+        piece('blade', 'moss', 14000, { length: [1.2, 2.6], width: [0.25, 0.45], root: [1.6, 4.4], rise: 0.6, curl: 1.4, clumpCells: 8, clump: -0.15 }),
+        piece('blade', 'moss', 5000, { length: [2, 3.6], width: [0.3, 0.5], root: [2.4, 5], rise: 0.9, curl: 1.6, clumpCells: 11, clump: 0.05 }),
+        piece('twig', 'twig', 40, { length: [5, 18], width: [0.2, 0.6], root: [1.5, 4], rise: 0.6, curl: 1.0 }),
+        piece('leaf', 'leaf', 50, { length: [2.5, 4.5], width: [2, 3.4], root: [2.5, 5.5], rise: 0.6, curl: 0.4 }),
+    ] },
+    // A pine heath's floor (ecology.json ground type "lichen"): reindeer lichen in pale coral-like cushions, dark humus
+    // and long pine needles between them, a few twigs.
+    { name: 'lichen', periodM: 2.4, mean: [0.205, 0.205, 0.16], slope: 2, look: [0, 0.3, 0.3, 14], deepM: 0.035, pieces: [
+        piece('blade', 'straw', 5000, { length: [3, 6], width: [0.08, 0.12], root: [-0.3, 1.2], rise: 0.3, curl: 0.5 }),
+        piece('blade', 'moss', 22000, { length: [0.5, 1.1], width: [0.18, 0.3], root: [2.0, 4.2], rise: 0.5, curl: 2.2, clumpCells: 10, clump: -0.1 }),
+        piece('twig', 'twig', 30, { length: [5, 15], width: [0.2, 0.5], root: [1.0, 3.5], rise: 0.6, curl: 1.0 }),
+    ] },
+    // A beech and oak wood's floor (ecology.json ground type "leaf-litter"): fallen leaves in layers, beech's oval and
+    // copper, oak's lobed and brown, beech-mast husks, twigs and a fallen branch, humus and moss between.
+    { name: 'leafLitter', periodM: 2.4, mean: [0.105, 0.066, 0.036], slope: 2, look: [0, 0.3, 0.4, 12], deepM: 0.03, pieces: [
+        piece('blade', 'moss', 3000, { length: [0.8, 1.6], width: [0.25, 0.4], root: [-0.5, 1.0], rise: 0.4, curl: 1.4, clumpCells: 6, clump: 0.25 }),
+        piece('leaf', 'leaf', 2600, { length: [4, 8], width: [2.4, 4.4], root: [-0.2, 1.6], rise: 0.8, curl: 0.4 }),
+        piece('lobed', 'leaf', 1400, { length: [6, 11], width: [3.5, 6], root: [0.2, 2.2], rise: 1.0, curl: 0.5 }),
+        piece('leaf', 'leaf', 900, { length: [4, 7], width: [2.2, 4], root: [1.4, 2.8], rise: 1.2, curl: 0.4, clump: 0 }),
+        piece('stone', 'twig', 320, { length: [0.8, 1.5], width: [0.8, 1.5], root: [0.6, 2.2], rise: 0, tall: 0.6, curl: 0.5 }),
+        piece('twig', 'twig', 70, { length: [6, 24], width: [0.25, 0.8], root: [1.0, 2.5], rise: 0.8, curl: 1.2 }),
+        piece('twig', 'twig', 6, { length: [40, 80], width: [1.2, 2.2], root: [1.2, 2.0], rise: 1.2, curl: 0.8 }),
+    ] },
+    // A bog (ecology.json ground type "sphagnum"): a wet sphagnum lawn, hummocks ochre, rust and wine-red, its heads in star clusters,
+    // a few sedge blades.
+    { name: 'sphagnum', periodM: 2.8, mean: [0.09, 0.08, 0.035], slope: 2, look: [0, 0, 0, 12], deepM: 0.04, pieces: [
+        piece('clover', 'moss', 9000, { length: [0.5, 1.0], root: [1.0, 6.5], rise: 0.3, clumpCells: 7, clump: -0.05 }),
+        piece('blade', 'blade', 900, { length: [6, 16], width: [0.2, 0.35], root: [0, 3], rise: 3.5, curl: 1.0, clump: 0.15 }),
+        piece('blade', 'straw', 700, { length: [4, 12], width: [0.2, 0.3], root: [-0.5, 2], rise: 1.0, curl: 1.4 }),
+    ] },
+    // A desert's pavement (ecology.json ground type "desert-pavement"): a close cover of pebbles, dark with desert
+    // varnish, on pale silt; a few cobbles and dry twigs.
+    { name: 'desertPavement', periodM: 3.0, mean: [0.15, 0.115, 0.085], slope: 2.5, look: [0, 0.1, 0, 6], deepM: 0.03, pieces: [
+        stones(9000, [0.6, 2.2], [-0.4, 0.3], { angular: 0.55, flat: 0.6 }),
+        stones(900, [2.2, 5], [-0.8, 0.4], { angular: 0.6, flat: 0.65 }),
+        stones(60, [5, 12], [-2, 0], { angular: 0.7, flat: 0.7 }),
+        piece('twig', 'twig', 14, { length: [6, 20], width: [0.3, 0.7], root: [0.2, 1.2], rise: 0.5, curl: 1.2 }),
     ] },
 ]);
 

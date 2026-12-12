@@ -1,15 +1,116 @@
 // Optional game comparison. All modes share a cube-node atlas with identical border values.
-export function planetCutPreviewWgsl(mode = 0) {
-    if (!mode) return '';
-    const read = mode === 1 ? 'pair.x' : mode === 2 ? 'pair.y' : 'mix(pair.x, pair.y, 0.60)';
+// Modes 1-3 cut the game's terrain by a valley-depth atlas; mode 4 replaces the
+// terrain with the erosion oracle's (tools/erosion-oracle/game/exportAtlas.mjs).
+import { ORACLE_ATLAS_OFFSET_M, ORACLE_ATLAS_SCALE } from './planetCutPreview.js';
+import { oracleDetailWgsl } from './oracleDetail.wgsl.js';
+
+const f = x => (Number.isInteger(x) ? `${x}.0` : String(x));
+
+// fn ${name}(dir) -> vec4(value, d value / d dir) of the atlas channel ${tap}. Each cube face draws a cubic
+// B-spline of its own nodes (its grid extended past its edges: the taps there are read bilinearly from the face
+// that holds them); within PLANET_EDGE_BLEND nodes of a face's edge the splines of the faces there are averaged,
+// weighted by how far inside each face the point lies. The weights are a function of the direction alone, so
+// every face draws the same ground along an edge they share, value and slope. Mirrored in JS by
+// tools/erosion-oracle/game/levelGrid.mjs planetTaps, which the export's water uses as the drawn ground.
+function atlasSampler(name, tap) {
     return /* wgsl */`
+fn ${name}Bilinear(dir: vec3<f32>, cells: f32) -> f32 {
+    let fp = mtnFacePos(dir);
+    let pixel = clamp((vec2<f32>(fp.x, fp.y) * 0.5 + 0.5) * cells, vec2<f32>(0.0), vec2<f32>(cells));
+    let base = min(floor(pixel), vec2<f32>(cells - 1.0));
+    let node = vec2<i32>(base);
+    let t = pixel - base;
+    let h00 = ${tap}(node, fp.face);
+    let h10 = ${tap}(node + vec2<i32>(1, 0), fp.face);
+    let h01 = ${tap}(node + vec2<i32>(0, 1), fp.face);
+    let h11 = ${tap}(node + vec2<i32>(1, 1), fp.face);
+    return mix(mix(h00, h10, t.x), mix(h01, h11, t.x), t.y);
+}
+
+fn ${name}Node(p: vec2<i32>, face: i32, cells: f32) -> f32 {
+    let last = i32(cells);
+    if (all(p >= vec2<i32>(0)) && all(p <= vec2<i32>(last))) {
+        return ${tap}(p, face);
+    }
+    let q = vec2<f32>(p) / cells * 2.0 - 1.0;
+    return ${name}Bilinear(normalize(mtnCubePoint(face, q.x, q.y)), cells);
+}
+
+// The B-spline of a face's nodes at pixel (its grid, extended): value, d/dpixel.x, d/dpixel.y.
+fn ${name}Spline(face: i32, pixel: vec2<f32>, cells: f32) -> vec3<f32> {
+    let base = floor(pixel);
+    let node = vec2<i32>(base);
+    let t = pixel - base;
+    let wx = planetCutCubic(t.x);
+    let wy = planetCutCubic(t.y);
+    let dx = planetCutCubicGrad(t.x);
+    let dy = planetCutCubicGrad(t.y);
+    var spline = vec3<f32>(0.0);
+    for (var j = 0; j < 4; j++) {
+        var row = vec4<f32>(0.0);
+        for (var i = 0; i < 4; i++) {
+            row[i] = ${name}Node(node + vec2<i32>(i - 1, j - 1), face, cells);
+        }
+        spline += vec3<f32>(dot(row, wx) * wy[j], dot(row, dx) * wy[j], dot(row, wx) * dy[j]);
+    }
+    return spline;
+}
+
+fn ${name}(dir: vec3<f32>) -> vec4<f32> {
+    let cells = f32(textureDimensions(planetCutAtlas).x - 1u);
+    let own = mtnFacePos(dir);
+    let p = (vec2<f32>(own.x, own.y) * 0.5 + 0.5) * cells;
+    var faces = vec3<i32>(own.face, -1, -1);
+    if (min(p.x, cells - p.x) < PLANET_EDGE_BLEND) {
+        faces.y = mtnFacePos(mtnCubePoint(own.face, select(-2.0, 2.0, own.x > 0.0), 0.0)).face;
+    }
+    if (min(p.y, cells - p.y) < PLANET_EDGE_BLEND) {
+        faces.z = mtnFacePos(mtnCubePoint(own.face, 0.0, select(-2.0, 2.0, own.y > 0.0))).face;
+    }
+    var sumR = 0.0;
+    var gradR = vec3<f32>(0.0);
+    var sumH = 0.0;
+    var gradH = vec3<f32>(0.0);
+    for (var k = 0; k < 3; k++) {
+        let face = faces[k];
+        if (face < 0) { continue; }
+        let n = mtnCubePoint(face, 0.0, 0.0);
+        let u = mtnCubePoint(face, 1.0, 0.0) - n;
+        let v = mtnCubePoint(face, 0.0, 1.0) - n;
+        let dn = dot(dir, n);
+        let xy = vec2<f32>(dot(dir, u), dot(dir, v)) / dn;
+        let pixel = (xy * 0.5 + 0.5) * cells;
+        let w = cells / (2.0 * dn);
+        let gx = (u - xy.x * n) * w;
+        let gy = (v - xy.y * n) * w;
+        // how far inside this face (nodes, negative outside) and its gradient
+        var sd = pixel.x;
+        var gsd = gx;
+        if (cells - pixel.x < sd) { sd = cells - pixel.x; gsd = -gx; }
+        if (pixel.y < sd) { sd = pixel.y; gsd = gy; }
+        if (cells - pixel.y < sd) { sd = cells - pixel.y; gsd = -gy; }
+        let z = (sd + PLANET_EDGE_BLEND) / (2.0 * PLANET_EDGE_BLEND);
+        if (z <= 0.0) { continue; }
+        let zc = min(z, 1.0);
+        let r = zc * zc * (3.0 - 2.0 * zc);
+        let dr = gsd * select(6.0 * zc * (1.0 - zc) / (2.0 * PLANET_EDGE_BLEND), 0.0, z >= 1.0);
+        let s = ${name}Spline(face, pixel, cells);
+        sumR += r;
+        gradR += dr;
+        sumH += r * s.x;
+        gradH += dr * s.x + r * (gx * s.y + gy * s.z);
+    }
+    let h = sumH / sumR;
+    return vec4<f32>(h, (gradH - h * gradR) / sumR);
+}
+`;
+}
+
+const shared = /* wgsl */`
 @group(2) @binding(6) var planetCutAtlas: texture_2d_array<u32>;
 
-fn planetCutTap(p: vec2<i32>, face: i32) -> f32 {
-    let pair = vec2<f32>(textureLoad(planetCutAtlas, p, face, 0).xy) / 16.0;
-    let cut = ${read};
-    return cut / (1.0 + cut / 21.0);
-}
+// Nodes from a cube face's edge within which the faces' splines are averaged (atlasSampler).
+const PLANET_EDGE_BLEND: f32 = 1.0;
 
 fn planetCutCubic(t: f32) -> vec4<f32> {
     let a = 1.0 - t;
@@ -21,53 +122,109 @@ fn planetCutCubicGrad(t: f32) -> vec4<f32> {
     return vec4<f32>(-3.0*(1.0-t)*(1.0-t), -12.0*t + 9.0*t*t,
         3.0 + 6.0*t - 9.0*t*t, 3.0*t*t) / 6.0;
 }
+`;
 
+// erosion: the erosion filter's configuration when the filter is compiled in (mode 4 draws the oracle's meso
+// detail with it, oracleDetail.wgsl.js), else null; fields: the export's rock fields format (its oracle.json).
+export function planetCutPreviewWgsl(mode = 0, { lakeTable = null, erosion = null, fields = null } = {}) {
+    if (!mode) return '';
+    if (mode === 4) return shared + oracleDetailWgsl({ erosion, fields }) + /* wgsl */`
+// The oracle's height reads neither the regional macro fields nor the lake table, yet pipelines with automatic
+// layouts (the hydrology sampler) bind both whole: these references keep them in those layouts. Never taken.
+fn oracleKeepBindings() -> f32 {
+    return f32(textureDimensions(regionalMacroA).x + textureDimensions(regionalMacroB).x)${lakeTable === 'read'
+        ? ' + lakeRecs[0].x + f32(lakeEntries[0].x)' : ''};
+}
+// The oracle's ground (m): r = round((m + offset) * scale).
+fn oracleTap(p: vec2<i32>, face: i32) -> f32 {
+    return f32(textureLoad(planetCutAtlas, p, face, 0).x) / ${f(ORACLE_ATLAS_SCALE)} - ${f(ORACLE_ATLAS_OFFSET_M)};
+}
+${atlasSampler('oracleSample_d', 'oracleTap')}
+fn oracleWindowTap(p: vec2<i32>, layer: i32, last: vec2<i32>) -> f32 {
+    return oracleTap(clamp(p, vec2<i32>(0), last), layer);
+}
+
+// A site window (exportAtlas.mjs: layer 6 holds the table): its ground (m) and its weight, both with their
+// gradients, at window node coordinates. Cubic B-spline of the nodes; the weight rises over the outer
+// three quarters of the halo, where the window's solution was held to its parent's.
+struct OracleWindow { h: vec4<f32>, w: vec4<f32>, }
+fn oracleWindow_d(dir: vec3<f32>, k: i32) -> OracleWindow {
+    var out = OracleWindow(vec4<f32>(0.0), vec4<f32>(0.0));
+    let a = textureLoad(planetCutAtlas, vec2<i32>(0, k + 1), 6, 0).xy;
+    let b = vec2<f32>(textureLoad(planetCutAtlas, vec2<i32>(1, k + 1), 6, 0).xy) - 32768.0;
+    let size = vec2<f32>(textureLoad(planetCutAtlas, vec2<i32>(2, k + 1), 6, 0).xy);
+    let e = textureLoad(planetCutAtlas, vec2<i32>(3, k + 1), 6, 0).xy;
+    let face = i32(a.x);
+    let N = f32(1u << a.y);
+    let normal = mtnCubePoint(face, 0.0, 0.0);
+    let dn = dot(dir, normal);
+    if (dn <= 0.5) { return out; }
+    let u = mtnCubePoint(face, 1.0, 0.0) - normal;
+    let v = mtnCubePoint(face, 0.0, 1.0) - normal;
+    let f = vec2<f32>(dot(dir, u), dot(dir, v)) / dn;
+    let pixel = (f * 0.5 + 0.5) * N - b;
+    let halo = f32(e.x);
+    let edge = min(pixel, size - pixel);
+    let d = min(edge.x, edge.y);
+    let start = 0.25 * halo;
+    if (d <= start) { return out; }
+    // d (pixel) / d dir along each window axis
+    let gx = (u - f.x * normal) * (0.5 * N / dn);
+    let gy = (v - f.y * normal) * (0.5 * N / dn);
+    let edgeGrad = select(select(-gy, gy, pixel.y < size.y - pixel.y), select(-gx, gx, pixel.x < size.x - pixel.x),
+        edge.x < edge.y);
+    let t = clamp((d - start) / (halo - start), 0.0, 1.0);
+    out.w = vec4<f32>(t * t * (3.0 - 2.0 * t), edgeGrad * (6.0 * t * (1.0 - t) / (halo - start)));
+    let layer = i32(e.y);
+    let last = vec2<i32>(size);
+    let node = vec2<i32>(floor(pixel));
+    let s = pixel - vec2<f32>(node);
+    let wx = planetCutCubic(s.x);
+    let wy = planetCutCubic(s.y);
+    let dx = planetCutCubicGrad(s.x);
+    let dy = planetCutCubicGrad(s.y);
+    var spline = vec3<f32>(0.0);
+    for (var j = 0; j < 4; j++) {
+        var row = vec4<f32>(0.0);
+        for (var i = 0; i < 4; i++) {
+            row[i] = oracleWindowTap(node + vec2<i32>(i - 1, j - 1), layer, last);
+        }
+        spline += vec3<f32>(dot(row, wx) * wy[j], dot(row, dx) * wy[j], dot(row, wx) * dy[j]);
+    }
+    out.h = vec4<f32>(spline.x, gx * spline.y + gy * spline.z);
+    return out;
+}
+
+// The oracle's terrain in the game's height units, with its gradient: the planet level with its meso detail,
+// then the site windows in the order stored (coarse first), each blended in over its halo (a window holds its
+// own finer valleys: the detail fades under it).
+fn oracleHeight_d(dir: vec3<f32>) -> vec4<f32> {
+    var h = oracleSample_d(dir);
+    if (h.x < -1.0e30) { h.x += oracleKeepBindings(); }
+    h = oracleDetail_d(h, dir);
+    let windows = select(0, i32(textureLoad(planetCutAtlas, vec2<i32>(0, 0), 6, 0).x),
+        textureNumLayers(planetCutAtlas) > 6u);
+    for (var k = 0; k < windows; k++) {
+        let w = oracleWindow_d(dir, k);
+        if (w.w.x > 0.0) { h = dMix(h, w.h, w.w); }
+    }
+    return h / maxTerrainHeightM();
+}
+`;
+    const read = mode === 1 ? 'pair.x' : mode === 2 ? 'pair.y' : 'mix(pair.x, pair.y, 0.60)';
+    return shared + /* wgsl */`
+fn planetCutTap(p: vec2<i32>, face: i32) -> f32 {
+    let pair = vec2<f32>(textureLoad(planetCutAtlas, p, face, 0).xy) / 16.0;
+    let cut = ${read};
+    return cut / (1.0 + cut / 21.0);
+}
+${atlasSampler('planetCutSample_d', 'planetCutTap')}
 fn planetCutApply_d(height: vec4<f32>, dir: vec3<f32>) -> vec4<f32> {
     let waterFloor = uniforms.waterParams.y;
     let maxH = maxTerrainHeightM();
     let shoreDistance = (height.x - waterFloor) * maxH;
     if (shoreDistance <= 38.0) { return height; }
-    let face = mtnFacePos(dir);
-    let cells = f32(textureDimensions(planetCutAtlas).x - 1u);
-    let pixel = (vec2<f32>(face.x, face.y) * 0.5 + 0.5) * cells;
-    let node = vec2<i32>(clamp(floor(pixel), vec2<f32>(0.0), vec2<f32>(cells - 1.0)));
-    let t = clamp(pixel - vec2<f32>(node), vec2<f32>(0.0), vec2<f32>(1.0));
-    let h00 = planetCutTap(node, face.face);
-    let h10 = planetCutTap(node + vec2<i32>(1, 0), face.face);
-    let h01 = planetCutTap(node + vec2<i32>(0, 1), face.face);
-    let h11 = planetCutTap(node + vec2<i32>(1, 1), face.face);
-    var profile = vec3<f32>(mix(mix(h00, h10, t.x), mix(h01, h11, t.x), t.y),
-        mix(h10 - h00, h11 - h01, t.y), mix(h01 - h00, h11 - h10, t.x));
-    // Keep exact shared border values. Within two atlas cells blend into
-    // the interior's continuous spline, including the blend's derivative.
-    let edge = min(pixel, vec2<f32>(cells) - pixel);
-    if (min(edge.x, edge.y) > 1.0) {
-        let wx = planetCutCubic(t.x);
-        let wy = planetCutCubic(t.y);
-        let dx = planetCutCubicGrad(t.x);
-        let dy = planetCutCubicGrad(t.y);
-        var spline = vec3<f32>(0.0);
-        for (var j = 0; j < 4; j++) {
-            var row = vec4<f32>(0.0);
-            for (var i = 0; i < 4; i++) {
-                row[i] = planetCutTap(node + vec2<i32>(i - 1, j - 1), face.face);
-            }
-            spline += vec3<f32>(dot(row, wx) * wy[j], dot(row, dx) * wy[j], dot(row, wx) * dy[j]);
-        }
-        let blend = clamp((edge - 1.0) * 0.5, vec2<f32>(0.0), vec2<f32>(1.0));
-        let alpha = blend * blend * (3.0 - 2.0 * blend);
-        let gradient = 3.0 * blend * (1.0 - blend) * sign(vec2<f32>(cells * 0.5) - pixel);
-        let valueDiff = spline.x - profile.x;
-        profile = mix(profile, spline, alpha.x * alpha.y);
-        profile = vec3<f32>(profile.x, profile.yz + valueDiff * gradient * alpha.yx);
-    }
-    let normal = mtnCubePoint(face.face, 0.0, 0.0);
-    let u = mtnCubePoint(face.face, 1.0, 0.0) - normal;
-    let v = mtnCubePoint(face.face, 0.0, 1.0) - normal;
-    let w = cells / (2.0 * dot(dir, normal));
-    let du = (u - face.x * normal) * w * profile.y;
-    let dv = (v - face.y * normal) * w * profile.z;
-    let cut = vec4<f32>(profile.x, du + dv) / maxH;
+    let cut = planetCutSample_d(dir) / maxH;
     let guard = dQuintic(dClamp((height - dConst(waterFloor + 38.0 / maxH)) * (maxH / 105.0), 0.0, 1.0));
     return height - dMul(cut, guard);
 }

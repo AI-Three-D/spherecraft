@@ -62,7 +62,7 @@ function compile(code) {
 
 describe('terrain generation compute shader', () => {
     it('validates each optional planet cut mode with the live lake and river height paths', () => {
-        for (const planetCutMode of [1, 2, 3]) {
+        for (const planetCutMode of [1, 2, 3, 4]) {
             for (const preparedLakeTile of [false, true]) {
                 const source = createAdvancedTerrainComputeShader({ ...base, baseGenerator: 'lakeLand',
                     regionalTerrain: true, planetCutMode, lakeTable: 'read', preparedLakeTile, waterCarve: true });
@@ -71,6 +71,20 @@ describe('terrain generation compute shader', () => {
             }
         }
         expect(createAdvancedTerrainComputeShader(base)).not.toContain('planetCutAtlas');
+    });
+    it('draws the oracle ground with its meso detail when the erosion filter is compiled in, and without it when not', () => {
+        const oracle = { ...base, baseGenerator: 'lakeLand', regionalTerrain: true, planetCutMode: 4, lakeTable: 'read',
+            waterCarve: true };
+        const withDetail = createAdvancedTerrainComputeShader(oracle);
+        expect(withDetail).toContain('fn oracleFields');
+        expect(withDetail).not.toContain('planetCutAtlas, p, face, 0).y');
+        const withFields = createAdvancedTerrainComputeShader({ ...oracle, oracleFields: 'hard5-strata3-pos8' });
+        expect(withFields).toContain('planetCutAtlas, p, face, 0).y');
+        expect(compile(withFields)).toBeNull();
+        expect(withDetail).toMatch(/h = oracleDetail_d\(h, dir\);/);
+        const without = createAdvancedTerrainComputeShader({ ...oracle, proceduralErosion: false });
+        expect(without).not.toContain('fn oracleFields');
+        expect(compile(without)).toBeNull();
     });
     it('compiles the river field, and the shore materials only when selected',()=>{
         for(const shape of [false,true])for(const inputs of [{},{hasHeightBindings:true},{hasHeightBindings:true,hasTileBindings:true}]) {

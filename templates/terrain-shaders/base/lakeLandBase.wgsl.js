@@ -207,7 +207,12 @@ fn landBands_d(seed: i32, unitDir: vec3<f32>) -> LandBands {
 // The terrain before the river carve: land bands, the lake cells, the ocean.
 fn calculateTerrainHeightBaseD(seed: i32, unitDir: vec3<f32>) -> vec4<f32> {
     let B = landBands_d(seed, unitDir);
-    var land = B.b0 + B.b1 + B.b2 + B.b3;
+    ${options.planetCutMode === 4 ? `// The erosion oracle owns the land, the sea floor and the lakes' beds.
+    ${biomeLandscape?.enabled ? `gLandscapeSeaClimate = B.seaClimate;
+    gLandscapeSeaClimateValid = B.landBlend.x > 0.0;` : ''}
+    return oracleHeight_d(unitDir);
+}
+` : `    var land = B.b0 + B.b1 + B.b2 + B.b3;
     ${options.planetCutMode ? 'var cutKeep = dConst(1.0);' : ''}
     if (B.landBlend.x > 0.0 && terrainFeatureOn(TF_LAKE_BASINS)) {
         let lake = lakeFind(seed, unitDir, B);
@@ -225,6 +230,7 @@ fn calculateTerrainHeightBaseD(seed: i32, unitDir: vec3<f32>) -> vec4<f32> {
     let ground = dMix(B.ocean, land, B.landBlend);
     return softClampHeight_d(${oceanShelves ? 'oceanShelfHeight_d(ground, B.landMask)' : 'ground'}, -1.1, 1.8, 0.25);
 }
+`}
 
 fn terrainSurfaceGradient(hd: vec4<f32>, unitDir: vec3<f32>) -> vec3<f32> {
     let g = hd.yzw;

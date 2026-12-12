@@ -624,25 +624,25 @@ export function wrapNeighborGridJS(face, depth, x, y) {
     if (face === 0) {
         if (dir === 0) return { face: 4, depth, x: maxv, y: cy };
         if (dir === 1) return { face: 5, depth, x: 0, y: cy };
-        if (dir === 2) return { face: 3, depth, x: maxv, y: cx };
-        if (dir === 3) return { face: 2, depth, x: maxv, y: maxv - cx };
+        if (dir === 2) return { face: 3, depth, x: maxv, y: maxv - cx };
+        if (dir === 3) return { face: 2, depth, x: maxv, y: cx };
     }
     if (face === 1) {
         if (dir === 0) return { face: 5, depth, x: maxv, y: cy };
         if (dir === 1) return { face: 4, depth, x: 0, y: cy };
-        if (dir === 2) return { face: 3, depth, x: 0, y: maxv - cx };
-        if (dir === 3) return { face: 2, depth, x: 0, y: cx };
+        if (dir === 2) return { face: 3, depth, x: 0, y: cx };
+        if (dir === 3) return { face: 2, depth, x: 0, y: maxv - cx };
     }
     if (face === 2) {
-        if (dir === 0) return { face: 1, depth, x: cy, y: 0 };
-        if (dir === 1) return { face: 0, depth, x: maxv - cy, y: maxv };
+        if (dir === 0) return { face: 1, depth, x: maxv - cy, y: maxv };
+        if (dir === 1) return { face: 0, depth, x: cy, y: maxv };
         if (dir === 2) return { face: 4, depth, x: cx, y: maxv };
-        if (dir === 3) return { face: 5, depth, x: maxv - cx, y: 0 };
+        if (dir === 3) return { face: 5, depth, x: maxv - cx, y: maxv };
     }
     if (face === 3) {
-        if (dir === 0) return { face: 1, depth, x: maxv - cy, y: maxv };
-        if (dir === 1) return { face: 0, depth, x: cy, y: 0 };
-        if (dir === 2) return { face: 5, depth, x: maxv - cx, y: maxv };
+        if (dir === 0) return { face: 1, depth, x: cy, y: 0 };
+        if (dir === 1) return { face: 0, depth, x: maxv - cy, y: 0 };
+        if (dir === 2) return { face: 5, depth, x: maxv - cx, y: 0 };
         if (dir === 3) return { face: 4, depth, x: cx, y: 0 };
     }
     if (face === 4) {
@@ -654,8 +654,8 @@ export function wrapNeighborGridJS(face, depth, x, y) {
     if (face === 5) {
         if (dir === 0) return { face: 0, depth, x: maxv, y: cy };
         if (dir === 1) return { face: 1, depth, x: 0, y: cy };
-        if (dir === 2) return { face: 3, depth, x: maxv - cx, y: maxv };
-        if (dir === 3) return { face: 2, depth, x: maxv - cx, y: 0 };
+        if (dir === 2) return { face: 3, depth, x: maxv - cx, y: 0 };
+        if (dir === 3) return { face: 2, depth, x: maxv - cx, y: maxv };
     }
     return {
         face,

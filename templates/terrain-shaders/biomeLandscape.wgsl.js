@@ -40,8 +40,12 @@ fn biomeCover(temperature: f32, humidity: f32, slope: f32, elevationM: f32, deta
     let snow = freezing * soil;
     let sand = smoothstep(0.62, 0.97, desert) * (1.0 - smoothstep(0.32, 0.62, slope)) * (soil - snow);
     let growing = soil - (snow + sand);
+    // Wet flat ground: in the lowlands, and in a cool climate on uplands too (where little evaporates, peat builds on
+    // any flat wet ground: the north's raised bogs and upland mires).
+    let cool = 1.0 - smoothstep(${n(normalizedC(19))}, ${n(normalizedC(25))}, temp);
     let wetLowland = smoothstep(${n(cfg.marshHumidity - 0.065)}, ${n(cfg.marshHumidity + 0.035)}, moist)
-        * (1.0 - smoothstep(0.025, 0.115, slope)) * (1.0 - smoothstep(120.0, 1050.0, elevationM));
+        * (1.0 - smoothstep(0.025, 0.115, slope))
+        * mix(1.0 - smoothstep(120.0, 1050.0, elevationM), 1.0 - smoothstep(2600.0, 4000.0, elevationM), cool);
     let marsh = growing * wetLowland * (1.0 - treeline * 0.72);
     let upland = growing - marsh;
     let tundra = treeline * upland;

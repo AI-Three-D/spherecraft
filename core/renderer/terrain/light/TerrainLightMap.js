@@ -14,10 +14,11 @@ const FADE_M = [26000, 40000];
 const normalize = v => { const l = Math.hypot(...v) || 1; return v.map(x => x / l); };
 const cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
 const dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
-const faceDirection = (face, u, v) => {
+// getCubePoint's mapping, the one the tiles are drawn with.
+export const faceDirection = (face, u, v) => {
     const s = 2 * u - 1;
     const t = 2 * v - 1;
-    return [[1, t, -s], [-1, t, s], [s, 1, t], [s, -1, -t], [s, t, 1], [-s, t, -1]][face];
+    return [[1, t, -s], [-1, t, s], [s, 1, -t], [s, -1, t], [s, t, 1], [-s, t, -1]][face];
 };
 
 /**
