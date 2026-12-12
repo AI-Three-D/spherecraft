@@ -8,7 +8,7 @@ import { holeIndicesCPU } from './holeIndex.js';
 import { packFrame } from './patchFrame.js';
 
 export class LabTerrainRenderer {
-    constructor(device, format, { pool, segmentPool, holeBuilder, segments = 128, maxTiles = 4096 }) {
+    constructor(device, format, { pool, segmentPool, holeBuilder, segments = 128, maxTiles = 4096, extraWGSL = '' }) {
         this.device = device;
         this.segments = segments;
         this.maxTiles = maxTiles;
@@ -24,7 +24,8 @@ export class LabTerrainRenderer {
         this.grid = device.createBuffer({ label: 'lab grid indices', size: grid.byteLength, usage: U.INDEX | U.COPY_DST });
         device.queue.writeBuffer(this.grid, 0, grid);
 
-        const module = device.createShaderModule({ label: 'lab terrain', code: buildLabTerrainWGSL({ segments }) });
+        const module = device.createShaderModule({ label: 'lab terrain', code: buildLabTerrainWGSL({ segments, extra: extraWGSL }) });
+        this.module = module;
         const V = GPUShaderStage.VERTEX, F = GPUShaderStage.FRAGMENT;
         const layout = device.createBindGroupLayout({
             label: 'lab terrain',
@@ -41,6 +42,7 @@ export class LabTerrainRenderer {
                 { binding: 9, visibility: F, texture: { sampleType: 'float', viewDimension: '2d-array' } },
             ],
         });
+        this.layout = layout;
         const pipelineLayout = device.createPipelineLayout({ bindGroupLayouts: [layout] });
         this.insertLayout = device.createBindGroupLayout({
             label: 'lab insert',
@@ -136,7 +138,7 @@ export class LabTerrainRenderer {
         const hole = f.hole;
         fl.set([hole?.originX ?? 0, hole?.originY ?? 0, hole?.latticeFine ?? 1, f.fineGrid], 48);
         u.set([hole?.width ?? 0, hole?.height ?? 0, hole ? 1 : 0, f.face], 52);
-        u.set([f.mode, f.overlay, f.markUnderside ? 1 : 0, 0], 56);
+        u.set([f.mode, f.overlay, f.markUnderside ? 1 : 0, f.theme ?? 0], 56);
         fl.set([f.fogDensity, 0, 0, 0], 60);
         fl.set([1 / f.projection[0], 1 / f.projection[5], 0, 0], 64);
         this.device.queue.writeBuffer(this.uniforms, 0, this._uniformData);

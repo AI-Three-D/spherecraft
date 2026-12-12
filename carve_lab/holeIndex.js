@@ -114,17 +114,12 @@ fn main(@builtin(global_invocation_id) gid: vec3<u32>) {
  * cut tile, rebuilt when the cut set or the hole changes.
  */
 export class HoleIndexBuilder {
-    constructor(device, { segments = 128, capacity = 96, maxMaskCells = 256 * 256 } = {}) {
+    constructor(device, { segments = 128, capacity = 96, maxMaskCells = 512 * 512 } = {}) {
         this.device = device;
         this.segments = segments;
-        this.capacity = capacity;
         this.tileBytes = segments * segments * WORDS_PER_CELL * 4;
         this.indexCount = segments * segments * 6;
-        const usage = GPUBufferUsage.INDEX | GPUBufferUsage.STORAGE;
-        this.kept = device.createBuffer({ label: 'lab hole kept indices', size: this.tileBytes * capacity, usage });
-        this.removed = device.createBuffer({ label: 'lab hole removed indices', size: this.tileBytes * capacity, usage });
         this.params = device.createBuffer({ label: 'lab hole index params', size: 32, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST });
-        this.jobs = device.createBuffer({ label: 'lab hole index jobs', size: 16 * capacity, usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST });
         this.maxMaskCells = maxMaskCells;
         this.mask = device.createBuffer({ label: 'lab hole mask', size: 4 * maxMaskCells, usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST });
         this.pipeline = device.createComputePipeline({
@@ -132,14 +127,25 @@ export class HoleIndexBuilder {
             layout: 'auto',
             compute: { module: device.createShaderModule({ label: 'lab hole index', code: buildHoleIndexWGSL({ segments }) }), entryPoint: 'main' },
         });
-        this.bindGroup = device.createBindGroup({
-            layout: this.pipeline.getBindGroupLayout(0),
-            entries: [this.params, this.jobs, this.mask, this.kept, this.removed].map((buffer, binding) => ({ binding, resource: { buffer } })),
-        });
+        this._reserve(capacity);
         this.slots = new Map(); // tile key -> slot
         this._signature = '';
         this.overflow = 0;
         this.builds = 0;
+    }
+
+    /** Buffers for `capacity` cut tiles. */
+    _reserve(capacity) {
+        const { device } = this, U = GPUBufferUsage, size = this.tileBytes * capacity;
+        for (const b of this.kept ? [this.kept, this.removed, this.jobs] : []) b.destroy();
+        this.capacity = capacity;
+        this.kept = device.createBuffer({ label: 'lab hole kept indices', size, usage: U.INDEX | U.STORAGE });
+        this.removed = device.createBuffer({ label: 'lab hole removed indices', size, usage: U.INDEX | U.STORAGE });
+        this.jobs = device.createBuffer({ label: 'lab hole index jobs', size: 16 * capacity, usage: U.STORAGE | U.COPY_DST });
+        this.bindGroup = device.createBindGroup({
+            layout: this.pipeline.getBindGroupLayout(0),
+            entries: [this.params, this.jobs, this.mask, this.kept, this.removed].map((buffer, binding) => ({ binding, resource: { buffer } })),
+        });
     }
 
     /** Upload the hole's mask. Returns false when it does not fit. */
@@ -162,6 +168,11 @@ export class HoleIndexBuilder {
         if (!hole || signature === this._signature) return this._offsets ?? new Map();
         this._signature = signature;
         this.slots.clear();
+        if (tiles.length > this.capacity) {
+            const most = Math.floor(this.device.limits.maxStorageBufferBindingSize / this.tileBytes);
+            const capacity = Math.min(Math.max(tiles.length, this.capacity * 2), most);
+            if (capacity > this.capacity) this._reserve(capacity);
+        }
         const jobs = [];
         this.overflow = 0;
         for (const t of tiles) {

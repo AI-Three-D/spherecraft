@@ -4,9 +4,10 @@
 // into the segment pool.
 
 import { packFrame } from '../patchFrame.js';
+import { BAKES, PIECE_FLOATS } from '../features/rockPieces.js';
 import {
-    buildInsertColumnsWGSL, buildInsertMeshWGSL, INSERT_CONTROL_WGSL, SEGMENT, CUBE_SAMPLES, CUBE_CELLS, CUBE_COLUMNS, PARENT_SAMPLES, PARENT_CELLS, PARENT_COLUMNS,
-    COLUMNS, CELL_WORDS, FIELD_WORDS, VERTEX_BYTES, BUILD_BYTES,
+    buildRockBakeWGSL, buildInsertColumnsWGSL, buildInsertMeshWGSL, INSERT_CONTROL_WGSL, SEGMENT, CUBE_SAMPLES, CUBE_CELLS, CUBE_COLUMNS, PARENT_SAMPLES, PARENT_CELLS, PARENT_COLUMNS,
+    COLUMNS, CELL_WORDS, FIELD_WORDS, VERTEX_BYTES, BUILD_BYTES, BOUNDS_WORDS, BOUNDS_BIAS, COUNTERS_BYTES, STEPS,
 } from './insertMesh.wgsl.js';
 
 const UNIFORM_STEP = 512;
@@ -30,6 +31,7 @@ export class InsertMesher {
         this.programs = new Map();          // generator id -> { layout, pipelines }
         this.job = null;
         this.stats = { builds: 0, pieces: 0, retries: 0 };
+        this.recorded = 0;                  // pieces recorded so far, with those of cancelled and repeated builds
         const C = GPUShaderStage.COMPUTE, U = GPUBufferUsage;
         const uniform = { binding: 0, visibility: C, buffer: { type: 'uniform', hasDynamicOffset: true, minBindingSize: BUILD_BYTES } };
         const storage = (binding) => ({ binding, visibility: C, buffer: { type: 'storage' } });
@@ -51,7 +53,6 @@ export class InsertMesher {
         this.beginPiece = pipeline('begin', this.controlLayout, INSERT_CONTROL_WGSL, 'beginPiece');
         this.sizePlacing = pipeline('size placing', this.controlLayout, INSERT_CONTROL_WGSL, 'sizePlacing');
         const buffer = (label, size, usage = 0) => device.createBuffer({ label: `lab insert ${label}`, size, usage: U.STORAGE | usage });
-        this.counters = buffer('counters', 16, U.COPY_DST | U.COPY_SRC);
         this.dispatchArgs = buffer('dispatch args', 12, U.INDIRECT);
         this.scratch = {
             vertexCapacity: 0, indexCapacity: 0, startCapacity: 0,
@@ -120,9 +121,11 @@ export class InsertMesher {
             return buffer;
         };
         const { generator, packed, ground, hole } = feature;
-        const data = new Float32Array(packed.table.length + ground.data.length);
+        const stored = packed.uniforms.stored > 0, pieces = packed.table.length + ground.data.length + ground.zero.length;
+        const data = new Float32Array(pieces + (stored ? PIECE_FLOATS : 0));
         data.set(packed.table, 0);
         data.set(ground.data, packed.table.length);
+        data.set(ground.zero, packed.table.length + ground.data.length);
         const fields = new Float32Array(FEATURE_BYTES / 4);
         generator.uniforms.forEach((name, i) => {
             const value = packed.uniforms[name];
@@ -130,7 +133,30 @@ export class InsertMesher {
             fields[i] = value;
         });
         feature.gpu = { data: upload('feature data', data, U.STORAGE), uniforms: upload('feature uniforms', fields, U.UNIFORM), mask: upload('hole mask', Uint32Array.from(hole.mask), U.STORAGE) };
+        if (stored) this._bakeRock(generator, feature.gpu, pieces * 4);
         return feature.gpu;
+    }
+
+    /** Compute the feature's stored pieces of wall into the end of its data. */
+    _bakeRock(generator, gpu, offset) {
+        const { device } = this, U = GPUBufferUsage, program = this.prepare(generator), step = 256;
+        program.bake ??= device.createComputePipeline({ label: `lab rock pieces (${generator.id})`, layout: 'auto', compute: { module: device.createShaderModule({ label: `lab rock pieces (${generator.id})`, code: buildRockBakeWGSL(generator) }), entryPoint: 'bakeRock' } });
+        const out = device.createBuffer({ label: 'lab rock pieces', size: PIECE_FLOATS * 4, usage: U.STORAGE | U.COPY_SRC });
+        const params = device.createBuffer({ label: 'lab rock bake', size: step * BAKES.length, usage: U.UNIFORM | U.COPY_DST }), words = new ArrayBuffer(step * BAKES.length);
+        BAKES.forEach((b, n) => { new Uint32Array(words, n * step, 4).set([b.offset, b.width, b.height, b.piece]); new Float32Array(words, n * step + 16, 1)[0] = b.cell; });
+        device.queue.writeBuffer(params, 0, words);
+        const encoder = device.createCommandEncoder({ label: 'lab rock pieces' }), pass = encoder.beginComputePass({ label: 'lab rock pieces' });
+        pass.setPipeline(program.bake);
+        BAKES.forEach((b, n) => {
+            pass.setBindGroup(0, device.createBindGroup({ layout: program.bake.getBindGroupLayout(0), entries: [
+                { binding: 0, resource: { buffer: params, offset: n * step, size: 32 } }, { binding: 1, resource: { buffer: gpu.uniforms } }, { binding: 3, resource: { buffer: out } }] }));
+            pass.dispatchWorkgroups(Math.ceil(b.width / 8), Math.ceil(b.height / 8));
+        });
+        pass.end();
+        encoder.copyBufferToBuffer(out, 0, gpu.data, offset, PIECE_FLOATS * 4);
+        device.queue.submit([encoder.finish()]);
+        out.destroy();
+        params.destroy();
     }
 
     _ensureScratch(job) {
@@ -138,6 +164,8 @@ export class InsertMesher {
         if (scratch.startCapacity < job.pieces.length) {
             scratch.starts?.destroy();
             scratch.startCapacity = Math.max(256, job.pieces.length);
+            scratch.counters?.destroy();
+            scratch.counters = device.createBuffer({ label: 'lab insert counters', size: COUNTERS_BYTES + scratch.startCapacity * BOUNDS_WORDS * 4, usage: U.STORAGE | U.COPY_DST | U.COPY_SRC });
             scratch.starts = device.createBuffer({ label: 'lab insert piece starts', size: scratch.startCapacity * 8, usage: U.STORAGE | U.COPY_SRC });
         }
         if (scratch.vertexCapacity < job.estimate) {
@@ -180,14 +208,14 @@ export class InsertMesher {
         const uniforms = device.createBuffer({ label: 'lab insert build', size: all.byteLength, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST });
         job.buffers.push(uniforms);
         device.queue.writeBuffer(uniforms, 0, all);
-        device.queue.writeBuffer(this.counters, 0, new Uint32Array(4));
+        device.queue.writeBuffer(scratch.counters, 0, new Uint32Array(COUNTERS_BYTES / 4 + job.pieces.length * BOUNDS_WORDS));
         const group = (layout, resources) => device.createBindGroup({
             layout, entries: resources.map((r, binding) => ({ binding, resource: r instanceof GPUBuffer ? { buffer: r, ...(binding === 0 ? { size: BUILD_BYTES } : {}) } : r })),
         });
         job.groups = {
             columns: group(this.columnsLayout, [uniforms, this.pool.views.get('ground'), gpu.mask, scratch.columns]),
-            control: group(this.controlLayout, [uniforms, this.counters, this.dispatchArgs, scratch.starts]),
-            mesh: group(this.meshLayout, [uniforms, gpu.uniforms, gpu.data, scratch.columns, gpu.mask, scratch.field, scratch.cells, this.counters, scratch.vertices, scratch.indices]),
+            control: group(this.controlLayout, [uniforms, scratch.counters, this.dispatchArgs, scratch.starts]),
+            mesh: group(this.meshLayout, [uniforms, gpu.uniforms, gpu.data, scratch.columns, gpu.mask, scratch.field, scratch.cells, scratch.counters, scratch.vertices, scratch.indices]),
         };
     }
 
@@ -198,6 +226,7 @@ export class InsertMesher {
         try {
             if (!job.groups) this._bind(job);
         } catch (error) { this._fail(job, error); return; }
+        const first = job.next;
         const pass = encoder.beginComputePass({ label: 'lab insert mesh' });
         const p = job.program.pipelines, groups = (n) => Math.ceil(n / 4);
         for (let n = 0; n < maxPieces && job.next < job.pieces.length; n++, job.next++) {
@@ -222,12 +251,14 @@ export class InsertMesher {
             cells(p.connect, SEGMENT + 1);
         }
         pass.end();
+        this.recorded += job.next - first;
         if (job.next >= job.pieces.length) {
-            const bytes = 8 * job.pieces.length;
-            job.reading = this.device.createBuffer({ label: 'lab insert counters (read)', size: bytes + 8, usage: GPUBufferUsage.MAP_READ | GPUBufferUsage.COPY_DST });
+            const bytes = 8 * job.pieces.length, bounds = BOUNDS_WORDS * 4 * job.pieces.length;
+            job.reading = this.device.createBuffer({ label: 'lab insert counters (read)', size: bytes + 8 + bounds, usage: GPUBufferUsage.MAP_READ | GPUBufferUsage.COPY_DST });
             job.buffers.push(job.reading);
             encoder.copyBufferToBuffer(this.scratch.starts, 0, job.reading, 0, bytes);
-            encoder.copyBufferToBuffer(this.counters, 0, job.reading, bytes, 8);
+            encoder.copyBufferToBuffer(this.scratch.counters, 0, job.reading, bytes, 8);
+            encoder.copyBufferToBuffer(this.scratch.counters, COUNTERS_BYTES, job.reading, bytes + 8, bounds);
             job.collect = true;
         }
     }
@@ -242,7 +273,7 @@ export class InsertMesher {
     async _collect(job) {
         await job.reading.mapAsync(GPUMapMode.READ);
         if (job.cancelled) return;
-        const starts = new Uint32Array(job.reading.getMappedRange().slice(0));       // per piece, then the totals
+        const starts = new Uint32Array(job.reading.getMappedRange().slice(0));       // per piece, then the totals, then bounds per piece
         const [vertexCount, indexCount] = starts.subarray(job.pieces.length * 2);
         const { scratch, device, segmentPool } = this;
         if (vertexCount > scratch.vertexCapacity || indexCount > scratch.indexCapacity) {
@@ -262,7 +293,10 @@ export class InsertMesher {
                 if (endIndex === firstIndex) { result.set(p.key, null); return; }
                 if (endVertex - firstVertex > MAX_PIECE_VERTICES) throw new Error(`insert: a piece has ${endVertex - firstVertex} vertices`);
                 const { cube } = p, cellFine = tree.cellFine(cube.depth);
+                const b = starts.subarray(job.pieces.length * 2 + 2 + n * BOUNDS_WORDS), cells = (steps) => steps / STEPS - 2;
                 const segment = segmentPool.add({
+                    // Cells from the cube's corner.
+                    bounds: [0, 1, 2].map(a => [cells(BOUNDS_BIAS - b[a + 3]), cells(b[a] - BOUNDS_BIAS)]),
                     cube, shell: p.shell, vertexCount: endVertex - firstVertex, indexCount: endIndex - firstIndex,
                     originX: cube.cornerX * cellFine, originY: cube.cornerY * cellFine, level: cube.z * SEGMENT, cellFine, cell: cellFine * tree.fineMeters, depth: cube.depth,
                 });

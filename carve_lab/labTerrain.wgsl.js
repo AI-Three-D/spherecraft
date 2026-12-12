@@ -28,7 +28,8 @@ export const SHADE_MODES = Object.freeze(['Lit', 'Tile IDs', 'Faceted', 'Tile de
 export const CRACK_MODE = 5;
 export const OVERLAY = Object.freeze({ wire: 1, tileEdges: 2, lattice: 4, rim: 8, region: 16 });
 
-export function buildLabTerrainWGSL({ segments = 128 } = {}) {
+/** `extra`: WGSL of other things drawn with the terrain's lighting (additive/rockDraw.js). */
+export function buildLabTerrainWGSL({ segments = 128, extra = '' } = {}) {
     return /* wgsl */`
 struct Uniforms {
     view: mat4x4<f32>,          // rotation only
@@ -43,7 +44,7 @@ struct Uniforms {
     exposure: f32,
     hole: vec4<f32>,            // mask origin x, y (fine units), lattice spacing (fine units), fine units per face
     holeDims: vec4<u32>,        // mask width, height (lattice cells), active, face
-    debug: vec4<u32>,           // shade mode, overlay bits, mark undersides, unused
+    debug: vec4<u32>,           // shade mode, overlay bits, mark undersides, the feature's rock theme (features/rock.js) | 2 where its level parts are land
     fog: vec4<f32>,             // density (1/m), max depth for colours, unused, unused
     sky: vec4<f32>,             // 1/P00, 1/P11 (view rays for the sky), unused, unused
 }
@@ -232,24 +233,47 @@ fn groundNormal(local: vec2<f32>, layer: i32, up: vec3<f32>) -> vec3<f32> {
     return storedNormal(textureSampleLevel(groundNormalTexture, linearSampler, normalUV(local), layer, 0.0), up);
 }
 
+fn groundHeight(local: vec2<f32>, layer: i32) -> f32 {
+    let size = vec2<f32>(textureDimensions(groundTexture)) - 1.0;
+    let g = clamp(local, vec2<f32>(0.0), vec2<f32>(1.0)) * size;
+    let i = vec2<i32>(min(floor(g), size - 1.0));
+    let f = g - vec2<f32>(i);
+    let a = mix(textureLoad(groundTexture, i, layer, 0).r, textureLoad(groundTexture, i + vec2<i32>(1, 0), layer, 0).r, f.x);
+    let b = mix(textureLoad(groundTexture, i + vec2<i32>(0, 1), layer, 0).r, textureLoad(groundTexture, i + 1, layer, 0).r, f.x);
+    return mix(a, b, f.y) * uniforms.heightScale;
+}
+
 fn tileIdAt(local: vec2<f32>, layer: i32) -> u32 {
     let size = vec2<i32>(textureDimensions(tileTexture));
     let texel = clamp(vec2<i32>(local * vec2<f32>(size - vec2<i32>(1)) + 0.5), vec2<i32>(0), size - vec2<i32>(1));
     return u32(round(textureLoad(tileTexture, texel, layer, 0).r * 255.0));
 }
 
-fn groundAlbedo(n: vec3<f32>, up: vec3<f32>, height: f32) -> vec3<f32> {
+// face: position on the cube's face, metres (good to a few centimetres).
+fn groundAlbedo(n: vec3<f32>, up: vec3<f32>, height: f32, face: vec2<f32>) -> vec3<f32> {
     let slope = 1.0 - clamp(dot(n, up), 0.0, 1.0);
+    let q = face - floor(face / 4096.0) * 4096.0;
+    let patches = 0.6 * noise3(vec3<f32>(q / 61.0, 0.5)) + 0.5 * noise3(vec3<f32>(q / 17.0, 2.5)) + 0.35 * noise3(vec3<f32>(q / 4.3, 4.5));
     var albedo = mix(vec3<f32>(0.20, 0.26, 0.12), vec3<f32>(0.36, 0.33, 0.29), smoothstep(0.12, 0.35, slope));
+    if ((uniforms.debug.w & 2u) != 0u) {
+        // Grass that dries out in patches, and bare rubble in the theme's colour on talus and slopes.
+        let grass = mix(vec3<f32>(0.135, 0.165, 0.075), vec3<f32>(0.27, 0.235, 0.135), smoothstep(-0.35, 0.75, patches));
+        let rubble = select(vec3<f32>(0.265, 0.185, 0.125), vec3<f32>(0.215, 0.208, 0.195), (uniforms.debug.w & 1u) != 0u) * (1.0 + 0.3 * patches);
+        albedo = mix(grass, rubble, smoothstep(0.07, 0.17, slope + 0.045 * patches));
+    }
     albedo = mix(albedo, vec3<f32>(0.80, 0.82, 0.86), smoothstep(2600.0, 3000.0, height) * (1.0 - smoothstep(0.3, 0.5, slope)));
     return mix(albedo, vec3<f32>(0.55, 0.50, 0.38), 1.0 - smoothstep(2.0, 6.0, height));
 }
 
-fn lit(albedo: vec3<f32>, n: vec3<f32>, up: vec3<f32>) -> vec3<f32> {
+fn lit(albedo: vec3<f32>, n: vec3<f32>, up: vec3<f32>) -> vec3<f32> { return litOpen(albedo, n, up, 1.0); }
+// open: share of the sky that isn't hidden by what is close by.
+fn litOpen(albedo: vec3<f32>, n: vec3<f32>, up: vec3<f32>, open: f32) -> vec3<f32> {
     let sun = uniforms.sunDir;
     let diffuse = max(dot(n, sun), 0.0) * smoothstep(-0.05, 0.05, dot(up, sun));
     let sky = 0.5 + 0.5 * dot(n, up);
-    return albedo * (vec3<f32>(1.0, 0.95, 0.88) * 2.6 * diffuse + vec3<f32>(0.32, 0.40, 0.55) * sky);
+    // Light thrown back by sunlit ground, on what faces it: shaded walls are not black.
+    let bounce = (0.5 - 0.5 * dot(n, up)) * max(dot(up, sun), 0.0) + 0.12;
+    return albedo * (vec3<f32>(1.0, 0.95, 0.88) * 2.6 * diffuse * smoothstep(0.0, 0.45, open) + open * (vec3<f32>(0.32, 0.40, 0.55) * sky + vec3<f32>(0.62, 0.50, 0.38) * bounce));
 }
 
 fn heightColor(height: f32) -> vec3<f32> {
@@ -301,12 +325,13 @@ fn shade(v: VOut) -> vec3<f32> {
     if (mode == 2u) {
         n = select(-geometric, geometric, dot(geometric, up) >= 0.0);
     }
-    var albedo = groundAlbedo(n, up, v.height);
-    // Where the heightfield stands in for the feature, its rock's average colour.
+    var albedo = groundAlbedo(n, up, v.height, v.faceUV * 2.0 * uniforms.planetRadius);
+    // Where the heightfield stands in for the feature, its rock's average colour; a landform's walls by their steepness.
     let size = vec2<f32>(textureDimensions(heightTexture)) - 1.0;
     let texel = vec2<i32>(clamp(v.local, vec2<f32>(0.0), vec2<f32>(1.0)) * size + 0.5);
     let carved = (textureLoad(groundTexture, texel, layer, 0).r - textureLoad(heightTexture, texel, layer, 0).r) * uniforms.heightScale;
-    albedo = mix(albedo, vec3<f32>(0.25, 0.175, 0.115), smoothstep(0.7, 3.0, carved));
+    let bare = select(smoothstep(0.7, 3.0, carved), smoothstep(0.35, 0.6, 1.0 - dot(n, up)), (uniforms.debug.w & 2u) != 0u);
+    albedo = mix(albedo, select(vec3<f32>(0.25, 0.175, 0.115), vec3<f32>(0.25, 0.245, 0.235), (uniforms.debug.w & 1u) != 0u), bare);
     if (mode == 1u) {
         albedo = 0.25 + 0.55 * hash3u(tileIdAt(v.local, layer));
     } else if (mode == 3u) {
@@ -435,7 +460,7 @@ fn rockRelief(q: vec3<f32>, up: vec3<f32>, footprint: f32) -> f32 {
     let beds = noise3(side + up * h * 2.6) * bandLimit(0.39, footprint);
     let lumps = noise3(q * 1.3 + 9.0) * bandLimit(0.77, footprint);
     let grain = noise3(q * 6.5) * bandLimit(0.155, footprint);
-    return 0.085 * beds + 0.085 * lumps + 0.014 * grain;
+    return select(0.085, 0.02, (uniforms.debug.w & 1u) != 0u) * beds + 0.085 * lumps + 0.014 * grain;
 }
 
 fn shadeInsert(v: InsertOut) -> vec3<f32> {
@@ -457,7 +482,11 @@ fn shadeInsert(v: InsertOut) -> vec3<f32> {
     let ground = smoothstep(0.35, 0.95, v.material.x);
 
     let meshNormal = normalize(v.normal);
-    var n = normalize(mix(meshNormal, groundNormal(local, layer, up), ground));
+    // The ground's own normal, finer than the mesh's, as long as the surface is still at the ground.
+    let onGround = ground * (1.0 - smoothstep(0.4, 1.6, abs(v.height - groundHeight(local, layer))));
+    // A ramp that stands in for a wall passes through the mesh: its normal is not the mesh's.
+    let below = groundNormal(local, layer, up);
+    var n = normalize(mix(meshNormal, below, onGround * smoothstep(0.90, 0.98, dot(meshNormal, below))));
     if (mode == 2u) { n = select(-geometric, geometric, dot(geometric, v.rel) < 0.0); }
 
     // Relief finer than the mesh, on rock and loose ground (in anchor space, so it stays put).
@@ -474,12 +503,17 @@ fn shadeInsert(v: InsertOut) -> vec3<f32> {
     let mottle = 0.5 * noise3(p * 0.7) * bandLimit(1.4, footprint) + 0.35 * noise3(p * vec3<f32>(2.1, 2.1, 5.0)) * bandLimit(0.4, footprint);
     var rock = mix(vec3<f32>(0.14, 0.075, 0.05), vec3<f32>(0.38, 0.29, 0.195), v.material.z);
     rock = mix(rock, vec3<f32>(0.235, 0.125, 0.075), 0.5 * (1.0 - abs(v.material.z * 2.0 - 1.0)));
+    var scree = vec3<f32>(0.21, 0.165, 0.115) * (1.0 + 0.35 * mottle);
+    var soil = vec3<f32>(0.15, 0.115, 0.07);
+    if ((uniforms.debug.w & 1u) != 0u) {
+        rock = mix(vec3<f32>(0.10, 0.10, 0.105), vec3<f32>(0.36, 0.35, 0.33), v.material.z);
+        scree = vec3<f32>(0.23, 0.225, 0.215) * (1.0 + 0.35 * mottle);
+        soil = scree;
+    }
     rock *= 1.0 + 0.28 * mottle;
-    let scree = vec3<f32>(0.21, 0.165, 0.115) * (1.0 + 0.35 * mottle);
-    let soil = vec3<f32>(0.15, 0.115, 0.07);
     let carved = mix(rock, scree, v.material.y);
     var albedo = mix(carved, soil * (1.0 + 0.3 * mottle), smoothstep(0.02, 0.35, v.material.x));
-    albedo = mix(albedo, groundAlbedo(n, up, v.height), ground);
+    albedo = mix(albedo, groundAlbedo(n, up, v.height, (v.fine + vec2<f32>(insertDraw.holeOrigin)) * insertDraw.fineMeters), ground);
     if (mode == 1u) { albedo = 0.25 + 0.55 * hash3u(tileIdAt(local, layer)); }
     if (mode == 3u) { albedo = depthColor(v.info.y) * 0.6; }
     if (mode == 4u) { albedo = heightColor(v.height); }
@@ -540,5 +574,6 @@ fn fsSky(v: SkyOut) -> @location(0) vec4<f32> {
     let dir = transpose(rot) * viewDir;
     return vec4<f32>(tonemap(skyColor(normalize(dir), normalize(uniforms.camera))), 1.0);
 }
+${extra}
 `;
 }

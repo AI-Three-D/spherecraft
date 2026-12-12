@@ -38,7 +38,7 @@ ${LANDFORM_WGSL}
 @compute @workgroup_size(8, 8)
 fn main(@builtin(global_invocation_id) id: vec3<u32>) {
     if (any(id.xy >= vec2<u32>(${EDGE(size)}u))) { return; }
-    delta[id.y * ${EDGE(size)}u + id.x] = landformDelta(build.origin + (vec2<f32>(id.xy) - 1.0) * build.texel);
+    delta[id.y * ${EDGE(size)}u + id.x] = landformDelta(build.origin + (vec2<f32>(id.xy) - 1.0) * build.texel, build.texel);
 }
 `;
 }
@@ -59,6 +59,7 @@ fn solidAt(xy: vec2<f32>, z: f32, ground: f32, drawn: f32, cell: f32) -> f32 {
     p.pos = vec3<f32>(xy, z);
     p.ground = ground;
     p.above = z - drawn;
+    p.bed = bedZero(xy) - z;
     p.cell = cell;
     return featureSolid(p);
 }
@@ -227,7 +228,8 @@ export class TileShaper {
     /** Tiles whose height should show the feature: those on it no finer than the carve depth. */
     _wanted(feature, tree) {
         const out = [];
-        if (!feature?.hasMesh || !feature.cut) return out;
+        // A landform's own cliffs are in the ground already.
+        if (!feature?.hasMesh || !feature.cut || feature.generator.land) return out;
         const b = feature.hole.bounds;
         for (const [key, e] of this.pool.entries) {
             const [depth, x, y] = key.split('/').map(Number);

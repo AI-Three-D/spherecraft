@@ -162,6 +162,7 @@ export class TileStreamer {
         this.queued = new Map();     // key -> request time
         this.inFlight = new Map();   // key -> promise
         this.heights = new Map();    // key -> Float32Array (CPU copy)
+        this.oldHeights = new Map(); // the same as generated, without the landform; only tiles up to keepHeightsToDepth
         this.heightOrder = [];
         this.maxHeightTiles = 600;
         this.keepHeightsToDepth = -1;  // CPU heights of tiles this coarse are never dropped
@@ -213,14 +214,18 @@ export class TileStreamer {
             this.device.queue.submit([encoder.finish()]);
             for (const b of used) b.destroy();
             const heights = readHeights(this.device, this.pool.textures.get('ground'), this.world.tileSize, layer);
+            const old = this.shaper.landform && r.depth <= this.keepHeightsToDepth ? readHeights(this.device, textures.height._gpuTexture.texture, this.world.tileSize) : null;
             await this.device.queue.onSubmittedWorkDone();
             const done = performance.now();
             this.generated++;
             this.telemetry.push({ key: r.key, depth: r.depth, waitMs: started - requested, encodeMs: encoded - started, gpuMs: done - encoded, totalMs: done - requested, at: done });
             if (this.telemetry.length > 2000) this.telemetry.splice(0, 1000);
-            const data = await heights;
+            const data = await heights, oldData = await old;
             // A reset while this tile was finishing makes its heights stale.
-            if (epoch === this.epoch) this._keepHeights(r.key, data);
+            if (epoch === this.epoch) {
+                this._keepHeights(r.key, data);
+                if (oldData) this.oldHeights.set(r.key, oldData);
+            }
             destroyTextures(textures);
             this.onTileReady?.(r.key);
         }).catch((error) => {
@@ -240,15 +245,15 @@ export class TileStreamer {
     /**
      * Ground height (m, without the feature) at a fine-unit point from the finest tile read back,
      * interpolated between texels as the vertex shader does; null if none.
-     * With `depth`, only from tiles of that depth.
+     * With `depth`, only from tiles of that depth. `from`: this.oldHeights for the land without the landform.
      */
-    heightAt(tree, x, y, depth = null) {
+    heightAt(tree, x, y, depth = null, from = this.heights) {
         const size = this.world.tileSize;
         for (let d = depth ?? tree.maxDepth; d >= (depth ?? tree.rootDepth); d--) {
             const span = tree.span(d);
             const tx = Math.min(Math.floor(x / span), Math.floor((tree.bounds.x1 - 1) / span));
             const ty = Math.min(Math.floor(y / span), Math.floor((tree.bounds.y1 - 1) / span));
-            const data = this.heights.get(tree.key(d, tx, ty));
+            const data = from.get(tree.key(d, tx, ty));
             if (!data) continue;
             const cx = Math.min(Math.max((x - tx * span) / span, 0), 1) * (size - 1);
             const cy = Math.min(Math.max((y - ty * span) / span, 0), 1) * (size - 1);
@@ -266,6 +271,7 @@ export class TileStreamer {
         this.epoch++;
         this.queue = [];
         this.queued.clear();
+        this.oldHeights.clear();
         this.pool.clear();
     }
 

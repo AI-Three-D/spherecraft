@@ -36,6 +36,7 @@
 
 import { SAMPLE_HEIGHT_WGSL } from '../../core/renderer/terrain/shaders/webgpu/terrainChunkVertexShaderBuilder.js';
 import { FEATURE_NOISE_WGSL } from '../features/noise.wgsl.js';
+import { ROCK_BAKE_WGSL } from '../features/rockPieces.js';
 import { FRAME_WGSL } from '../patchFrame.js';
 
 /** Cells along a cube's edge. */
@@ -60,10 +61,15 @@ export const VERTEX_BYTES = 12;
 /** Bytes of InsertSegment. */
 export const SEGMENT_BYTES = 32;
 export const BUILD_BYTES = 304;
+/** Words per piece of its vertices' bounds in the counters: highest x, y, z, then BOUNDS_BIAS minus the lowest. Steps, plus BOUNDS_BIAS. */
+export const BOUNDS_WORDS = 6;
+export const BOUNDS_BIAS = 2 ** 24;
+/** Bytes of the counters before the bounds. */
+export const COUNTERS_BYTES = 16;
 
 // Vertex words:
 //   0  x | y << 16          steps from two cells below the cube's corner; x = 0xffff marks a rim vertex
-//   1  z | ground << 16 | loose << 24          (original ground and loose ground, unorm8)
+//   1  z | ground << 16 | loose << 24          (original ground or land, and loose ground, unorm8)
 //   2  normal, octahedral 2 × 12 bits | rock tint << 24
 // Rim vertex (a reference to a terrain vertex):
 //   0  0xffff | column x << 16 | column y << 24          columns from the cube's corner
@@ -248,6 +254,7 @@ struct FeaturePoint {
     pos: vec3<f32>,             // x, y from the patch centre; z above the anchor
     ground: f32,
     above: f32,
+    bed: f32,                   // place in the rock's layers, metres down
     cell: f32,
 }
 fn featureTable(i: u32) -> f32 { return featureData[i]; }
@@ -259,29 +266,44 @@ ${generator.wgsl}
 
 /** The smoothed original ground. Needs `featureData` and `build` with the ground* fields. */
 export const ORIGINAL_GROUND_WGSL = /* wgsl */`
-fn originalGround(p: vec2<f32>) -> f32 {
+fn groundGrid(p: vec2<f32>, offset: u32) -> f32 {
     let last = vec2<f32>(f32(build.groundW), f32(build.groundH)) - 1.001;
     let g = clamp((p - vec2<f32>(build.groundX, build.groundY)) / build.groundStep, vec2<f32>(0.0), last);
     let i = vec2<u32>(g);
     let f = g - vec2<f32>(i);
-    let a = build.groundOffset + i.y * u32(build.groundW) + i.x;
+    let a = offset + i.y * u32(build.groundW) + i.x;
     let b = a + u32(build.groundW);
     return mix(mix(featureData[a], featureData[a + 1u], f.x), mix(featureData[b], featureData[b + 1u], f.x), f.y);
 }
+fn originalGround(p: vec2<f32>) -> f32 { return groundGrid(p, build.groundOffset); }
+// Stored pieces of wall (features/rockPieces.js) come last in the data.
+fn rockPieceWord(i: u32) -> f32 { return featureData[build.groundOffset + 2u * u32(build.groundW * build.groundH) + i]; }
+fn bedZero(p: vec2<f32>) -> f32 { return groundGrid(p, build.groundOffset + u32(build.groundW * build.groundH)); }
 `;
+
+/** Computes a generator's stored pieces of wall: entry point bakeRock, bindings 0 (RockBake), 1 (the feature) and 3 (output). */
+export function buildRockBakeWGSL(generator) {
+    return /* wgsl */`
+@group(0) @binding(1) var<uniform> feature: FeatureParams;
+@group(0) @binding(2) var<storage, read> featureData: array<f32>;
+${buildFeatureWGSL(generator)}
+fn rockPieceWord(i: u32) -> f32 { return 0.0; }
+${ROCK_BAKE_WGSL}
+`;
+}
 
 /** The mesher for one generator: entry points sampleField, conform, findCells, placeVertices (indirect), placeRim and connect. */
 export function buildInsertMeshWGSL(generator) {
     return /* wgsl */`
 ${FRAME_WGSL}
 ${BUILD_WGSL}
-struct Counters { vertices: atomic<u32>, indices: atomic<u32>, crossed: atomic<u32>, firstVertex: u32 }
+struct Counters { vertices: atomic<u32>, indices: atomic<u32>, crossed: atomic<u32>, firstVertex: u32, bounds: array<atomic<u32>> }   // bounds: BOUNDS_WORDS per piece, see extend
 
 ${INSERT_VERTEX_WGSL}
 
 @group(0) @binding(0) var<uniform> build: Build;
 @group(0) @binding(1) var<uniform> feature: FeatureParams;
-@group(0) @binding(2) var<storage, read> featureData: array<f32>;      // the generator's table, then the original ground
+@group(0) @binding(2) var<storage, read> featureData: array<f32>;      // the generator's table, the original ground, the layers' zero, stored pieces of wall
 @group(0) @binding(3) var<storage, read> columns: array<u32>;          // per grid: drawn ground (f32 bits, metres above the anchor); then the same of flags
 @group(0) @binding(4) var<storage, read> holeMask: array<u32>;
 @group(0) @binding(5) var<storage, read_write> field: array<f32>;
@@ -321,6 +343,7 @@ fn pointAt(g: i32, p: vec2<f32>, z: f32) -> FeaturePoint {
     let xy = p * build.grids[g].cell - vec2<f32>(build.halfX, build.halfY);
     f.pos = vec3<f32>(xy, z);
     f.ground = originalGround(xy);
+    f.bed = bedZero(xy) - z;
     f.above = z - drawnGround(g, p);
     f.cell = build.grids[g].cell;
     return f;
@@ -450,6 +473,20 @@ fn storeVertex(index: u32, words: vec3<u32>) {
     vertices[at * 3u + 2u] = words.z;
 }
 
+// Grow the piece's bounds to a point, in steps as stored (they start at zero: nothing).
+fn extend(steps: vec3<i32>) {
+    let at = build.piece * ${BOUNDS_WORDS}u;
+    for (var a = 0u; a < 3u; a++) {
+        atomicMax(&counters.bounds[at + a], u32(${BOUNDS_BIAS} + steps[a]));
+        atomicMax(&counters.bounds[at + a + 3u], u32(${BOUNDS_BIAS} - steps[a]));
+    }
+}
+// The same for a rim vertex, when a triangle uses it: at the drawn ground of its column.
+fn extendToRim(c: vec2<i32>) {
+    let z = (columnGround(0, c) - levelZ(0, 0)) / build.grids[0].cell;
+    extend(vec3<i32>((c + 2) * ${STEPS}, i32(clamp(z + 2.0, -8192.0, 8192.0) * ${STEPS}.0)));
+}
+
 fn inCore(c: vec3<i32>) -> bool { return all(c >= vec3<i32>(1)) && all(c <= vec3<i32>(LAST - 1)); }
 
 // The cells the surface passes through, on the own grid in this cube and its
@@ -523,11 +560,12 @@ fn placeVertices(@builtin(global_invocation_id) id: vec3<u32>) {
     // Steps of the own grid, from two of its cells below the corner.
     let scale = 1 << u32(g);
     let steps = vec3<u32>((c * scale + 2) * ${STEPS} + vec3<i32>(local * ${STEPS}.0 + 0.5) * scale);
+    extend(vec3<i32>(steps));
     let p = column + local.xy;
     let f = pointAt(g, p, z0 + local.z * cell);
 
     // Gradient from the corners of a tetrahedron: four evaluations.
-    let h = 0.35;                                   // of a cell
+    let h = 0.5;                                    // of a cell: less picks up bends that the mesh between the vertices doesn't have
     let hm = h * cell;
     let d0 = solidAt(g, p + vec2<f32>(h, -h), f.pos.z - hm);
     let d1 = solidAt(g, p + vec2<f32>(-h, -h), f.pos.z + hm);
@@ -540,7 +578,8 @@ fn placeVertices(@builtin(global_invocation_id) id: vec3<u32>) {
     // Still the original ground where the surface has not moved from it, and where it only wore down a little and stayed level.
     let worn = smoothstep(0.75, 0.95, n.z);
     let untouched = 1.0 - smoothstep(mix(0.08, 0.7, worn), mix(0.6, 2.2, worn), abs(f.above));
-    storeVertex(index, packVertex(steps, frameNormal(build.frame, placed.up, n), vec3<f32>(untouched, featureMaterial(f, n.z))));
+    let material = featureMaterial(f, n.z);
+    storeVertex(index, packVertex(steps, frameNormal(build.frame, placed.up, n), vec3<f32>(mix(untouched, material.z, material.w), material.xy)));
 }
 
 // References to the terrain's vertices on this cube's part of the rim.
@@ -673,6 +712,7 @@ fn connect(@builtin(global_invocation_id) id: vec3<u32>) {
         if (all4) { quad(v, d); continue; }
         // On the rim: the rim vertex stands in for the cells the terrain keeps.
         let rim = cellVertex[rimSlot(c.xy)];
+        extendToRim(c.xy);
         for (var n = 0; n < 4; n++) {
             if (cut[n] && cut[(n + 1) & 3]) { triangle(rim, v[n], v[(n + 1) & 3], d); }
         }
@@ -697,6 +737,8 @@ fn connect(@builtin(global_invocation_id) id: vec3<u32>) {
         if (d == rock(c + step + vec3<i32>(0, 0, 1))) { continue; }
         let next = cellVertex[rimSlot((c + step).xy)];
         let end = cellVertex[cellIndex(0, cell)];
+        extendToRim(c.xy);
+        extendToRim((c + step).xy);
         if (here == (axis == 0)) { triangle(rim, next, end, d); } else { triangle(rim, end, next, d); }
     }
 }

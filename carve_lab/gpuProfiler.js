@@ -31,6 +31,7 @@ export class GpuProfiler {
         this.category = category;
         this.samples = [];             // { name, category, ms, at, scope }
         this.invalid = 0;              // passes with no usable timestamps
+        this.onSample = null;          // (name, ms) for every pass, in order; ms is NaN where it could not be timed
         this.scope = null;             // tag applied to passes submitted while set
         this._cursor = 0;
         this._inFlight = 0;            // query pairs recorded but not yet read back (diagnostic)
@@ -166,8 +167,10 @@ export class GpuProfiler {
             for (const r of records) {
                 const at = readback.offsetOf.get(r.pair) / 8;
                 const begin = data[at], end = data[at + 1];
-                if (!(end > begin) || begin === 0n) { this.invalid++; continue; }
                 const name = r.name || (r.encoder ? `${r.encoder} (unlabeled ${r.kind})` : `unlabeled ${r.kind}`);
+                const timed = end > begin && begin !== 0n;
+                this.onSample?.(name, timed ? Number(end - begin) / 1e6 : NaN);
+                if (!timed) { this.invalid++; continue; }
                 this.samples.push({ name, category: this.category(name), ms: Number(end - begin) / 1e6, at: now, scope });
             }
             readback.read.unmap();

@@ -16,7 +16,8 @@
 // only when all of its tiles and pieces are there, then all at once. So a
 // seam never waits for one of its sides.
 
-import { listCubes } from './insertCubes.js';
+import { countCells, rectTouchesHole } from '../hole.js';
+import { cubeColumn, listCubes } from './insertCubes.js';
 import { SEGMENT } from './insertMesh.wgsl.js';
 
 const NEIGHBOURS = [];
@@ -48,41 +49,94 @@ export class SegmentCut {
         this.drawn = null;          // the cut being drawn
         this.batch = null;          // the cut being prepared
         this.settled = false;       // the drawn cut is the wanted one
-        this._edges = rimEdges(hole);
+        this._rimCells = rimCellTable(hole);
         const b = hole.bounds;
         this.whole = this.box(b.x0, b.y0, b.x1, b.y1, ...feature.heightRange(b.x0, b.y0, b.x1, b.y1));
-        this._index();
+        // Nodes are made when something first asks for them, so their number
+        // follows what is split, not the size of the feature.
+        this.cubes = new Map();     // key -> cube, or null where no surface can be
+        this.tiles = new Map();     // key -> tile, or null where it doesn't touch the hole
+        this._columns = new Map();
+        this._heights = (x0, y0, x1, y1) => feature.heightRange(x0, y0, x1, y1);
+        this.rootTiles = tree.touchingAt(hole, this.carveDepth).map(t => this.tileAt(t.depth, t.x, t.y));
+        this.rootCubes = feature.hasMesh ? listCubes(hole, tree, this.carveDepth, this._heights).map(c => this.cubeAt(this.carveDepth, c.x, c.y, c.z)) : [];
     }
 
-    _index() {
-        const { tree, feature } = this, { hole } = feature;
-        this.cubes = new Map();     // key -> cube; only cubes that can hold surface
-        this.tiles = new Map();     // key -> { depth, x, y, links: [key], rim: [cube], box }
-        for (let depth = this.carveDepth; depth <= this.maxDepth; depth++) {
-            const span = tree.span(depth), side = span / 2, cellFine = tree.cellFine(depth);
-            for (const t of tree.touchingAt(hole, depth)) {
-                this.tiles.set(t.key, { ...t, links: new Set(), rim: [], box: this.box(t.x0, t.y0, t.x1, t.y1, ...feature.heightRange(t.x0, t.y0, t.x1, t.y1)) });
-            }
-            // Tiles on both sides of a tile edge that the rim runs along.
-            for (const e of this._edges) {
-                if (e.at % span) continue;
-                const inside = e.inside < 0 ? e.at / span - 1 : e.at / span, kept = e.inside < 0 ? e.at / span : e.at / span - 1, along = Math.floor(e.from / span);
-                const a = this.tiles.get(e.axis ? tree.key(depth, along, inside) : tree.key(depth, inside, along));
-                const b = this.tiles.get(e.axis ? tree.key(depth, along, kept) : tree.key(depth, kept, along));
-                if (a && b) { a.links.add(b.key); b.links.add(a.key); }
-            }
-            if (!feature.hasMesh) continue;
-            for (const c of listCubes(hole, tree, depth, (x0, y0, x1, y1) => feature.heightRange(x0, y0, x1, y1))) {
-                const x0 = c.x * side, y0 = c.y * side, size = SEGMENT * cellFine * tree.fineMeters;
-                const cube = { ...c, depth, key: cubeKey(depth, c.x, c.y, c.z), tile: tree.key(depth, c.x >> 1, c.y >> 1), rim: false, box: this.box(x0, y0, x0 + side, y0 + side, c.z * size, (c.z + 1) * size) };
-                if (this._edges.some(e => rimIn(e, x0, y0, side))) {
-                    const [lo, hi] = feature.groundRange(x0, y0, x0 + side, y0 + side), m = cellFine * tree.fineMeters * 2;
-                    cube.rim = cube.box.z0 <= hi + m && cube.box.z1 >= lo - m;
-                }
-                this.cubes.set(cube.key, cube);
-                if (cube.rim) this.tiles.get(cube.tile).rim.push(cube);
+    /** The cube at an address, or null if it can't hold surface (or is coarser than the carve depth). */
+    cubeAt(depth, x, y, z) {
+        if (depth < this.carveDepth || !this.feature.hasMesh) return null;
+        const key = cubeKey(depth, x, y, z);
+        let cube = this.cubes.get(key);
+        if (cube !== undefined) return cube;
+        cube = null;
+        const column = this._column(depth, x, y);
+        if (column && z >= column.z0 && z <= column.z1) {
+            const { tree } = this, side = tree.span(depth) / 2, size = side * tree.fineMeters, x0 = x * side, y0 = y * side;
+            cube = { x, y, z, cornerX: column.cornerX, cornerY: column.cornerY, depth, key, tile: tree.key(depth, x >> 1, y >> 1), rim: false, box: this.box(x0, y0, x0 + side, y0 + side, z * size, (z + 1) * size) };
+            if (column.rim) {
+                const m = tree.cellFine(depth) * tree.fineMeters * 2;
+                cube.rim = cube.box.z0 <= column.rim[1] + m && cube.box.z1 >= column.rim[0] - m;
             }
         }
+        this.cubes.set(key, cube);
+        return cube;
+    }
+
+    /** A column of cubes, with the heights of the ground there if the rim runs through it. */
+    _column(depth, x, y) {
+        const key = `${depth}/${x}/${y}`;
+        let c = this._columns.get(key);
+        if (c !== undefined) return c;
+        const { tree, feature } = this, { hole } = feature;
+        c = cubeColumn(hole, tree, depth, x, y, this._heights);
+        if (c) {
+            const side = tree.span(depth) / 2, L = hole.latticeFine, cx = (x * side - hole.originX) / L, cy = (y * side - hole.originY) / L, n = side / L;
+            c.rim = countCells(this._rimCells, cx, cy, cx + n - 1, cy + n - 1) ? feature.groundRange(x * side, y * side, (x + 1) * side, (y + 1) * side) : null;
+        }
+        this._columns.set(key, c);
+        return c;
+    }
+
+    /** The tile at an address, or null if it doesn't touch the hole. */
+    tileAt(depth, x, y) {
+        const { tree, feature } = this, key = tree.key(depth, x, y);
+        let tile = this.tiles.get(key);
+        if (tile !== undefined) return tile;
+        tile = null;
+        const t = tree.tile(depth, x, y);
+        if (depth >= this.carveDepth && tree.contains(depth, x, y) && rectTouchesHole(feature.hole, t.x0, t.y0, t.x1, t.y1)) {
+            tile = { ...t, links: null, rim: null, box: this.box(t.x0, t.y0, t.x1, t.y1, ...feature.heightRange(t.x0, t.y0, t.x1, t.y1)) };
+        }
+        this.tiles.set(key, tile);
+        return tile;
+    }
+
+    /** Tiles across an edge that the rim runs along. */
+    linksOf(t) {
+        if (t.links) return t.links;
+        const { hole } = this.feature, L = hole.latticeFine, n = (t.x1 - t.x0) / L, cx = (t.x0 - hole.originX) / L, cy = (t.y0 - hole.originY) / L;
+        const at = (x, y) => x >= 0 && y >= 0 && x < hole.width && y < hole.height && hole.mask[y * hole.width + x] === 1;
+        const differs = (ax, ay, bx, by, sx, sy) => { for (let i = 0; i < n; i++) if (at(ax + i * sx, ay + i * sy) !== at(bx + i * sx, by + i * sy)) return true; return false; };
+        t.links = [];
+        const link = (dx, dy) => { const o = this.tileAt(t.depth, t.x + dx, t.y + dy); if (o) t.links.push(o); };
+        if (differs(cx, cy, cx - 1, cy, 0, 1)) link(-1, 0);
+        if (differs(cx + n - 1, cy, cx + n, cy, 0, 1)) link(1, 0);
+        if (differs(cx, cy, cx, cy - 1, 1, 0)) link(0, -1);
+        if (differs(cx, cy + n - 1, cx, cy + n, 1, 0)) link(0, 1);
+        return t.links;
+    }
+
+    /** Cubes on the rim that stand in a tile. */
+    rimOf(t) {
+        if (t.rim) return t.rim;
+        t.rim = [];
+        if (!this.feature.hasMesh) return t.rim;
+        for (let i = 0; i < 4; i++) {
+            const x = t.x * 2 + (i & 1), y = t.y * 2 + (i >> 1), column = this._column(t.depth, x, y);
+            if (!column?.rim) continue;
+            for (let z = column.z0; z <= column.z1; z++) { const c = this.cubeAt(t.depth, x, y, z); if (c.rim) t.rim.push(c); }
+        }
+        return t.rim;
     }
 
     /** A box in metres from the feature's centre, heights above the planet's radius. */
@@ -91,17 +145,18 @@ export class SegmentCut {
         return { x0: (x0 - centre.x) * m, y0: (y0 - centre.y) * m, x1: (x1 - centre.x) * m, y1: (y1 - centre.y) * m, z0, z1 };
     }
 
-    parentOf(c) { return this.cubes.get(cubeKey(c.depth - 1, c.x >> 1, c.y >> 1, c.z >> 1)); }
+    parentOf(c) { return this.cubeAt(c.depth - 1, c.x >> 1, c.y >> 1, c.z >> 1); }
     childrenOf(c) {
+        if (c.children) return c.children;
         const out = [];
         for (let i = 0; i < 8; i++) {
-            const k = this.cubes.get(cubeKey(c.depth + 1, c.x * 2 + (i & 1), c.y * 2 + ((i >> 1) & 1), c.z * 2 + (i >> 2)));
+            const k = this.cubeAt(c.depth + 1, c.x * 2 + (i & 1), c.y * 2 + ((i >> 1) & 1), c.z * 2 + (i >> 2));
             if (k) out.push(k);
         }
-        return out;
+        return (c.children = out);
     }
+    tileChildren(t) { return t.children ??= [0, 1, 2, 3].map(i => this.tileAt(t.depth + 1, t.x * 2 + (i & 1), t.y * 2 + (i >> 1))).filter(Boolean); }
     exists(cut, c) { return c.depth === this.carveDepth || cut.cubes.has(cubeKey(c.depth - 1, c.x >> 1, c.y >> 1, c.z >> 1)); }
-    tileExists(cut, t) { return t.depth === this.carveDepth || cut.tiles.has(this.tree.key(t.depth - 1, t.x >> 1, t.y >> 1)); }
 
     // ── Splitting and merging, with what the rules demand ───────────────
 
@@ -113,27 +168,27 @@ export class SegmentCut {
             // A neighbour may only be one depth coarser than the new children.
             this._needCubeAt(cut, c.depth, c.x + x, c.y + y, c.z + z);
         }
-        if (c.rim) this.splitTile(cut, this.tiles.get(c.tile));
+        if (c.rim) this.splitTile(cut, this.tileAt(c.depth, c.x >> 1, c.y >> 1));
     }
 
     _needCube(cut, c) { if (c.depth > this.carveDepth) this.splitCube(cut, this.parentOf(c)); }
     _needCubeAt(cut, depth, x, y, z) {
         // The place can be empty at this depth and still have a coarser cube around it.
-        if (depth > this.carveDepth) this.splitCube(cut, this.cubes.get(cubeKey(depth - 1, x >> 1, y >> 1, z >> 1)));
+        if (depth > this.carveDepth) this.splitCube(cut, this.cubeAt(depth - 1, x >> 1, y >> 1, z >> 1));
     }
 
     splitTile(cut, t) {
         if (!t || cut.tiles.has(t.key) || t.depth >= this.maxDepth) return;
-        if (t.depth > this.carveDepth) this.splitTile(cut, this.tiles.get(this.tree.key(t.depth - 1, t.x >> 1, t.y >> 1)));
+        if (t.depth > this.carveDepth) this.splitTile(cut, this.tileAt(t.depth - 1, t.x >> 1, t.y >> 1));
         cut.tiles.add(t.key);
-        for (const k of t.links) this.splitTile(cut, this.tiles.get(k));
-        for (const c of t.rim) this.splitCube(cut, c);
+        for (const l of this.linksOf(t)) this.splitTile(cut, l);
+        for (const c of this.rimOf(t)) this.splitCube(cut, c);
     }
 
     _canMergeCube(cut, c) {
         if (this.childrenOf(c).some(k => cut.cubes.has(k.key))) return false;
         for (const [x, y, z] of NEIGHBOURS) {
-            const n = this.cubes.get(cubeKey(c.depth, c.x + x, c.y + y, c.z + z));
+            const n = this.cubeAt(c.depth, c.x + x, c.y + y, c.z + z);
             if (!n || !cut.cubes.has(n.key)) continue;
             // Its children next to this cube must not be split themselves.
             for (const k of this.childrenOf(n)) {
@@ -148,12 +203,12 @@ export class SegmentCut {
     /** Merge a tile with everything the rim ties to it, if nothing stands against it. Returns the number of nodes merged. */
     _mergeTile(cut, t, wanted) {
         const group = new Set([t]);
-        for (const g of group) for (const k of g.links) { const l = this.tiles.get(k); if (cut.tiles.has(k)) group.add(l); }
+        for (const g of group) for (const l of this.linksOf(g)) if (cut.tiles.has(l.key)) group.add(l);
         const cubes = [];
         for (const g of group) {
             if (wanted.tiles.has(g.key)) return 0;
             for (let i = 0; i < 4; i++) if (cut.tiles.has(this.tree.key(g.depth + 1, g.x * 2 + (i & 1), g.y * 2 + (i >> 1)))) return 0;
-            for (const c of g.rim) if (cut.cubes.has(c.key)) { if (!this._canMergeCube(cut, c)) return 0; cubes.push(c); }
+            for (const c of this.rimOf(g)) if (cut.cubes.has(c.key)) { if (!this._canMergeCube(cut, c)) return 0; cubes.push(c); }
         }
         for (const g of group) cut.tiles.delete(g.key);
         for (const c of cubes) cut.cubes.delete(c.key);
@@ -164,21 +219,22 @@ export class SegmentCut {
 
     /** The cut where every node that `wants(node)` is split, with the rules' consequences. */
     cutFor(wants) {
-        const cut = new Cut();
-        for (const map of [this.tiles, this.cubes]) {
-            for (const n of map.values()) {                     // coarse to fine
-                if (n.depth >= this.maxDepth) continue;
-                if (!(map === this.tiles ? this.tileExists(cut, n) : this.exists(cut, n))) continue;
-                if (map === this.cubes && n.rim) continue;      // goes with its tile
-                if (wants(n)) { if (map === this.tiles) this.splitTile(cut, n); else this.splitCube(cut, n); }
-            }
-        }
-        // Splits made late can bring in children that were passed over.
-        for (let again = true; again;) {
-            const before = cut.size;
-            for (const n of this.cubes.values()) if (!n.rim && n.depth < this.maxDepth && !cut.cubes.has(n.key) && this.exists(cut, n) && wants(n)) this.splitCube(cut, n);
-            for (const n of this.tiles.values()) if (n.depth < this.maxDepth && !cut.tiles.has(n.key) && this.tileExists(cut, n) && wants(n)) this.splitTile(cut, n);
-            again = cut.size !== before;
+        const cut = new Cut(), wish = new Map();
+        const wanted = (n) => { let w = wish.get(n); if (w === undefined) wish.set(n, (w = n.depth < this.maxDepth && wants(n))); return w; };
+        const tile = (t) => {
+            if (!cut.tiles.has(t.key)) { if (!wanted(t)) return; this.splitTile(cut, t); }
+            if (t.depth < this.maxDepth) this.tileChildren(t).forEach(tile);
+        };
+        const cube = (c) => {
+            // On the rim it goes with its tile.
+            if (!cut.cubes.has(c.key)) { if (c.rim || !wanted(c)) return; this.splitCube(cut, c); }
+            this.childrenOf(c).forEach(cube);
+        };
+        // A split can bring others with it whose children were passed over: again until nothing changes.
+        for (let before = -1; before !== cut.size;) {
+            before = cut.size;
+            this.rootTiles.forEach(tile);
+            this.rootCubes.forEach(cube);
         }
         return cut;
     }
@@ -210,7 +266,11 @@ export class SegmentCut {
 
     // ── Pieces ──────────────────────────────────────────────────────────
 
-    leaves(cut) { return [...this.cubes.values()].filter(c => this.exists(cut, c) && !cut.cubes.has(c.key)); }
+    leaves(cut) {
+        const out = [], visit = (c) => { if (cut.cubes.has(c.key)) this.childrenOf(c).forEach(visit); else out.push(c); };
+        this.rootCubes.forEach(visit);
+        return out;
+    }
 
     /** The core and the shell of every leaf, with what the shell depends on. */
     pieces(cut) {
@@ -218,11 +278,11 @@ export class SegmentCut {
         for (const c of this.leaves(cut)) {
             let coarser = 0, finer = 0, equal = 0;
             for (const [x, y, z, bit] of NEIGHBOURS) {
-                const n = this.cubes.get(cubeKey(c.depth, c.x + x, c.y + y, c.z + z));
+                const n = this.cubeAt(c.depth, c.x + x, c.y + y, c.z + z);
                 if (n && this.exists(cut, n)) {
                     if (cut.cubes.has(n.key)) finer |= 1 << bit; else equal |= 1 << bit;
                 } else if (c.depth > this.carveDepth) {
-                    const p = this.cubes.get(cubeKey(c.depth - 1, (c.x + x) >> 1, (c.y + y) >> 1, (c.z + z) >> 1));
+                    const p = this.cubeAt(c.depth - 1, (c.x + x) >> 1, (c.y + y) >> 1, (c.z + z) >> 1);
                     if (p && !cut.cubes.has(p.key) && this.exists(cut, p)) coarser |= 1 << bit;
                 }
             }
@@ -335,9 +395,15 @@ export function rimEdges(hole) {
     return out;
 }
 
-/** Are cut cells along this edge inside the square? */
-function rimIn(e, x0, y0, side) {
-    const [across, along] = e.axis ? [y0, x0] : [x0, y0];
-    const inside = e.inside > 0 ? e.at >= across && e.at < across + side : e.at > across && e.at <= across + side;
-    return inside && e.to > along && e.from < along + side;
+/** Cut cells on the rim, as a summed-area table that hole.js countCells reads. */
+function rimCellTable({ width, height, mask, boundary }) {
+    const sat = new Uint32Array((width + 1) * (height + 1)), rim = new Uint8Array(mask.length);
+    for (let i = 0; i < boundary.length; i += 2) rim[boundary[i + 1] * width + boundary[i]] = 1;
+    for (let y = 0; y < height; y++) {
+        for (let x = 0, row = 0; x < width; x++) {
+            row += rim[y * width + x];
+            sat[(y + 1) * (width + 1) + x + 1] = sat[y * (width + 1) + x + 1] + row;
+        }
+    }
+    return { width, height, sat };
 }

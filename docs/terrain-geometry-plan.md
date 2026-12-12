@@ -186,8 +186,6 @@ Equal neighbours are the same case with nothing coarser.
 
 - The reference ground is a grid measured per feature. It has to be one function for the whole
   world (the generator's height without its fine detail).
-- All possible segments of a feature are listed up front at every depth. That should happen only
-  near the camera.
 - A landform much larger than about 16 km needs several anchors, and two segments that share a
   vertex must then use the same one for it.
 
@@ -223,7 +221,7 @@ both depths have the same topology.
 
 ### Large landforms
 
-*Design, not built.* The targets are a valley in the gorge's style at the scale of the Grand
+*The first large landform is [built](#the-valley-in-the-lab). The rest is design.* The targets are a valley in the gorge's style at the scale of the Grand
 Canyon or Yosemite, then many other shapes.
 
 **The heightfield carries the landform; replacement meshes carry the cliffs.** A valley's
@@ -465,28 +463,110 @@ shallower dent instead of a trench that comes and goes.
   3D-aware replacement for `TerrainLightMap`. Cascaded shadows (off by default today)
   matter for ravines.
 
-## Additive geometry (preliminary)
+## Additive geometry
 
-These are rock meshes placed on the terrain: outcrops, cliff faces, overhangs. They are
-like the existing rock props (`RockGeometryBuilder.js`: displaced icospheres of up to 320
-triangles, fading to billboards), but in a different class. A 40 m outcrop is seen from
-kilometres away and forms the skyline. Notes so far:
+Rock meshes that stand on the terrain without cutting it. They are like the existing rock props
+(`RockGeometryBuilder.js`: displaced icospheres of up to 320 triangles, fading to billboards), but in a
+different class: a 40 m outcrop is seen from kilometres away and forms the skyline.
 
-- **Placement is world data.** It is one deterministic function of position and seed, read
-  by the generator, the mesh streamer and collision.
-- **Hide a rough version in the heightfield.** The generator raises the heightfield to a
-  slightly shrunken version of each outcrop's shape. Up close the mesh covers it without
-  z-fighting. Far away the mesh LODs morph down to that shape and drop out, so the
-  silhouette stays roughly right. `TerrainLightMap` then sees outcrops as part of the land.
-- **The contact.** The generator paints rock and scree around each placement and keeps
-  vegetation off it. The rock shader blends to the terrain's colour and normal near the
-  ground.
-- **The meshes.** A library of procedural variants per rock type (layered sandstone,
-  granite, columnar basalt), meshed from 3D shapes, simplified into LOD chains with baked
-  AO. They are instanced with rotation, scale and a world-space detail material. Large
-  cliffs are built from overlapping pieces, which gives overhangs naturally.
-- **Rendering.** A GPU-driven instanced draw path with Hi-Z culling (building on
-  `ForestHiZ`), shared with buildings.
+### Foundations in the lab
+
+*Built (`carve_lab/additive/`), but the rocks themselves missed the goal: too small, and they look man-made. See the
+[follow-up](#follow-up-large-natural-formations).* Rock outcrops for mountains, and low slabs with soil on them.
+
+- **A library of pieces**, each meshed once and drawn many times. 29 pieces: 7 crags (beds standing on end),
+  8 ledges (tilted beds in steps), 4 tors (rounded piles), 6 slabs from level to uneven, 4 loose blocks.
+- **A rock is a few convex blocks** that share the directions of one bedding and two sets of joints. That makes it
+  look like one piece of rock that broke, rather than a pile. Beds, cracks and roughness are added to the field.
+- **Sharp edges without teeth.** The mesher is Surface Nets, with each vertex moved to where the surface's tangent planes
+  around it meet. It is affordable because pieces are built once.
+- **Occlusion** is measured in the field and stored with each vertex.
+- **Slabs** are plates about 1–4 m high. Soil lies on them as a mound that stops short of the edge, so the rock's rim
+  shows, and higher plates stand out of it. How much of a vertex is soil is stored: this is where trees can go later.
+- **Placement** is a deterministic function of place, seed and the land's shape. Rocks come in fields with bare land between.
+  The strike is shared over about a kilometre, so beds line up from one outcrop to the next. Loose blocks lie below.
+- **The contact.** Each rock keeps the ground's heights over its footprint (8 × 8). The foot of the mesh, with a low bank of
+  earth around it, slides up or down to the ground in the vertex shader. Below the ground a rock goes straight down, so
+  only the earth changes shape. Near the ground the colours and the normal are the terrain's.
+- **Levels of detail**: 120, 60, 30 and 15 cells along the longest side, chosen by the size of a cell on screen.
+
+**Measured** on an M1 Pro at 1280 × 800:
+
+| | |
+| --- | --- |
+| Library | 116 meshes, 2.5 million triangles, 42 MiB. All closed except at the bottom, in the ground |
+| Scattered, 1,400 m around the camera | about 4,300 rocks; 440–990 in view, 1.0–1.1 million triangles, about 50 draws |
+| Choosing what to draw | 0.5 ms CPU per frame |
+| Drawing | about 5 ms. The same with 0.5 or 1.4 million triangles, so it is the lab's procedural rock shading |
+
+### Follow-up: large, natural formations
+
+*Feedback on the foundations, and the direction for next time. Not built.*
+
+**Feedback:**
+
+- **Too small.** Rocks of this size could be made with the streamed props. This mechanism is for bigger features. The smallest
+  should be about the size of the slabs, the largest huge formations of 50 to more than 100 m.
+- **They look man-made.** The piles are rectangular, as if someone had stacked them. Looking natural was the whole point.
+
+**Why they look stacked** (from the code):
+
+- Every block is a box: three pairs of nearly parallel faces, turned by only a few degrees, with some corners cut off
+  (`block` in `rockShapes.js`). Ledges are rows of such boxes on top of each other, like masonry. Tors are columns of them.
+- Blocks in one rock are of similar size, and each is whole. Real outcrops have a few large masses and much small breakage.
+- The shape is *put together from parts*. A natural outcrop is what is left of one mass after weathering.
+- Detail is added evenly. Nothing depends on where water runs, what is sheltered, or which beds are soft.
+
+**Why they are small.** A rock is one grid of 120 cells along its longest side. At 100 m a cell would be 0.8 m, too coarse up close.
+
+**Direction** (proposals, to be discussed before building):
+
+1. **Start from one mass and take away.** A large, irregular body with a clear overall form: a ridge, dome, fin, tower, leaning
+   slab or arch. Then weather it. Soft beds retreat and leave overhangs, joints open into clefts and gullies of very different
+   depth, corners round off more the more exposed they are, parts break away and leave fresh faces. Bedding and joints *guide*
+   the breakage, but no block should be readable as a box.
+2. **Three scales at least**, each with its own shapes: the form as a whole (50–100 m), masses and clefts (5–20 m), breakage
+   (0.5–3 m). Large quiet faces next to broken parts.
+3. **Sizes.** From about 15–35 m (slabs) to 50–100 m and more. Few of each kind, and each worth walking to. Smaller outcrops
+   and loose blocks go to the streamed props, so that the large forms don't stand alone.
+4. **Detail that holds up at 100 m.** Two candidates:
+   - *Segments*, as for the holes: cubes at their own depth, built near the camera. Most of it exists and any size works. Nothing has
+     to be joined to the terrain's vertices, as the formation only stands in the ground. It is unique geometry, stored per place.
+   - *Library pieces made of several grids*, instanced. Cheaper to repeat, but large forms are recognised when they come again.
+
+   Segments look like the better fit for the largest, and instancing for slabs. Try one large formation with segments first.
+5. **Part of the land.** The heightfield rises towards a large formation, with talus and bare rock around it, so that it grows out of
+   the mountain. It should follow the mountain's shape (a ridge continues a ridge).
+6. **Slabs** keep their idea, soil and later trees on top, but with irregular outlines, worn edges and sides that vary in height.
+
+**Order:** one large formation, about 80 m, on the mountain site. **It is reviewed for shape alone**, in plain shading, before there
+are variants, placement rules or materials. Then a second of a different kind, then slabs, then placement.
+
+**How to judge it.** From 300 m the outline should be recognisable and not repeat. From 50 m no boxes, rows or even spacing should
+be visible. From 5 m there should still be detail. Check randomly picked viewpoints at eye level.
+
+**What can be kept from the foundations:**
+
+- Placing vertices where the tangent planes meet, for sharp edges without teeth; and occlusion stored per vertex.
+- The foot that follows the ground, and colours and normals that blend into the terrain.
+- Soil as part of the field, with its share stored per vertex.
+- Deterministic placement with a shared strike; instancing and levels of detail, for slabs and repeated pieces.
+- The gallery, the checks and the views in the lab.
+
+The blocks in `rockShapes.js` should be replaced, not tuned.
+
+**Still open from the foundations:**
+
+- Materials from textures instead of noise per pixel.
+- Levels of detail switch at once. Fading needs a way without `discard` in front of hidden surfaces.
+- *A rough version in the heightfield*: a slightly shrunken version of the shape, so that the mesh can drop out far away and
+  `TerrainLightMap` sees it as part of the land.
+- Trees on slabs: places to plant, from the soil stored with the vertices.
+
+### Later
+
+- **Placement is world data**, read by the generator, the mesh streamer and collision alike.
+- **Rendering.** GPU-driven draws with Hi-Z culling (building on `ForestHiZ`), shared with buildings.
 
 ## Buildings (preliminary)
 
@@ -523,73 +603,140 @@ design topic.
         heightfield beyond the carve depth, seen here from 3 km. Meshes were closed on the
         plateau, over the edge, on the walls, on the floor and across a side canyon, 18 in all
         with random depths included. 40 views straight down showed no gaps between tiles.
-     4. **[Next session](#next-session-a-larger-valley): a larger valley** from several patches.
-     5. **The library**, one shape or style at a time, starting with the mesa (a closed band with
+     4. **[A larger valley](#the-valley-in-the-lab).** Done, in a second version: walls in narrow strips, as one hole.
+     5. **[Variety and 3D shapes](#follow-up-variety-and-shapes-a-heightfield-cant-show)** in the valley. Later, after the additive foundations.
+     6. **The library**, one shape or style at a time, starting with the mesa (a closed band with
         heightfield on top).
 3. **Production integration** and
 4. **Integration with other systems.** Both [deferred](#integration-deferred).
-5. **Additive geometry.**
+5. **Additive geometry.** [Foundations in the lab](#foundations-in-the-lab) done. Next: [large, natural formations](#follow-up-large-natural-formations).
 6. **Buildings.**
 
-### Next session: a larger valley
+### The valley in the lab
 
-**Goal.** A valley in the lab that is composed of several replacement patches like the gorge's:
+*Built (`landform.js`, `features/cliffs.js`, `features/cliffLines.js`, `features/rock.js`). This is the
+second version.* A 4 km valley with side canyons, in a brown layered and a grey massive theme.
 
-- cliffs as patches where the walls are steep;
-- heightfield along the less steep edges;
-- heightfield in the middle.
+**The heightfield carries the landform; the mesh only its walls.** The valley's side is three
+surfaces, plateau, bench and floor, with a wall on a line between each two.
 
-It comes in different **themes**: the brown layered rock we have, and a grey one. Texturing and
-lighting stay for later, so a theme is mostly its shapes (layers, joints, how walls break) plus a
-base colour. Placement is not in scope: the lab puts the patches on its own valley.
+- The lines are contours of how far down the side a point is. How far apart they are varies along the
+  valley. Where they meet it is **one wall from the plateau to the floor**. The bench's height varies too.
+- The heightfield shows a wall as a ramp 20 m wide. The mesh replaces a strip of about 60 m around
+  the line: below the plateau and behind the upper wall, or below the bench and behind the lower wall, or
+  below the floor. Both sides evaluate the same surfaces (`VALLEY_WGSL`).
+- **Talus** lies at the foot of walls. It is part of the surfaces, so it runs from the mesh into the heightfield.
+- **A wall ends by getting lower.** Its surfaces sink into the slope over some 200 m.
+- Anything steeper than about 45° is meshed, or not made.
 
-**Reusable cliff segments.** It would be good to have a few cliff segments that can be reused and
-joined, for small cliffs and for big valleys alike, and cropped horizontally and vertically to
-fit different sizes up to some limit. How feasible this is depends on what is reused:
+**What was wrong with the first version** (worth knowing for other features):
 
-- *Reusing finished meshes* is hard. The rim has to meet the terrain's own vertices, which are
-  different everywhere. A mesh can't be cropped anywhere but at whole cells, can't be bent along a
-  curve, and needs its neighbours' edges to match at every depth.
-- *Reusing the shape* looks feasible, and is the proposal. A cliff segment is a stored 3D shape:
-  how far the rock stands out or back over a piece of wall. The mesher reads it like any other
-  generator and builds the mesh in place. What is hard for meshes then comes for free:
-  - **Joining.** Neighbouring segments overlap by a few metres and are blended before meshing. The
-    joint is best hidden in a vertical crack.
-  - **Horizontal cropping.** Any length: only the part that is used is read.
-  - **Vertical cropping.** The top (cap rock and rim) and the foot (scree) always stay. Height is
-    taken out of the middle, in whole layers so that the bedding stays intact. A segment can't be
-    taller than it was made.
-  - **Bending.** The segment follows a curve, within a limit: at tight corners it needs its own
-    corner piece.
-  - **The terrain join, depths and the heightfield version** work as they do now.
+- *Teeth* came from detail and edges narrower than the mesh's cells. Band-limiting by wavelength is not
+  enough: the transitions inside a detail (a ledge's edge, a crack) also have to take at least one and a half
+  cells, and corners have to be rounded by about two and a half cells.
+- *Fading a cliff by blending two unrelated fields* makes folds and bare wedges. Change the shape's dimensions instead.
+- *Walls derived from periodic rock layers* give the same steps everywhere.
+- *Slopes of 60–70° in the heightfield* are jagged at every depth.
+- A closed mesh says nothing about how it looks. Views at randomly picked points along the walls, at
+  eye level, found most of the faults that chosen views had hidden.
 
-  The price is that meshes are still built and stored per place. Only the shapes are shared.
+**Walls** have buttresses with clefts between them, uneven steps at soft beds (`wallSteps`), alcoves and a
+broken rim. **Rock** themes are shared with the gorge. **Stored pieces** (`features/rockPieces.js`, off by
+default) are the reusable segments: four maps of 128 × 104 m, picked, mirrored, cropped by layer and joined.
+They were 4–11 % cheaper than computing the rock in the first version, so their use is for shapes made by hand or
+too expensive to compute per point.
 
-**Memory.** We can use these sparingly, so that only one or two sets of segments are in memory at
-a time. A segment of 128 m by 100 m at 0.5 m takes about 100 KiB as a map of offsets from the wall,
-or about 3 MiB as a full volume 32 m deep with 8 bits per cell. A map is enough for ledges and
-undercuts. Arches and pillars need the volume. More features may be in view than are near, but
-the far ones are heightfield and need no segments.
+**Measured** on an M1 Pro at 1280 × 800, near the tallest wall:
 
-**What has to change in the lab:**
+| | |
+| --- | --- |
+| Triangles | 2.4–4.6 million at all depths, 0.5–2.8 million in view. Up to 8 million with a 500 m deep valley |
+| Terrain pass | 7–10 ms with the lab's shading |
+| Choosing depths | 1.2–1.3 ms CPU per frame |
+| Meshing | about 2 ms per piece of the finest depths: four times the first version's, because the surfaces take some 60 reads of the survey per sample. 1.6 ms per frame (median) while flying at 25 m/s, 9 ms at worst |
 
-1. **Several patches at once.** Today there is one feature. Each patch can be cut on its own, which
-   also helps with size: today a hole is cut as a whole or not at all, so it must be within about
-   2 km. The near patches of a valley can be cut while the far ones are heightfield.
-2. **Patches that touch.** With heightfield between patches nothing new is needed, but a continuous
-   cliff can't cross a strip of heightfield. Patches along one cliff have to share one hole and one
-   field. Simplest is to let one hole have any outline, along the whole cliff, and to cut it in
-   sections later.
-3. **Shape and style apart.** Take the layers, joints and colours out of the gorge, so that both
-   themes work on the gorge and on cliffs.
-4. **A cliff generator** along a curve, reading segments. The curve and the heights of rim and foot
-   come from the lab's valley, where its layers make the steep bands.
-5. **Where the cliff ends**, it has to fade into a slope that heightfield can show.
+**Checked:** 11 meshes (five landforms, both themes, two lattices, six random mixes of depths) were
+closed. 25 views straight down, of a million pixels each, had one gap pixel in all. Its cause is not known.
 
-Suggested order: 3, then 4 with one procedural cliff on one side of the valley, then 1 and 5, and
-reusable segments last. By then it is clear what a segment has to contain. The first check for
-segments: take the procedural cliff, store 128 m of it, and see whether cropping and joining copies
-of it is visible.
+**Open:**
+
+- **Triangles** are still about 1–6 times the target in view.
+- **Meshing cost.** The surfaces depend only on the place, not the height: work them out once per column.
+- On shaded walls next to sunlit talus the contact still looks slightly frayed, and thin ledges glitter. No
+  shadows or antialiasing in the lab.
+- Distant walls lose their small relief at once from 4 m cells on.
+- **Culling by what is hidden**: not built. With whole-cube bounds a depth pyramid culled 0–16 % beyond the view test in the gorge.
+  It needs two passes in production: a segment that appears one frame late is a hole in the land.
+- One feature at a time; a gorge and cliffs can't share a cut. Valleys larger than about 4 km need sections.
+
+### Follow-up: variety, and shapes a heightfield can't show
+
+*Agreed direction for later, not built. The additive geometry's foundations come first.* The second version of the valley is
+better but not good enough: drops are too equal in height, protrusions too alike, and there is little that needs a mesh
+at all. The goal is vertical drops, overhangs, small caves and hollows, and rock arches, and above all
+**a lot of variation in shape and proportions**.
+
+**Decided:**
+
+- The look ranges from realistic to slightly exaggerated. An arch of about 100 m is the upper limit.
+- Hollows are large enough for the player to walk into. They don't need to be 30 m deep.
+- No picture references for now.
+
+**Why the walls look alike.** The drop is nearly a flat plateau minus a constant depth. The same noise, at the
+same scale and strength, shapes every wall. And a wall is one offset from its line, at most 22 m: that can lean out a
+little, but can't be an arch or a cave.
+
+**1. Vary the large proportions** (`landform.js`).
+
+- Relief on the plateau, and different rim heights on opposite sides of the valley.
+- A floor that slopes and changes in width.
+- Drops from about 40 to 400 m.
+
+**2. Give stretches of wall a character** (`features/cliffs.js`). Stretches are 100 to 600 m long, of uneven length. Each
+has its own scale and proportions, not just another seed, and runs into the next over some distance or at a corner:
+
+| Character | Shape |
+| --- | --- |
+| Sheer | One vertical face, hardly any relief |
+| Buttressed | Deep, with wide clefts |
+| Overhanging | Leans out towards the top, or has large roofs |
+| Broken | Collapsed, with blocks and much talus |
+| Stepped | Ledges at uneven heights |
+
+**3. Place real 3D features.** They are shapes of their own, added to or taken from the wall's field, not offsets of it:
+
+- hollows and small caves, at the foot and on ledges. Those within reach have a floor and an entrance the player fits
+  through. First guess at their depth: 5–15 m;
+- overhanging roofs and deep alcoves;
+- arches, mostly 10–40 m, rarely up to about 100 m;
+- free-standing pillars, and fins.
+
+Sizes vary widely within a kind, with a few large ones and many small. Quiet stretches between them keep them special.
+The mesher takes any shape; the gorge's land bridge is an example. What is new:
+
+- The cut has to widen where a feature needs room, and the bounds on where surface can be (`layers`) have to include it.
+- Each segment should evaluate only the features that reach into it.
+- Thin parts need thickening at coarse depths, as the land bridge has. Small openings close there.
+- The heightfield version shows none of this, only the uppermost surface.
+
+**4. Occlusion per vertex.** Hollows and roofs look flat without it. Sample the field a few times along the normal when a vertex is
+placed, and store the result with the vertex. The rest of the lighting still waits.
+
+**5. First fix the green sawtooth lines.** Probable cause, from reading the code and not yet confirmed: `featureMaterial` counts rock as land
+near the height of the plateau, bench *or* floor, also where that surface isn't exposed. Ledges on a single wall then turn
+green at the bench's height. Land is also stored per vertex, so its edge follows the triangles. Allow it only on the surface that
+is exposed at that place, and decide grass per pixel from the slope.
+
+**Order:**
+
+1. The green lines.
+2. One stretch of about 500 m with two or three characters, a few hollows, an overhang, an arch and occlusion. **It is reviewed
+   before anything spreads to the rest of the valley.**
+3. Large proportions and all characters along the valley, with rules for where features go.
+4. Costs. Meshing already takes about 2 ms per piece, and features add to it. Work out the valley's surfaces once per column first.
+
+**How to judge it.** At randomly picked points along the walls, at eye level and from across the valley, in both themes. No two
+neighbouring views should look like the same wall, and most should show something a heightfield can't.
 
 ### Integration (deferred)
 
@@ -671,8 +818,12 @@ separately. Rerun with `node tools/perf/carveLabBench.mjs`.
 - Replacement areas can be irregular, in several parts, and hollow with heightfield inside.
 - The goal is a library of shapes. A large valley is the first big one, made of several patches
   with heightfield between them, in a brown and a grey theme.
-- Large features are used sparingly: one or two sets of cliff segments in memory at a time. Distant
-  ones are heightfield only.
+- Large features are used sparingly. Distant ones are heightfield only.
+- Reuse is of shapes, not of finished meshes.
+- Additive geometry is for large features: from slabs up to formations of 50–100 m and more. Smaller rocks belong to the streamed props.
+- Rock has to look natural: weathered from one mass, not assembled from blocks.
+- The valley gets far more variety, and hollows, overhangs and arches, but later: the additive foundations come first.
+- Water is out of scope for the lab for now. Dry riverbeds and lake basins are in.
 - 1–1.5 ms of GPU time is the eventual budget. Optimization comes after the shapes.
 - All lighting work, including shadows in deep valleys, comes in later sessions. Until then
   large walls are judged by their shape, and will look flatter than they should.

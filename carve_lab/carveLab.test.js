@@ -6,13 +6,23 @@ import { buildHoleIndexWGSL, holeIndicesCPU, stripSlot } from './holeIndex.js';
 import { buildLabTerrainWGSL } from './labTerrain.wgsl.js';
 import { FEATURES, allParams, defaultParams, featureById } from './features/index.js';
 import { gorgePlan, MAX_BRIDGE_SPAN, STATIONS } from './features/gorge.js';
-import { buildInsertColumnsWGSL, buildInsertMeshWGSL, INSERT_CONTROL_WGSL, BUILD_BYTES, SEGMENT, STEPS } from './insert/insertMesh.wgsl.js';
+import { buildInsertColumnsWGSL, buildInsertMeshWGSL, buildRockBakeWGSL, INSERT_CONTROL_WGSL, BUILD_BYTES, SEGMENT, STEPS } from './insert/insertMesh.wgsl.js';
 import { cubePoint, framePosition, packFrame, patchFrame, FRAME_BYTES } from './patchFrame.js';
 import { CarvedFeature } from './carvedFeature.js';
 import { RangeAllocator } from './insert/segmentPool.js';
 import { listCubes } from './insert/insertCubes.js';
 import { buildApplyDeltaWGSL, buildFeatureDeltaWGSL, buildLandformDeltaWGSL } from './tileShaper.js';
-import { createLandform, createLayers, layeredDrop, maxShift, LANDFORM_PARAMS } from './landform.js';
+import { createLandform, LANDFORM_PARAMS, NODE, NODE_FLOATS } from './landform.js';
+import { wallSteps } from './features/cliffs.js';
+import { traceContours, LINE_REACH } from './features/cliffLines.js';
+import { BAKES, PIECE_FLOATS } from './features/rockPieces.js';
+import { noise3 } from './features/noise.js';
+import { KINDS, makeRock, packBlocks, ROCKS, BLOCK_FLOATS, PLANE_FLOATS } from './additive/rockShapes.js';
+import { LODS, ROCK_MESH_WGSL, rockGrid } from './additive/rockMesher.js';
+import { gallery, GROUND, scatterCell, seatRock } from './additive/rockPlacement.js';
+import { ROCK_DRAW_WGSL } from './additive/rockDraw.js';
+import { segmentsInView } from './segmentCull.js';
+import { MeshBudget } from './meshBudget.js';
 import { checkEdges, checkSegments } from './insert/insertCheck.js';
 import { rimEdges } from './insert/segmentCut.js';
 import { stripGridIndices } from '../core/renderer/terrain/draw/TerrainPass.js';
@@ -27,6 +37,8 @@ const patch = () => new PatchTree({ face: 4, rootDepth: 7, rootX: 64, rootY: 70,
 describe('carve lab shaders', () => {
     it('validates the terrain draw and the hole index build', () => {
         valid(buildLabTerrainWGSL());
+        valid(buildLabTerrainWGSL({ extra: ROCK_DRAW_WGSL }));
+        valid(ROCK_MESH_WGSL);
         valid(buildHoleIndexWGSL());
     });
 
@@ -37,10 +49,11 @@ describe('carve lab shaders', () => {
         valid(buildApplyDeltaWGSL());
         for (const g of FEATURES) if (g.wgsl) valid(buildFeatureDeltaWGSL(g));
         for (const g of FEATURES) if (g.wgsl) valid(buildInsertMeshWGSL(g));
+        for (const g of FEATURES) if (g.uniforms?.includes('stored')) valid(buildRockBakeWGSL(g));
         valid(buildInsertMeshWGSL({
             uniforms: ['radius'],
             wgsl: `fn featureSolid(p: FeaturePoint) -> f32 { return max(p.above, feature.radius - length(p.pos)); }
-                fn featureMaterial(p: FeaturePoint, up: f32) -> vec2<f32> { return vec2<f32>(0.0); }`,
+                fn featureMaterial(p: FeaturePoint, up: f32) -> vec4<f32> { return vec4<f32>(0.0); }`,
         }));
     });
 });
@@ -414,41 +427,223 @@ describe('segment cut', () => {
     });
 });
 
+const landValues = (over = {}) => ({ ...Object.fromEntries(LANDFORM_PARAMS.map(p => [p.key, p.value])), landShape: 1, ...over });
+
 describe('landform', () => {
-    const values = (over = {}) => ({ ...Object.fromEntries(LANDFORM_PARAMS.map(p => [p.key, p.value])), landShape: 1, ...over });
+    const l = createLandform(landValues(), 4096), { n, step, nodes, walls } = l.survey, field = (i, f) => nodes[i * NODE_FLOATS + f];
 
     it('is off by default and shares no control with a feature', () => {
-        expect(createLandform(values({ landShape: 0 }), 4096)).toBe(null);
+        expect(createLandform(landValues({ landShape: 0 }), 4096)).toBe(null);
         const keys = new Set(LANDFORM_PARAMS.map(p => p.key));
         for (const g of FEATURES) for (const p of allParams(g)) if (p.key !== 'seed') expect(keys.has(p.key)).toBe(false);
     });
 
-    it('turns slopes into benches without moving the old surface or the floor', () => {
-        for (const depth of [80, 300, 600]) for (const benches of [0, 0.7, 1]) for (const shift of [-1, 0, 0.7].map(k => k * maxShift(depth))) {
-            const layers = createLayers(depth, benches);
-            expect(layeredDrop(layers, depth, 0, shift)).toBeCloseTo(0, 0);
-            expect(Math.abs(layeredDrop(layers, depth, depth, shift) - depth)).toBeLessThan(0.5);
-            let previous = 0, steepest = 0, flattest = Infinity;
-            for (let i = 1; i <= 100; i++) {
-                const y = layeredDrop(layers, depth, depth * i / 100, shift), slope = (y - previous) / (depth / 100);
-                expect(y).toBeGreaterThanOrEqual(previous - 1e-3);
-                steepest = Math.max(steepest, slope); flattest = Math.min(flattest, slope);
-                previous = y;
-            }
-            if (benches === 0) expect(steepest).toBeLessThan(1.1);
-            else expect(steepest / flattest).toBeGreaterThan(3);
-            // Deeper than the floor (the river's bed) is passed on.
-            expect(layeredDrop(layers, depth, depth + 4, shift) - layeredDrop(layers, depth, depth, shift)).toBeCloseTo(4, 3);
+    it('never slopes deeper than its floor, and the upper wall stands before the lower', () => {
+        for (let i = 0; i < n * n; i += 7) {
+            expect(field(i, NODE.slope)).toBeLessThanOrEqual(field(i, NODE.floor) + 1e-3);
+            expect(walls[0].distance[i]).toBeGreaterThanOrEqual(walls[1].distance[i] - 2 * step);
+            expect(walls[0].height[i] + walls[1].height[i]).toBeLessThanOrEqual(field(i, NODE.floor) + 1e-2);
+            expect(l.survey.top[i]).toBeLessThanOrEqual(l.survey.bottom[i] + 1e-3);
         }
     });
 
-    it('stores a smooth valley on the coarse grid and the side canyons as lines', () => {
-        const l = createLandform(values({ landCell: 256 }), 4096), drops = Array.from({ length: l.grid.length / 2 }, (_, i) => l.grid[i * 2]);
-        expect(l.width).toBe(4096 / 256 + 1 + 6);
-        expect(Math.min(...drops)).toBe(0);
-        expect(Math.max(...drops)).toBeCloseTo(300, 0);
-        expect(Math.max(...l.grid.filter((_, i) => i % 2).map(Math.abs))).toBeLessThanOrEqual(maxShift(300));
-        expect(l.rivers.length % 8).toBe(0);
-        expect(createLandform(values({ landSides: 0 }), 4096).rivers.length).toBeLessThan(l.rivers.length);
+    it('has single walls down to the floor, benches of different widths and heights, and slopes', () => {
+        let single = 0, stepped = 0, slope = 0;
+        const shares = [];
+        for (const { points } of walls[1].lines) for (const p of points) {
+            const i = Math.round(Math.min(Math.max(p.y / step, 0), n - 1)) * n + Math.round(Math.min(Math.max(p.x / step, 0), n - 1));
+            if (field(i, NODE.cliff) < 0.1) slope++; else if (field(i, NODE.cliff) > 0.9) { if (walls[0].distance[i] < 12) single++; else if (walls[0].distance[i] > 40) { stepped++; shares.push(field(i, NODE.bench)); } }
+        }
+        for (const k of [single, stepped, slope]) expect(k).toBeGreaterThan(40);
+        expect(Math.max(...shares) - Math.min(...shares)).toBeGreaterThan(0.15);
+    });
+
+    it('has streams and lakes, or none', () => {
+        const deepest = (land) => { let d = 0; for (let i = NODE.stream; i < land.survey.nodes.length; i += NODE_FLOATS) d = Math.max(d, land.survey.nodes[i]); return d; };
+        expect(deepest(l)).toBeGreaterThan(5.5);
+        expect(deepest(createLandform(landValues({ landStreams: 0 }), 4096))).toBeLessThanOrEqual(5);
+    });
+});
+
+describe('cliffs', () => {
+    const generator = featureById('cliffs'), landform = createLandform(landValues(), 4096), ctx = { latticeMeters: 8, site: { landform, sizeM: 4096 } };
+    const resolve = (over = {}, context = ctx) => generator.resolve({ ...defaultParams(generator), ...over }, context);
+
+    it('traces contours with the low side on the left, whole', () => {
+        const n = 40, f = Float32Array.from({ length: n * n }, (_, i) => Math.hypot(i % n - 19.3, Math.floor(i / n) - 20.1));
+        const [ring, ...rest] = traceContours(f, n, 11);
+        expect(rest).toEqual([]);
+        expect(ring.closed).toBe(true);
+        let area = 0;
+        ring.points.forEach((p, i) => { const q = ring.points[(i + 1) % ring.points.length]; area += (p[0] * q[1] - q[0] * p[1]) / 2; expect(Math.hypot(p[0] - 19.3, p[1] - 20.1)).toBeCloseTo(11, 1); });
+        // Low inside, on the left: counter-clockwise.
+        expect(area).toBeGreaterThan(0);
+        expect(area).toBeCloseTo(Math.PI * 121, -1);
+        // A slope that leaves the grid on both sides gives one open line.
+        const slope = traceContours(Float32Array.from({ length: n * n }, (_, i) => i % n), n, 17.5);
+        expect(slope.length).toBe(1);
+        expect(slope[0].closed).toBe(false);
+        expect(slope[0].points.length).toBe(n);
+    });
+
+    it('measures distances from the lines, negative on the plateau', () => {
+        const { n, step, walls } = landform.survey;
+        for (const { lines, distance } of walls) {
+            expect(lines.length).toBeGreaterThan(0);
+            for (const { points } of lines) for (let i = 3; i < points.length - 3; i += 5) {
+                const p = points[i], at = (d) => { const x = Math.round((p.x + p.nx * d) / step), y = Math.round((p.y + p.ny * d) / step); return x < 0 || y < 0 || x >= n || y >= n ? null : distance[y * n + x]; };
+                if (at(0) !== null) expect(Math.abs(at(0))).toBeLessThan(step);
+            }
+            expect(distance.every(d => Math.abs(d) <= LINE_REACH)).toBe(true);
+        }
+    });
+
+    it('cuts strips along the walls, and is the plain ground on their rim', () => {
+        const { n } = landform.survey;
+        for (const latticeMeters of [8, 16]) {
+            const v = resolve({}, { ...ctx, latticeMeters }).values, { width, height, mask } = generator.footprint(v, { latticeMeters }), { table } = generator.pack(v), k = latticeMeters / 8;
+            const share = mask.reduce((a, b) => a + b, 0) / mask.length;
+            expect(share).toBeGreaterThan(0.02);
+            expect(share).toBeLessThan(0.2);
+            const cut = (x, y) => x >= 0 && y >= 0 && x < width && y < height && mask[y * width + x] === 1;
+            // Wherever the feature has any weight at a node, every lattice cell around it is cut.
+            for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) if (table[(j * n + i) * NODE_FLOATS + NODE.cut] > 0) {
+                for (const a of [Math.ceil(i / k) - 2, Math.floor(i / k) - 1]) for (const b of [Math.ceil(j / k) - 2, Math.floor(j / k) - 1]) expect(cut(a, b)).toBe(true);
+            }
+            const { uniforms } = generator.pack(v);
+            for (const name of generator.uniforms) expect(Number.isFinite(uniforms[name]), name).toBe(true);
+        }
+    });
+
+    it('leaves the land alone without a landform or cliffs in it', () => {
+        for (const context of [{ latticeMeters: 8, site: { landform: null, sizeM: 4096 } }, { latticeMeters: 8, site: { landform: createLandform(landValues({ landCliffs: 0 }), 4096), sizeM: 4096 } }]) {
+            const r = resolve({}, context);
+            expect(r.notes.length).toBeGreaterThan(0);
+            expect(generator.footprint(r.values, context).mask.some(Boolean)).toBe(false);
+        }
+    });
+
+    it('steps outwards all the way down, by different amounts at uneven heights', () => {
+        const s = wallSteps(3), breaks = [];
+        for (let i = 1; i < s.length; i++) { expect(s[i]).toBeGreaterThanOrEqual(s[i - 1]); if (s[i] > s[i - 1] && s[i - 1] === s[Math.max(i - 2, 0)]) breaks.push(i); }
+        const gaps = breaks.slice(1).map((b, i) => b - breaks[i]);
+        expect(Math.max(...gaps) / Math.min(...gaps)).toBeGreaterThan(4);
+    });
+
+    it('stores pieces of wall without overlap', () => {
+        let end = 0;
+        for (const b of BAKES) { expect(b.offset).toBe(end); end += b.width * b.height; }
+        expect(end).toBe(PIECE_FLOATS);
+        expect(PIECE_FLOATS * 4).toBeLessThan(2 ** 20 * 1.5);
+    });
+
+    it('has smooth, centred noise on the CPU', () => {
+        let sum = 0, most = 0;
+        for (let i = 0; i < 4000; i++) { const v = noise3(i * 0.37, i * 0.11, 2.5); sum += v; most = Math.max(most, Math.abs(v)); expect(Math.abs(noise3(i * 0.37 + 1e-4, i * 0.11, 2.5) - v)).toBeLessThan(1e-3); }
+        expect(Math.abs(sum / 4000)).toBeLessThan(0.1);
+        expect(most).toBeLessThan(1.5);
+    });
+});
+
+describe('per-frame work', () => {
+    it('draws only segments in view, nearest first', () => {
+        const frame = patchFrame({ face: 4, x: 5e5, y: 5e5, heightM: 100, fineGrid: 128 * 2 ** 13, radius: 262144 }), feature = { frame, hole: { originX: 5e5, originY: 5e5 } };
+        const box = (x, y) => ({ originX: x, originY: y, level: 200, cellFine: 1, cell: 0.5, bounds: [[0, 64], [0, 64], [0, 64]] });
+        const up = frame.dir0, norm = a => { const l = Math.hypot(...a); return a.map(v => v / l); }, cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
+        const right = norm(frame.ev), forward = norm(frame.eu), camera = { position: frame.anchor.map((a, i) => a + up[i] * 10), forward, right, up: cross(right, forward), projection: new Float32Array(16) };
+        camera.projection[0] = camera.projection[5] = 1;
+        const near = box(100, 0), far = box(900, 0), behind = box(-400, 0), beside = box(0, 900), around = box(-32, -32);
+        expect(segmentsInView([far, behind, near, beside, around], feature, camera)).toEqual([around, near, far]);
+    });
+
+    it('keeps meshing near its budget', () => {
+        const b = new MeshBudget({ msPerPiece: 1.5 });
+        expect(b.pieces(0.1, 16)).toBe(1);
+        for (let i = 0; i < 60; i++) { const n = b.pieces(6, 16); b.recorded(n); b.timed(n * 0.75); }
+        expect(b.pieces(6, 16)).toBeGreaterThanOrEqual(7);
+        b.recorded(4); b.timed(20);
+        expect(b.pieces(6, 16)).toBeLessThanOrEqual(2);
+        b.recorded(4); b.timed(NaN);
+        expect(b.passes.length).toBe(0);
+    });
+});
+
+describe('rocks', () => {
+    const pieces = ROCKS.map((rock, index) => { const shape = makeRock(rock); return { ...rock, index, shape, size: shape.hi[0] - shape.lo[0] }; });
+    const options = (land, over = {}) => ({ land, seed: 1, outcrops: 0.6, slabs: 0.5, rubble: 0.6, size: 1, pieces, ...over });
+
+    it('makes every piece the same way each time, inside its box', () => {
+        expect(new Set(ROCKS.map(r => r.kind))).toEqual(new Set(KINDS));
+        for (const rock of ROCKS) {
+            const a = makeRock(rock), table = packBlocks(a);
+            expect(packBlocks(makeRock(rock))).toEqual(table);
+            expect(table.every(Number.isFinite)).toBe(true);
+            expect(table.length).toBe(a.blocks.length * BLOCK_FLOATS + a.blocks.reduce((s, b) => s + b.planes.length, 0) * PLANE_FLOATS);
+            // Points of the blocks (inside all planes) are inside the box, sideways and upwards.
+            const r = (() => { let i = 0; return () => { i++; const x = Math.sin(i * 12.9898) * 43758.5453; return (x - Math.floor(x)) * 2 - 1; }; })();
+            for (const b of a.blocks) for (let k = 0; k < 300; k++) {
+                const q = [r(), r(), r()].map(v => v * b.radius);
+                if (!b.planes.every(p => p.n[0] * q[0] + p.n[1] * q[1] + p.n[2] * q[2] < p.d)) continue;
+                q.forEach((v, i) => { expect(b.centre[i] + v).toBeLessThan(a.hi[i]); if (i < 2) expect(b.centre[i] + v).toBeGreaterThan(a.lo[i]); });
+            }
+            LODS.forEach((n, lod) => { const g = rockGrid(a, lod); expect(Math.max(...g.cells)).toBeLessThanOrEqual(n + 2); });
+        }
+    });
+
+    it('leaves no block hanging in the air', () => {
+        for (const { shape, kind, seed } of pieces) {
+            const box = shape.blocks.map(b => [0, 1, 2].map(i => [b.centre[i] + b.lo[i], b.centre[i] + b.hi[i]])), held = new Set(box.flatMap((b, i) => (b[2][0] < 0.3 ? [i] : [])));
+            for (let before = -1; before !== held.size;) {
+                before = held.size;
+                box.forEach((b, i) => { if ([...held].some(j => b.every((r, k) => r[0] < box[j][k][1] && r[1] > box[j][k][0]))) held.add(i); });
+            }
+            expect(held.size, `${kind} ${seed}`).toBe(shape.blocks.length);
+        }
+    });
+
+    it('has slabs from level to uneven', () => {
+        const spread = pieces.filter(p => p.kind === 'slab').map(({ shape }) => { const tops = shape.blocks.map(b => b.centre[2] + b.hi[2]); return Math.max(...tops) - Math.min(...tops); });
+        expect(spread[0]).toBeLessThan(0.8);
+        expect(Math.max(...spread)).toBeGreaterThan(2);
+    });
+
+    it('scatters the same rocks every time: outcrops on slopes, slabs on gentle ground', () => {
+        const count = (slope) => {
+            const land = (x, y) => 500 + slope * x + 0.02 * slope * y, kinds = {};
+            for (let y = 0; y < 30; y++) for (let x = 0; x < 30; x++) {
+                const a = scatterCell(x, y, options(land));
+                expect(scatterCell(x, y, options(land))).toEqual(a);
+                for (const r of a) kinds[pieces[r.piece].kind] = (kinds[pieces[r.piece].kind] ?? 0) + 1;
+            }
+            return kinds;
+        };
+        const gentle = count(0.08), steep = count(0.6);
+        expect(gentle.slab).toBeGreaterThan(60);
+        expect(steep.slab ?? 0).toBe(0);
+        expect(steep.crag + steep.ledges).toBeGreaterThan(2 * ((gentle.crag ?? 0) + (gentle.ledges ?? 0)));
+        expect(scatterCell(3, 3, options(() => null))).toBe(null);
+    });
+
+    it('seats a rock on a slope: square axes, and the ground where it is', () => {
+        const land = (x, y) => 500 + 0.4 * x - 0.2 * y;
+        for (const p of pieces) {
+            const s = seatRock({ piece: p.index, x: 100, y: 80, turn: 0.7, scale: 1.3 }, p, land), [x, y, up] = s.axes, dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+            for (const [a, b, want] of [[x, x, 1], [y, y, 1], [up, up, 1], [x, y, 0], [y, up, 0], [up, x, 0]]) expect(dot(a, b)).toBeCloseTo(want, 6);
+            // Right-handed, and upright enough.
+            expect(x[0] * y[1] - x[1] * y[0]).toBeCloseTo(up[2], 6);
+            expect(up[2]).toBeGreaterThan(0.85);
+            // A point at the stored ground height lies on the land.
+            for (const k of [0, 9, 27, GROUND * GROUND - 1]) {
+                const a = ((k % GROUND) / (GROUND - 1) * 2 - 1) * s.reach[0], b = (Math.floor(k / GROUND) / (GROUND - 1) * 2 - 1) * s.reach[1], q = [0, 1, 2].map(i => s.scale * (x[i] * a + y[i] * b + up[i] * s.ground[k]));
+                expect(s.h + q[2]).toBeCloseTo(land(100 + q[0], 80 + q[1]), 1);
+            }
+            expect(seatRock({ piece: p.index, x: 0, y: 0, turn: 0, scale: 1 }, p, () => null)).toBe(null);
+        }
+    });
+
+    it('shows every piece once in the gallery, without overlap', () => {
+        const g = gallery(pieces, 0, 0, { size: 1 });
+        expect(g.map(r => r.piece).sort((a, b) => a - b)).toEqual(pieces.map(p => p.index));
+        for (const a of g) for (const b of g) if (a !== b) expect(Math.hypot(a.x - b.x, a.y - b.y)).toBeGreaterThan(2);
     });
 });

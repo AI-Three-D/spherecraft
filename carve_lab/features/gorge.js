@@ -4,10 +4,13 @@
 // The plan of the gorge (centre line, half width, depth along its length) is
 // computed here once and handed to the GPU as a table of stations, so the
 // hole mask, the views and the mesh all follow the same line. The WGSL adds
-// the rock: layered ledges, joints, undercuts, scree, boulders, the bridge.
+// buttresses, undercuts, scree, boulders and the bridge. How the rock breaks is
+// rock.js's.
 //
 // Along the gorge is s, across it l, both in metres; s follows the patch's
 // length.
+
+import { ROCK_SECTION, ROCK_UNIFORMS, ROCK_WGSL, packRock } from './rock.js';
 
 export const STATIONS = 256;
 const STRIDE = 8;                    // floats per station, see gorgePlan
@@ -119,10 +122,8 @@ export const gorge = {
             { key: 'bridgeFlare', label: 'Flare at walls', value: 0.6, min: 0, max: 2 },
             { key: 'bridgeSkew', label: 'Skew (°)', value: 10, min: -40, max: 40, step: 1, digits: 0 },
         ] },
-        { title: 'Rock', params: [
-            { key: 'layer', label: 'Layer height (m)', value: 3.2, min: 0.8, max: 10 },
-            { key: 'strata', label: 'Ledges (m)', value: 1.5, min: 0, max: 5 },
-            { key: 'joints', label: 'Joints', value: 0.6, min: 0, max: 1 },
+        ROCK_SECTION,
+        { title: 'Walls and floor', params: [
             { key: 'ruggedness', label: 'Buttresses', value: 1, min: 0, max: 2 },
             { key: 'gullies', label: 'Rim gullies', value: 0.5, min: 0, max: 1 },
             { key: 'rimErosion', label: 'Rim erosion', value: 0.5, min: 0, max: 1.5 },
@@ -226,9 +227,9 @@ export const gorge = {
     },
 
     uniforms: ['seed', 'swapAxes', 'halfLength', 'halfTop', 'floorRatio', 'shape', 'undercut', 'reach',
-        'layer', 'strata', 'joints', 'buttress', 'gully', 'flare', 'talus', 'boulders',
+        'buttress', 'gully', 'flare', 'talus', 'boulders',
         'bridge', 'bridgeStation', 'bridgeHalf', 'bridgeThickness', 'bridgeArch', 'bridgeSag', 'bridgeFlare', 'bridgeSkew',
-        'bridgeSpan', 'depth'],
+        'bridgeSpan', 'depth', ...ROCK_UNIFORMS],
 
     pack(v) {
         const half = v.topWidth / 2, d = wallDetail(v, half);
@@ -237,7 +238,7 @@ export const gorge = {
             uniforms: {
                 seed: v.seed * 13.7, swapAxes: v.direction === 1 ? 1 : 0, halfLength: v.patchLength / 2, halfTop: half,
                 floorRatio: v.floorWidth, shape: 1 + 5 * v.wallShape * v.wallShape, undercut: d.undercut, reach: v.reach,
-                layer: v.layer, strata: d.strata, joints: v.joints, buttress: d.buttress, gully: d.gully, flare: d.flare,
+                ...packRock({ ...v, strata: d.strata }, v.seed * 13.7), buttress: d.buttress, gully: d.gully, flare: d.flare,
                 talus: v.talus * Math.min(0.3 * v.depth, 0.45 * half), boulders: v.boulders,
                 bridge: v.bridge ? 1 : 0, bridgeStation: v.bridgeStation, bridgeHalf: v.bridgeWidth / 2, bridgeThickness: v.bridgeThickness,
                 bridgeArch: v.bridgeArch, bridgeSag: v.bridgeSag, bridgeFlare: v.bridgeFlare, bridgeSkew: Math.tan(v.bridgeSkew * Math.PI / 180),
@@ -260,6 +261,7 @@ export const gorge = {
     },
 
     wgsl: /* wgsl */`
+${ROCK_WGSL}
 struct Station {
     centre: f32, slope: f32, half: f32, depth: f32, bend: f32, inside: f32,
 }
@@ -294,33 +296,6 @@ fn gorgePoint(p: vec2<f32>) -> GorgePoint {
     let d = q - vec2<f32>(g.s, g.st.centre);
     g.l = length(d) * sign(off + 1.0e-6);
     return g;
-}
-
-// Rock layers: x how far the layer stands back (0..1), y its tint (0..1).
-fn rockLayers(p: vec3<f32>, s: f32, cell: f32) -> vec2<f32> {
-    let warp = 1.3 * noise3(vec3<f32>(p.xy * 0.017, feature.seed)) + dot(p.xy, vec2<f32>(0.012, -0.007));
-    let c0 = (p.z + warp) / feature.layer + feature.seed;
-    let c = c0 + 0.30 * sin(c0 * 1.9) + 0.08 * sin(c0 * 4.1);   // uneven thickness (still increasing)
-    let i = i32(floor(c));
-    let f = c - floor(c);
-    let seed = i32(feature.seed);
-    let a = hash3(vec3<i32>(i, seed, 3));
-    let b = hash3(vec3<i32>(i + 1, seed, 3));
-    let edge = smoothstep(0.80, 1.0, f);
-    var back = mix(a, b, edge);
-    // Vertical joints split each layer into blocks standing at different depths.
-    let blockLength = feature.layer * (1.1 + 1.6 * hash3(vec3<i32>(i, seed, 5)));
-    let w = s / blockLength + 17.0 * a;
-    let j = i32(floor(w));
-    let fw = w - floor(w);
-    let ja = hash3(vec3<i32>(j, i, seed + 11));
-    let jb = hash3(vec3<i32>(j + 1, i, seed + 11));
-    let block = mix(ja, jb, smoothstep(0.86, 1.0, fw)) - 0.5;
-    let crack = 1.0 - smoothstep(0.0, 0.13, abs(fw - 0.93));
-    back += feature.joints * bandLimit(feature.layer * 1.5, cell) * (0.75 * block + 0.3 * crack) * (1.0 - edge);
-    let tint = mix(hash3(vec3<i32>(i, seed, 7)), hash3(vec3<i32>(i + 1, seed, 7)), edge);
-    let keep = bandLimit(feature.layer * 2.0, cell);
-    return vec2<f32>(mix(0.5, back, keep), mix(0.5, tint, keep));
 }
 
 // Floor height below the original ground.
@@ -397,7 +372,7 @@ fn gorgeVoid(p: FeaturePoint, g: GorgePoint) -> f32 {
     let t = clamp(-v / depth, 0.0, 1.0);
     let ends = clamp(st.half / (0.6 * feature.halfTop), 0.0, 1.0);
     let side = sign(g.l);
-    let layers = rockLayers(p.pos, g.s + 50.0 * side, p.cell);
+    let layers = rockAt(p, g.s + 50.0 * side);
 
     // Outline by height: V to U, cut under towards the bottom, most on the outside of bends.
     var half = max(st.half, 0.0) * mix(1.0, feature.floorRatio, pow(t, feature.shape));
@@ -456,12 +431,12 @@ fn featureSolid(p: FeaturePoint) -> f32 {
     return smax(p.above, -gorgeVoid(p, g), 1.0);
 }
 
-fn featureMaterial(p: FeaturePoint, up: f32) -> vec2<f32> {
+fn featureMaterial(p: FeaturePoint, up: f32) -> vec4<f32> {
     let g = gorgePoint(p.pos.xy);
     let v = p.pos.z - p.ground;
     let lift = v - gorgeFloor(g.s, g.l, g.st, p.cell);
     let loose = (1.0 - smoothstep(0.25, 0.9, lift)) * smoothstep(0.35, 0.65, up);
-    return vec2<f32>(loose, rockLayers(p.pos, g.s + 50.0 * sign(g.l), p.cell).y);
+    return vec4<f32>(loose, rockAt(p, g.s + 50.0 * sign(g.l)).y, 0.0, 0.0);
 }
 `,
 };

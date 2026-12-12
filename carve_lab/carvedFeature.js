@@ -3,6 +3,7 @@
 
 import { createHole } from './hole.js';
 import { patchFrame } from './patchFrame.js';
+import { NODE, NODE_FLOATS } from './landform.js';
 import { SegmentCut } from './insert/segmentCut.js';
 
 /** Spacing of the smoothed ground's grid, metres. */
@@ -19,13 +20,17 @@ export class CarvedFeature {
      * @param {number} o.latticeMeters
      * @param {import('./patchTree.js').PatchTree} o.tree
      * @param {{radius: number, heightScale: number}} o.world
+     * @param {object|null} [o.landform]     landform.js createLandform
      */
-    constructor({ generator, params, centre, latticeMeters, tree, world }) {
+    constructor({ generator, params, centre, latticeMeters, tree, world, landform = null }) {
         this.generator = generator;
         this.tree = tree;
         this.radius = world.radius;
         this.heightScale = world.heightScale;
-        const { values, notes, disabled } = generator.resolve(params, { latticeMeters });
+        this.landform = landform;
+        const site = { landform, sizeM: (tree.bounds.x1 - tree.bounds.x0) * tree.fineMeters };
+        const { values, notes, disabled } = generator.resolve(params, { latticeMeters, site });
+        if (generator.wholePatch) centre = { x: (tree.bounds.x0 + tree.bounds.x1) / 2, y: (tree.bounds.y0 + tree.bounds.y1) / 2 };
         Object.assign(this, { values, notes, disabled });
         const { width, height, mask } = generator.footprint(values, { latticeMeters });
         const latticeFine = Math.round(latticeMeters / tree.fineMeters);
@@ -37,7 +42,7 @@ export class CarvedFeature {
         const b = this.hole.bounds;
         this.centre = { x: (b.x0 + b.x1) / 2, y: (b.y0 + b.y1) / 2 };
         this.hasMesh = !!generator.wgsl;
-        this.extent = this.hasMesh ? generator.extent(values) : { below: 0, above: 0 };
+        this.extent = this.hasMesh && generator.extent ? generator.extent(values) : { below: 0, above: 0 };
         this.packed = this.hasMesh ? { table: new Float32Array(1), ...generator.pack(values) } : null;
         this.ground = null;
         this.cut = null;                // segmentCut.js, once the ground is known
@@ -53,34 +58,43 @@ export class CarvedFeature {
      * one smoothed ground, read from tiles of a fixed depth, so every mesh
      * depth builds the same shape.
      * @param {(x: number, y: number) => number|null} heightAt   metres at a fine-unit point, from that depth's tiles
+     * @param {(x: number, y: number) => number|null} [oldAt]   the same without the landform
      * @returns {boolean} false while tiles are missing
      */
-    prepare(heightAt) {
+    prepare(heightAt, oldAt = heightAt) {
         if (this.ground) return true;
         const b = this.hole.bounds, m = this.tree.fineMeters;
         const step = GROUND_STEP, pad = 2 * step;
         const sizeX = (b.x1 - b.x0) * m, sizeY = (b.y1 - b.y0) * m;
         const width = Math.ceil((sizeX + 2 * pad) / step) + 1, height = Math.ceil((sizeY + 2 * pad) / step) + 1;
         const x = -(width - 1) * step / 2, y = -(height - 1) * step / 2;
-        const raw = new Float32Array(width * height);
+        const raw = new Float32Array(width * height), old = new Float32Array(width * height);
         const p = this.tree.bounds;
         for (let j = 0; j < height; j++) {
             for (let i = 0; i < width; i++) {
                 const fx = Math.min(Math.max(this.centre.x + (x + i * step) / m, p.x0), p.x1);
                 const fy = Math.min(Math.max(this.centre.y + (y + j * step) / m, p.y0), p.y1);
-                const h = heightAt(fx, fy);
-                if (h == null) return false;
+                const h = heightAt(fx, fy), o = oldAt(fx, fy);
+                if (h == null || o == null) return false;
                 raw[j * width + i] = h;
+                old[j * width + i] = o;
             }
         }
         const data = blur(blur(raw, width, height), width, height);
-        let off = 0;
-        for (let i = 0; i < raw.length; i++) off = Math.max(off, Math.abs(raw[i] - data[i]));
+        // Where the rock's layers have their zero: the old surface, which the landform shifts. Smoothed, so that beds run level.
+        let zero = old;
+        if (this.landform) {
+            const cornerX = (this.centre.x - p.x0) * m, cornerY = (this.centre.y - p.y0) * m, { nodes, n, step: s } = this.landform.survey;
+            const shift = (i, j) => nodes[(Math.min(Math.max(j, 0), n - 1) * n + Math.min(Math.max(i, 0), n - 1)) * NODE_FLOATS + NODE.shift];
+            for (let j = 0; j < height; j++) for (let i = 0; i < width; i++) zero[j * width + i] += shift(Math.round((cornerX + x + i * step) / s), Math.round((cornerY + y + j * step) / s));
+        }
+        for (let i = 0; i < 5; i++) zero = blur(zero, width, height);
+        const off = raw.map((h, i) => Math.abs(h - data[i]));
         const anchorM = data[(height >> 1) * width + (width >> 1)];
-        for (let i = 0; i < data.length; i++) data[i] -= anchorM;
-        this.ground = { step, width, height, x, y, data };
+        for (let i = 0; i < data.length; i++) { data[i] -= anchorM; zero[i] -= anchorM; }
+        this.ground = { step, width, height, x, y, data, zero, off };
         // How far the drawn ground may stand off this one: what was smoothed away, plus finer detail.
-        this.groundSlackM = Math.min(2 * off + 2, 24);
+        this.groundSlackM = slack(off.reduce((a, b) => Math.max(a, b), 0));
         this.frame = patchFrame({ face: this.tree.face, x: this.centre.x, y: this.centre.y, heightM: anchorM, fineGrid: this.tree.fineGrid, radius: this.radius });
         if (this.tree.holeInside(this.hole)) this.cut = new SegmentCut(this, this.tree);
         return true;
@@ -99,15 +113,22 @@ export class CarvedFeature {
         const g = this.ground, m = this.tree.fineMeters;
         const rect = [(x0 - this.centre.x) * m, (y0 - this.centre.y) * m, (x1 - this.centre.x) * m, (y1 - this.centre.y) * m];
         const clampTo = (v, n) => Math.min(Math.max(v, 0), n - 1);
-        let lo = Infinity, hi = -Infinity;
+        let lo = Infinity, hi = -Infinity, off = 0, zeroLo = Infinity, zeroHi = -Infinity;
         for (let j = clampTo(Math.floor((rect[1] - g.y) / g.step), g.height); j <= clampTo(Math.ceil((rect[3] - g.y) / g.step), g.height); j++) {
             for (let i = clampTo(Math.floor((rect[0] - g.x) / g.step), g.width); i <= clampTo(Math.ceil((rect[2] - g.x) / g.step), g.width); i++) {
                 lo = Math.min(lo, g.data[j * g.width + i]);
                 hi = Math.max(hi, g.data[j * g.width + i]);
+                off = Math.max(off, g.off[j * g.width + i]);
+                zeroLo = Math.min(zeroLo, g.zero[j * g.width + i]);
+                zeroHi = Math.max(zeroHi, g.zero[j * g.width + i]);
             }
         }
+        if (withFeature && this.hasMesh && this.generator.layers) {
+            const [high, low] = this.generator.layers(this.values, rect);
+            return [this.frame.heightM + zeroLo - low, this.frame.heightM + zeroHi - high];
+        }
         const { below, above } = withFeature && this.hasMesh ? this.generator.extent(this.values, rect) : { below: 0, above: 0 };
-        return [this.frame.heightM + lo - below - this.groundSlackM, this.frame.heightM + hi + above + this.groundSlackM];
+        return [this.frame.heightM + lo - below - slack(off), this.frame.heightM + hi + above + slack(off)];
     }
 
     /** Lowest and highest the ground can be over a rectangle (fine units), metres above the planet's radius. */
@@ -124,6 +145,9 @@ export class CarvedFeature {
         this.gpu = null;
     }
 }
+
+/** How far drawn ground may stand off the smoothed one where smoothing moved it by `off`. */
+const slack = (off) => Math.min(2 * off + 2, 24);
 
 /** 5-point binomial blur, clamped at the borders. */
 function blur(src, w, h) {
