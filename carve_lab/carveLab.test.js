@@ -6,10 +6,13 @@ import { buildHoleIndexWGSL, holeIndicesCPU, stripSlot } from './holeIndex.js';
 import { buildLabTerrainWGSL } from './labTerrain.wgsl.js';
 import { FEATURES, allParams, defaultParams, featureById } from './features/index.js';
 import { gorgePlan, MAX_BRIDGE_SPAN, STATIONS } from './features/gorge.js';
-import { buildInsertHeightsWGSL, buildInsertMeshWGSL, INSERT_ARGS_WGSL, BUILD_BYTES } from './insert/insertMesh.wgsl.js';
+import { buildInsertHeightsWGSL, buildInsertMeshWGSL, INSERT_CONTROL_WGSL, BUILD_BYTES, SEGMENT, STEPS } from './insert/insertMesh.wgsl.js';
 import { buildRim, checkEdges, CELL_INSIDE, COLUMN_PLAIN, NO_RIM } from './insert/insertRim.js';
 import { cubePoint, framePosition, packFrame, patchFrame, FRAME_BYTES } from './patchFrame.js';
 import { CarvedFeature } from './carvedFeature.js';
+import { RangeAllocator } from './insert/segmentPool.js';
+import { listCubes } from './insert/insertCubes.js';
+import { checkSegments } from './insert/insertCheck.js';
 import { stripGridIndices } from '../core/renderer/terrain/draw/TerrainPass.js';
 
 const valid = code => expect(() => validate(parseWgsl(code))).not.toThrow();
@@ -27,7 +30,7 @@ describe('carve lab shaders', () => {
 
     it('validates the insert mesher for every generator, and for a minimal one', () => {
         valid(buildInsertHeightsWGSL());
-        valid(INSERT_ARGS_WGSL);
+        valid(INSERT_CONTROL_WGSL);
         for (const g of FEATURES) if (g.wgsl) valid(buildInsertMeshWGSL(g));
         valid(buildInsertMeshWGSL({
             uniforms: ['radius'],
@@ -322,5 +325,71 @@ describe('placed feature', () => {
         for (let d; (d = f.nextBuild(9, 12, 13)) != null;) { order.push(d); f.meshes.set(d, { destroy() {} }); }
         expect(order).toEqual([12, 11, 10, 9]);
         expect(f.nextBuild(9, 8, 8)).toBe(null);
+    });
+});
+
+describe('segments', () => {
+    it('allocates ranges without overlap and merges what is freed', () => {
+        const r = new RangeAllocator(100);
+        const a = r.allocate(30), b = r.allocate(30), c = r.allocate(30);
+        expect([a, b, c]).toEqual([0, 30, 60]);
+        expect(r.allocate(20)).toBe(-1);
+        r.release(a, 30); r.release(c, 30); r.release(b, 30);
+        expect(r.free).toEqual([[0, 100]]);
+        expect(r.used).toBe(0);
+        expect(r.allocate(100)).toBe(0);
+        r.grow(150);
+        expect(r.used).toBe(100);
+        expect(r.allocate(50)).toBe(100);
+        expect(r.free).toEqual([]);
+    });
+
+    it('lists cubes on one grid for the whole face, two to a tile, nested between depths', () => {
+        const tree = patch(), s = tree.span(7);
+        // Not aligned to tiles.
+        const hole = createHole({ latticeFine: 16, originX: 64 * s + 16 * 37, originY: 70 * s + 16 * 11, width: 24, height: 12, mask: new Uint8Array(24 * 12).fill(1) });
+        const range = () => [760, 795];
+        for (let depth = 10; depth <= 13; depth++) {
+            const cellFine = tree.cellFine(depth), side = SEGMENT * cellFine;
+            expect(side * 2).toBe(tree.span(depth));
+            const cubes = listCubes(hole, tree, depth, range);
+            for (const c of cubes) expect(hole.originX + c.cornerX * cellFine).toBe(c.x * side);
+            // Every lattice cell is under a cube, and the heights are covered.
+            for (const [x, y] of [[0, 0], [23, 0], [0, 11], [23, 11]]) {
+                const column = cubes.filter(c => c.x === Math.floor((hole.originX + x * 16) / side) && c.y === Math.floor((hole.originY + y * 16) / side));
+                const z = column.map(c => c.z);
+                expect(Math.min(...z) * side * tree.fineMeters).toBeLessThanOrEqual(760);
+                expect((Math.max(...z) + 1) * side * tree.fineMeters).toBeGreaterThanOrEqual(795);
+            }
+            const coarse = new Set(listCubes(hole, tree, depth - 1, range).map(c => `${c.x},${c.y},${c.z}`));
+            for (const c of cubes) expect(coarse.has(`${c.x >> 1},${c.y >> 1},${c.z >> 1}`)).toBe(true);
+        }
+    });
+
+    it('skips cubes over the part of a ring that is not cut', () => {
+        const tree = patch(), s = tree.span(7), n = 40, mask = new Uint8Array(n * n);
+        for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) mask[y * n + x] = Math.min(x, y, n - 1 - x, n - 1 - y) < 3 ? 1 : 0;
+        const hole = createHole({ latticeFine: 16, originX: 64 * s, originY: 70 * s, width: n, height: n, mask });
+        const cubes = listCubes(hole, tree, 13, () => [100, 110]), middle = [64 * s + 320, 70 * s + 320].map(v => Math.floor(v / SEGMENT));
+        expect(cubes.length).toBeGreaterThan(20);
+        expect(cubes.some(c => c.x === middle[0] && c.y === middle[1])).toBe(false);
+    });
+
+    it('measures the gorge only where it runs', () => {
+        const gorge = featureById('gorge'), v = gorge.resolve({ ...defaultParams(gorge), patchWidth: 256, topWidth: 12, meander: 0, diagonal: 0 }, { latticeMeters: 8 }).values;
+        expect(gorge.extent(v, [-5, -5, 5, 5]).below).toBeGreaterThan(v.depth);
+        expect(gorge.extent(v, [-5, 100, 5, 120]).below).toBe(0);
+    });
+
+    it('matches vertices that two segments share', () => {
+        // Two triangles across the face between cubes (0,0,0) and (1,0,0): the shared edge is stored in both.
+        const word = (x, y, z) => [x | (y << 16), z, 0];
+        const at = (cube, x, y, z) => word((x - cube * SEGMENT + 1) * STEPS, (y + 1) * STEPS, (z + 1) * STEPS);
+        const a = [63, 5, 5], b = [63, 6, 5], c = [62, 5, 5], d = [64, 5, 5];
+        const left = { x: 0, y: 0, z: 0, words: Uint32Array.from([a, b, c].flatMap(p => at(0, ...p))), indices: Uint16Array.of(0, 1, 2) };
+        const right = { x: 1, y: 0, z: 0, words: Uint32Array.from([b, a, d].flatMap(p => at(1, ...p))), indices: Uint16Array.of(0, 1, 2) };
+        const r = checkSegments([left, right]);
+        expect(r.shared).toBe(2);
+        expect(r.open).toBe(4);             // six edges, less the shared one from each side
     });
 });

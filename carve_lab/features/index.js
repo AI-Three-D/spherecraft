@@ -27,8 +27,10 @@
 //     carry (bandLimit) and thicken parts thinner than about 1.5 cells.
 // @property {string[]} uniforms                           f32 fields of `feature`, read from pack().uniforms
 // @property {(values: object) => {uniforms: object, table?: Float32Array}} pack
-// @property {(values: object) => {below: number, above: number}} extent
-//     How far the feature reaches below and above the original ground, metres.
+// @property {(values: object, rect?: number[]) => {below: number, above: number}} extent
+//     How far the feature reaches below and above the original ground, metres:
+//     anywhere, or over a rectangle [x0, y0, x1, y1] (metres from the patch
+//     centre). Too small leaves holes, too large wastes time on empty cubes.
 // @property {(values: object) => object} [views]
 //     name -> { label, eye: [x, y, h], target: [x, y, h] }, metres from the patch
 //     centre and above the original ground there.

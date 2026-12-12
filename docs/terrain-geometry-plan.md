@@ -100,7 +100,7 @@ degenerate.
 
 ### The insert
 
-Each hole has **one insertion mesh** per depth (not one per tile), built by
+Each hole has **one insertion mesh** per depth, made of segments, built by
 `carve_lab/insert/`. Its boundary is exactly the rim's vertices at that depth. The region
 draws at a depth only when that depth's mesh is built, so the readiness gate covers meshes
 as well as tiles. The mesh for the depth wanted now is built first, then the coarser ones.
@@ -110,22 +110,30 @@ as well as tiles. The mesh for the depth wanted now is built first, then the coa
   insert's vertex shader resolves it through the terrain's own vertex function, from the
   same shader module. Both outputs are marked `@invariant`. The lab finds no gap pixels at
   any depth; production's terrain shader will need `@invariant` too.
-- **The grid follows the ground.** The mesher is Surface Nets on a grid whose columns are
-  the terrain's vertices at that depth and whose levels are heights *above the ground of
-  each column*. Where nothing is carved, the surface is level in this grid: one vertex per
-  cell, at a known level, on any slope. So the join needs no general zipping. Each rim
-  vertex gets a triangle fan to the insert cells around it.
+- **A fixed grid.** The mesher is Surface Nets. Its columns are the terrain's vertices at that
+  depth and its levels are fixed heights above the planet's radius.
+- **The chain along the rim.** Rim columns carry the plain ground. Between two neighbouring
+  rim vertices the surface therefore runs through one chain of cells: from the cell one
+  vertex lies in, up or down to the cell of the other. The polygon between the terrain's
+  edge and the chain is filled with a fan from the first vertex, and a second fan closes the
+  cells around each rim vertex. This works on any slope; the steepest patch tested falls
+  249 m across 192 m.
 - **The carve fades out before the rim.** Generators leave the outer lattice cell alone,
   and the mesher forces plain ground on the rim and the columns next to it.
 - **One shape for all depths.** A feature is measured from a smoothed ground read from tiles
   of one fixed depth. Detail too fine for a mesh's cells is left out, and thin parts (the
   bridge, a narrow gorge) are thickened to about 1.6 cells, so they survive at coarse depths.
-- **Blocks.** The grid is meshed in blocks of 64 × 64 columns, a few per frame, appending to
-  shared buffers. Blocks repeat the vertices they share (see [segments](#segments-lod-for-large-features)). Cells that
-  hold surface are listed first and placed with an indirect dispatch.
-- **Precision.** Vertices are stored relative to an anchor on the ground, through a formula
-  without large cancelling terms (`patchFrame.js`), so they are not limited to the 3 cm
-  steps of float32 planet positions.
+- **Segments.** The grid is meshed in cubes of 64³ cells, a few per frame, all appending to
+  shared buffers. Cubes repeat the vertices they share. Cells that hold surface are listed
+  first and placed with an indirect dispatch. Cubes without surface are dropped.
+- **Vertices** take 12 bytes. Positions are whole steps of 1/512 cell from the cube's corner, so
+  the copies in two segments are the same number, and the shader places both from the same
+  inputs. Indices are 16-bit.
+- **Precision.** Positions are turned into metres relative to an anchor on the ground, through a
+  formula without large cancelling terms (`patchFrame.js`), so they are not limited to the
+  3 cm steps of float32 planet positions.
+- **One pool.** All segments of all depths share one vertex buffer, one index buffer, and one
+  record and one indirect draw each (`segmentPool.js`).
 - **Shading.** The insert looks up the tile under each point. The lab uses this for the
   ground's normal and tile id, blended by how far the surface has moved from the original
   ground. Splat and climate would work the same way. Walls need triplanar materials; the
@@ -146,9 +154,10 @@ thick. The generator clamps what doesn't fit and says why.
 
 ### Segments: LOD for large features
 
-*Design, not built.* One mesh per hole, at the depth its nearest point needs, stops scaling
-at about 128–256 m: the far end is as fine as the near end. A 512 × 256 m gorge, 70 m deep,
-has 1.9 million triangles and 52 MiB at the finest depth, and holds 45 tiles at 64 m.
+*Built so far: segments at one depth for the whole feature. Mixed depths are the next step.*
+One depth per hole, the one its nearest point needs, stops scaling at about 128–256 m: the far end is as fine as the near end. A 512 × 256 m gorge, 70 m deep,
+has 2.0 million triangles in 242 segments and 24 MiB at the finest depth, and holds 45 tiles
+at 64 m.
 
 **Segments are cubes, not tiles.** A 600 m cliff stands in one or two 64 m tiles, but its
 foot and its rim can be 600 m apart from the camera's point of view. So space is split in
@@ -174,25 +183,23 @@ no stitching could close the gap. With it, every place where the fine side has s
 face lies in a coarse cell that has a vertex to connect to.
 
 At equal depth the same shell code runs with a ratio of one. Vertices that both sides need are
-computed twice from the same integer coordinates, as the mesher's blocks already do.
+computed twice from the same integer coordinates, as segments at one depth already do. A
+coarser side's vertices can be stored exactly too: one of its steps is two of the finer side's.
 
-**What has to change from today:**
+**What is still missing for mixed depths:**
 
-- The grid is anchored to the face instead of the hole.
-- **Vertical levels.** Today they follow the ground of each column, which is what makes the
-  rim join trivial. Cubes need fixed levels. The proposal is to follow the ground at the rim
-  and fade to fixed levels over a few lattice cells inside it. This is the least certain part
-  and should be tried first.
-- The reference ground is one function for the whole world (the generator's height without
-  its fine detail), not a grid measured per feature.
-- Heights on a shared column come from one tile by a fixed rule, because tiles compute shared
-  points slightly differently.
-- Vertices are relative to the segment. The difference between two segments' anchors must be
-  applied so that both copies of a shared vertex round alike.
+- The shell, and a depth per segment.
+- The reference ground is still a grid measured per feature. It has to be one function for the
+  whole world (the generator's height without its fine detail).
+- The ground's heights are still gathered over the rectangle around the whole hole. They should
+  be gathered per segment, with a fixed rule for which tile a shared column is read from,
+  because tiles compute shared points slightly differently.
+- A landform much larger than about 16 km needs several anchors, and two segments that share a
+  vertex must then use the same one for it.
 
 **At the rim** the terrain tile and the segments touching it must have the same depth. Both
-take it from the same distance. The rim has to run over ground that is not too steep, so that
-one tile's rim doesn't span many segments. A rim vertex on an edge next to a coarser *terrain*
+take it from the same distance. On steep ground one tile's rim can span
+several segments on top of each other, which must then all have the tile's depth. A rim vertex on an edge next to a coarser *terrain*
 tile must follow that tile's stitching; going through the terrain's vertex function does this,
 but the insert also has to collapse the vertices in between, as `snapToStitchedVertex` does.
 
@@ -418,11 +425,10 @@ The large savings, in the order they are likely to matter:
 1. Real rock materials from textures instead of noise per pixel.
 2. Culling segments by view and by what hides them. Canyon walls hide a great deal.
 3. Larger cells in pixels on rough rock, with the lost detail in normal maps.
-4. Smaller vertices (32 bytes today, about 12 possible) and 16-bit indices per segment.
+4. Fewer vertex shader runs: indices in an order that reuses vertices.
 
-Two of these are cheap now and expensive to add later, so segments should start with them:
-compact vertices relative to the segment, and all segments in shared buffers with one
-indirect draw each, ready for GPU culling. There should be no pipeline per feature.
+Compact vertices are done, and segments sit in shared buffers with one indirect draw each,
+ready for GPU culling. There should be no drawing pipeline per feature.
 
 ### Beyond the carve depth
 
@@ -497,9 +503,10 @@ design topic.
    - Done: the gorge with an optional land bridge, rim-by-reference, GPU meshing with a LOD
      per depth, inserts drawn from the terrain shader module, plug-in generators.
    - Next, each step usable by itself in the lab:
-     1. **Segments at one depth.** Cubes anchored to the face, fixed levels away from the rim,
-        compact vertices, shared buffers. The gorge must look as it does now, and the
-        closed-mesh check must pass across segments.
+     1. **Segments at one depth.** Done. Cubes on a fixed grid, the chain join at the rim,
+        12-byte vertices, shared buffers. The gorge looks the same. Every mesh tried was closed
+        across segments (82 with different settings, plus steep mountain sites), and 108 views
+        showed no gaps.
      2. **Segments at mixed depths.** Cores and shells, one depth apart at most, gate per
         segment. The region rule goes. Checked by forcing random depths, then by flying
         through a 512 m gorge and comparing triangles and memory with today's.
@@ -554,17 +561,17 @@ else on the GPU.
 
 Insert meshing, default gorge (192 × 96 m patch, 30 m deep, with a bridge):
 
-| Depth | Cell | GPU time | Triangles | Mesh |
-| --- | --- | --- | --- | --- |
-| 9 | 8 m | 1.3 ms | 1,058 | 0.03 MiB |
-| 10 | 4 m | 2.0 ms | 4,094 | 0.1 MiB |
-| 11 | 2 m | 5.1 ms | 16,006 | 0.4 MiB |
-| 12 | 1 m | 9.8 ms | 65,110 | 1.8 MiB |
-| 13 | 0.5 m | 49 ms | 266,794 | 7.3 MiB |
+| Depth | Cell | GPU time | Segments | Triangles | Mesh |
+| --- | --- | --- | --- | --- | --- |
+| 9 | 8 m | 1.2 ms | 2 | 1,204 | 0.01 MiB |
+| 10 | 4 m | 4.9 ms | 6 | 4,406 | 0.05 MiB |
+| 11 | 2 m | 8.8 ms | 8 | 17,026 | 0.2 MiB |
+| 12 | 1 m | 12.5 ms | 15 | 68,004 | 0.8 MiB |
+| 13 | 0.5 m | 61 ms | 35 | 276,588 | 3.2 MiB |
 
-The largest patch (512 × 256 m, 70 m deep) takes 328 ms and 52 MiB at depth 13. Builds are
-spread over frames (4 blocks per frame by default). Scratch buffers add 17–87 MiB while the
-lab runs; they are shared by all builds.
+About 1.1 ms per cube at the finest depth, with 20 of 55 cubes turning out empty. That is a
+quarter more time than one mesh per hole took (49 ms), for less than half the memory. Builds
+are spread over frames (6 cubes per frame by default).
 
 Drawing at 1280 × 800: with the insert culled or off screen it costs about 0.5 ms. Seen from
 the gorge floor, where it fills most of the screen, the terrain pass goes from 1.6 to 8.2 ms.
@@ -592,7 +599,6 @@ separately. Rerun with `node tools/perf/carveLabBench.mjs`.
 
 For the lab:
 
-- Can fixed vertical levels and the simple rim join be combined as proposed?
 - How many features can overlap in one segment before evaluating them gets too slow, and does
   one shader with every shape compile fast enough?
 - Feature sizes are in face metres. The cube-sphere mapping shrinks these away from a face's

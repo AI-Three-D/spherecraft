@@ -96,7 +96,7 @@ try {
         if (result) {
             report.benchmarks.push(result);
             console.log(`\ninsert meshing (${result.generator}):`);
-            console.table(result.rows.map(r => ({ depth: r.depth, cellM: r.cellM, gpuMs: +r.gpuMs.toFixed(2), wallMs: +r.wallMs.toFixed(1), triangles: r.triangles, MiB: +(r.bytes / 2 ** 20).toFixed(2) })));
+            console.table(result.rows.map(r => ({ depth: r.depth, cellM: r.cellM, gpuMs: +r.gpuMs.toFixed(2), wallMs: +r.wallMs.toFixed(1), segments: r.segments, triangles: r.triangles, MiB: +(r.bytes / 2 ** 20).toFixed(2) })));
         }
     }
     report.errors = errors;

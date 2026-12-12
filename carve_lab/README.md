@@ -44,7 +44,8 @@ Nothing stops the camera going under the ground, so you can look up through the 
   - One compute pass builds the lists for every cut tile (`holeIndex.js`). There is no
     `discard`.
 - **The feature.** A generator (`features/`) describes it and the mesher (`insert/`) builds
-  one mesh per depth on the GPU, joined to the terrain's own vertices at the rim. After a
+  one mesh per depth on the GPU, in segments of 64³ cells, joined to the terrain's own
+  vertices at the rim. After a
   change, the old feature stays up until the new one is ready. When a setting can't be
   built, the generator adjusts it and says so under the HUD.
   - **Patch.** A rectangle, 48–512 m by 32–256 m, along x or y. **Trim to gorge** cuts only
@@ -62,14 +63,14 @@ Views: **Rim** sits beside the hole, **Grazing** is low across it, **From below*
 the ground looking up through it, **Gorge floor** and **Land bridge** come from the
 generator. Shading modes include faceted geometric normals, tile
 depth, tile IDs, and **Cracks** (surfaces grey, everything else magenta: magenta seen from
-above is a gap, or the edge of the patch). Overlays show triangles, tile edges (coloured by depth), lattice lines,
+above is a gap, or the edge of the patch), and **Segments** (a colour each). Overlays show triangles, tile edges (coloured by depth), lattice lines,
 the rim and the hole region. **Show removed cells** draws the hole's cells as a translucent
 ghost. **Draw undersides** turns off production's front-face culling, and **Mark
 undersides** then colours surfaces seen from below. **Freeze selection** keeps the current
 tiles so you can fly around them.
 
-**Check mesh** reads the drawn mesh back and checks that every edge inside it is shared and
-that its rim has exactly the hole's outline. `carveLab.countGaps()` counts magenta pixels
+**Check mesh** reads the drawn segments back and checks that together every edge inside them
+is shared and that the rim has exactly the hole's outline. `carveLab.countGaps()` counts magenta pixels
 from the current camera.
 
 ## Adding a feature generator
@@ -143,13 +144,13 @@ choose the views, presets and tile counts (see the script's header).
 | `patchLength`, `topWidth`, `bridge=0`, ... | Any control of the generator, by its key in the generator's `sections` (`holeX`, `holeY` and `shape` for `open`). |
 | `lattice`, `hole=0` | Lattice spacing in metres; no hole at all. |
 | `equalDepth=0` | Every tile picks its own depth, to compare against the rule. |
-| `inflight`, `blocks` | Tiles generated at once; mesh blocks built per frame. |
+| `inflight`, `cubes` | Tiles generated at once; mesh cubes built per frame. |
 | `layers` | Pool size. |
 | `dpr` | Pixel ratio. |
 
 `window.carveLab` exposes:
 - the world, tree, pool, streamer, profiler, camera, selection and hole;
-- `feature`, `mesher`, and `insert` (the mesh being drawn);
+- `feature`, `mesher`, `segmentPool`, and `insert` (the mesh being drawn);
 - `setFeature({ topWidth: 40, ... }, 'gorge')`, `setHole({ lattice, ... })`,
   `placeHole('camera'|'view')`, `goTo(view)` and `settle()`;
 - `checkInsert(depth)` and `countGaps()`;
@@ -170,7 +171,10 @@ choose the views, presets and tile counts (see the script's header).
 | `patchFrame.js` | Precise positions around a point on the planet. |
 | `insert/insertMesh.wgsl.js` | The mesher's shaders. |
 | `insert/insertMesher.js` | Runs builds over several frames. |
-| `insert/insertRim.js` | The rim's terrain vertices, and the closed-mesh check. |
+| `insert/insertCubes.js` | Which cubes a feature can have surface in. |
+| `insert/segmentPool.js` | The shared buffers all segments live in. |
+| `insert/insertRim.js` | The rim's terrain vertices. |
+| `insert/insertCheck.js` | The closed-mesh check across segments. |
 | `holeIndex.js` | The hole index lists: a GPU build plus a CPU reference. |
 | `labTerrain.wgsl.js` | The draw shader for terrain and insert: production vertex placement, the lab's shading and overlays. |
 | `terrainDraw.js` | Pipelines and draw calls. |

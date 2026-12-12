@@ -8,7 +8,8 @@
 // rim vertices go through terrainVertex(), the terrain's own path, so both
 // sides of the rim get the same positions.
 
-import { INSERT_VERTEX_WGSL, VERTEX_IS_RIM } from './insert/insertMesh.wgsl.js';
+import { INSERT_VERTEX_WGSL } from './insert/insertMesh.wgsl.js';
+import { FRAME_WGSL, FRAME_BYTES } from './patchFrame.js';
 import { FEATURE_NOISE_WGSL } from './features/noise.wgsl.js';
 import { CUBE_POINT_WGSL, SAMPLE_HEIGHT_WGSL, buildEdgeStitchWGSL } from '../core/renderer/terrain/shaders/webgpu/terrainChunkVertexShaderBuilder.js';
 
@@ -18,10 +19,10 @@ export const UNIFORM_BYTES = 272;
 export const TILE_BYTES = 32;
 
 /** Byte size of the insert's uniform block (InsertDraw). */
-export const INSERT_UNIFORM_BYTES = 80;
+export const INSERT_UNIFORM_BYTES = 64 + FRAME_BYTES;
 
 /** 'Cracks' paints every surface grey and everything else magenta: from above, magenta is a gap. */
-export const SHADE_MODES = Object.freeze(['Lit', 'Tile IDs', 'Faceted', 'Tile depth', 'Height', 'Cracks', 'Insert']);
+export const SHADE_MODES = Object.freeze(['Lit', 'Tile IDs', 'Faceted', 'Tile depth', 'Height', 'Cracks', 'Insert', 'Segments']);
 export const CRACK_MODE = 5;
 export const OVERLAY = Object.freeze({ wire: 1, tileEdges: 2, lattice: 4, rim: 8, region: 16 });
 
@@ -64,26 +65,28 @@ struct LabTile {
 @group(0) @binding(6) var<storage, read> edgeStitch: array<vec4<u32>>;
 @group(0) @binding(7) var<storage, read> holeMask: array<u32>;
 
+${FRAME_WGSL}
 struct InsertDraw {
     anchor: vec3<f32>,          // the mesh's anchor relative to the camera
     depth: u32,
     origin: vec2<f32>,          // the hole's origin, fine units from the tile table's corner
     spanFine: f32,              // one tile, fine units
     latticeFine: f32,
-    sizeFine: vec2<f32>,
-    fineMeters: f32,
     tableW: u32,
-    cellFine: f32,
     tableH: u32,
-    pad: vec2<u32>,
-    up: vec3<f32>,              // at the anchor
-    pad1: f32,
+    fineMeters: f32,
+    cellFine: f32,
+    anchorFine: vec2<f32>,      // the anchor, fine units from the hole's origin
+    anchorHeight: f32,
+    cell: f32,                  // metres
+    frame: PatchFrame,
 }
 ${INSERT_VERTEX_WGSL}
 @group(1) @binding(0) var<uniform> insertDraw: InsertDraw;
-@group(1) @binding(1) var<storage, read> insertVertices: array<InsertVertex>;
-@group(1) @binding(2) var<storage, read> insertIndices: array<u32>;
+@group(1) @binding(1) var<storage, read> insertVertices: array<u32>;   // three words each, every segment's
+@group(1) @binding(2) var<storage, read> insertIndices: array<u32>;    // 16-bit pairs
 @group(1) @binding(3) var<storage, read> insertTiles: array<u32>;      // region tile -> instance
+@group(1) @binding(4) var<storage, read> insertSegments: array<InsertSegment>;
 
 fn loadHeightTex(coord: vec2<i32>, layer: i32) -> f32 {
     return textureLoad(heightTexture, coord, layer, 0).r;
@@ -344,50 +347,49 @@ struct InsertOut {
     @location(4) normal: vec3<f32>,
     @location(5) material: vec3<f32>,   // original ground, loose ground, rock tint
     @location(6) corner: vec3<f32>,     // barycentric (wireframe only)
+    @location(7) @interpolate(flat) segmentIndex: u32,
 }
 
-fn octDecode(e: vec2<f32>) -> vec3<f32> {
-    var n = vec3<f32>(e, 1.0 - abs(e.x) - abs(e.y));
-    let t = max(-n.z, 0.0);
-    n.x += select(t, -t, n.x >= 0.0);
-    n.y += select(t, -t, n.y >= 0.0);
-    return normalize(n);
-}
-
-fn insertVertex(index: u32) -> InsertOut {
-    let m = insertVertices[index];
+fn insertVertex(index: u32, segmentIndex: u32) -> InsertOut {
+    let m = unpackVertex(vec3<u32>(insertVertices[index * 3u], insertVertices[index * 3u + 1u], insertVertices[index * 3u + 2u]));
+    let segment = insertSegments[segmentIndex];
     var out: InsertOut;
-    out.fine = m.fine;
+    out.fine = vec2<f32>(segment.origin) + m.cells.xy * insertDraw.cellFine;
     out.corner = vec3<f32>(1.0);
-    if ((m.material & ${VERTEX_IS_RIM}u) != 0u) {
-        let t = terrainVertex(bitcast<u32>(m.position.y), insertTiles[bitcast<u32>(m.position.x)]);
+    out.segmentIndex = segmentIndex;
+    out.material = m.material;
+    if (m.isRim) {
+        let t = terrainVertex(m.gridVertex, insertTiles[m.tile]);
         out.clip = t.clip;
         out.rel = t.rel;
         out.up = t.up;
         out.height = t.height;
         out.normal = t.up;              // unused: the ground's own normals apply here
-        out.material = vec3<f32>(1.0, 0.0, 0.5);
         return out;
     }
-    let fromCamera = insertDraw.anchor + m.position;
+    // Both numbers are exact, so a vertex that two segments share is placed
+    // from the same inputs and lands on the same spot.
+    let height = (f32(segment.level) + m.cells.z) * insertDraw.cell;
+    let p = framePosition(insertDraw.frame, out.fine - insertDraw.anchorFine, height - insertDraw.anchorHeight);
+    let fromCamera = insertDraw.anchor + p.position;
     out.clip = toClip(fromCamera);
     out.rel = fromCamera;
-    out.up = normalize(uniforms.camera + fromCamera);
-    out.height = m.height;
-    out.normal = octDecode(unpack2x16snorm(m.normal));
-    out.material = unpack4x8unorm(m.material).xyz;
+    out.up = p.up;
+    out.height = height;
+    out.normal = m.normal;
     return out;
 }
 
 @vertex
-fn vsInsert(@builtin(vertex_index) index: u32) -> InsertOut {
-    return insertVertex(index);
+fn vsInsert(@builtin(vertex_index) index: u32, @builtin(instance_index) segment: u32) -> InsertOut {
+    return insertVertex(index, segment);
 }
 
 // Reads the index buffer itself, so each corner of a triangle is known.
 @vertex
-fn vsInsertWire(@builtin(vertex_index) corner: u32) -> InsertOut {
-    var out = insertVertex(insertIndices[corner]);
+fn vsInsertWire(@builtin(vertex_index) corner: u32, @builtin(instance_index) segment: u32) -> InsertOut {
+    let index = (insertIndices[corner / 2u] >> ((corner & 1u) * 16u)) & 0xffffu;
+    var out = insertVertex(insertSegments[segment].firstVertex + index, segment);
     let c = corner % 3u;
     out.corner = vec3<f32>(f32(c == 0u), f32(c == 1u), f32(c == 2u));
     return out;
@@ -432,8 +434,8 @@ fn shadeInsert(v: InsertOut) -> vec3<f32> {
     let bare = 1.0 - ground;
     if (bare > 0.0 && mode != 2u) {
         let e = 0.03;
-        let d = vec3<f32>(rockRelief(q + vec3<f32>(e, 0.0, 0.0), insertDraw.up, footprint), rockRelief(q + vec3<f32>(0.0, e, 0.0), insertDraw.up, footprint), rockRelief(q + vec3<f32>(0.0, 0.0, e), insertDraw.up, footprint));
-        let slope = (d - rockRelief(q, insertDraw.up, footprint)) / e * (1.0 - 0.5 * v.material.y);
+        let d = vec3<f32>(rockRelief(q + vec3<f32>(e, 0.0, 0.0), insertDraw.frame.dir0, footprint), rockRelief(q + vec3<f32>(0.0, e, 0.0), insertDraw.frame.dir0, footprint), rockRelief(q + vec3<f32>(0.0, 0.0, e), insertDraw.frame.dir0, footprint));
+        let slope = (d - rockRelief(q, insertDraw.frame.dir0, footprint)) / e * (1.0 - 0.5 * v.material.y);
         n = normalize(n - bare * (slope - n * dot(slope, n)));
     }
 
@@ -451,6 +453,7 @@ fn shadeInsert(v: InsertOut) -> vec3<f32> {
     if (mode == 3u) { albedo = depthColor(insertDraw.depth) * 0.6; }
     if (mode == 4u) { albedo = heightColor(v.height); }
     if (mode == 6u) { albedo = mix(vec3<f32>(0.85, 0.45, 0.15), vec3<f32>(0.2, 0.55, 0.3), v.material.x) * 0.8; }
+    if (mode == 7u) { albedo = 0.15 + 0.6 * hash3u(v.segmentIndex); }
 
     var color = lit(albedo, n, up);
     if ((overlay & ${OVERLAY.region}u) != 0u) { color = mix(color, vec3<f32>(1.0, 0.75, 0.15), 0.18); }

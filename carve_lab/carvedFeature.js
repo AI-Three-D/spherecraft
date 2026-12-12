@@ -87,6 +87,22 @@ export class CarvedFeature {
         return this.frame.heightM + (d[j * w + i] * (1 - a) + d[j * w + i + 1] * a) * (1 - b) + (d[(j + 1) * w + i] * (1 - a) + d[(j + 1) * w + i + 1] * a) * b;
     }
 
+    /** Lowest and highest the surface can be over a rectangle (fine units), metres above the planet's radius. */
+    heightRange(x0, y0, x1, y1) {
+        const g = this.ground, m = this.tree.fineMeters;
+        const rect = [(x0 - this.centre.x) * m, (y0 - this.centre.y) * m, (x1 - this.centre.x) * m, (y1 - this.centre.y) * m];
+        const clampTo = (v, n) => Math.min(Math.max(v, 0), n - 1);
+        let lo = Infinity, hi = -Infinity;
+        for (let j = clampTo(Math.floor((rect[1] - g.y) / g.step), g.height); j <= clampTo(Math.ceil((rect[3] - g.y) / g.step), g.height); j++) {
+            for (let i = clampTo(Math.floor((rect[0] - g.x) / g.step), g.width); i <= clampTo(Math.ceil((rect[2] - g.x) / g.step), g.width); i++) {
+                lo = Math.min(lo, g.data[j * g.width + i]);
+                hi = Math.max(hi, g.data[j * g.width + i]);
+            }
+        }
+        const { below, above } = this.generator.extent(this.values, rect);
+        return [this.frame.heightM + lo - below - this.groundSlackM, this.frame.heightM + hi + above + this.groundSlackM];
+    }
+
     /** Can the hole be drawn at this depth: is its mesh there (or does it have none)? */
     readyAt(depth) { return !this.hasMesh || this.meshes.has(depth); }
 

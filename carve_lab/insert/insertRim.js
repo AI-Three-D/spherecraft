@@ -68,7 +68,7 @@ export function buildRim(hole, tree, depth) {
 /**
  * Check an insert's triangles: every edge must be used once in each direction,
  * except the rim's, which the terrain completes. Vertices are matched by
- * `keyOf`, because blocks repeat the vertices they share.
+ * `keyOf`, because segments repeat the vertices they share.
  *
  * @param {Uint32Array} indices
  * @param {(vertex: number) => string|number} keyOf   equal for coincident vertices

@@ -5,14 +5,16 @@
 
 import { buildLabTerrainWGSL, UNIFORM_BYTES, INSERT_UNIFORM_BYTES, TILE_BYTES } from './labTerrain.wgsl.js';
 import { holeIndicesCPU } from './holeIndex.js';
+import { packFrame } from './patchFrame.js';
 
 export class LabTerrainRenderer {
-    constructor(device, format, { pool, holeBuilder, segments = 128, maxTiles = 4096 }) {
+    constructor(device, format, { pool, segmentPool, holeBuilder, segments = 128, maxTiles = 4096 }) {
         this.device = device;
         this.segments = segments;
         this.maxTiles = maxTiles;
         this.indexCount = segments * segments * 6;
         this.holeBuilder = holeBuilder;
+        this.segmentPool = segmentPool;
         const U = GPUBufferUsage;
         this.uniforms = device.createBuffer({ label: 'lab uniforms', size: UNIFORM_BYTES, usage: U.UNIFORM | U.COPY_DST });
         this.tiles = device.createBuffer({ label: 'lab tiles', size: TILE_BYTES * maxTiles, usage: U.STORAGE | U.COPY_DST });
@@ -45,6 +47,7 @@ export class LabTerrainRenderer {
                 { binding: 1, visibility: V, buffer: { type: 'read-only-storage' } },
                 { binding: 2, visibility: V, buffer: { type: 'read-only-storage' } },
                 { binding: 3, visibility: V | F, buffer: { type: 'read-only-storage' } },
+                { binding: 4, visibility: V, buffer: { type: 'read-only-storage' } },
             ],
         });
         const insertPipelineLayout = device.createPipelineLayout({ bindGroupLayouts: [layout, this.insertLayout] });
@@ -73,7 +76,8 @@ export class LabTerrainRenderer {
         };
         this.insertUniforms = device.createBuffer({ label: 'lab insert uniforms', size: INSERT_UNIFORM_BYTES, usage: U.UNIFORM | U.COPY_DST });
         this.insertTiles = device.createBuffer({ label: 'lab insert tiles', size: 4 * 1024, usage: U.STORAGE | U.COPY_DST });
-        this._insertGroups = new WeakMap();
+        this._insertGroup = null;
+        this._insertVersion = -1;
         this.ghost = device.createRenderPipeline({
             label: 'lab hole ghost',
             layout: pipelineLayout,
@@ -168,11 +172,9 @@ export class LabTerrainRenderer {
         f.set(frame.anchor.map((a, i) => a - camera[i]), 0);
         u[3] = mesh.depth;
         f.set([mesh.originX, mesh.originY, mesh.spanFine, hole.latticeFine], 4);
-        f.set([hole.width * hole.latticeFine, hole.height * hole.latticeFine, tree.fineMeters], 8);
-        u[11] = table.width;
-        f[12] = tree.cellFine(mesh.depth);
-        u[13] = table.height;
-        f.set(frame.dir0, 16);
+        u.set([table.width, table.height], 8);
+        f.set([tree.fineMeters, tree.cellFine(mesh.depth), frame.x - hole.originX, frame.y - hole.originY, frame.heightM, mesh.grid.cell], 10);
+        f.set(packFrame(frame), 16);
         this.device.queue.writeBuffer(this.insertUniforms, 0, data);
         const instances = new Uint32Array(table.width * table.height);
         ordered.forEach((t, i) => {
@@ -182,16 +184,16 @@ export class LabTerrainRenderer {
         this.device.queue.writeBuffer(this.insertTiles, 0, instances);
     }
 
-    _insertGroup(mesh) {
-        let group = this._insertGroups.get(mesh);
-        if (!group) {
-            group = this.device.createBindGroup({
+    _bindInsert() {
+        const p = this.segmentPool;
+        if (this._insertVersion !== p.version) {
+            this._insertVersion = p.version;
+            this._insertGroup = this.device.createBindGroup({
                 layout: this.insertLayout,
-                entries: [this.insertUniforms, mesh.vertices, mesh.indices, this.insertTiles].map((buffer, binding) => ({ binding, resource: { buffer } })),
+                entries: [this.insertUniforms, p.vertices, p.indices, this.insertTiles, p.records].map((buffer, binding) => ({ binding, resource: { buffer } })),
             });
-            this._insertGroups.set(mesh, group);
         }
-        return group;
+        return this._insertGroup;
     }
 
     /**
@@ -217,14 +219,14 @@ export class LabTerrainRenderer {
             pass.drawIndexed(this.indexCount, 1, 0, 0, c.instance);
         }
         if (insert) {
-            pass.setBindGroup(1, this._insertGroup(insert));
+            pass.setBindGroup(1, this._bindInsert());
             if (wire) {
                 pass.setPipeline(cull === 'none' ? this.insertPipelines.wireNone : this.insertPipelines.wireFront);
-                pass.draw(insert.indexCount);
+                for (const g of insert.segments) pass.draw(g.indexCount, 1, g.firstIndex, g.slot);
             } else {
                 pass.setPipeline(cull === 'none' ? this.insertPipelines.none : this.insertPipelines.front);
-                pass.setIndexBuffer(insert.indices, 'uint32');
-                pass.drawIndexed(insert.indexCount);
+                pass.setIndexBuffer(this.segmentPool.indices, 'uint16');
+                for (const g of insert.segments) this.segmentPool.draw(pass, g);
             }
         }
         if (ghost) {

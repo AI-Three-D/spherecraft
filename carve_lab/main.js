@@ -7,8 +7,8 @@ import { PatchTree } from './patchTree.js';
 import { FEATURES, featureById, defaultParams, allParams } from './features/index.js';
 import { CarvedFeature } from './carvedFeature.js';
 import { InsertMesher } from './insert/insertMesher.js';
-import { VERTEX_BYTES } from './insert/insertMesh.wgsl.js';
-import { checkEdges } from './insert/insertRim.js';
+import { SegmentPool } from './insert/segmentPool.js';
+import { checkSegments } from './insert/insertCheck.js';
 import { cubePoint } from './patchFrame.js';
 import { HoleIndexBuilder } from './holeIndex.js';
 import { LabTerrainRenderer } from './terrainDraw.js';
@@ -43,7 +43,7 @@ const S = {
     feature: { generator: featureById(params.get('feature')).id, params: {} },
     hole: { enabled: params.get('hole') !== '0', lattice: num('lattice', 8), equalDepth: params.get('equalDepth') !== '0', insert: true, ghost: false },
     lod: { threshold: 512, heightSource: 1, freeze: false, quantize: 4 },
-    gen: { maxInFlight: num('inflight', 4), blocksPerFrame: num('blocks', 4) },
+    gen: { maxInFlight: num('inflight', 4), cubesPerFrame: num('cubes', 6) },
     view: { mode: 0, wire: false, tileEdges: false, lattice: false, rim: false, region: false, cull: 0, markUnderside: true, sunElevation: 48, sunAzimuth: 150, exposure: 0.7, fog: 0.00003, pixelRatio: num('dpr', 1), fov: 75 },
 };
 // Every generator keeps its own control values; URL parameters set their start.
@@ -55,7 +55,7 @@ const LATTICES = [1, 2, 4, 8, 16, 32];
 const backend = new WebGPUBackend(canvas, { optionalFeatures: ['timestamp-query'] });
 let device, world, profiler, pool, streamer, tree, holeBuilder, renderer, camera, panel, perf;
 // The feature being drawn and, after a change, the one being built to replace it.
-let feature = null, nextFeature = null, featureDirty = false, mesher = null, shown = null;
+let feature = null, nextFeature = null, featureDirty = false, mesher = null, segmentPool = null, shown = null;
 let holeCentre = null, selection = null, frame = 0, renderingPaused = false, depthTexture = null;
 const lab = { ready: false };
 window.carveLab = lab;
@@ -179,8 +179,9 @@ async function buildPatch(site) {
     if (!pool) {
         pool = new TilePool(device, { tileSize: world.tileSize, formats: world.formats, layers: num('layers', 512) });
         holeBuilder = new HoleIndexBuilder(device, { segments: world.tileSize });
-        mesher = new InsertMesher(device, { pool, segments: world.tileSize });
-        renderer = new LabTerrainRenderer(device, backend.format, { pool, holeBuilder, segments: world.tileSize });
+        segmentPool = new SegmentPool(device);
+        mesher = new InsertMesher(device, { pool, segmentPool, segments: world.tileSize });
+        renderer = new LabTerrainRenderer(device, backend.format, { pool, segmentPool, holeBuilder, segments: world.tileSize });
         camera = new FlyCamera(canvas, { fovDeg: S.view.fov });
         camera.radius = world.radius;
         camera.groundHeightAt = (p) => {
@@ -453,7 +454,7 @@ function renderFrame(context, format, dt) {
     const ordered = [...uncut, ...cutTiles];
     const encoder = device.createCommandEncoder({ label: 'lab frame' });
     const offsets = holeBuilder.update(encoder, cutTiles, tree);
-    mesher.pump(encoder, S.gen.blocksPerFrame);
+    mesher.pump(encoder, S.gen.cubesPerFrame);
     const layerOf = (key) => pool.layerOf(key);
     const count = renderer.writeTiles(ordered, layerOf, tree.face, tree.edgeStitch(ordered, layerOf));
     renderer.writeUniforms({
@@ -504,8 +505,8 @@ function updateHud(cameraFine, cut, drawn) {
                 : `· each tile alone · cut in ${cut} tiles`);
     const pos = cameraFine ? `${((cameraFine.x - tree.bounds.x0) * tree.fineMeters).toFixed(0)}, ${((cameraFine.y - tree.bounds.y0) * tree.fineMeters).toFixed(0)} m in patch` : 'off the patch';
     const above = cameraFine && streamer.heightAt(tree, cameraFine.x, cameraFine.y) != null ? 'above ground' : 'above sea level (no ground data here)';
-    const insert = shown ? `insert depth ${shown.depth}: ${(shown.indexCount / 3).toLocaleString()} triangles · built in ${shown.buildMs.toFixed(0)} ms · `
-        + `${feature.meshes.size} depths hold ${([...feature.meshes.values()].reduce((a, m) => a + m.bytes, 0) / 2 ** 20).toFixed(1)} MiB · scratch ${(mesher.scratchBytes / 2 ** 20).toFixed(0)} MiB<br>` : '';
+    const insert = shown ? `insert depth ${shown.depth}: ${shown.segments.length} segments, ${(shown.indexCount / 3).toLocaleString()} triangles · built in ${shown.buildMs.toFixed(0)} ms · `
+        + `${feature.meshes.size} depths hold ${([...feature.meshes.values()].reduce((a, m) => a + m.bytes, 0) / 2 ** 20).toFixed(1)} MiB of a ${(segmentPool.bytes / 2 ** 20).toFixed(0)} MiB pool · scratch ${(mesher.scratchBytes / 2 ** 20).toFixed(0)} MiB<br>` : '';
     const building = mesher.busy ? ` · <span class="warn">building depth ${mesher.job.depth}</span>` : '';
     hud.innerHTML = `${camera.heightAboveGround.toFixed(1)} m ${above} · ${camera.speed.toFixed(1)} m/s · ${pos}<br>`
         + `${holeText}${building}<br>${insert}`
@@ -566,7 +567,7 @@ function buildPanelSections() {
             { label: 'Error threshold (px)', min: 64, max: 2048, step: 16, digits: 0, ...bind(S.lod, 'threshold') },
             { label: 'Distance from', type: 'select', options: [[0, 'sea level (game default)'], [1, 'ground']], ...bind(S.lod, 'heightSource') },
             { label: 'Freeze selection', type: 'toggle', ...bind(S.lod, 'freeze') },
-            { label: 'Mesh blocks / frame', min: 1, max: 128, step: 1, digits: 0, ...bind(S.gen, 'blocksPerFrame') },
+            { label: 'Mesh cubes / frame', min: 1, max: 128, step: 1, digits: 0, ...bind(S.gen, 'cubesPerFrame') },
             { label: 'Tiles in flight', min: 1, max: 16, step: 1, digits: 0, ...bind(S.gen, 'maxInFlight') },
         ] },
     ];
@@ -600,7 +601,7 @@ function regenerate() {
 
 function showCheck(c) {
     perf.showMessage(!c ? 'No insert is drawn right now: fly closer.'
-        : `Depth ${c.depth}: ${c.triangles.toLocaleString()} triangles, ${c.open} open edges inside, ${c.rimEdges} rim edges of ${c.expectedRimEdges}. ${c.ok ? 'Closed.' : 'NOT closed.'}`);
+        : `Depth ${c.depth}: ${c.segments} segments, ${c.triangles.toLocaleString()} triangles, ${c.open} open edges inside, ${c.rimEdges} rim edges of ${c.expectedRimEdges}. ${c.ok ? 'Closed.' : 'NOT closed.'}`);
 }
 
 async function newSite() {
@@ -764,7 +765,7 @@ async function benchInsert({ builds = 5 } = {}) {
             await profiler.flush();
             const gpu = profiler.stats({ scope }).reduce((a, p) => a + p.totalMs, 0) / builds;
             rows.push({ depth, cellM: mesh.grid.cell, gpuMs: gpu, wallMs: wall.reduce((a, b) => a + b, 0) / builds, triangles: mesh.indexCount / 3, vertices: mesh.vertexCount,
-                samples: (mesh.grid.cellsX + 1) * (mesh.grid.cellsY + 1) * (mesh.grid.levels + 1), bytes: mesh.bytes });
+                segments: mesh.segments.length, cubes: mesh.cubes, bytes: mesh.bytes });
             mesh.destroy();
         }
         return { kind: 'insert', generator: f.generator.id, values: f.values, builds, rows, quantized: profiler.quantized, at: new Date().toISOString() };
@@ -776,34 +777,35 @@ async function benchInsert({ builds = 5 } = {}) {
 
 // ── Checks ──────────────────────────────────────────────────────────────
 
-async function readBuffer(buffer) {
-    const read = device.createBuffer({ label: 'lab read', size: buffer.size, usage: GPUBufferUsage.MAP_READ | GPUBufferUsage.COPY_DST });
+async function readRanges(buffer, ranges) {
+    const size = ranges.reduce((a, r) => a + r[1], 0);
+    const read = device.createBuffer({ label: 'lab read', size, usage: GPUBufferUsage.MAP_READ | GPUBufferUsage.COPY_DST });
     const encoder = device.createCommandEncoder({ label: 'lab read' });
-    encoder.copyBufferToBuffer(buffer, 0, read, 0, buffer.size);
+    let at = 0;
+    const starts = ranges.map(([offset, bytes]) => { encoder.copyBufferToBuffer(buffer, offset, read, at, bytes); at += bytes; return at - bytes; });
     device.queue.submit([encoder.finish()]);
     await read.mapAsync(GPUMapMode.READ);
-    const out = read.getMappedRange().slice(0);
+    const all = read.getMappedRange().slice(0);
     read.destroy();
-    return out;
+    return ranges.map(([, bytes], i) => new Uint32Array(all, starts[i], bytes / 4));
 }
 
-/** Read an insert mesh back and check that it is closed except along the rim. */
+/** Read an insert's segments back and check that together they are closed except along the rim. */
 async function checkInsert(depth = shown?.depth) {
     const f = feature, mesh = f?.meshes.get(depth);
     if (!mesh) return null;
-    const [v, i] = await Promise.all([readBuffer(mesh.vertices), readBuffer(mesh.indices)]);
-    const words = new Uint32Array(v), stride = VERTEX_BYTES / 4;
-    const result = checkEdges(new Uint32Array(i, 0, mesh.indexCount), (n) => (n < mesh.rimCount ? n : `${words[n * stride]},${words[n * stride + 1]},${words[n * stride + 2]}`), n => n < mesh.rimCount);
-    const floats = new Float32Array(v);
-    let bad = 0;
-    for (let n = mesh.rimCount; n < mesh.vertexCount; n++) for (let k = 0; k < 3; k++) if (!Number.isFinite(floats[n * stride + k])) bad++;
+    const [vertices, indices] = await Promise.all([
+        readRanges(segmentPool.vertices, mesh.segments.map(g => [g.firstVertex * 12, g.vertexCount * 12])),
+        readRanges(segmentPool.indices, mesh.segments.map(g => [g.firstIndex * 2, g.indexCount * 2])),
+    ]);
+    const result = checkSegments(mesh.segments.map((g, i) => ({ ...g, words: vertices[i], indices: new Uint16Array(indices[i].buffer, indices[i].byteOffset, g.indexCount) })));
     // The hole's outline, in cells of this depth.
     const { hole } = f, per = hole.latticeFine / tree.cellFine(depth);
     const at = (x, y) => x >= 0 && y >= 0 && x < hole.width && y < hole.height && hole.mask[y * hole.width + x] === 1;
     let outline = 0;
     for (let y = 0; y <= hole.height; y++) for (let x = 0; x <= hole.width; x++) outline += (at(x, y) !== at(x - 1, y)) + (at(x, y) !== at(x, y - 1));
     result.expectedRimEdges = outline * per;
-    return { depth, ...result, badVertices: bad, ok: result.open === 0 && bad === 0 && result.rimEdges === result.expectedRimEdges };
+    return { depth, segments: mesh.segments.length, cubes: mesh.cubes, ...result, ok: result.open === 0 && result.rimEdges === result.expectedRimEdges };
 }
 
 /**
@@ -852,7 +854,7 @@ Object.defineProperties(lab, Object.getOwnPropertyDescriptors({
     settings: S,
     get world() { return world; }, get tree() { return tree; }, get pool() { return pool; }, get streamer() { return streamer; },
     get profiler() { return profiler; }, get camera() { return camera; }, get selection() { return selection; }, get feature() { return feature; }, get hole() { return feature?.hole ?? null; },
-    get mesher() { return mesher; }, get insert() { return shown; },
+    get mesher() { return mesher; }, get segmentPool() { return segmentPool; }, get insert() { return shown; },
     /** Change control values of the generator (by default the current one) and rebuild the feature. */
     setFeature(values = {}, id = S.feature.generator) {
         S.feature.generator = featureById(id).id;

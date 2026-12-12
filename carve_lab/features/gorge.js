@@ -40,8 +40,16 @@ function outlineReach(v, half) {
     return d.buttress * 1.5 + d.strata * 0.9 + 0.7 + Math.max(atRim, below) + 1;
 }
 
-/** Where the gorge runs: STATIONS × STRIDE floats and a lookup, in metres. */
+const plans = new WeakMap();
+
+/** Where the gorge runs: STATIONS × STRIDE floats and a lookup, in metres. Computed once per resolved set of values. */
 export function gorgePlan(v) {
+    let plan = plans.get(v);
+    if (!plan) plans.set(v, (plan = computePlan(v)));
+    return plan;
+}
+
+function computePlan(v) {
     const table = new Float32Array(STATIONS * STRIDE);
     const L = v.patchLength, half = v.topWidth / 2;
     const s0 = -L / 2 + v.margin, s1 = L / 2 - v.margin;
@@ -203,7 +211,19 @@ export const gorge = {
         return { width, height, mask };
     },
 
-    extent: (v) => ({ below: v.depth + 3, above: 2 }),
+    extent(v, rect = null) {
+        if (!rect) return { below: v.depth + 3, above: 2 };
+        // The deepest station near the rectangle; plain ground where there is none.
+        const { table } = gorgePlan(v), step = v.patchLength / (STATIONS - 1);
+        const [s0, l0, s1, l1] = v.direction === 1 ? [rect[1], rect[0], rect[3], rect[2]] : rect;
+        let depth = -1;
+        for (let i = 0; i < STATIONS; i++) {
+            const s = -v.patchLength / 2 + i * step, [centre, , half, d] = table.subarray(i * STRIDE, i * STRIDE + 4);
+            const r = Math.max(half, 0) + v.reach + 2 * step;
+            if (s + r > s0 && s - r < s1 && centre + r > l0 && centre - r < l1) depth = Math.max(depth, d);
+        }
+        return depth < 0 ? { below: 0, above: 0 } : { below: depth + 3, above: 2 };
+    },
 
     uniforms: ['seed', 'swapAxes', 'halfLength', 'halfTop', 'floorRatio', 'shape', 'undercut', 'reach',
         'layer', 'strata', 'joints', 'buttress', 'gully', 'flare', 'talus', 'boulders',
