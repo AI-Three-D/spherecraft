@@ -70,7 +70,7 @@ core/
 templates/      Config classes, terrain features, streamer archetypes
 planet/         The game: bootstrap (index.html), GameEngine, runtime configs, UI, controllers
 shared/         Logger, math, GLTF loading
-cloud_lab/  forest_lab/  terrain_lab/  neural_lab/   Standalone tuning harnesses
+cloud_lab/  forest_lab/  terrain_lab/  neural_lab/  carve_lab/   Standalone tuning harnesses
 tools/          Debug panels, perf, studio, type generation
 tests/          Test suites (most tests are colocated with sources)
 server.py       Dev server
