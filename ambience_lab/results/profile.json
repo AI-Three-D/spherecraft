@@ -1,0 +1,603 @@
+{
+  "info": {
+    "supported": true
+  },
+  "viewport": [
+    1280,
+    720
+  ],
+  "results": [
+    {
+      "layer": "baseline",
+      "theme": "none",
+      "quality": 0,
+      "stats": [
+        {
+          "name": "scene",
+          "avg": 5.052645912500003,
+          "p95": 7.118524,
+          "last": 5.61633
+        },
+        {
+          "name": "life",
+          "avg": 1.2001900499999996,
+          "p95": 2.401004,
+          "last": 1.822014
+        }
+      ]
+    },
+    {
+      "layer": "atmosphere",
+      "theme": "forest",
+      "quality": 1,
+      "stats": [
+        {
+          "name": "scene",
+          "avg": 5.1876828375,
+          "p95": 7.208931,
+          "last": 3.572988
+        },
+        {
+          "name": "life",
+          "avg": 1.2360904875,
+          "p95": 2.376089,
+          "last": 0.65524
+        }
+      ]
+    },
+    {
+      "layer": "atmosphere",
+      "theme": "forest",
+      "quality": 2,
+      "stats": [
+        {
+          "name": "scene",
+          "avg": 5.319694925000001,
+          "p95": 7.304721,
+          "last": 4.091062
+        },
+        {
+          "name": "life",
+          "avg": 1.34744705,
+          "p95": 2.558586,
+          "last": 1.505227
+        }
+      ]
+    },
+    {
+      "layer": "atmosphere",
+      "theme": "cursed",
+      "quality": 1,
+      "stats": [
+        {
+          "name": "scene",
+          "avg": 4.794959724999999,
+          "p95": 6.961269,
+          "last": 6.898312
+        },
+        {
+          "name": "life",
+          "avg": 1.0858308000000003,
+          "p95": 2.17605,
+          "last": 1.837472
+        }
+      ]
+    },
+    {
+      "layer": "atmosphere",
+      "theme": "cursed",
+      "quality": 2,
+      "stats": [
+        {
+          "name": "scene",
+          "avg": 4.6895164875,
+          "p95": 6.809937,
+          "last": 3.771567
+        },
+        {
+          "name": "life",
+          "avg": 1.1940078749999998,
+          "p95": 2.464962,
+          "last": 0.721031
+        }
+      ]
+    },
+    {
+      "layer": "atmosphere",
+      "theme": "dreamy",
+      "quality": 1,
+      "stats": [
+        {
+          "name": "scene",
+          "avg": 4.637202275000002,
+          "p95": 6.991351,
+          "last": 7.005102
+        },
+        {
+          "name": "life",
+          "avg": 1.0286785749999998,
+          "p95": 2.362338,
+          "last": 2.371672
+        }
+      ]
+    },
+    {
+      "layer": "atmosphere",
+      "theme": "dreamy",
+      "quality": 2,
+      "stats": [
+        {
+          "name": "scene",
+          "avg": 4.726141875000001,
+          "p95": 6.863688,
+          "last": 3.099994
+        },
+        {
+          "name": "life",
+          "avg": 1.1629295375,
+          "p95": 2.397088,
+          "last": 1.058192
+        }
+      ]
+    },
+    {
+      "layer": "atmosphere",
+      "theme": "surreal",
+      "quality": 1,
+      "stats": [
+        {
+          "name": "scene",
+          "avg": 4.646389587499999,
+          "p95": 6.940145,
+          "last": 3.521613
+        },
+        {
+          "name": "life",
+          "avg": 1.1110053750000002,
+          "p95": 2.413172,
+          "last": 1.208065
+        }
+      ]
+    },
+    {
+      "layer": "atmosphere",
+      "theme": "surreal",
+      "quality": 2,
+      "stats": [
+        {
+          "name": "scene",
+          "avg": 4.7189868624999995,
+          "p95": 7.095392,
+          "last": 3.721111
+        },
+        {
+          "name": "life",
+          "avg": 1.2100054500000004,
+          "p95": 2.519961,
+          "last": 0.698782
+        }
+      ]
+    },
+    {
+      "layer": "atmosphere",
+      "theme": "coastal",
+      "quality": 1,
+      "stats": [
+        {
+          "name": "scene",
+          "avg": 4.691169512500002,
+          "p95": 7.023851,
+          "last": 3.699944
+        },
+        {
+          "name": "life",
+          "avg": 1.0714993625000004,
+          "p95": 2.365672,
+          "last": 1.395188
+        }
+      ]
+    },
+    {
+      "layer": "atmosphere",
+      "theme": "coastal",
+      "quality": 2,
+      "stats": [
+        {
+          "name": "scene",
+          "avg": 4.77889785,
+          "p95": 7.063767,
+          "last": 5.683455
+        },
+        {
+          "name": "life",
+          "avg": 1.1794944875,
+          "p95": 2.436172,
+          "last": 1.325647
+        }
+      ]
+    },
+    {
+      "layer": "atmosphere",
+      "theme": "highlands",
+      "quality": 1,
+      "stats": [
+        {
+          "name": "scene",
+          "avg": 4.679019737499998,
+          "p95": 7.124474,
+          "last": 3.608112
+        },
+        {
+          "name": "life",
+          "avg": 1.0560176749999999,
+          "p95": 2.365506,
+          "last": 0.68924
+        }
+      ]
+    },
+    {
+      "layer": "atmosphere",
+      "theme": "highlands",
+      "quality": 2,
+      "stats": [
+        {
+          "name": "scene",
+          "avg": 4.59375335,
+          "p95": 6.637607,
+          "last": 3.761901
+        },
+        {
+          "name": "life",
+          "avg": 1.0956953249999999,
+          "p95": 2.525086,
+          "last": 0.732614
+        }
+      ]
+    },
+    {
+      "layer": "atmosphere",
+      "theme": "drylands",
+      "quality": 1,
+      "stats": [
+        {
+          "name": "scene",
+          "avg": 4.567795937500001,
+          "p95": 6.783855,
+          "last": 6.871103
+        },
+        {
+          "name": "life",
+          "avg": 1.131056725,
+          "p95": 2.278507,
+          "last": 2.180842
+        }
+      ]
+    },
+    {
+      "layer": "atmosphere",
+      "theme": "drylands",
+      "quality": 2,
+      "stats": [
+        {
+          "name": "scene",
+          "avg": 4.753084725,
+          "p95": 6.805146,
+          "last": 6.302362
+        },
+        {
+          "name": "life",
+          "avg": 1.2038430375000002,
+          "p95": 2.559252,
+          "last": 2.59171
+        }
+      ]
+    },
+    {
+      "layer": "atmosphere",
+      "theme": "rain",
+      "quality": 1,
+      "stats": [
+        {
+          "name": "scene",
+          "avg": 5.240975125000001,
+          "p95": 7.093475,
+          "last": 3.732068
+        },
+        {
+          "name": "life",
+          "avg": 1.1534001124999997,
+          "p95": 2.384129,
+          "last": 0.672448
+        }
+      ]
+    },
+    {
+      "layer": "atmosphere",
+      "theme": "rain",
+      "quality": 2,
+      "stats": [
+        {
+          "name": "scene",
+          "avg": 5.4788607375,
+          "p95": 7.344555,
+          "last": 6.014908
+        },
+        {
+          "name": "life",
+          "avg": 1.4870757374999999,
+          "p95": 2.566086,
+          "last": 1.957262
+        }
+      ]
+    },
+    {
+      "layer": "life",
+      "theme": "leaves",
+      "quality": 1,
+      "stats": [
+        {
+          "name": "scene",
+          "avg": 5.439108174999999,
+          "p95": 7.159723,
+          "last": 7.093933
+        },
+        {
+          "name": "life",
+          "avg": 1.4454872749999996,
+          "p95": 2.502003,
+          "last": 1.471644
+        }
+      ]
+    },
+    {
+      "layer": "life",
+      "theme": "leaves",
+      "quality": 2,
+      "stats": [
+        {
+          "name": "scene",
+          "avg": 5.360392174999999,
+          "p95": 7.205598,
+          "last": 5.561207
+        },
+        {
+          "name": "life",
+          "avg": 1.3033249125000002,
+          "p95": 2.514502,
+          "last": 2.074302
+        }
+      ]
+    },
+    {
+      "layer": "life",
+      "theme": "birds",
+      "quality": 1,
+      "stats": [
+        {
+          "name": "scene",
+          "avg": 5.129883650000001,
+          "p95": 7.142849,
+          "last": 5.744079
+        },
+        {
+          "name": "life",
+          "avg": 1.3093153125,
+          "p95": 2.505544,
+          "last": 1.361979
+        }
+      ]
+    },
+    {
+      "layer": "life",
+      "theme": "birds",
+      "quality": 2,
+      "stats": [
+        {
+          "name": "scene",
+          "avg": 4.565274662499999,
+          "p95": 6.965102,
+          "last": 3.865608
+        },
+        {
+          "name": "life",
+          "avg": 1.0991473249999997,
+          "p95": 2.191133,
+          "last": 1.503393
+        }
+      ]
+    },
+    {
+      "layer": "life",
+      "theme": "seabirds",
+      "quality": 1,
+      "stats": [
+        {
+          "name": "scene",
+          "avg": 4.6260075875,
+          "p95": 6.063117,
+          "last": 5.989783
+        },
+        {
+          "name": "life",
+          "avg": 1.092989725,
+          "p95": 2.231216,
+          "last": 1.961762
+        }
+      ]
+    },
+    {
+      "layer": "life",
+      "theme": "seabirds",
+      "quality": 2,
+      "stats": [
+        {
+          "name": "scene",
+          "avg": 4.586280162500001,
+          "p95": 6.232155,
+          "last": 3.985773
+        },
+        {
+          "name": "life",
+          "avg": 1.1438742625000002,
+          "p95": 2.13526,
+          "last": 1.293355
+        }
+      ]
+    },
+    {
+      "layer": "life",
+      "theme": "bees",
+      "quality": 1,
+      "stats": [
+        {
+          "name": "scene",
+          "avg": 5.075014150000001,
+          "p95": 7.153682,
+          "last": 7.528135
+        },
+        {
+          "name": "life",
+          "avg": 1.3291734375000002,
+          "p95": 2.517544,
+          "last": 1.336147
+        }
+      ]
+    },
+    {
+      "layer": "life",
+      "theme": "bees",
+      "quality": 2,
+      "stats": [
+        {
+          "name": "scene",
+          "avg": 4.503644799999999,
+          "p95": 6.532442,
+          "last": 2.83304
+        },
+        {
+          "name": "life",
+          "avg": 1.16709895,
+          "p95": 2.351297,
+          "last": 1.0909
+        }
+      ]
+    },
+    {
+      "layer": "life",
+      "theme": "insects",
+      "quality": 1,
+      "stats": [
+        {
+          "name": "scene",
+          "avg": 4.946699924999999,
+          "p95": 7.075059,
+          "last": 3.067495
+        },
+        {
+          "name": "life",
+          "avg": 1.2045185625,
+          "p95": 2.289049,
+          "last": 0.672406
+        }
+      ]
+    },
+    {
+      "layer": "life",
+      "theme": "insects",
+      "quality": 2,
+      "stats": [
+        {
+          "name": "scene",
+          "avg": 5.178586050000002,
+          "p95": 7.055392,
+          "last": 3.558612
+        },
+        {
+          "name": "life",
+          "avg": 1.3828533250000004,
+          "p95": 2.493545,
+          "last": 1.33873
+        }
+      ]
+    },
+    {
+      "layer": "life",
+      "theme": "pollen",
+      "quality": 1,
+      "stats": [
+        {
+          "name": "scene",
+          "avg": 4.6616523125,
+          "p95": 6.710022,
+          "last": 3.567153
+        },
+        {
+          "name": "life",
+          "avg": 1.0807648125000004,
+          "p95": 2.10751,
+          "last": 0.714114
+        }
+      ]
+    },
+    {
+      "layer": "life",
+      "theme": "pollen",
+      "quality": 2,
+      "stats": [
+        {
+          "name": "scene",
+          "avg": 4.546053962500001,
+          "p95": 6.331945,
+          "last": 3.563779
+        },
+        {
+          "name": "life",
+          "avg": 1.077160475,
+          "p95": 1.870763,
+          "last": 0.720239
+        }
+      ]
+    },
+    {
+      "layer": "life",
+      "theme": "rain",
+      "quality": 1,
+      "stats": [
+        {
+          "name": "scene",
+          "avg": 4.675273487500001,
+          "p95": 6.451693,
+          "last": 5.773912
+        },
+        {
+          "name": "life",
+          "avg": 1.0692826500000001,
+          "p95": 2.168092,
+          "last": 0.767238
+        }
+      ]
+    },
+    {
+      "layer": "life",
+      "theme": "rain",
+      "quality": 2,
+      "stats": [
+        {
+          "name": "scene",
+          "avg": 4.956480699999999,
+          "p95": 7.086267,
+          "last": 3.529071
+        },
+        {
+          "name": "life",
+          "avg": 1.2030577374999998,
+          "p95": 2.469963,
+          "last": 1.312564
+        }
+      ]
+    }
+  ],
+  "errors": [
+    "Failed to load resource: the server responded with a status of 404 (File not found)"
+  ]
+}
