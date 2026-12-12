@@ -151,6 +151,7 @@ export class TileStreamer {
         this.heights = new Map();    // key -> Float32Array (CPU copy)
         this.heightOrder = [];
         this.maxHeightTiles = 600;
+        this.keepHeightsToDepth = -1;  // CPU heights of tiles this coarse are never dropped
         this.telemetry = [];         // { key, depth, waitMs, encodeMs, gpuMs, totalMs, at }
         this.generated = 0;
         this.failed = 0;
@@ -214,7 +215,8 @@ export class TileStreamer {
     }
 
     _keepHeights(key, data) {
-        if (!this.heights.has(key)) this.heightOrder.push(key);
+        const depth = Number(key.slice(0, key.indexOf('/')));
+        if (!this.heights.has(key) && depth > this.keepHeightsToDepth) this.heightOrder.push(key);
         this.heights.set(key, data);
         while (this.heightOrder.length > this.maxHeightTiles) this.heights.delete(this.heightOrder.shift());
     }
@@ -222,10 +224,11 @@ export class TileStreamer {
     /**
      * Ground height (m) at a fine-unit point from the finest tile read back,
      * interpolated between texels as the vertex shader does; null if none.
+     * With `depth`, only from tiles of that depth.
      */
-    heightAt(tree, x, y) {
+    heightAt(tree, x, y, depth = null) {
         const size = this.world.tileSize;
-        for (let d = tree.maxDepth; d >= tree.rootDepth; d--) {
+        for (let d = depth ?? tree.maxDepth; d >= (depth ?? tree.rootDepth); d--) {
             const span = tree.span(d);
             const tx = Math.min(Math.floor(x / span), Math.floor((tree.bounds.x1 - 1) / span));
             const ty = Math.min(Math.floor(y / span), Math.floor((tree.bounds.y1 - 1) / span));

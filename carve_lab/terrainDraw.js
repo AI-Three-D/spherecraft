@@ -1,8 +1,9 @@
 // Draws the selected tiles: uncut tiles in one instanced draw with the shared
 // grid indices, each cut tile with its own index list (holeIndex.js), the
-// hole's removed cells optionally as a translucent ghost, and a sky behind.
+// hole's removed cells optionally as a translucent ghost, the insert that
+// fills the hole, and a sky behind.
 
-import { buildLabTerrainWGSL, UNIFORM_BYTES, TILE_BYTES } from './labTerrain.wgsl.js';
+import { buildLabTerrainWGSL, UNIFORM_BYTES, INSERT_UNIFORM_BYTES, TILE_BYTES } from './labTerrain.wgsl.js';
 import { holeIndicesCPU } from './holeIndex.js';
 
 export class LabTerrainRenderer {
@@ -37,6 +38,16 @@ export class LabTerrainRenderer {
             ],
         });
         const pipelineLayout = device.createPipelineLayout({ bindGroupLayouts: [layout] });
+        this.insertLayout = device.createBindGroupLayout({
+            label: 'lab insert',
+            entries: [
+                { binding: 0, visibility: V | F, buffer: { type: 'uniform' } },
+                { binding: 1, visibility: V, buffer: { type: 'read-only-storage' } },
+                { binding: 2, visibility: V, buffer: { type: 'read-only-storage' } },
+                { binding: 3, visibility: V | F, buffer: { type: 'read-only-storage' } },
+            ],
+        });
+        const insertPipelineLayout = device.createPipelineLayout({ bindGroupLayouts: [layout, this.insertLayout] });
         const depth = (write, compare) => ({ format: 'depth32float', depthWriteEnabled: write, depthCompare: compare });
         const terrain = (cullMode) => device.createRenderPipeline({
             label: `lab terrain (cull ${cullMode})`,
@@ -48,6 +59,21 @@ export class LabTerrainRenderer {
             depthStencil: depth(true, 'greater'),
         });
         this.pipelines = { front: terrain('front'), none: terrain('none') };
+        const insert = (entryPoint, cullMode) => device.createRenderPipeline({
+            label: `lab insert (${entryPoint}, cull ${cullMode})`,
+            layout: insertPipelineLayout,
+            vertex: { module, entryPoint },
+            fragment: { module, entryPoint: 'fsInsert', targets: [{ format }] },
+            primitive: { topology: 'triangle-list', cullMode, frontFace: 'ccw' },
+            depthStencil: depth(true, 'greater'),
+        });
+        this.insertPipelines = {
+            front: insert('vsInsert', 'front'), none: insert('vsInsert', 'none'),
+            wireFront: insert('vsInsertWire', 'front'), wireNone: insert('vsInsertWire', 'none'),
+        };
+        this.insertUniforms = device.createBuffer({ label: 'lab insert uniforms', size: INSERT_UNIFORM_BYTES, usage: U.UNIFORM | U.COPY_DST });
+        this.insertTiles = device.createBuffer({ label: 'lab insert tiles', size: 4 * 1024, usage: U.STORAGE | U.COPY_DST });
+        this._insertGroups = new WeakMap();
         this.ghost = device.createRenderPipeline({
             label: 'lab hole ghost',
             layout: pipelineLayout,
@@ -129,10 +155,50 @@ export class LabTerrainRenderer {
     }
 
     /**
-     * @param {GPURenderPassEncoder} pass
-     * @param {object} d  uncut (count, first instances 0..uncut-1), cut [{instance, offset}], cull, ghost
+     * Upload what the insert needs this frame: its place relative to the
+     * camera and which drawn instance each tile around the hole is.
+     * @param {object} mesh           insertMesher.js
+     * @param {import('./carvedFeature.js').CarvedFeature} feature
+     * @param {number[]} camera       planet-centred metres, float64
+     * @param {object[]} ordered      drawn tiles in instance order
      */
-    draw(pass, { uncut, cut, cull = 'front', ghost = false }) {
+    writeInsert(mesh, feature, camera, ordered) {
+        const { table } = mesh, { hole, frame, tree } = feature;
+        const data = new ArrayBuffer(INSERT_UNIFORM_BYTES), f = new Float32Array(data), u = new Uint32Array(data);
+        f.set(frame.anchor.map((a, i) => a - camera[i]), 0);
+        u[3] = mesh.depth;
+        f.set([mesh.originX, mesh.originY, mesh.spanFine, hole.latticeFine], 4);
+        f.set([hole.width * hole.latticeFine, hole.height * hole.latticeFine, tree.fineMeters], 8);
+        u[11] = table.width;
+        f[12] = tree.cellFine(mesh.depth);
+        u[13] = table.height;
+        f.set(frame.dir0, 16);
+        this.device.queue.writeBuffer(this.insertUniforms, 0, data);
+        const instances = new Uint32Array(table.width * table.height);
+        ordered.forEach((t, i) => {
+            const x = t.x - table.x0, y = t.y - table.y0;
+            if (t.depth === mesh.depth && x >= 0 && y >= 0 && x < table.width && y < table.height) instances[y * table.width + x] = i;
+        });
+        this.device.queue.writeBuffer(this.insertTiles, 0, instances);
+    }
+
+    _insertGroup(mesh) {
+        let group = this._insertGroups.get(mesh);
+        if (!group) {
+            group = this.device.createBindGroup({
+                layout: this.insertLayout,
+                entries: [this.insertUniforms, mesh.vertices, mesh.indices, this.insertTiles].map((buffer, binding) => ({ binding, resource: { buffer } })),
+            });
+            this._insertGroups.set(mesh, group);
+        }
+        return group;
+    }
+
+    /**
+     * @param {GPURenderPassEncoder} pass
+     * @param {object} d  uncut (count, first instances 0..uncut-1), cut [{instance, offset}], cull, ghost, insert (mesh or null), wire
+     */
+    draw(pass, { uncut, cut, cull = 'front', ghost = false, insert = null, wire = false }) {
         pass.setBindGroup(0, this.bindGroup);
         pass.setPipeline(this.sky);
         pass.draw(3);
@@ -150,6 +216,17 @@ export class LabTerrainRenderer {
             }
             pass.drawIndexed(this.indexCount, 1, 0, 0, c.instance);
         }
+        if (insert) {
+            pass.setBindGroup(1, this._insertGroup(insert));
+            if (wire) {
+                pass.setPipeline(cull === 'none' ? this.insertPipelines.wireNone : this.insertPipelines.wireFront);
+                pass.draw(insert.indexCount);
+            } else {
+                pass.setPipeline(cull === 'none' ? this.insertPipelines.none : this.insertPipelines.front);
+                pass.setIndexBuffer(insert.indices, 'uint32');
+                pass.drawIndexed(insert.indexCount);
+            }
+        }
         if (ghost) {
             pass.setPipeline(this.ghost);
             for (const c of cut) {
@@ -161,6 +238,6 @@ export class LabTerrainRenderer {
     }
 
     destroy() {
-        for (const b of [this.uniforms, this.tiles, this.stitch, this.grid]) b.destroy();
+        for (const b of [this.uniforms, this.tiles, this.stitch, this.grid, this.insertUniforms, this.insertTiles]) b.destroy();
     }
 }

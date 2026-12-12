@@ -9,6 +9,7 @@
 //   - readiness gate: the hole region descends to a depth only when every
 //     tile it needs there is resident, so it never mixes depths while
 //     streaming (production instead falls back tile by tile to ancestors).
+//     Where the hole is cut, its insert mesh for that depth must be there too.
 // Elsewhere a tile is drawn coarser until its four children are resident.
 
 import { rectTouchesHole, rectOverlapsHole, nearestHolePoint } from './hole.js';
@@ -63,10 +64,10 @@ export class PatchTree {
         return (x >> l) === this.rootX && (y >> l) === this.rootY;
     }
 
-    /** Is the hole fully inside the patch (and so usable)? */
+    /** Is the hole inside the patch with terrain on every side (and so usable)? */
     holeInside(hole) {
         const b = hole?.bounds, p = this.bounds;
-        return !!b && b.x0 >= p.x0 && b.y0 >= p.y0 && b.x1 <= p.x1 && b.y1 <= p.y1;
+        return !!b && b.x0 > p.x0 && b.y0 > p.y0 && b.x1 < p.x1 && b.y1 < p.y1;
     }
 
     /** Production's screen-space error test, quantized to whole steps as there. */
@@ -102,13 +103,16 @@ export class PatchTree {
      * @param {object|null} o.hole            from hole.js, or null
      * @param {boolean} [o.equalDepth=true]   the hole-region rule (off: every tile decides alone)
      * @param {{x:number,y:number}} [o.cameraFine]  the camera projected onto the face, fine units
+     * @param {(depth: number) => boolean} [o.insertReady]   is the mesh that fills the hole at this depth there?
+     * @param {(x: number, y: number) => number} [o.holeDistanceTo]  distanceTo for the hole itself, which reaches below the surface
      */
-    select({ resident, distanceTo, lodFactor, threshold, quantize = 4, hole = null, equalDepth = true, cameraFine = null }) {
+    select({ resident, distanceTo, lodFactor, threshold, quantize = 4, hole = null, equalDepth = true, cameraFine = null,
+        insertReady = () => true, holeDistanceTo = distanceTo }) {
         const lod = { lodFactor, threshold, quantize };
         const root = this.root();
         const result = {
             drawn: [], requests: [], retain: new Set([root.key]),
-            hole: { inside: false, desiredDepth: -1, readyDepth: -1, carveDepth: -1, active: false, distanceM: Infinity },
+            hole: { inside: false, desiredDepth: -1, tilesReadyDepth: -1, readyDepth: -1, carveDepth: -1, active: false, distanceM: Infinity },
         };
         if (!resident(root.key)) {
             result.requests.push({ ...root, priority: 0 });
@@ -127,7 +131,7 @@ export class PatchTree {
             // The hole's nearest point to the camera's projection onto the face.
             const c = cameraFine ?? { x: (hole.bounds.x0 + hole.bounds.x1) / 2, y: (hole.bounds.y0 + hole.bounds.y1) / 2 };
             const p = nearestHolePoint(hole, c.x, c.y);
-            h.distanceM = distanceTo(p.x, p.y);
+            h.distanceM = holeDistanceTo(p.x, p.y);
             let d = this.rootDepth;
             while (this.wantsSplit(d, h.distanceM, lod)) d++;
             h.desiredDepth = d;
@@ -147,6 +151,9 @@ export class PatchTree {
                 }
                 if (!blocked) ready = k;
             }
+            h.tilesReadyDepth = ready;
+            // The finest depth whose insert is built; uncut above the carve depth if none is.
+            while (ready >= h.carveDepth && !insertReady(ready)) ready--;
             h.readyDepth = ready;
             h.active = ready >= h.carveDepth;
         }

@@ -26,6 +26,7 @@ export class ProfilePanel {
                 <button type="button" data-action="reset">Reset stats</button>
                 <button type="button" data-action="bench">Bench generation</button>
                 <button type="button" data-action="benchHole">Bench hole index</button>
+                <button type="button" data-action="benchInsert">Bench insert</button>
                 <button type="button" data-action="copy">Copy last result</button>
             </div>
             <div class="perf-bench"></div>`;
@@ -138,6 +139,12 @@ export class ProfilePanel {
     showHoleBench(result) {
         this.benchEl.innerHTML = `<b>Hole index benchmark</b> ${result.builds} builds of ${result.tiles} tiles:
             ${f3(result.gpuMs.avg)} ms avg, ${f3(result.gpuMs.p95)} ms p95 per build (${f3(result.gpuMs.avg / Math.max(1, result.tiles))} ms per tile)`;
+    }
+
+    showInsertBench(result) {
+        const rows = result.rows.map(r => `<tr><td>${r.depth}</td><td>${r.cellM}</td><td>${f3(r.gpuMs)}</td><td>${f3(r.wallMs)}</td><td>${r.triangles.toLocaleString()}</td><td>${(r.bytes / 2 ** 20).toFixed(1)}</td></tr>`).join('');
+        this.benchEl.innerHTML = `<b>Insert benchmark</b> (${esc(result.generator)}; ${result.builds} builds per depth)
+            <table><tr><th>depth</th><th>cell m</th><th>GPU ms</th><th>wall ms</th><th>triangles</th><th>MiB</th></tr>${rows}</table>`;
     }
 
     showMessage(text) { this.benchEl.textContent = text; }

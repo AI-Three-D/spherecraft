@@ -1,0 +1,62 @@
+// Feature generators: what gets built inside a hole.
+//
+// A generator describes one kind of terrain feature. Everything else (the
+// hole, the mesh, its LODs, the join to the terrain, the controls) is shared:
+// add a module to FEATURES and it appears in the lab.
+//
+// @typedef {object} FeatureGenerator
+// @property {string} id
+// @property {string} label
+// @property {Array<{title: string, open?: boolean, params: Param[]}>} sections   controls; a Param is
+//     { key, label, value, min, max, step?, digits? } | { key, label, value, type: 'toggle' }
+//     | { key, label, value, type: 'select', options: [[value, text], ...] }
+// @property {(raw: object, ctx: {latticeMeters: number}) => {values: object, notes: string[], disabled: Set<string>}} resolve
+//     Turn control values into a buildable set: clamp sizes to the patch,
+//     switch off what the shape does not allow, and say so in `notes`.
+// @property {(values: object, ctx: {latticeMeters: number}) => {width: number, height: number, mask: Uint8Array}} footprint
+//     The cells to cut, on the lattice (like hole.js rasterizeShape).
+//
+// Generators without `wgsl` leave the hole empty. With it:
+//
+// @property {string} wgsl     Defines
+//     featureSolid(p: FeaturePoint) -> f32      below zero inside rock, above zero in air
+//     featureMaterial(p: FeaturePoint, up: f32) -> vec2<f32>   loose ground 0..1, rock tint 0..1
+//     with the helpers of noise.wgsl.js, `feature` (the uniforms below) and
+//     featureTable(i). FeaturePoint (insertMesh.wgsl.js) is in metres from the
+//     patch centre. `cell` is the mesh's cell size: leave out detail it cannot
+//     carry (bandLimit) and thicken parts thinner than about 1.5 cells.
+// @property {string[]} uniforms                           f32 fields of `feature`, read from pack().uniforms
+// @property {(values: object) => {uniforms: object, table?: Float32Array}} pack
+// @property {(values: object) => {below: number, above: number}} extent
+//     How far the feature reaches below and above the original ground, metres.
+// @property {(values: object) => object} [views]
+//     name -> { label, eye: [x, y, h], target: [x, y, h] }, metres from the patch
+//     centre and above the original ground there.
+//
+// Away from its carving, featureSolid must return p.above unchanged: the
+// outer lattice cell of the patch is plain terrain, and the mesher forces it
+// along the rim.
+
+import { gorge } from './gorge.js';
+import { openHole } from './openHole.js';
+
+export const FEATURES = Object.freeze([gorge, openHole]);
+
+export function featureById(id) { return FEATURES.find(f => f.id === id) ?? FEATURES[0]; }
+
+export function allParams(generator) { return generator.sections.flatMap(s => s.params); }
+
+/** Default control values, with overrides from `read(key)` (URL parameters), undefined when absent. */
+export function defaultParams(generator, read = () => undefined) {
+    return Object.fromEntries(allParams(generator).map((p) => {
+        const given = read(p.key);
+        if (given === undefined || given === null || given === '') return [p.key, p.value];
+        if (p.type === 'toggle') return [p.key, given !== '0' && given !== 'false'];
+        if (p.type === 'select') {
+            const option = p.options.find(([v, text]) => String(v) === given || text === given);
+            return [p.key, option ? option[0] : p.value];
+        }
+        const n = Number(given);
+        return [p.key, Number.isFinite(n) ? Math.min(p.max, Math.max(p.min, n)) : p.value];
+    }));
+}

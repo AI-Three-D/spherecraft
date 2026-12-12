@@ -4,6 +4,12 @@ import { createHole, holeAt, rectTouchesHole, rectOverlapsHole, nearestHolePoint
 import { PatchTree, EDGE_STITCH_FLAG } from './patchTree.js';
 import { buildHoleIndexWGSL, holeIndicesCPU, stripSlot } from './holeIndex.js';
 import { buildLabTerrainWGSL } from './labTerrain.wgsl.js';
+import { FEATURES, allParams, defaultParams, featureById } from './features/index.js';
+import { gorgePlan, MAX_BRIDGE_SPAN, STATIONS } from './features/gorge.js';
+import { buildInsertHeightsWGSL, buildInsertMeshWGSL, INSERT_ARGS_WGSL, BUILD_BYTES } from './insert/insertMesh.wgsl.js';
+import { buildRim, checkEdges, CELL_INSIDE, COLUMN_PLAIN, NO_RIM } from './insert/insertRim.js';
+import { cubePoint, framePosition, packFrame, patchFrame, FRAME_BYTES } from './patchFrame.js';
+import { CarvedFeature } from './carvedFeature.js';
 import { stripGridIndices } from '../core/renderer/terrain/draw/TerrainPass.js';
 
 const valid = code => expect(() => validate(parseWgsl(code))).not.toThrow();
@@ -17,6 +23,17 @@ describe('carve lab shaders', () => {
     it('validates the terrain draw and the hole index build', () => {
         valid(buildLabTerrainWGSL());
         valid(buildHoleIndexWGSL());
+    });
+
+    it('validates the insert mesher for every generator, and for a minimal one', () => {
+        valid(buildInsertHeightsWGSL());
+        valid(INSERT_ARGS_WGSL);
+        for (const g of FEATURES) if (g.wgsl) valid(buildInsertMeshWGSL(g));
+        valid(buildInsertMeshWGSL({
+            uniforms: ['radius'],
+            wgsl: `fn featureSolid(p: FeaturePoint) -> f32 { return max(p.above, feature.radius - length(p.pos)); }
+                fn featureMaterial(p: FeaturePoint, up: f32) -> vec2<f32> { return vec2<f32>(0.0); }`,
+        }));
     });
 });
 
@@ -155,5 +172,155 @@ describe('patch selection', () => {
         expect(records[0 * 8 + right]).toBe(0);
         expect(records[4 * 8 + 0]).toBe(0);          // b's left edge faces a's finer children
         expect(records[0 * 8 + 0]).toBe(0);          // outside the patch
+    });
+});
+
+describe('insert readiness', () => {
+    it('keeps the region at the finest depth whose insert is built, and uncut when none is', () => {
+        const tree = patch(), s = tree.span(7);
+        const centre = { x: 64 * s + s / 2, y: 70 * s + s / 2 };
+        const hole = holeAt({ shape: 'rect', sizeXm: 192, sizeYm: 96, latticeMeters: 8, fineMeters: tree.fineMeters, cx: centre.x, cy: centre.y });
+        const select = insertReady => tree.select({
+            resident: () => true, distanceTo: (x, y) => Math.hypot((x - centre.x) * 0.5, (y - centre.y) * 0.5, 20), lodFactor: 704, threshold: 512, hole, cameraFine: centre, insertReady,
+        });
+        expect(select(() => true).hole.readyDepth).toBe(13);
+        const partly = select(d => d === 10 || d === 11);
+        expect(partly.hole).toMatchObject({ tilesReadyDepth: 13, readyDepth: 11, active: true });
+        expect(new Set(partly.drawn.filter(t => t.touchesHole).map(t => t.depth))).toEqual(new Set([11]));
+        const none = select(() => false);
+        expect(none.hole.active).toBe(false);
+        expect(none.drawn.some(t => t.cutsHole)).toBe(false);
+    });
+});
+
+describe('patch frame', () => {
+    it('places points as the planet does, for every face', () => {
+        const radius = 262144, fineGrid = 128 * 2 ** 13;
+        for (let face = 0; face < 6; face++) {
+            const at = { x: 0.71 * fineGrid, y: 0.22 * fineGrid };
+            const f = patchFrame({ face, ...at, heightM: 812, fineGrid, radius });
+            for (const [dx, dy, dh] of [[0, 0, 0], [500, -300, 12], [-512, 512, -90]]) {
+                const c = cubePoint(face, (at.x + dx) / fineGrid, (at.y + dy) / fineGrid), l = Math.hypot(...c);
+                const want = c.map((a, i) => a / l * (radius + 812 + dh) - f.anchor[i]);
+                framePosition(f, dx, dy, dh).forEach((v, i) => expect(v).toBeCloseTo(want[i], 5));
+            }
+            expect(packFrame(f).byteLength).toBe(FRAME_BYTES);
+        }
+        expect(BUILD_BYTES).toBe(80 + FRAME_BYTES);
+    });
+});
+
+describe('insert rim', () => {
+    const tree = patch(), s = tree.span(7);
+    const L = 16;
+    // An L-shaped hole whose left side lies on a tile edge at depth 13.
+    const tileEdge = 64 * s + 10 * tree.span(13);
+    const hole = createHole({ latticeFine: L, originX: tileEdge, originY: 70 * s + 10 * tree.span(13) + 3 * L, width: 3, height: 3, mask: new Uint8Array([1, 1, 1, 1, 0, 0, 1, 0, 0]) });
+
+    it('finds every rim vertex once and takes it from a tile that keeps a cell there', () => {
+        for (const depth of [9, 11, 13]) {
+            const cell = tree.cellFine(depth), span = tree.span(depth), per = L / cell;
+            const r = buildRim(hole, tree, depth);
+            expect(r.rimCount).toBe(12 * per);        // outline of 12 lattice edges, closed
+            for (let i = 0; i < r.rimCount; i++) {
+                const [tile, vertex, cx, cy] = r.rim.subarray(i * 4, i * 4 + 4);
+                const tx = r.table.x0 + tile % r.table.width, ty = r.table.y0 + Math.floor(tile / r.table.width);
+                const gx = vertex % 129, gy = Math.floor(vertex / 129);
+                // The referenced grid vertex is at the column.
+                expect(tx * span + gx * cell).toBe(hole.originX + cx * cell);
+                expect(ty * span + gy * cell).toBe(hole.originY + cy * cell);
+                const t = tree.tile(depth, tx, ty);
+                expect(rectTouchesHole(hole, t.x0, t.y0, t.x1, t.y1)).toBe(true);
+                // At least one of the tile's own cells at that vertex is kept.
+                const kept = tileHoleCells(hole, t.x0, t.y0, cell);
+                expect([[gx - 1, gy - 1], [gx, gy - 1], [gx - 1, gy], [gx, gy]].some(([x, y]) => x >= 0 && y >= 0 && x < 128 && y < 128 && !kept[y * 128 + x])).toBe(true);
+                expect(r.info[cy * r.columnsX + cx] & NO_RIM).toBe(i);
+                expect(r.info[cy * r.columnsX + cx] & COLUMN_PLAIN).not.toBe(0);
+            }
+            expect(r.info.reduce((n, w) => n + ((w & CELL_INSIDE) !== 0 ? 1 : 0), 0)).toBe(hole.cellCount * per * per);
+        }
+    });
+
+    it('tells open edges from rim edges', () => {
+        // A square fan around vertex 4; 0-3 are the rim.
+        const fan = new Uint32Array([0, 1, 4, 1, 2, 4, 2, 3, 4, 3, 0, 4]);
+        expect(checkEdges(fan, v => v, v => v < 4)).toMatchObject({ open: 0, rimEdges: 4, degenerate: 0 });
+        expect(checkEdges(fan.subarray(0, 9), v => v, v => v < 4).open).toBe(2);
+        // Repeated vertices match by key.
+        const split = new Uint32Array([0, 1, 4, 1, 2, 5, 2, 3, 4, 3, 0, 5]);
+        expect(checkEdges(split, v => (v === 5 ? 4 : v), v => v < 4).open).toBe(0);
+    });
+});
+
+describe('gorge generator', () => {
+    const gorge = featureById('gorge'), ctx = { latticeMeters: 8 };
+    const make = (over = {}) => gorge.resolve({ ...defaultParams(gorge), ...over }, ctx);
+
+    it('gives every control a default in range and every uniform a finite value', () => {
+        for (const g of FEATURES) {
+            const keys = allParams(g).map(p => p.key);
+            expect(new Set(keys).size).toBe(keys.length);
+            for (const p of allParams(g)) if (p.min !== undefined) expect(p.value >= p.min && p.value <= p.max).toBe(true);
+        }
+        for (const over of [{}, { bridge: false }, { topWidth: 140 }, { patchLength: 48, patchWidth: 32, depth: 3 }]) {
+            const { uniforms } = gorge.pack(make(over).values);
+            for (const name of gorge.uniforms) expect(Number.isFinite(uniforms[name]), name).toBe(true);
+        }
+    });
+
+    it('allows a land bridge only over a narrow, deep enough gorge', () => {
+        expect(make().values.bridge).toBe(true);
+        const wide = make({ topWidth: 100, patchWidth: 200, patchLength: 400 });
+        expect(wide.values.bridgeSpan).toBeGreaterThan(MAX_BRIDGE_SPAN);
+        expect(wide.values.bridge).toBe(false);
+        expect(wide.notes.join()).toMatch(/No land bridge/);
+        expect(wide.disabled.has('bridgeWidth')).toBe(true);
+        expect(wide.disabled.has('bridge')).toBe(false);
+        expect(make({ depth: 4 }).values.bridge).toBe(false);
+        // A long span gets the thickness it needs.
+        const thin = make({ bridgeThickness: 1 }).values;
+        expect(thin.bridgeThickness).toBeGreaterThanOrEqual(thin.bridgeSpan * 0.1);
+    });
+
+    it('keeps the carving off the rim for every patch shape', () => {
+        for (const patchLength of [48, 120, 512]) for (const patchWidth of [32, 96, 256]) for (const topWidth of [4, 30, 140]) {
+            for (const over of [{ meander: 1, diagonal: 0.4 }, { diagonal: -1, undercut: 1, floorWidth: 1.3, ruggedness: 2, gullies: 1 }]) {
+                const v = make({ patchLength, patchWidth, topWidth, ...over }).values;
+                const { table } = gorgePlan(v);
+                for (let i = 0; i < STATIONS; i++) {
+                    const [centre, , half] = table.subarray(i * 8, i * 8 + 3);
+                    if (half > 0) expect(Math.abs(centre) + half + v.reach).toBeLessThanOrEqual(v.patchWidth / 2 - ctx.latticeMeters + 0.01);
+                }
+            }
+        }
+    });
+
+    it('cuts whole rectangles, either way round, or only the cells it needs', () => {
+        const x = gorge.footprint(make({ patchLength: 160, patchWidth: 64 }).values, ctx);
+        expect([x.width, x.height]).toEqual([20, 8]);
+        expect(x.mask.every(Boolean)).toBe(true);
+        const y = gorge.footprint(make({ patchLength: 160, patchWidth: 64, direction: 1 }).values, ctx);
+        expect([y.width, y.height]).toEqual([8, 20]);
+        const trimmed = gorge.footprint(make({ patchLength: 256, patchWidth: 256, diagonal: 1, trim: true }).values, ctx);
+        const cells = trimmed.mask.reduce((a, b) => a + b, 0);
+        expect(cells).toBeGreaterThan(40);
+        expect(cells).toBeLessThan(trimmed.mask.length * 0.6);
+    });
+});
+
+describe('placed feature', () => {
+    it('waits for ground heights, then meshes the wanted depth first', () => {
+        const tree = patch(), s = tree.span(7), gorge = featureById('gorge');
+        const f = new CarvedFeature({ generator: gorge, params: defaultParams(gorge), centre: { x: 64.5 * s, y: 70.5 * s }, latticeMeters: 8, tree, world: { radius: 262144, heightScale: 1 } });
+        expect(tree.holeInside(f.hole)).toBe(true);
+        expect(f.prepare(() => null)).toBe(false);
+        expect(f.nextBuild(9, 13, 13)).toBe(null);
+        expect(f.prepare(() => 100)).toBe(true);
+        expect(f.groundAt(10, -20)).toBeCloseTo(100);
+        expect(f.readyAt(13)).toBe(false);
+        const order = [];
+        for (let d; (d = f.nextBuild(9, 12, 13)) != null;) { order.push(d); f.meshes.set(d, { destroy() {} }); }
+        expect(order).toEqual([12, 11, 10, 9]);
+        expect(f.nextBuild(9, 8, 8)).toBe(null);
     });
 });

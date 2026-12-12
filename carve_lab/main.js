@@ -4,10 +4,15 @@ import { OUTPUT_PRESETS } from '../core/world/quadtree/terrainOutputs.js';
 import { buildPanel } from '../cloud_lab/labPanel.js';
 import { createWorld, TilePool, TileStreamer, readHeights, destroyTextures } from './tileSource.js';
 import { PatchTree } from './patchTree.js';
-import { holeAt, HOLE_SHAPES } from './hole.js';
+import { FEATURES, featureById, defaultParams, allParams } from './features/index.js';
+import { CarvedFeature } from './carvedFeature.js';
+import { InsertMesher } from './insert/insertMesher.js';
+import { VERTEX_BYTES } from './insert/insertMesh.wgsl.js';
+import { checkEdges } from './insert/insertRim.js';
+import { cubePoint } from './patchFrame.js';
 import { HoleIndexBuilder } from './holeIndex.js';
 import { LabTerrainRenderer } from './terrainDraw.js';
-import { SHADE_MODES, OVERLAY } from './labTerrain.wgsl.js';
+import { SHADE_MODES, CRACK_MODE, OVERLAY } from './labTerrain.wgsl.js';
 import { FlyCamera } from './flyCamera.js';
 import { GpuProfiler } from './gpuProfiler.js';
 import { ProfilePanel } from './profilePanel.js';
@@ -21,10 +26,6 @@ const hud = document.querySelector('#hud');
 
 // ── Cube-face maths (the planet is centred at the origin) ───────────────
 
-function cubePoint(face, u, v) {
-    const s = u * 2 - 1, t = v * 2 - 1;
-    return [[1, t, -s], [-1, t, s], [s, 1, -t], [s, -1, t], [s, t, 1], [-s, t, -1]][face];
-}
 /** Face UV of a direction, projected onto `face` (valid on that face's side of the planet). */
 function faceUV(face, p) {
     const [x, y, z] = p;
@@ -36,19 +37,26 @@ const norm = (a) => { const l = len(a) || 1; return [a[0] / l, a[1] / l, a[2] / 
 
 // ── Settings (every control writes these) ───────────────────────────────
 
+const SITES = ['plains', 'mountain side'];
 const S = {
-    hole: { enabled: params.get('hole') !== '0', shape: Math.max(0, HOLE_SHAPES.indexOf(params.get('shape') ?? 'blob')), sizeX: num('holeX', 96), sizeY: num('holeY', 64), lattice: num('lattice', 8), seed: num('seed', 3), equalDepth: params.get('equalDepth') !== '0', ghost: false },
+    site: { terrain: params.get('terrain') === 'mountain' ? 1 : 0 },
+    feature: { generator: featureById(params.get('feature')).id, params: {} },
+    hole: { enabled: params.get('hole') !== '0', lattice: num('lattice', 8), equalDepth: params.get('equalDepth') !== '0', insert: true, ghost: false },
     lod: { threshold: 512, heightSource: 1, freeze: false, quantize: 4 },
-    gen: { maxInFlight: num('inflight', 4) },
-    view: { mode: 0, wire: false, tileEdges: true, lattice: false, rim: true, region: true, cull: 0, markUnderside: true, sunElevation: 32, sunAzimuth: 135, exposure: 1.0, fog: 0.00003, pixelRatio: num('dpr', 1), fov: 75 },
+    gen: { maxInFlight: num('inflight', 4), blocksPerFrame: num('blocks', 4) },
+    view: { mode: 0, wire: false, tileEdges: false, lattice: false, rim: false, region: false, cull: 0, markUnderside: true, sunElevation: 48, sunAzimuth: 150, exposure: 0.7, fog: 0.00003, pixelRatio: num('dpr', 1), fov: 75 },
 };
+// Every generator keeps its own control values; URL parameters set their start.
+for (const g of FEATURES) S.feature.params[g.id] = defaultParams(g, key => params.get(key) ?? undefined);
 const LATTICES = [1, 2, 4, 8, 16, 32];
 
 // ── Start-up ────────────────────────────────────────────────────────────
 
 const backend = new WebGPUBackend(canvas, { optionalFeatures: ['timestamp-query'] });
 let device, world, profiler, pool, streamer, tree, holeBuilder, renderer, camera, panel, perf;
-let hole = null, holeCentre = null, selection = null, frame = 0, renderingPaused = false, depthTexture = null;
+// The feature being drawn and, after a change, the one being built to replace it.
+let feature = null, nextFeature = null, featureDirty = false, mesher = null, shown = null;
+let holeCentre = null, selection = null, frame = 0, renderingPaused = false, depthTexture = null;
 const lab = { ready: false };
 window.carveLab = lab;
 
@@ -60,35 +68,41 @@ function fail(error) {
 }
 
 /**
- * Pick a mountain side: in two large tiles the texel with the most relief
- * around it (land preferred), then, in the patch's own tile, the spot nearest
- * the patch centre whose slope is closest to `slopeDeg`.
+ * Pick a site on land. Mountain side: in two large tiles the texel with the
+ * most relief around it, then, in the patch's own tile, the spot near its
+ * centre whose slope is closest to `slopeDeg`. Plains: the least relief, then
+ * the flattest wide spot, kept off ground that is perfectly level.
  */
-async function findSite(face, u, v, { rootDepth = num('patchDepth', 7), slopeDeg = num('slope', 32) } = {}) {
+async function findSite(face, u, v, { rootDepth = num('patchDepth', 7), plains = S.site.terrain === 0, slopeDeg = num('slope', plains ? 1.5 : 32) } = {}) {
     const size = world.tileSize;
     const sample = async (depth) => {
         const address = TileAddress.fromFaceUV(face, Math.min(u, 1 - 1e-9), Math.min(v, 1 - 1e-9), depth);
         const textures = await world.tileGenerator.generateTile(address, null, ['height']);
         const heights = await readHeights(device, textures.height._gpuTexture.texture, size);
         destroyTextures(textures);
-        return { address, heights, at: (i, j) => heights[j * size + i] * world.heightScale };
+        return { address, at: (i, j) => heights[j * size + i] * world.heightScale };
     };
     const choose = ({ address }, i, j) => {
         const g = 2 ** address.depth;
         u = (address.x + i / (size - 1)) / g;
         v = (address.y + j / (size - 1)) / g;
     };
+    const land = plains ? 25 : 10;
     for (const depth of [2, 5]) {
         const t = await sample(depth);
+        // Plains need level land over the whole next tile, not just around one texel.
+        const reach = plains ? (depth === 2 ? 5 : 12) : 2, step = plains ? 2 : 1;
         let best = -Infinity, bi = size >> 1, bj = size >> 1;
-        for (let j = 3; j < size - 3; j++) {
-            for (let i = 3; i < size - 3; i++) {
+        for (let j = reach + 1; j < size - reach - 1; j += step) {
+            for (let i = reach + 1; i < size - reach - 1; i += step) {
                 let lo = Infinity, hi = -Infinity;
-                for (let dj = -2; dj <= 2; dj++) for (let di = -2; di <= 2; di++) {
+                for (let dj = -reach; dj <= reach; dj += step) for (let di = -reach; di <= reach; di += step) {
                     const x = t.at(i + di, j + dj);
                     lo = Math.min(lo, x); hi = Math.max(hi, x);
                 }
-                const score = (hi - lo) * (t.at(i, j) > 10 ? 1 : 0.05);
+                const score = plains
+                    ? (lo > land ? 0 : -1e5 + Math.min(t.at(i, j), land)) - (hi - lo)
+                    : (hi - lo) * (t.at(i, j) > land ? 1 : 0.05);
                 if (score > best) { best = score; bi = i; bj = j; }
             }
         }
@@ -97,17 +111,19 @@ async function findSite(face, u, v, { rootDepth = num('patchDepth', 7), slopeDeg
     const t = await sample(rootDepth);
     const texelM = world.faceSizeM / 2 ** rootDepth / (size - 1);
     const target = Math.tan(slopeDeg * Math.PI / 180);
+    const span = plains ? 4 : 1;        // texels either side the slope is measured over
     let best = -Infinity, bi = size >> 1, bj = size >> 1;
     for (let j = size * 0.3 | 0; j < size * 0.7; j++) {
         for (let i = size * 0.3 | 0; i < size * 0.7; i++) {
-            const tan = Math.hypot(t.at(i + 1, j) - t.at(i - 1, j), t.at(i, j + 1) - t.at(i, j - 1)) / (2 * texelM);
+            const tan = Math.hypot(t.at(i + span, j) - t.at(i - span, j), t.at(i, j + span) - t.at(i, j - span)) / (2 * span * texelM);
             const centre = Math.hypot(i - size / 2, j - size / 2) / size;
-            const score = (t.at(i, j) > 10 ? 0 : -10) - Math.abs(tan - target) - centre * 0.5;
+            const bumps = plains ? Math.abs(t.at(i, j) - (t.at(i + span, j) + t.at(i - span, j) + t.at(i, j + span) + t.at(i, j - span)) / 4) / (span * texelM) : 0;
+            const score = (t.at(i, j) > land ? 0 : -10) - Math.abs(tan - target) - 2 * bumps - centre * (plains ? 0.05 : 0.5);
             if (score > best) { best = score; bi = i; bj = j; }
         }
     }
     choose(t, bi, bj);
-    return { face, u, v, heightM: t.at(bi, bj) };
+    return { face, u, v, heightM: t.at(bi, bj), terrain: SITES[plains ? 0 : 1] };
 }
 
 async function start() {
@@ -120,7 +136,7 @@ async function start() {
     world = await createWorld(device);
 
     const face = num('face', 4);
-    status.textContent = 'Looking for a mountain side…';
+    status.textContent = `Looking for a site (${SITES[S.site.terrain]})…`;
     const site = params.has('u') && params.has('v') && params.get('search') === '0'
         ? { face, u: num('u', 0.5), v: num('v', 0.5), heightM: 0 }
         : await findSite(face, num('u', 0.53), num('v', 0.47));
@@ -132,9 +148,10 @@ async function start() {
     perf.buttons.reset.addEventListener('click', () => { profiler.reset(); streamer.telemetry = []; });
     perf.buttons.bench.addEventListener('click', () => benchGeneration().catch(fail));
     perf.buttons.benchHole.addEventListener('click', () => benchHoleIndex().catch(fail));
+    perf.buttons.benchInsert.addEventListener('click', () => benchInsert().catch(fail));
     perf.buttons.copy.addEventListener('click', () => navigator.clipboard?.writeText(JSON.stringify(lab.lastResult ?? null, null, 2)));
     buildControls();
-    status.textContent = 'Drag to look · WASD fly · E/Space up · Q/C down · Shift fast · Alt slow · wheel speed · 1–5 views · H hide UI';
+    status.textContent = 'Drag to look · WASD fly · E/Space up · Q/C down · Shift fast · Alt slow · wheel speed · 1–8 views · H hide UI';
 
     let previous = performance.now();
     function tick(now) {
@@ -162,6 +179,7 @@ async function buildPatch(site) {
     if (!pool) {
         pool = new TilePool(device, { tileSize: world.tileSize, formats: world.formats, layers: num('layers', 512) });
         holeBuilder = new HoleIndexBuilder(device, { segments: world.tileSize });
+        mesher = new InsertMesher(device, { pool, segments: world.tileSize });
         renderer = new LabTerrainRenderer(device, backend.format, { pool, holeBuilder, segments: world.tileSize });
         camera = new FlyCamera(canvas, { fovDeg: S.view.fov });
         camera.radius = world.radius;
@@ -170,11 +188,15 @@ async function buildPatch(site) {
             return f ? streamer.heightAt(tree, f.x, f.y) : null;
         };
     }
+    dropFeatures();
     if (streamer) streamer.reset();
     else streamer = new TileStreamer({ device, world, pool, face: site.face, maxInFlight: S.gen.maxInFlight });
     streamer.face = site.face;
+    streamer.keepHeightsToDepth = groundDepth();
+    streamer.heights.clear();
+    streamer.heightOrder = [];
     holeCentre = { x: site.u * tree.fineGrid, y: site.v * tree.fineGrid };
-    rebuildHole();
+    changeFeature();
     goTo('overview').catch(fail);
 }
 
@@ -196,36 +218,99 @@ function surfacePoint(x, y, h) {
 
 function groundAt(x, y, fallback = 0) { return streamer.heightAt(tree, x, y) ?? fallback; }
 
-function rebuildHole() {
-    if (!S.hole.enabled) { hole = null; holeBuilder.setHole(null); return; }
-    const latticeMeters = S.hole.lattice;
-    hole = holeAt({
-        shape: HOLE_SHAPES[S.hole.shape], sizeXm: S.hole.sizeX, sizeYm: S.hole.sizeY, latticeMeters,
-        fineMeters: tree.fineMeters, cx: holeCentre.x, cy: holeCentre.y, seed: S.hole.seed,
-    });
-    if (!tree.holeInside(hole)) {
-        perf?.showMessage('The hole does not fit inside the patch; move it or make it smaller.');
+// ── The feature ─────────────────────────────────────────────────────────
+
+/** Features are measured from tiles of this depth, whatever depth they are drawn at. */
+const groundDepth = () => Math.min(tree.rootDepth + 2, tree.maxDepth);
+const generator = () => featureById(S.feature.generator);
+const featureParams = () => S.feature.params[S.feature.generator];
+
+/** Resolved values and notes for the current controls. */
+function resolveControls() { return generator().resolve(featureParams(), { latticeMeters: S.hole.lattice }); }
+
+function makeFeature() {
+    if (!S.hole.enabled) return null;
+    const f = new CarvedFeature({ generator: generator(), params: featureParams(), centre: holeCentre, latticeMeters: S.hole.lattice, tree, world });
+    if (f.hole.width * f.hole.height > holeBuilder.maxMaskCells) {
+        perf?.showMessage(`The hole needs ${f.hole.width * f.hole.height} lattice cells; the lab holds ${holeBuilder.maxMaskCells}.`);
+        return null;
     }
-    if (!holeBuilder.setHole(hole)) {
-        perf?.showMessage(`The hole needs ${hole.width * hole.height} lattice cells; the lab holds ${holeBuilder.maxMaskCells}.`);
-        hole = null;
+    if (!tree.holeInside(f.hole)) perf?.showMessage('The feature does not fit inside the patch; move it or make it smaller.');
+    if (f.hasMesh) mesher.prepare(f.generator);
+    return f;
+}
+
+/** Something about the feature changed. The old one stays up until the new one can be drawn. */
+function changeFeature() { featureDirty = true; showNotes(); }
+
+function dropFeature(f) {
+    if (!f) return;
+    mesher?.cancel(f);
+    f.clearMeshes();
+}
+function dropFeatures() { dropFeature(feature); dropFeature(nextFeature); feature = nextFeature = null; selection = null; holeBuilder?.setHole(null); }
+
+function adoptFeature(f) {
+    dropFeature(feature);
+    feature = f;
+    nextFeature = null;
+    holeBuilder.setHole(f?.hole ?? null);
+}
+
+function stepFeatureChange() {
+    // While sliders move, let a replacement finish (unless it is stuck streaming) before starting the next.
+    if (!featureDirty || (nextFeature && performance.now() - nextFeature.createdAt < 400)) return;
+    featureDirty = false;
+    dropFeature(nextFeature);
+    nextFeature = null;
+    const f = makeFeature();
+    if (f && feature) nextFeature = f; else adoptFeature(f);
+}
+
+/** Start the next mesh build either feature needs; the replacement goes first. */
+function scheduleBuilds(sel, nextSel) {
+    for (const [f, s] of [[nextFeature, nextSel], [feature, sel]]) {
+        if (!f?.hasMesh || !s?.hole.inside) continue;
+        if (!f.prepare((x, y) => streamer.heightAt(tree, x, y, groundDepth()))) continue;
+        if (mesher.busy) return;
+        const depth = f.nextBuild(s.hole.carveDepth, s.hole.tilesReadyDepth, s.hole.desiredDepth);
+        if (depth == null) continue;
+        mesher.build(f, depth, tree).then((mesh) => {
+            if (!mesh) return;
+            if (f === feature || f === nextFeature) f.meshes.set(depth, mesh); else mesh.destroy();
+        }).catch((error) => { f.error = error; perf?.showMessage(`Mesh at depth ${depth} failed: ${error.message}`); console.error(error); });
+        return;
     }
 }
 
 // ── Views ───────────────────────────────────────────────────────────────
 
 const VIEWS = {
-    overview: { key: '1', label: 'Overview', back: 700, up: 450 },
+    overview: { key: '1', label: 'Overview', back: 0.75, up: 85, relative: true },
     rim: { key: '2', label: 'Rim', back: 0.62, up: 14, relative: true },
     grazing: { key: '3', label: 'Grazing', back: 1.6, up: 4, relative: true },
     above: { key: '4', label: 'Straight down', back: 0.02, up: 160 },
     below: { key: '5', label: 'From below', back: 0.05, up: -60 },
+    floor: { key: '6', label: 'Gorge floor', feature: true },
+    bridge: { key: '7', label: 'Land bridge', feature: true },
+    far: { key: '8', label: 'Far', back: 700, up: 250 },
 };
+
+for (const [name, view] of Object.entries(VIEWS)) view.name = name;
 
 function placeCamera(view) {
     const c = holeCentre;
     const h = groundAt(c.x, c.y, lab.site?.heightM ?? 0);
-    const sizeFine = Math.max(S.hole.sizeX, S.hole.sizeY) / tree.fineMeters;
+    const target = nextFeature ?? feature;
+    const own = view.feature && target?.ground ? target.generator.views?.(target.values)[view.name] : null;
+    if (own) {
+        const place = ([x, y, up]) => surfacePoint(target.centre.x + x / tree.fineMeters, target.centre.y + y / tree.fineMeters, target.groundAt(x, y) + up);
+        camera.lookAt(place(own.eye), place(own.target));
+        return camera.pose();
+    }
+    if (view.feature) view = VIEWS.rim;
+    const b = target?.hole.bounds;
+    const sizeFine = b ? Math.max(b.x1 - b.x0, b.y1 - b.y0) : 100 / tree.fineMeters;
     // Look along the patch's x axis from the south-west of the hole.
     const backFine = view.relative ? view.back * sizeFine : view.back / tree.fineMeters;
     const from = { x: c.x - backFine * 0.8, y: c.y - backFine * 0.6 };
@@ -282,7 +367,7 @@ function placeHole(where) {
     const f = where === 'camera' ? toFine(camera.position) : viewTarget();
     if (!f) { perf.showMessage('No ground there.'); return; }
     holeCentre = f;
-    rebuildHole();
+    changeFeature();
 }
 
 // ── Frame ───────────────────────────────────────────────────────────────
@@ -303,6 +388,29 @@ function sunDirection() {
     return norm([0, 1, 2].map(i => n[i] * Math.cos(el) * Math.cos(az) + e[i] * Math.cos(el) * Math.sin(az) + up[i] * Math.sin(el)));
 }
 
+function selectFor(f, cameraFine, height) {
+    const lodFactor = height / (2 * Math.tan(S.view.fov * Math.PI / 360));
+    const cam = camera.position;
+    const distanceAt = (x, y, h) => {
+        const p = surfacePoint(x, y, h);
+        return Math.hypot(p[0] - cam[0], p[1] - cam[1], p[2] - cam[2]);
+    };
+    const ground = (x, y) => (S.lod.heightSource ? groundAt(x, y) : 0);
+    const camH = len(cam) - world.radius;
+    return tree.select({
+        resident: (key) => pool.has(key),
+        distanceTo: (x, y) => distanceAt(x, y, ground(x, y)),
+        // The feature fills a range of heights: take the one nearest the camera.
+        holeDistanceTo: (x, y) => {
+            const g = ground(x, y);
+            return distanceAt(x, y, Math.min(Math.max(camH, g - (f?.extent.below ?? 0)), g + (f?.extent.above ?? 0)));
+        },
+        lodFactor, threshold: S.lod.threshold, quantize: S.lod.quantize,
+        hole: f?.hole ?? null, equalDepth: S.hole.equalDepth, cameraFine,
+        insertReady: (depth) => !f || f.readyAt(depth),
+    });
+}
+
 function renderFrame(context, format, dt) {
     frame++;
     const ratio = Math.min(window.devicePixelRatio || 1, S.view.pixelRatio);
@@ -315,19 +423,26 @@ function renderFrame(context, format, dt) {
     streamer.maxInFlight = S.gen.maxInFlight;
 
     const cameraFine = toFine(camera.position);
+    stepFeatureChange();
     if (!S.lod.freeze || !selection) {
-        const lodFactor = height / (2 * Math.tan(S.view.fov * Math.PI / 360));
-        const cam = camera.position;
-        selection = tree.select({
-            resident: (key) => pool.has(key),
-            distanceTo: (x, y) => {
-                const p = surfacePoint(x, y, S.lod.heightSource ? groundAt(x, y) : 0);
-                return Math.hypot(p[0] - cam[0], p[1] - cam[1], p[2] - cam[2]);
-            },
-            lodFactor, threshold: S.lod.threshold, quantize: S.lod.quantize,
-            hole, equalDepth: S.hole.equalDepth, cameraFine,
-        });
+        selection = selectFor(feature, cameraFine, height);
+        const next = nextFeature ? selectFor(nextFeature, cameraFine, height) : null;
+        scheduleBuilds(selection, next);
+        if (next) {
+            const h = next.hole;
+            const goal = Math.min(h.desiredDepth, Math.max(h.tilesReadyDepth, selection.hole.readyDepth));
+            // Nothing to wait for: not cut from here, no region rule, or it can be drawn as finely as it should.
+            if (!h.inside || !S.hole.equalDepth || h.desiredDepth < h.carveDepth || h.readyDepth >= goal || nextFeature.error) {
+                adoptFeature(nextFeature);
+                selection = next;
+            } else {
+                const known = new Set(selection.requests.map(q => q.key));
+                selection.requests.push(...next.requests.filter(q => !known.has(q.key)));
+                for (const key of next.retain) selection.retain.add(key);
+            }
+        }
     }
+    const hole = feature?.hole ?? null;
     for (const t of selection.drawn) pool.touch(t.key, frame);
     streamer.want(selection.requests);
     streamer.pump(frame, selection.retain);
@@ -338,6 +453,7 @@ function renderFrame(context, format, dt) {
     const ordered = [...uncut, ...cutTiles];
     const encoder = device.createCommandEncoder({ label: 'lab frame' });
     const offsets = holeBuilder.update(encoder, cutTiles, tree);
+    mesher.pump(encoder, S.gen.blocksPerFrame);
     const layerOf = (key) => pool.layerOf(key);
     const count = renderer.writeTiles(ordered, layerOf, tree.face, tree.edgeStitch(ordered, layerOf));
     renderer.writeUniforms({
@@ -348,38 +464,51 @@ function renderFrame(context, format, dt) {
         overlay: (S.view.wire ? OVERLAY.wire : 0) | (S.view.tileEdges ? OVERLAY.tileEdges : 0) | (S.view.lattice ? OVERLAY.lattice : 0)
             | (S.view.rim ? OVERLAY.rim : 0) | (S.view.region ? OVERLAY.region : 0),
     });
+    const region = selection.hole;
+    shown = S.hole.insert && S.hole.equalDepth && region.active ? feature?.meshes.get(region.readyDepth) ?? null : null;
+    if (shown) renderer.writeInsert(shown, feature, camera.position, ordered);
+    const target = capture?.texture ?? context.getCurrentTexture();
     const pass = encoder.beginRenderPass({
         label: 'lab draw terrain',
-        colorAttachments: [{ view: context.getCurrentTexture().createView(), loadOp: 'clear', storeOp: 'store', clearValue: { r: 0, g: 0, b: 0, a: 1 } }],
+        colorAttachments: [{ view: target.createView(), loadOp: 'clear', storeOp: 'store', clearValue: { r: 0, g: 0, b: 0, a: 1 } }],
         depthStencilAttachment: { view: depthTexture.createView(), depthLoadOp: 'clear', depthStoreOp: 'store', depthClearValue: 0 },
     });
     renderer.draw(pass, {
         uncut: Math.min(uncut.length, count),
         cut: cutTiles.map((t, i) => ({ instance: uncut.length + i, offset: offsets.get(t.key) })).filter(c => c.instance < count),
-        cull: S.view.cull ? 'none' : 'front', ghost: S.hole.ghost,
+        cull: S.view.cull ? 'none' : 'front', ghost: S.hole.ghost, insert: shown, wire: S.view.wire,
     });
     pass.end();
+    capture?.encode(encoder);
     device.queue.submit([encoder.finish()]);
+    mesher.afterSubmit();
+    if (capture) { const c = capture; capture = null; c.done(); }
     updateHud(cameraFine, cutTiles.length, ordered.length);
 }
+
+/** Set to have the next frame drawn into a texture instead of the canvas. */
+let capture = null;
 
 let hudAt = 0;
 function updateHud(cameraFine, cut, drawn) {
     const now = performance.now();
     if (now - hudAt < 200) return;
     hudAt = now;
-    const h = selection.hole;
+    const h = selection.hole, hole = feature?.hole;
     const depths = {};
     for (const t of selection.drawn) depths[t.depth] = (depths[t.depth] ?? 0) + 1;
     const holeText = !hole ? 'no hole'
         : !h.inside ? 'hole outside the patch'
-            : `hole ${hole.width}×${hole.height} cells of ${S.hole.lattice} m · cut from depth ${h.carveDepth} `
+            : `hole ${hole.width}×${hole.height} cells of ${hole.latticeFine * tree.fineMeters} m · cut from depth ${h.carveDepth} `
             + (S.hole.equalDepth ? `· region wants ${h.desiredDepth}, ready ${h.readyDepth} · ${h.active ? `<b>cut</b> in ${cut} tiles` : 'not cut (too coarse)'} · nearest ${h.distanceM.toFixed(0)} m`
                 : `· each tile alone · cut in ${cut} tiles`);
     const pos = cameraFine ? `${((cameraFine.x - tree.bounds.x0) * tree.fineMeters).toFixed(0)}, ${((cameraFine.y - tree.bounds.y0) * tree.fineMeters).toFixed(0)} m in patch` : 'off the patch';
     const above = cameraFine && streamer.heightAt(tree, cameraFine.x, cameraFine.y) != null ? 'above ground' : 'above sea level (no ground data here)';
+    const insert = shown ? `insert depth ${shown.depth}: ${(shown.indexCount / 3).toLocaleString()} triangles · built in ${shown.buildMs.toFixed(0)} ms · `
+        + `${feature.meshes.size} depths hold ${([...feature.meshes.values()].reduce((a, m) => a + m.bytes, 0) / 2 ** 20).toFixed(1)} MiB · scratch ${(mesher.scratchBytes / 2 ** 20).toFixed(0)} MiB<br>` : '';
+    const building = mesher.busy ? ` · <span class="warn">building depth ${mesher.job.depth}</span>` : '';
     hud.innerHTML = `${camera.heightAboveGround.toFixed(1)} m ${above} · ${camera.speed.toFixed(1)} m/s · ${pos}<br>`
-        + `${holeText}<br>`
+        + `${holeText}${building}<br>${insert}`
         + `drawn ${drawn} (by depth ${Object.entries(depths).map(([d, n]) => `${d}:${n}`).join(' ')}) · pool ${pool.used}/${pool.layers}`
         + `${holeBuilder.overflow ? ` · <span class="warn">${holeBuilder.overflow} cut tiles over capacity</span>` : ''}`
         + `${S.lod.freeze ? ' · <span class="warn">LOD frozen</span>' : ''}`;
@@ -387,17 +516,33 @@ function updateHud(cameraFine, cut, drawn) {
 
 // ── Controls ────────────────────────────────────────────────────────────
 
-function buildControls() {
+/** What the generator had to change to make the shape buildable. */
+function showNotes() {
+    const notes = resolveControls().notes;
+    document.querySelector('#notes').replaceChildren(...notes.map((text) => { const p = document.createElement('p'); p.textContent = text; return p; }));
+}
+
+function buildPanelSections() {
     const bind = (o, k, after) => ({ get: () => o[k], set: (v) => { o[k] = v; after?.(); } });
-    const holeChanged = () => rebuildHole();
+    const holeChanged = () => changeFeature();
+    let resolved = resolveControls();
+    const featureChanged = () => { changeFeature(); resolved = resolveControls(); panel.refresh(); };
+    const values = featureParams();
+    const featureSections = generator().sections.map(section => ({
+        ...section,
+        controls: section.params.map(p => ({ ...p, ...bind(values, p.key, featureChanged), disabled: () => resolved.disabled.has(p.key) })),
+    }));
     const sections = [
-        { title: 'Hole', open: true, controls: [
+        { title: 'Feature', open: true, controls: [
+            { label: 'Generator', type: 'select', options: FEATURES.map((g, i) => [i, g.label]), get: () => FEATURES.indexOf(generator()),
+                set: (i) => { S.feature.generator = FEATURES[i].id; changeFeature(); buildPanelSections(); } },
+            { label: 'Site', type: 'select', options: SITES.map((t, i) => [i, t]), get: () => S.site.terrain, set: (i) => { S.site.terrain = i; newSite().catch(fail); } },
+        ] },
+        ...featureSections,
+        { title: 'Cut', controls: [
             { label: 'Cut a hole', type: 'toggle', ...bind(S.hole, 'enabled', holeChanged) },
-            { label: 'Shape', type: 'select', options: HOLE_SHAPES.map((s, i) => [i, s]), ...bind(S.hole, 'shape', holeChanged) },
-            { label: 'Width (m)', min: 2, max: 256, step: 1, digits: 0, ...bind(S.hole, 'sizeX', holeChanged) },
-            { label: 'Depth (m)', min: 2, max: 256, step: 1, digits: 0, ...bind(S.hole, 'sizeY', holeChanged) },
-            { label: 'Lattice', type: 'select', options: LATTICES.map(m => [m, `${m} m (from depth ${tree.carveDepth(m / tree.fineMeters)})`]), ...bind(S.hole, 'lattice', holeChanged) },
-            { label: 'Blob seed', min: 1, max: 50, step: 1, digits: 0, ...bind(S.hole, 'seed', holeChanged) },
+            { label: 'Draw the insert', type: 'toggle', ...bind(S.hole, 'insert') },
+            { label: 'Lattice', type: 'select', options: LATTICES.map(m => [m, `${m} m (from depth ${tree.carveDepth(m / tree.fineMeters)})`]), ...bind(S.hole, 'lattice', featureChanged) },
             { label: 'Equal depth', type: 'toggle', ...bind(S.hole, 'equalDepth') },
             { label: 'Show removed cells', type: 'toggle', ...bind(S.hole, 'ghost') },
         ] },
@@ -421,16 +566,23 @@ function buildControls() {
             { label: 'Error threshold (px)', min: 64, max: 2048, step: 16, digits: 0, ...bind(S.lod, 'threshold') },
             { label: 'Distance from', type: 'select', options: [[0, 'sea level (game default)'], [1, 'ground']], ...bind(S.lod, 'heightSource') },
             { label: 'Freeze selection', type: 'toggle', ...bind(S.lod, 'freeze') },
+            { label: 'Mesh blocks / frame', min: 1, max: 128, step: 1, digits: 0, ...bind(S.gen, 'blocksPerFrame') },
             { label: 'Tiles in flight', min: 1, max: 16, step: 1, digits: 0, ...bind(S.gen, 'maxInFlight') },
         ] },
     ];
-    S.lod.threshold = world.lodThreshold;
     panel = buildPanel(document.querySelector('#panel'), sections);
+    showNotes();
+}
+
+function buildControls() {
+    S.lod.threshold = world.lodThreshold;
+    buildPanelSections();
     const actions = document.querySelector('#actions');
     const button = (label, fn) => { const b = document.createElement('button'); b.type = 'button'; b.textContent = label; b.addEventListener('click', fn); actions.append(b); };
-    button('Hole under camera', () => placeHole('camera'));
-    button('Hole at view centre', () => placeHole('view'));
-    button('Regenerate tiles', () => streamer.reset());
+    button('Place under camera', () => placeHole('camera'));
+    button('Place at view centre', () => placeHole('view'));
+    button('Regenerate tiles', regenerate);
+    button('Check mesh', () => checkInsert().then(showCheck).catch(fail));
     button('New site', () => newSite().catch(fail));
     const views = document.querySelector('#presets');
     for (const [name, v] of Object.entries(VIEWS)) {
@@ -439,8 +591,20 @@ function buildControls() {
     }
 }
 
+/** Every tile and mesh again, from nothing. */
+function regenerate() {
+    dropFeatures();
+    streamer.reset();
+    changeFeature();
+}
+
+function showCheck(c) {
+    perf.showMessage(!c ? 'No insert is drawn right now: fly closer.'
+        : `Depth ${c.depth}: ${c.triangles.toLocaleString()} triangles, ${c.open} open edges inside, ${c.rimEdges} rim edges of ${c.expectedRimEdges}. ${c.ok ? 'Closed.' : 'NOT closed.'}`);
+}
+
 async function newSite() {
-    status.textContent = 'Looking for a mountain side…';
+    status.textContent = `Looking for a site (${SITES[S.site.terrain]})…`;
     const site = await findSite(tree.face, 0.1 + Math.random() * 0.8, 0.1 + Math.random() * 0.8);
     await buildPatch(site);
     console.info('[carve lab] site', site);
@@ -567,6 +731,106 @@ async function benchHoleIndex({ builds = 50 } = {}) {
     return result;
 }
 
+/** Mesh the current feature `builds` times at every depth that is ready, with the GPU to itself. */
+async function benchInsert({ builds = 5 } = {}) {
+    const f = feature;
+    if (!f?.hasMesh || !f.ground) { perf.showMessage('No feature with a mesh here.'); return null; }
+    const { carveDepth, tilesReadyDepth } = selection.hole;
+    if (!(tilesReadyDepth >= carveDepth)) { perf.showMessage('Too far away: no depth is ready to cut.'); return null; }
+    perf.showMessage('Benchmarking insert meshing…');
+    const result = await exclusive(async () => {
+        mesher.cancel();
+        const rows = [];
+        for (let depth = carveDepth; depth <= tilesReadyDepth; depth++) {
+            let mesh = null;
+            const wall = [], scope = `bench insert ${depth} #${performance.now()}`;
+            for (let i = 0; i <= builds; i++) {
+                if (i === 1) profiler.scope = scope;        // the first build warms up
+                const t0 = performance.now();
+                const done = mesher.build(f, depth, tree);
+                await mesher.prepare(f.generator).ready;
+                while (mesher.busy) {
+                    const encoder = device.createCommandEncoder({ label: 'lab insert bench' });
+                    mesher.pump(encoder, Infinity);
+                    device.queue.submit([encoder.finish()]);
+                    mesher.afterSubmit();
+                    await wait(0);
+                }
+                mesh?.destroy();
+                mesh = await done;
+                if (i > 0) wall.push(performance.now() - t0);
+            }
+            profiler.scope = null;
+            await profiler.flush();
+            const gpu = profiler.stats({ scope }).reduce((a, p) => a + p.totalMs, 0) / builds;
+            rows.push({ depth, cellM: mesh.grid.cell, gpuMs: gpu, wallMs: wall.reduce((a, b) => a + b, 0) / builds, triangles: mesh.indexCount / 3, vertices: mesh.vertexCount,
+                samples: (mesh.grid.cellsX + 1) * (mesh.grid.cellsY + 1) * (mesh.grid.levels + 1), bytes: mesh.bytes });
+            mesh.destroy();
+        }
+        return { kind: 'insert', generator: f.generator.id, values: f.values, builds, rows, quantized: profiler.quantized, at: new Date().toISOString() };
+    });
+    lab.lastResult = lab.lastInsertBench = result;
+    perf.showInsertBench(result);
+    return result;
+}
+
+// ── Checks ──────────────────────────────────────────────────────────────
+
+async function readBuffer(buffer) {
+    const read = device.createBuffer({ label: 'lab read', size: buffer.size, usage: GPUBufferUsage.MAP_READ | GPUBufferUsage.COPY_DST });
+    const encoder = device.createCommandEncoder({ label: 'lab read' });
+    encoder.copyBufferToBuffer(buffer, 0, read, 0, buffer.size);
+    device.queue.submit([encoder.finish()]);
+    await read.mapAsync(GPUMapMode.READ);
+    const out = read.getMappedRange().slice(0);
+    read.destroy();
+    return out;
+}
+
+/** Read an insert mesh back and check that it is closed except along the rim. */
+async function checkInsert(depth = shown?.depth) {
+    const f = feature, mesh = f?.meshes.get(depth);
+    if (!mesh) return null;
+    const [v, i] = await Promise.all([readBuffer(mesh.vertices), readBuffer(mesh.indices)]);
+    const words = new Uint32Array(v), stride = VERTEX_BYTES / 4;
+    const result = checkEdges(new Uint32Array(i, 0, mesh.indexCount), (n) => (n < mesh.rimCount ? n : `${words[n * stride]},${words[n * stride + 1]},${words[n * stride + 2]}`), n => n < mesh.rimCount);
+    const floats = new Float32Array(v);
+    let bad = 0;
+    for (let n = mesh.rimCount; n < mesh.vertexCount; n++) for (let k = 0; k < 3; k++) if (!Number.isFinite(floats[n * stride + k])) bad++;
+    // The hole's outline, in cells of this depth.
+    const { hole } = f, per = hole.latticeFine / tree.cellFine(depth);
+    const at = (x, y) => x >= 0 && y >= 0 && x < hole.width && y < hole.height && hole.mask[y * hole.width + x] === 1;
+    let outline = 0;
+    for (let y = 0; y <= hole.height; y++) for (let x = 0; x <= hole.width; x++) outline += (at(x, y) !== at(x - 1, y)) + (at(x, y) !== at(x, y - 1));
+    result.expectedRimEdges = outline * per;
+    return { depth, ...result, badVertices: bad, ok: result.open === 0 && bad === 0 && result.rimEdges === result.expectedRimEdges };
+}
+
+/**
+ * Count gap pixels: the scene drawn in 'Cracks' mode from the current camera,
+ * where everything that is not a surface is magenta. Look down, so no sky is
+ * in view. Returns the number of magenta pixels.
+ */
+async function countGaps() {
+    const { mode } = S.view;
+    const width = canvas.width, height = canvas.height;
+    const bytesPerRow = Math.ceil(width * 4 / 256) * 256;
+    const texture = device.createTexture({ label: 'lab crack check', size: [width, height], format: backend.format, usage: GPUTextureUsage.RENDER_ATTACHMENT | GPUTextureUsage.COPY_SRC });
+    const buffer = device.createBuffer({ label: 'lab crack check', size: bytesPerRow * height, usage: GPUBufferUsage.COPY_DST | GPUBufferUsage.MAP_READ });
+    await new Promise((resolve) => {
+        S.view.mode = CRACK_MODE;
+        capture = { texture, encode: e => e.copyTextureToBuffer({ texture }, { buffer, bytesPerRow }, [width, height]), done: resolve };
+    });
+    S.view.mode = mode;
+    await buffer.mapAsync(GPUMapMode.READ);
+    const px = new Uint8Array(buffer.getMappedRange());
+    let gaps = 0;
+    for (let y = 0; y < height; y++) for (let x = 0; x < width; x++) { const o = y * bytesPerRow + x * 4; if (px[o + 1] < 60) gaps++; }
+    buffer.destroy();
+    texture.destroy();
+    return gaps;
+}
+
 function pick(o, keys) { return Object.fromEntries(keys.map(k => [k, o[k]])); }
 
 // ── Keys, API, lifecycle ────────────────────────────────────────────────
@@ -587,21 +851,32 @@ window.addEventListener('pagehide', () => {
 Object.defineProperties(lab, Object.getOwnPropertyDescriptors({
     settings: S,
     get world() { return world; }, get tree() { return tree; }, get pool() { return pool; }, get streamer() { return streamer; },
-    get profiler() { return profiler; }, get camera() { return camera; }, get selection() { return selection; }, get hole() { return hole; },
-    /** Change hole settings (any of S.hole) and rebuild it. */
-    setHole(options = {}) { Object.assign(S.hole, options); if (options.centre) holeCentre = options.centre; rebuildHole(); panel?.refresh(); },
-    placeHole, goTo, benchGeneration, benchHoleIndex,
-    /** Wait until nothing is queued or generating (e.g. after moving the camera). */
+    get profiler() { return profiler; }, get camera() { return camera; }, get selection() { return selection; }, get feature() { return feature; }, get hole() { return feature?.hole ?? null; },
+    get mesher() { return mesher; }, get insert() { return shown; },
+    /** Change control values of the generator (by default the current one) and rebuild the feature. */
+    setFeature(values = {}, id = S.feature.generator) {
+        S.feature.generator = featureById(id).id;
+        const known = new Set(allParams(generator()).map(p => p.key));
+        for (const key of Object.keys(values)) if (!known.has(key)) throw new Error(`${id} has no control ${key}`);
+        Object.assign(featureParams(), values);
+        changeFeature();
+        buildPanelSections();
+        return resolveControls().notes;
+    },
+    /** Change how the hole is cut (any of S.hole, or centre in fine units). */
+    setHole({ centre, ...options } = {}) { Object.assign(S.hole, options); if (centre) holeCentre = centre; changeFeature(); panel?.refresh(); },
+    placeHole, goTo, benchGeneration, benchHoleIndex, benchInsert, checkInsert, countGaps,
+    /** Wait until nothing is queued, generating or being meshed (e.g. after moving the camera). */
     async settle({ timeoutMs = 30000, quietFrames = 10 } = {}) {
         const end = performance.now() + timeoutMs;
         let quiet = 0;
         while (performance.now() < end && quiet < quietFrames) {
             await wait(50);
-            quiet = streamer.queue.length === 0 && streamer.inFlight.size === 0 ? quiet + 1 : 0;
+            quiet = streamer.queue.length === 0 && streamer.inFlight.size === 0 && !featureDirty && !nextFeature && !mesher.busy ? quiet + 1 : 0;
         }
         return quiet >= quietFrames;
     },
-    regenerate() { streamer.reset(); },
+    regenerate,
 }));
 
 start().catch(fail);

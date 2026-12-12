@@ -3,7 +3,13 @@
 // (terrainChunkVertexShaderBuilder.js), and a main that follows
 // terrainPass.wgsl.js step by step (camera-relative position, rotation-only
 // view). Shading is the lab's own: plain lighting and inspection overlays.
+//
+// The insert that fills a hole (insert/) is drawn from this module too. Its
+// rim vertices go through terrainVertex(), the terrain's own path, so both
+// sides of the rim get the same positions.
 
+import { INSERT_VERTEX_WGSL, VERTEX_IS_RIM } from './insert/insertMesh.wgsl.js';
+import { FEATURE_NOISE_WGSL } from './features/noise.wgsl.js';
 import { CUBE_POINT_WGSL, SAMPLE_HEIGHT_WGSL, buildEdgeStitchWGSL } from '../core/renderer/terrain/shaders/webgpu/terrainChunkVertexShaderBuilder.js';
 
 /** Byte size of the uniform block below. */
@@ -11,7 +17,12 @@ export const UNIFORM_BYTES = 272;
 /** Bytes per tile instance (LabTile). */
 export const TILE_BYTES = 32;
 
-export const SHADE_MODES = Object.freeze(['Lit', 'Tile IDs', 'Faceted', 'Tile depth', 'Height']);
+/** Byte size of the insert's uniform block (InsertDraw). */
+export const INSERT_UNIFORM_BYTES = 80;
+
+/** 'Cracks' paints every surface grey and everything else magenta: from above, magenta is a gap. */
+export const SHADE_MODES = Object.freeze(['Lit', 'Tile IDs', 'Faceted', 'Tile depth', 'Height', 'Cracks', 'Insert']);
+export const CRACK_MODE = 5;
 export const OVERLAY = Object.freeze({ wire: 1, tileEdges: 2, lattice: 4, rim: 8, region: 16 });
 
 export function buildLabTerrainWGSL({ segments = 128 } = {}) {
@@ -53,6 +64,27 @@ struct LabTile {
 @group(0) @binding(6) var<storage, read> edgeStitch: array<vec4<u32>>;
 @group(0) @binding(7) var<storage, read> holeMask: array<u32>;
 
+struct InsertDraw {
+    anchor: vec3<f32>,          // the mesh's anchor relative to the camera
+    depth: u32,
+    origin: vec2<f32>,          // the hole's origin, fine units from the tile table's corner
+    spanFine: f32,              // one tile, fine units
+    latticeFine: f32,
+    sizeFine: vec2<f32>,
+    fineMeters: f32,
+    tableW: u32,
+    cellFine: f32,
+    tableH: u32,
+    pad: vec2<u32>,
+    up: vec3<f32>,              // at the anchor
+    pad1: f32,
+}
+${INSERT_VERTEX_WGSL}
+@group(1) @binding(0) var<uniform> insertDraw: InsertDraw;
+@group(1) @binding(1) var<storage, read> insertVertices: array<InsertVertex>;
+@group(1) @binding(2) var<storage, read> insertIndices: array<u32>;
+@group(1) @binding(3) var<storage, read> insertTiles: array<u32>;      // region tile -> instance
+
 fn loadHeightTex(coord: vec2<i32>, layer: i32) -> f32 {
     return textureLoad(heightTexture, coord, layer, 0).r;
 }
@@ -62,7 +94,7 @@ ${SAMPLE_HEIGHT_WGSL}
 ${buildEdgeStitchWGSL(segments)}
 
 struct VOut {
-    @builtin(position) clip: vec4<f32>,
+    @builtin(position) @invariant clip: vec4<f32>,
     @location(0) rel: vec3<f32>,
     @location(1) up: vec3<f32>,
     @location(2) local: vec2<f32>,
@@ -73,6 +105,15 @@ struct VOut {
 
 @vertex
 fn vs(@builtin(vertex_index) vertex: u32, @builtin(instance_index) instance: u32) -> VOut {
+    return terrainVertex(vertex, instance);
+}
+
+fn toClip(fromCamera: vec3<f32>) -> vec4<f32> {
+    let viewPos = vec4<f32>(mat3x3<f32>(uniforms.view[0].xyz, uniforms.view[1].xyz, uniforms.view[2].xyz) * fromCamera, 1.0);
+    return uniforms.projection * viewPos;
+}
+
+fn terrainVertex(vertex: u32, instance: u32) -> VOut {
     let chunk = tiles[instance];
     let face = i32(chunk.face);
     let layer = i32(chunk.layer);
@@ -95,9 +136,8 @@ fn vs(@builtin(vertex_index) vertex: u32, @builtin(instance_index) instance: u32
         }
     }
     let fromCamera = (worldPosition - uniforms.camera) - uniforms.cameraLow;
-    let viewPos = vec4<f32>(mat3x3<f32>(uniforms.view[0].xyz, uniforms.view[1].xyz, uniforms.view[2].xyz) * fromCamera, 1.0);
     var out: VOut;
-    out.clip = uniforms.projection * viewPos;
+    out.clip = toClip(fromCamera);
     out.rel = fromCamera;
     out.up = sphereDir;
     out.local = gridUV;
@@ -109,6 +149,7 @@ fn vs(@builtin(vertex_index) vertex: u32, @builtin(instance_index) instance: u32
 
 // ── Shading ──────────────────────────────────────────────────────────
 
+${FEATURE_NOISE_WGSL}
 fn hemiOctDecode(e: vec2<f32>) -> vec3<f32> {
     let z = 1.0 - abs(e.x) - abs(e.y);
     return normalize(vec3<f32>(e, z));
@@ -125,7 +166,7 @@ fn buildSphericalTBN(sphereDir: vec3<f32>) -> mat3x3<f32> {
     return mat3x3<f32>(tangent, bitangent, up);
 }
 
-fn hash3(n: u32) -> vec3<f32> {
+fn hash3u(n: u32) -> vec3<f32> {
     var x = n * 747796405u + 2891336453u;
     x = ((x >> ((x >> 28u) + 4u)) ^ x) * 277803737u;
     x = (x >> 22u) ^ x;
@@ -169,16 +210,67 @@ fn gridLine(g: vec2<f32>, fw: vec2<f32>) -> vec2<f32> {
     return min(f, 1.0 - f) / max(fw, vec2<f32>(1.0e-6));
 }
 
-fn surfaceNormal(v: VOut) -> vec3<f32> {
-    let layer = i32(v.info.x);
+fn groundNormal(local: vec2<f32>, layer: i32, up: vec3<f32>) -> vec3<f32> {
     let size = vec2<f32>(textureDimensions(normalTexture));
-    let uv = (clamp(v.local, vec2<f32>(0.0), vec2<f32>(1.0)) * (size - 1.0) + 0.5) / size;
+    let uv = (clamp(local, vec2<f32>(0.0), vec2<f32>(1.0)) * (size - 1.0) + 0.5) / size;
     let s = textureSampleLevel(normalTexture, linearSampler, uv, layer, 0.0);
-    var n = normalize(buildSphericalTBN(v.up) * hemiOctDecode(s.rg * 2.0 - 1.0));
-    if (dot(n, v.up) < 0.0) {
+    var n = normalize(buildSphericalTBN(up) * hemiOctDecode(s.rg * 2.0 - 1.0));
+    if (dot(n, up) < 0.0) {
         n = -n;
     }
     return n;
+}
+
+fn tileIdAt(local: vec2<f32>, layer: i32) -> u32 {
+    let size = vec2<i32>(textureDimensions(tileTexture));
+    let texel = clamp(vec2<i32>(local * vec2<f32>(size - vec2<i32>(1)) + 0.5), vec2<i32>(0), size - vec2<i32>(1));
+    return u32(round(textureLoad(tileTexture, texel, layer, 0).r * 255.0));
+}
+
+fn groundAlbedo(n: vec3<f32>, up: vec3<f32>, height: f32) -> vec3<f32> {
+    let slope = 1.0 - clamp(dot(n, up), 0.0, 1.0);
+    var albedo = mix(vec3<f32>(0.20, 0.26, 0.12), vec3<f32>(0.36, 0.33, 0.29), smoothstep(0.12, 0.35, slope));
+    albedo = mix(albedo, vec3<f32>(0.80, 0.82, 0.86), smoothstep(2600.0, 3000.0, height) * (1.0 - smoothstep(0.3, 0.5, slope)));
+    return mix(albedo, vec3<f32>(0.55, 0.50, 0.38), 1.0 - smoothstep(2.0, 6.0, height));
+}
+
+fn lit(albedo: vec3<f32>, n: vec3<f32>, up: vec3<f32>) -> vec3<f32> {
+    let sun = uniforms.sunDir;
+    let diffuse = max(dot(n, sun), 0.0) * smoothstep(-0.05, 0.05, dot(up, sun));
+    let sky = 0.5 + 0.5 * dot(n, up);
+    return albedo * (vec3<f32>(1.0, 0.95, 0.88) * 2.6 * diffuse + vec3<f32>(0.32, 0.40, 0.55) * sky);
+}
+
+fn heightColor(height: f32) -> vec3<f32> {
+    return mix(vec3<f32>(0.05, 0.10, 0.30), vec3<f32>(0.95, 0.90, 0.80), clamp(height / 3500.0, 0.0, 1.0));
+}
+
+fn latticeOverlay(base: vec3<f32>, lc: vec2<f32>, fwLc: vec2<f32>, overlay: u32) -> vec3<f32> {
+    var color = base;
+    if ((overlay & ${OVERLAY.lattice}u) != 0u) {
+        let d = gridLine(lc, fwLc);
+        color = mix(color, vec3<f32>(0.2, 0.9, 1.0), (1.0 - smoothstep(0.5, 1.2, min(d.x, d.y))) * 0.6);
+    }
+    if ((overlay & ${OVERLAY.rim}u) != 0u) {
+        // The rim: a lattice line with the hole on one side.
+        let cell = vec2<i32>(floor(lc));
+        let f = fract(lc);
+        let inside = inHole(cell);
+        let w = max(fwLc, vec2<f32>(1.0e-6));
+        var rim = 1.0e9;
+        if (inside != inHole(cell - vec2<i32>(1, 0))) { rim = min(rim, f.x / w.x); }
+        if (inside != inHole(cell + vec2<i32>(1, 0))) { rim = min(rim, (1.0 - f.x) / w.x); }
+        if (inside != inHole(cell - vec2<i32>(0, 1))) { rim = min(rim, f.y / w.y); }
+        if (inside != inHole(cell + vec2<i32>(0, 1))) { rim = min(rim, (1.0 - f.y) / w.y); }
+        color = mix(color, vec3<f32>(1.0, 0.15, 0.1) * 2.0, 1.0 - smoothstep(1.0, 2.5, rim));
+    }
+    return color;
+}
+
+fn foggedColor(color: vec3<f32>, rel: vec3<f32>) -> vec3<f32> {
+    let dist = length(rel);
+    let fogged = 1.0 - exp(-dist * uniforms.fog.x);
+    return mix(color, skyColor(rel / max(dist, 1.0e-3), normalize(uniforms.camera)), fogged);
 }
 
 fn shade(v: VOut) -> vec3<f32> {
@@ -193,31 +285,20 @@ fn shade(v: VOut) -> vec3<f32> {
     let up = normalize(v.up);
     let mode = uniforms.debug.x;
     let overlay = uniforms.debug.y;
-    var n = surfaceNormal(v);
+    let layer = i32(v.info.x);
+    var n = groundNormal(v.local, layer, v.up);
     if (mode == 2u) {
         n = select(-geometric, geometric, dot(geometric, up) >= 0.0);
     }
-    let layer = i32(v.info.x);
-    let size = vec2<i32>(textureDimensions(tileTexture));
-    let texel = clamp(vec2<i32>(v.local * vec2<f32>(size - vec2<i32>(1)) + 0.5), vec2<i32>(0), size - vec2<i32>(1));
-    let tileId = u32(round(textureLoad(tileTexture, texel, layer, 0).r * 255.0));
-    let slope = 1.0 - clamp(dot(n, up), 0.0, 1.0);
-
-    var albedo = mix(vec3<f32>(0.20, 0.26, 0.12), vec3<f32>(0.36, 0.33, 0.29), smoothstep(0.12, 0.35, slope));
-    albedo = mix(albedo, vec3<f32>(0.80, 0.82, 0.86), smoothstep(2600.0, 3000.0, v.height) * (1.0 - smoothstep(0.3, 0.5, slope)));
-    albedo = mix(albedo, vec3<f32>(0.55, 0.50, 0.38), 1.0 - smoothstep(2.0, 6.0, v.height));
+    var albedo = groundAlbedo(n, up, v.height);
     if (mode == 1u) {
-        albedo = 0.25 + 0.55 * hash3(tileId);
+        albedo = 0.25 + 0.55 * hash3u(tileIdAt(v.local, layer));
     } else if (mode == 3u) {
         albedo = depthColor(v.info.y) * 0.6;
     } else if (mode == 4u) {
-        albedo = mix(vec3<f32>(0.05, 0.10, 0.30), vec3<f32>(0.95, 0.90, 0.80), clamp(v.height / 3500.0, 0.0, 1.0));
+        albedo = heightColor(v.height);
     }
-
-    let sun = uniforms.sunDir;
-    let diffuse = max(dot(n, sun), 0.0) * smoothstep(-0.05, 0.05, dot(up, sun));
-    let sky = 0.5 + 0.5 * dot(n, up);
-    var color = albedo * (vec3<f32>(1.0, 0.95, 0.88) * 2.6 * diffuse + vec3<f32>(0.32, 0.40, 0.55) * sky);
+    var color = lit(albedo, n, up);
     // The underside, seen through the hole: the camera is below the surface
     // here. (Decided from the geometry: production's winding makes the top
     // side the back face, so front_facing says nothing about up or down.)
@@ -241,36 +322,155 @@ fn shade(v: VOut) -> vec3<f32> {
         let d = min(v.local, 1.0 - v.local) / max(fwLocal, vec2<f32>(1.0e-6));
         color = mix(color, depthColor(v.info.y) * 1.6, 1.0 - smoothstep(1.0, 2.0, min(d.x, d.y)));
     }
-    let holeOn = uniforms.holeDims.z != 0u && v.info.w == uniforms.holeDims.w;
-    if (holeOn && (overlay & ${OVERLAY.lattice}u) != 0u) {
-        let d = gridLine(lc, fwLc);
-        color = mix(color, vec3<f32>(0.2, 0.9, 1.0), (1.0 - smoothstep(0.5, 1.2, min(d.x, d.y))) * 0.6);
-    }
-    if (holeOn && (overlay & ${OVERLAY.rim}u) != 0u) {
-        // The rim: a lattice line with the hole on one side.
-        let cell = vec2<i32>(floor(lc));
-        let f = fract(lc);
-        let inside = inHole(cell);
-        let w = max(fwLc, vec2<f32>(1.0e-6));
-        var rim = 1.0e9;
-        if (inside != inHole(cell - vec2<i32>(1, 0))) { rim = min(rim, f.x / w.x); }
-        if (inside != inHole(cell + vec2<i32>(1, 0))) { rim = min(rim, (1.0 - f.x) / w.x); }
-        if (inside != inHole(cell - vec2<i32>(0, 1))) { rim = min(rim, f.y / w.y); }
-        if (inside != inHole(cell + vec2<i32>(0, 1))) { rim = min(rim, (1.0 - f.y) / w.y); }
-        color = mix(color, vec3<f32>(1.0, 0.15, 0.1) * 2.0, 1.0 - smoothstep(1.0, 2.5, rim));
-    }
-
-    // Distance fog towards the sky colour.
-    let dist = length(v.rel);
-    let dir = v.rel / max(dist, 1.0e-3);
-    let fogged = 1.0 - exp(-dist * uniforms.fog.x);
-    color = mix(color, skyColor(dir, normalize(uniforms.camera)), fogged);
-    return color;
+    if (uniforms.holeDims.z != 0u && v.info.w == uniforms.holeDims.w) { color = latticeOverlay(color, lc, fwLc, overlay); }
+    return foggedColor(color, v.rel);
 }
 
 @fragment
 fn fs(v: VOut) -> @location(0) vec4<f32> {
-    return vec4<f32>(tonemap(shade(v)), 1.0);
+    let color = shade(v);
+    if (uniforms.debug.x == ${CRACK_MODE}u) { return vec4<f32>(0.5, 0.5, 0.5, 1.0); }
+    return vec4<f32>(tonemap(color), 1.0);
+}
+
+// ── The insert ───────────────────────────────────────────────────────
+
+struct InsertOut {
+    @builtin(position) @invariant clip: vec4<f32>,
+    @location(0) rel: vec3<f32>,
+    @location(1) up: vec3<f32>,
+    @location(2) fine: vec2<f32>,
+    @location(3) height: f32,
+    @location(4) normal: vec3<f32>,
+    @location(5) material: vec3<f32>,   // original ground, loose ground, rock tint
+    @location(6) corner: vec3<f32>,     // barycentric (wireframe only)
+}
+
+fn octDecode(e: vec2<f32>) -> vec3<f32> {
+    var n = vec3<f32>(e, 1.0 - abs(e.x) - abs(e.y));
+    let t = max(-n.z, 0.0);
+    n.x += select(t, -t, n.x >= 0.0);
+    n.y += select(t, -t, n.y >= 0.0);
+    return normalize(n);
+}
+
+fn insertVertex(index: u32) -> InsertOut {
+    let m = insertVertices[index];
+    var out: InsertOut;
+    out.fine = m.fine;
+    out.corner = vec3<f32>(1.0);
+    if ((m.material & ${VERTEX_IS_RIM}u) != 0u) {
+        let t = terrainVertex(bitcast<u32>(m.position.y), insertTiles[bitcast<u32>(m.position.x)]);
+        out.clip = t.clip;
+        out.rel = t.rel;
+        out.up = t.up;
+        out.height = t.height;
+        out.normal = t.up;              // unused: the ground's own normals apply here
+        out.material = vec3<f32>(1.0, 0.0, 0.5);
+        return out;
+    }
+    let fromCamera = insertDraw.anchor + m.position;
+    out.clip = toClip(fromCamera);
+    out.rel = fromCamera;
+    out.up = normalize(uniforms.camera + fromCamera);
+    out.height = m.height;
+    out.normal = octDecode(unpack2x16snorm(m.normal));
+    out.material = unpack4x8unorm(m.material).xyz;
+    return out;
+}
+
+@vertex
+fn vsInsert(@builtin(vertex_index) index: u32) -> InsertOut {
+    return insertVertex(index);
+}
+
+// Reads the index buffer itself, so each corner of a triangle is known.
+@vertex
+fn vsInsertWire(@builtin(vertex_index) corner: u32) -> InsertOut {
+    var out = insertVertex(insertIndices[corner]);
+    let c = corner % 3u;
+    out.corner = vec3<f32>(f32(c == 0u), f32(c == 1u), f32(c == 2u));
+    return out;
+}
+
+// Height of the rock's fine relief, metres: thin beds along the layers, then grain.
+fn rockRelief(q: vec3<f32>, up: vec3<f32>, footprint: f32) -> f32 {
+    let h = dot(q, up);
+    let side = (q - up * h) * 0.22;
+    let beds = noise3(side + up * h * 2.6) * bandLimit(0.39, footprint);
+    let lumps = noise3(q * 1.3 + 9.0) * bandLimit(0.77, footprint);
+    let grain = noise3(q * 6.5) * bandLimit(0.155, footprint);
+    return 0.085 * beds + 0.085 * lumps + 0.014 * grain;
+}
+
+fn shadeInsert(v: InsertOut) -> vec3<f32> {
+    let geometric = normalize(cross(dpdy(v.rel), dpdx(v.rel)));
+    let lc = v.fine / insertDraw.latticeFine;
+    let fwLc = fwidth(lc);
+    let fwCorner = fwidth(v.corner);
+    let p = vec3<f32>(v.fine * insertDraw.fineMeters, v.height);
+    let footprint = length(fwidth(p));
+
+    let up = normalize(v.up);
+    let mode = uniforms.debug.x;
+    let overlay = uniforms.debug.y;
+
+    // The terrain tile under this point, for the ground's normal and tile id.
+    let inTable = (v.fine + insertDraw.origin) / insertDraw.spanFine;
+    let tile = clamp(vec2<i32>(floor(inTable)), vec2<i32>(0), vec2<i32>(i32(insertDraw.tableW), i32(insertDraw.tableH)) - 1);
+    let local = inTable - vec2<f32>(tile);
+    let instance = insertTiles[u32(tile.y) * insertDraw.tableW + u32(tile.x)];
+    let layer = i32(tiles[instance].layer);
+    let ground = smoothstep(0.35, 0.95, v.material.x);
+
+    let meshNormal = normalize(v.normal);
+    var n = normalize(mix(meshNormal, groundNormal(local, layer, up), ground));
+    if (mode == 2u) { n = select(-geometric, geometric, dot(geometric, v.rel) < 0.0); }
+
+    // Relief finer than the mesh, on rock and loose ground (in anchor space, so it stays put).
+    let q = v.rel - insertDraw.anchor;
+    let bare = 1.0 - ground;
+    if (bare > 0.0 && mode != 2u) {
+        let e = 0.03;
+        let d = vec3<f32>(rockRelief(q + vec3<f32>(e, 0.0, 0.0), insertDraw.up, footprint), rockRelief(q + vec3<f32>(0.0, e, 0.0), insertDraw.up, footprint), rockRelief(q + vec3<f32>(0.0, 0.0, e), insertDraw.up, footprint));
+        let slope = (d - rockRelief(q, insertDraw.up, footprint)) / e * (1.0 - 0.5 * v.material.y);
+        n = normalize(n - bare * (slope - n * dot(slope, n)));
+    }
+
+    // Rock: bands of the layers' tints, darker and redder in the soft ones; loose ground is paler.
+    let mottle = 0.5 * noise3(p * 0.7) * bandLimit(1.4, footprint) + 0.35 * noise3(p * vec3<f32>(2.1, 2.1, 5.0)) * bandLimit(0.4, footprint);
+    var rock = mix(vec3<f32>(0.14, 0.075, 0.05), vec3<f32>(0.38, 0.29, 0.195), v.material.z);
+    rock = mix(rock, vec3<f32>(0.235, 0.125, 0.075), 0.5 * (1.0 - abs(v.material.z * 2.0 - 1.0)));
+    rock *= 1.0 + 0.28 * mottle;
+    let scree = vec3<f32>(0.21, 0.165, 0.115) * (1.0 + 0.35 * mottle);
+    let soil = vec3<f32>(0.15, 0.115, 0.07);
+    let carved = mix(rock, scree, v.material.y);
+    var albedo = mix(carved, soil * (1.0 + 0.3 * mottle), smoothstep(0.02, 0.35, v.material.x));
+    albedo = mix(albedo, groundAlbedo(n, up, v.height), ground);
+    if (mode == 1u) { albedo = 0.25 + 0.55 * hash3u(tileIdAt(local, layer)); }
+    if (mode == 3u) { albedo = depthColor(insertDraw.depth) * 0.6; }
+    if (mode == 4u) { albedo = heightColor(v.height); }
+    if (mode == 6u) { albedo = mix(vec3<f32>(0.85, 0.45, 0.15), vec3<f32>(0.2, 0.55, 0.3), v.material.x) * 0.8; }
+
+    var color = lit(albedo, n, up);
+    if ((overlay & ${OVERLAY.region}u) != 0u) { color = mix(color, vec3<f32>(1.0, 0.75, 0.15), 0.18); }
+    if ((overlay & ${OVERLAY.wire}u) != 0u) {
+        let w = v.corner / max(fwCorner, vec3<f32>(1.0e-6));
+        color = mix(color, vec3<f32>(0.0), (1.0 - smoothstep(0.4, 1.1, min(w.x, min(w.y, w.z)))) * 0.55);
+    }
+    if ((overlay & ${OVERLAY.tileEdges}u) != 0u) {
+        let d = min(local, 1.0 - local) * insertDraw.spanFine / insertDraw.latticeFine / max(fwLc, vec2<f32>(1.0e-6));
+        color = mix(color, depthColor(insertDraw.depth) * 1.6, 1.0 - smoothstep(1.0, 2.0, min(d.x, d.y)));
+    }
+    color = latticeOverlay(color, lc, fwLc, overlay);
+    return foggedColor(color, v.rel);
+}
+
+@fragment
+fn fsInsert(v: InsertOut) -> @location(0) vec4<f32> {
+    let color = shadeInsert(v);
+    if (uniforms.debug.x == ${CRACK_MODE}u) { return vec4<f32>(0.5, 0.5, 0.5, 1.0); }
+    return vec4<f32>(tonemap(color), 1.0);
 }
 
 // The hole's cells (drawn from the "removed" index lists), translucent.
@@ -300,6 +500,7 @@ fn vsSky(@builtin(vertex_index) i: u32) -> SkyOut {
 
 @fragment
 fn fsSky(v: SkyOut) -> @location(0) vec4<f32> {
+    if (uniforms.debug.x == ${CRACK_MODE}u) { return vec4<f32>(1.0, 0.0, 1.0, 1.0); }
     let rot = mat3x3<f32>(uniforms.view[0].xyz, uniforms.view[1].xyz, uniforms.view[2].xyz);
     let viewDir = normalize(vec3<f32>(v.ndc.x * uniforms.sky.x, v.ndc.y * uniforms.sky.y, -1.0));
     let dir = transpose(rot) * viewDir;

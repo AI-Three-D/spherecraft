@@ -1,17 +1,19 @@
 /* global carveLab */
 // Drive carve_lab/ in Chrome: wait for streaming to settle, capture views,
-// run the generation and hole-index benchmarks, write the results as JSON.
+// run the generation, hole-index and insert-meshing benchmarks, write the results as JSON.
 //
 //   node tools/perf/carveLabBench.mjs [URL] [OUTPUT_DIR]
 //
 // URL defaults to http://localhost:8000/carve_lab/index.html (serve the repo
 // root, e.g. python3 server.py). Lab URL parameters pass through (face, u, v,
-// search=0, holeX, holeY, lattice, shape, seed, patchDepth, ...).
+// search=0, lattice, patchDepth, feature and its controls such as patchLength
+// or topWidth; see carve_lab/README.md).
 // Environment:
 //   CARVE_BENCH_VIEWS=overview,rim     views to screenshot after settling ('' for none)
 //   CARVE_BENCH_PRESETS=GEOMETRY       generation output presets to benchmark ('' to skip)
 //   CARVE_BENCH_TILES=6                tiles per depth
 //   CARVE_BENCH_HOLE_BUILDS=50         hole index rebuilds ('0' to skip)
+//   CARVE_BENCH_INSERT_BUILDS=5        insert meshings per depth ('0' to skip)
 //   CARVE_BENCH_HEADFUL=1              show the browser
 //   CHROME_PATH                        Chrome binary
 // Exact pass timings need unquantized timestamps; the script enables WebGPU
@@ -23,10 +25,11 @@ import puppeteer from 'puppeteer-core';
 
 const url = process.argv[2] ?? 'http://localhost:8000/carve_lab/index.html';
 const outDir = process.argv[3] ?? null;
-const views = (process.env.CARVE_BENCH_VIEWS ?? 'overview,rim,below').split(',').filter(Boolean);
+const views = (process.env.CARVE_BENCH_VIEWS ?? 'overview,rim,floor,bridge').split(',').filter(Boolean);
 const presets = (process.env.CARVE_BENCH_PRESETS ?? 'GEOMETRY').split(',').filter(Boolean);
 const tilesPerDepth = Number(process.env.CARVE_BENCH_TILES ?? 6);
 const holeBuilds = Number(process.env.CARVE_BENCH_HOLE_BUILDS ?? 50);
+const insertBuilds = Number(process.env.CARVE_BENCH_INSERT_BUILDS ?? 5);
 const width = Number(process.env.CARVE_BENCH_WIDTH ?? 1280);
 const height = Number(process.env.CARVE_BENCH_HEIGHT ?? 800);
 
@@ -68,6 +71,8 @@ try {
             await page.screenshot({ path: entry.screenshot });
         }
         report.views.push(entry);
+        entry.check = await page.evaluate(() => carveLab.checkInsert());
+        if (entry.check && !entry.check.ok) errors.push(`${view}: insert mesh is not closed: ${JSON.stringify(entry.check)}`);
         console.log(`${view}: settled=${settled} drawn=${state.drawn} cut=${state.cut} | ${state.hud.replace(/\n/g, ' | ')}`);
     }
     for (const preset of presets) {
@@ -83,6 +88,16 @@ try {
         const result = await page.evaluate(n => carveLab.benchHoleIndex({ builds: n }), holeBuilds);
         report.benchmarks.push(result);
         if (result?.gpuMs) console.log(`\nhole index: ${result.tiles} tiles, ${result.gpuMs.avg.toFixed(3)} ms avg, ${result.gpuMs.p95.toFixed(3)} ms p95 per build`);
+    }
+    if (insertBuilds > 0) {
+        await page.evaluate(() => carveLab.goTo('rim'));
+        await page.evaluate(() => carveLab.settle({ timeoutMs: 60000 }));
+        const result = await page.evaluate(n => carveLab.benchInsert({ builds: n }), insertBuilds);
+        if (result) {
+            report.benchmarks.push(result);
+            console.log(`\ninsert meshing (${result.generator}):`);
+            console.table(result.rows.map(r => ({ depth: r.depth, cellM: r.cellM, gpuMs: +r.gpuMs.toFixed(2), wallMs: +r.wallMs.toFixed(1), triangles: r.triangles, MiB: +(r.bytes / 2 ** 20).toFixed(2) })));
+        }
     }
     report.errors = errors;
     if (outDir) {
