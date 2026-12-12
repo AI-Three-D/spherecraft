@@ -49,8 +49,10 @@ export function featureById(id) { return FEATURES.find(f => f.id === id) ?? FEAT
 export function allParams(generator) { return generator.sections.flatMap(s => s.params); }
 
 /** Default control values, with overrides from `read(key)` (URL parameters), undefined when absent. */
-export function defaultParams(generator, read = () => undefined) {
-    return Object.fromEntries(allParams(generator).map((p) => {
+export function defaultParams(generator, read) { return readParams(allParams(generator), read); }
+
+export function readParams(list, read = () => undefined) {
+    return Object.fromEntries(list.map((p) => {
         const given = read(p.key);
         if (given === undefined || given === null || given === '') return [p.key, p.value];
         if (p.type === 'toggle') return [p.key, given !== '0' && given !== 'false'];

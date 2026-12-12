@@ -11,6 +11,8 @@ import { cubePoint, framePosition, packFrame, patchFrame, FRAME_BYTES } from './
 import { CarvedFeature } from './carvedFeature.js';
 import { RangeAllocator } from './insert/segmentPool.js';
 import { listCubes } from './insert/insertCubes.js';
+import { buildApplyDeltaWGSL, buildFeatureDeltaWGSL, buildLandformDeltaWGSL } from './tileShaper.js';
+import { createLandform, createLayers, layeredDrop, maxShift, LANDFORM_PARAMS } from './landform.js';
 import { checkEdges, checkSegments } from './insert/insertCheck.js';
 import { rimEdges } from './insert/segmentCut.js';
 import { stripGridIndices } from '../core/renderer/terrain/draw/TerrainPass.js';
@@ -31,6 +33,9 @@ describe('carve lab shaders', () => {
     it('validates the insert mesher for every generator, and for a minimal one', () => {
         valid(buildInsertColumnsWGSL());
         valid(INSERT_CONTROL_WGSL);
+        valid(buildLandformDeltaWGSL());
+        valid(buildApplyDeltaWGSL());
+        for (const g of FEATURES) if (g.wgsl) valid(buildFeatureDeltaWGSL(g));
         for (const g of FEATURES) if (g.wgsl) valid(buildInsertMeshWGSL(g));
         valid(buildInsertMeshWGSL({
             uniforms: ['radius'],
@@ -406,5 +411,44 @@ describe('segment cut', () => {
                 }
             }
         }
+    });
+});
+
+describe('landform', () => {
+    const values = (over = {}) => ({ ...Object.fromEntries(LANDFORM_PARAMS.map(p => [p.key, p.value])), landShape: 1, ...over });
+
+    it('is off by default and shares no control with a feature', () => {
+        expect(createLandform(values({ landShape: 0 }), 4096)).toBe(null);
+        const keys = new Set(LANDFORM_PARAMS.map(p => p.key));
+        for (const g of FEATURES) for (const p of allParams(g)) if (p.key !== 'seed') expect(keys.has(p.key)).toBe(false);
+    });
+
+    it('turns slopes into benches without moving the old surface or the floor', () => {
+        for (const depth of [80, 300, 600]) for (const benches of [0, 0.7, 1]) for (const shift of [-1, 0, 0.7].map(k => k * maxShift(depth))) {
+            const layers = createLayers(depth, benches);
+            expect(layeredDrop(layers, depth, 0, shift)).toBeCloseTo(0, 0);
+            expect(Math.abs(layeredDrop(layers, depth, depth, shift) - depth)).toBeLessThan(0.5);
+            let previous = 0, steepest = 0, flattest = Infinity;
+            for (let i = 1; i <= 100; i++) {
+                const y = layeredDrop(layers, depth, depth * i / 100, shift), slope = (y - previous) / (depth / 100);
+                expect(y).toBeGreaterThanOrEqual(previous - 1e-3);
+                steepest = Math.max(steepest, slope); flattest = Math.min(flattest, slope);
+                previous = y;
+            }
+            if (benches === 0) expect(steepest).toBeLessThan(1.1);
+            else expect(steepest / flattest).toBeGreaterThan(3);
+            // Deeper than the floor (the river's bed) is passed on.
+            expect(layeredDrop(layers, depth, depth + 4, shift) - layeredDrop(layers, depth, depth, shift)).toBeCloseTo(4, 3);
+        }
+    });
+
+    it('stores a smooth valley on the coarse grid and the side canyons as lines', () => {
+        const l = createLandform(values({ landCell: 256 }), 4096), drops = Array.from({ length: l.grid.length / 2 }, (_, i) => l.grid[i * 2]);
+        expect(l.width).toBe(4096 / 256 + 1 + 6);
+        expect(Math.min(...drops)).toBe(0);
+        expect(Math.max(...drops)).toBeCloseTo(300, 0);
+        expect(Math.max(...l.grid.filter((_, i) => i % 2).map(Math.abs))).toBeLessThanOrEqual(maxShift(300));
+        expect(l.rivers.length % 8).toBe(0);
+        expect(createLandform(values({ landSides: 0 }), 4096).rivers.length).toBeLessThan(l.rivers.length);
     });
 });

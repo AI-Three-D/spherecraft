@@ -56,7 +56,7 @@ Short map of the current code so agents can jump to the right place and make saf
   - world/quadtree = tile visibility, residency, streaming, GPU data management
   - renderer/terrain = geometry, materials, and draw calls
 - `core/world/features` contains terrain feature placement logic used for biome/feature decisions.
-- Geometry beyond the heightfield (subtractive holes with inserted meshes, additive rock meshes, buildings) is planned in `docs/terrain-geometry-plan.md`. `carve_lab/` is its harness: production tiles and vertex placement on a small patch, hole cutting by per-tile index lists, GPU-meshed inserts from plug-in feature generators (`carve_lab/features/`, the first is a gorge with an optional land bridge), and device-wide GPU pass profiling (`node tools/perf/carveLabBench.mjs`).
+- Geometry beyond the heightfield (subtractive holes with inserted meshes, additive rock meshes, buildings) is planned in `docs/terrain-geometry-plan.md`. `carve_lab/` is its harness: production tiles and vertex placement on a small patch, hole cutting by per-tile index lists, GPU-meshed inserts from plug-in feature generators (`carve_lab/features/`, the first is a gorge with an optional land bridge) with per-segment LOD, a stand-in landform, and device-wide GPU pass profiling (`node tools/perf/carveLabBench.mjs`).
 
 ## Planet & Coordinates (`core/planet`)
 - `PlanetConfig` in `templates/configs/planetConfig.js` stores radius, atmosphere, terrain scaling, chunk sizing, origins, and cloud band radii.

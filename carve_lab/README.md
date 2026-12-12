@@ -30,6 +30,13 @@ Nothing stops the camera going under the ground, so you can look up through the 
     most;
   - on the rim, segments and the tiles on both sides have the same depth;
   - changes are made in batches that are drawn only when complete.
+- **The landform.** Under **Landform**, a valley can be laid over the generated terrain, so that
+  features can be tried on a plateau, its edge, steep walls or a valley floor. It is a
+  stand-in for the erosion simulation's land shape and is made from data as coarse as that
+  may be (`landform.js`): a grid of 128–512 m cells, and rivers as lines. **Place at view
+  centre** puts the feature where you look. `patchDepth=6` gives it 8 km.
+- **Beyond the cut.** Where the hole is too far away to be cut, the heightfield is lowered to the
+  feature's surface instead (`tileShaper.js`).
 - **Vertex placement.** It uses production's WGSL: the cube point, the height between
   texels, and the LOD seam stitching from `terrainChunkVertexShaderBuilder.js`. Stitch
   records use production's format. Positions are camera-relative and the view is
@@ -97,7 +104,8 @@ back. Passes are named by their label, else their pipeline's label.
 
 Pass categories:
 - `generation`: terrain generation.
-- `lab`: lab compute, such as `lab hole index` and `lab insert mesh d13`.
+- `lab`: lab compute, such as `lab hole index`, `lab insert mesh`, `lab landform` and
+  `lab feature in heightfield`.
 - `draw`: `lab draw terrain`.
 
 The panel shows:
@@ -145,6 +153,7 @@ choose the views, presets and tile counts (see the script's header).
 | `patchDepth` | Patch size: 7 is 4 km, 6 is 8 km. |
 | `feature` | `gorge` (default) or `open`, the empty hole. |
 | `patchLength`, `topWidth`, `bridge=0`, ... | Any control of the generator, by its key in the generator's `sections` (`holeX`, `holeY` and `shape` for `open`). |
+| `landform=valley`, `landDepth`, `landCell`, ... | The landform, and its controls by their keys in `landform.js`. |
 | `lattice`, `hole=0` | Lattice spacing in metres; no hole at all. |
 | `depths`, `depthSeed` | 0 by distance, 1 random, else one depth for all segments; the random seed. |
 | `batch` | Changes of depth per batch. |
@@ -155,6 +164,7 @@ choose the views, presets and tile counts (see the script's header).
 `window.carveLab` exposes:
 - the world, tree, pool, streamer, profiler, camera, selection and hole;
 - `feature`, `mesher`, `segmentPool`, and `insert` (the pieces being drawn);
+- `setLandform({ landShape: 1, landDepth: 200, ... })`, which generates the tiles again;
 - `setFeature({ topWidth: 40, ... }, 'gorge')`, `setHole({ lattice, ... })`,
   `placeHole('camera'|'view')`, `goTo(view)` and `settle()`;
 - `checkInsert()` and `countGaps()`;
@@ -166,6 +176,8 @@ choose the views, presets and tile counts (see the script's header).
 | --- | --- |
 | `main.js` | Start-up, site search, frame loop, controls, views, benchmarks, API. |
 | `tileSource.js` | The world config and generator, the tile pool, generation queue and telemetry, and CPU heights. |
+| `landform.js` | The stand-in landform: its coarse data, and the shader that rebuilds a valley from it. |
+| `tileShaper.js` | Changes tile heights after generation: the landform, and the feature in the heightfield. |
 | `patchTree.js` | Tile selection and stitch records. |
 | `hole.js` | Lattice holes: shapes, touch and overlap tests, nearest point, cut cells. |
 | `features/index.js` | The generator contract and the list of generators. |

@@ -37,6 +37,8 @@ export class LabTerrainRenderer {
                 { binding: 5, visibility: V | F, buffer: { type: 'read-only-storage' } },
                 { binding: 6, visibility: V, buffer: { type: 'read-only-storage' } },
                 { binding: 7, visibility: F, buffer: { type: 'read-only-storage' } },
+                { binding: 8, visibility: F, texture: { sampleType: 'unfilterable-float', viewDimension: '2d-array' } },
+                { binding: 9, visibility: F, texture: { sampleType: 'float', viewDimension: '2d-array' } },
             ],
         });
         const pipelineLayout = device.createPipelineLayout({ bindGroupLayouts: [layout] });
@@ -109,6 +111,8 @@ export class LabTerrainRenderer {
                 { binding: 5, resource: { buffer: this.tiles } },
                 { binding: 6, resource: { buffer: this.stitch } },
                 { binding: 7, resource: { buffer: holeBuilder.mask } },
+                { binding: 8, resource: pool.views.get('ground') },
+                { binding: 9, resource: pool.views.get('groundNormal') },
             ],
         });
         this._tileData = new ArrayBuffer(TILE_BYTES * maxTiles);

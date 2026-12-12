@@ -4,7 +4,9 @@ import { OUTPUT_PRESETS } from '../core/world/quadtree/terrainOutputs.js';
 import { buildPanel } from '../cloud_lab/labPanel.js';
 import { createWorld, TilePool, TileStreamer, readHeights, destroyTextures } from './tileSource.js';
 import { PatchTree } from './patchTree.js';
-import { FEATURES, featureById, defaultParams, allParams } from './features/index.js';
+import { TileShaper } from './tileShaper.js';
+import { createLandform, LANDFORM_PARAMS } from './landform.js';
+import { FEATURES, featureById, defaultParams, allParams, readParams } from './features/index.js';
 import { CarvedFeature, GROUND_PAD } from './carvedFeature.js';
 import { InsertMesher } from './insert/insertMesher.js';
 import { SegmentPool } from './insert/segmentPool.js';
@@ -42,6 +44,7 @@ const norm = (a) => { const l = len(a) || 1; return [a[0] / l, a[1] / l, a[2] / 
 const SITES = ['plains', 'mountain side'];
 const S = {
     site: { terrain: params.get('terrain') === 'mountain' ? 1 : 0 },
+    landform: readParams(LANDFORM_PARAMS, key => params.get(key === 'landShape' ? 'landform' : key) ?? undefined),
     feature: { generator: featureById(params.get('feature')).id, params: {} },
     hole: { enabled: params.get('hole') !== '0', lattice: num('lattice', 8), insert: true, ghost: false },
     lod: { threshold: 512, heightSource: 1, freeze: false, quantize: 4, depths: num('depths', 0), randomSeed: num('depthSeed', 1), batch: num('batch', 12) },
@@ -57,7 +60,7 @@ const PIECES_PER_BUILD = 48, PIECES_KEPT = 600;
 // ── Start-up ────────────────────────────────────────────────────────────
 
 const backend = new WebGPUBackend(canvas, { optionalFeatures: ['timestamp-query'] });
-let device, world, profiler, pool, streamer, tree, holeBuilder, renderer, camera, panel, perf;
+let device, world, profiler, shaper, shapesLeft = 0, pool, streamer, tree, holeBuilder, renderer, camera, panel, perf;
 // The feature being drawn and, after a change, the one being built to replace it.
 let feature = null, nextFeature = null, featureDirty = false, mesher = null, segmentPool = null, shown = null;
 let holeCentre = null, selection = null, frame = 0, renderingPaused = false, depthTexture = null;
@@ -182,6 +185,7 @@ async function buildPatch(site) {
     tree = new PatchTree({ face: site.face, rootDepth, rootX: root.x, rootY: root.y, maxDepth: world.maxDepth, faceSizeM: world.faceSizeM, segments: world.tileSize });
     if (!pool) {
         pool = new TilePool(device, { tileSize: world.tileSize, formats: world.formats, layers: num('layers', 512) });
+        shaper = new TileShaper(device, { pool, size: world.tileSize });
         holeBuilder = new HoleIndexBuilder(device, { segments: world.tileSize });
         segmentPool = new SegmentPool(device);
         mesher = new InsertMesher(device, { pool, segmentPool, segments: world.tileSize });
@@ -194,8 +198,9 @@ async function buildPatch(site) {
         };
     }
     dropFeatures();
+    setLandform();
     if (streamer) streamer.reset();
-    else streamer = new TileStreamer({ device, world, pool, face: site.face, maxInFlight: S.gen.maxInFlight });
+    else streamer = new TileStreamer({ device, world, pool, shaper, face: site.face, maxInFlight: S.gen.maxInFlight });
     streamer.face = site.face;
     streamer.keepHeightsToDepth = groundDepth();
     streamer.heights.clear();
@@ -204,6 +209,16 @@ async function buildPatch(site) {
     changeFeature();
     goTo('overview').catch(fail);
 }
+
+function setLandform() { shaper.setLandform(createLandform(S.landform, (tree.bounds.x1 - tree.bounds.x0) * tree.fineMeters), tree); }
+
+/** The landform is part of the tiles: all of them again, once the sliders rest. */
+function changeLandform() {
+    clearTimeout(changeLandform.timer);
+    landformPending = true;
+    changeLandform.timer = setTimeout(() => { landformPending = false; setLandform(); regenerate(); }, 250);
+}
+let landformPending = false;
 
 /** A planet-centred position to fine units on the patch face, or null off the patch's side. */
 function toFine(p) {
@@ -466,6 +481,7 @@ function selectTiles(f, height) {
         lodFactor: height / (2 * Math.tan(S.view.fov * Math.PI / 360)), threshold: S.lod.threshold, quantize: S.lod.quantize,
         hole: f?.hole ?? null,
         splitsAtHole: f?.cut?.drawn ? t => t.depth < f.cut.carveDepth || f.cut.drawn.tiles.has(t.key) : null,
+        uncutDepth: f?.hasMesh && !f.error ? tree.carveDepth(f.hole.latticeFine) : Infinity,
     });
 }
 
@@ -513,6 +529,7 @@ function renderFrame(context, format, dt) {
     const ordered = [...uncut, ...cutTiles, ...selection.drawn.filter(t => t.gone)];
     const encoder = device.createCommandEncoder({ label: 'lab frame' });
     const offsets = holeBuilder.update(encoder, cutTiles, tree);
+    shapesLeft = shaper.update(encoder, feature?.error ? null : feature, tree, mesher, world.heightScale);
     mesher.pump(encoder, S.gen.piecesPerFrame);
     const layerOf = (key) => pool.layerOf(key);
     const count = renderer.writeTiles(ordered, layerOf, tree.face, tree.edgeStitch(ordered, layerOf));
@@ -599,6 +616,9 @@ function buildPanelSections() {
             { label: 'Site', type: 'select', options: SITES.map((t, i) => [i, t]), get: () => S.site.terrain, set: (i) => { S.site.terrain = i; newSite().catch(fail); } },
         ] },
         ...featureSections,
+        { title: 'Landform', open: S.landform.landShape === 1, controls: LANDFORM_PARAMS.map(p => ({
+            ...p, ...bind(S.landform, p.key, () => { changeLandform(); panel.refresh(); }), disabled: () => p.key !== 'landShape' && S.landform.landShape === 0,
+        })) },
         { title: 'Cut', controls: [
             { label: 'Cut a hole', type: 'toggle', ...bind(S.hole, 'enabled', holeChanged) },
             { label: 'Draw the insert', type: 'toggle', ...bind(S.hole, 'insert') },
@@ -657,6 +677,8 @@ function buildControls() {
 function regenerate() {
     dropFeatures();
     streamer.reset();
+    streamer.heights.clear();
+    streamer.heightOrder = [];
     changeFeature();
 }
 
@@ -926,7 +948,7 @@ Object.defineProperties(lab, Object.getOwnPropertyDescriptors({
     settings: S,
     get world() { return world; }, get tree() { return tree; }, get pool() { return pool; }, get streamer() { return streamer; },
     get profiler() { return profiler; }, get camera() { return camera; }, get selection() { return selection; }, get feature() { return feature; }, get hole() { return feature?.hole ?? null; },
-    get mesher() { return mesher; }, get segmentPool() { return segmentPool; }, get insert() { return shown; },
+    get mesher() { return mesher; }, get segmentPool() { return segmentPool; }, get shaper() { return shaper; }, get insert() { return shown; },
     /** Change control values of the generator (by default the current one) and rebuild the feature. */
     setFeature(values = {}, id = S.feature.generator) {
         S.feature.generator = featureById(id).id;
@@ -937,6 +959,8 @@ Object.defineProperties(lab, Object.getOwnPropertyDescriptors({
         buildPanelSections();
         return resolveControls().notes;
     },
+    /** Change the stand-in landform (keys of LANDFORM_PARAMS) and generate the tiles again. */
+    setLandform(values = {}) { Object.assign(S.landform, values); changeLandform(); panel?.refresh(); },
     /** Change how the hole is cut (any of S.hole, or centre in fine units). */
     setHole({ centre, ...options } = {}) { Object.assign(S.hole, options); if (centre) holeCentre = centre; changeFeature(); panel?.refresh(); },
     placeHole, goTo, benchGeneration, benchHoleIndex, benchInsert, checkInsert, countGaps,
@@ -946,7 +970,7 @@ Object.defineProperties(lab, Object.getOwnPropertyDescriptors({
         let quiet = 0;
         while (performance.now() < end && quiet < quietFrames) {
             await wait(50);
-            quiet = streamer.queue.length === 0 && streamer.inFlight.size === 0 && !featureDirty && !nextFeature && !mesher.busy && (!feature || feature.error || !tree.holeInside(feature.hole) || feature.cut?.settled) ? quiet + 1 : 0;
+            quiet = streamer.queue.length === 0 && streamer.inFlight.size === 0 && !featureDirty && !nextFeature && !landformPending && !shapesLeft && !mesher.busy && (!feature || feature.error || !tree.holeInside(feature.hole) || feature.cut?.settled) ? quiet + 1 : 0;
         }
         return quiet >= quietFrames;
     },

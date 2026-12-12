@@ -235,14 +235,46 @@ fn sizePlacing() {
 }
 `;
 
+/** What a generator's WGSL is wrapped in. Needs `feature` (FeatureParams) and `featureData` bound. */
+export function buildFeatureWGSL(generator) {
+    return /* wgsl */`
+struct FeatureParams {
+${generator.uniforms.map(name => `    ${name}: f32,`).join('\n')}
+}
+// A point to evaluate, in metres. 'ground' is the smoothed original ground,
+// the same at every depth; 'above' is measured from the ground as drawn at
+// this depth, with its fine detail.
+struct FeaturePoint {
+    pos: vec3<f32>,             // x, y from the patch centre; z above the anchor
+    ground: f32,
+    above: f32,
+    cell: f32,
+}
+fn featureTable(i: u32) -> f32 { return featureData[i]; }
+
+${FEATURE_NOISE_WGSL}
+${generator.wgsl}
+`;
+}
+
+/** The smoothed original ground. Needs `featureData` and `build` with the ground* fields. */
+export const ORIGINAL_GROUND_WGSL = /* wgsl */`
+fn originalGround(p: vec2<f32>) -> f32 {
+    let last = vec2<f32>(f32(build.groundW), f32(build.groundH)) - 1.001;
+    let g = clamp((p - vec2<f32>(build.groundX, build.groundY)) / build.groundStep, vec2<f32>(0.0), last);
+    let i = vec2<u32>(g);
+    let f = g - vec2<f32>(i);
+    let a = build.groundOffset + i.y * u32(build.groundW) + i.x;
+    let b = a + u32(build.groundW);
+    return mix(mix(featureData[a], featureData[a + 1u], f.x), mix(featureData[b], featureData[b + 1u], f.x), f.y);
+}
+`;
+
 /** The mesher for one generator: entry points sampleField, conform, findCells, placeVertices (indirect), placeRim and connect. */
 export function buildInsertMeshWGSL(generator) {
     return /* wgsl */`
 ${FRAME_WGSL}
 ${BUILD_WGSL}
-struct FeatureParams {
-${generator.uniforms.map(name => `    ${name}: f32,`).join('\n')}
-}
 struct Counters { vertices: atomic<u32>, indices: atomic<u32>, crossed: atomic<u32>, firstVertex: u32 }
 
 ${INSERT_VERTEX_WGSL}
@@ -262,20 +294,7 @@ const NONE: u32 = 0xffffffffu;
 const LAST: i32 = ${SEGMENT - 1};
 const SELF: u32 = 13u;                  // this cube's own bit among its neighbours'
 
-// A point to evaluate, in metres. 'ground' is the smoothed original ground,
-// the same at every depth; 'above' is measured from the ground as drawn at
-// this depth, with its fine detail.
-struct FeaturePoint {
-    pos: vec3<f32>,             // x, y from the patch centre; z above the anchor
-    ground: f32,
-    above: f32,
-    cell: f32,
-}
-fn featureTable(i: u32) -> f32 { return featureData[i]; }
-
-${FEATURE_NOISE_WGSL}
-${generator.wgsl}
-
+${buildFeatureWGSL(generator)}
 ${INSIDE_WGSL}
 
 // Drawn ground between a grid's columns (p in its cells, from the hole's corner).
@@ -295,16 +314,7 @@ fn columnAt(g: i32, c: vec2<i32>) -> i32 { return build.grids[g].columns + (c.y 
 fn columnPlain(g: i32, c: vec2<i32>) -> bool { return columns[columnAt(g, c) + ${COLUMNS}] != 0u; }
 fn columnGround(g: i32, c: vec2<i32>) -> f32 { return bitcast<f32>(columns[columnAt(g, c)]); }
 
-fn originalGround(p: vec2<f32>) -> f32 {
-    let last = vec2<f32>(f32(build.groundW), f32(build.groundH)) - 1.001;
-    let g = clamp((p - vec2<f32>(build.groundX, build.groundY)) / build.groundStep, vec2<f32>(0.0), last);
-    let i = vec2<u32>(g);
-    let f = g - vec2<f32>(i);
-    let a = build.groundOffset + i.y * u32(build.groundW) + i.x;
-    let b = a + u32(build.groundW);
-    return mix(mix(featureData[a], featureData[a + 1u], f.x), mix(featureData[b], featureData[b + 1u], f.x), f.y);
-}
-
+${ORIGINAL_GROUND_WGSL}
 // p: cells of grid g from the hole's corner; z: metres above the anchor.
 fn pointAt(g: i32, p: vec2<f32>, z: f32) -> FeaturePoint {
     var f: FeaturePoint;

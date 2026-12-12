@@ -14,7 +14,13 @@ import { TileGenerator } from '../core/world/quadtree/tileGenerator.js';
 import { TileAddress } from '../core/world/quadtree/tileAddress.js';
 import { OUTPUT_PRESETS } from '../core/world/quadtree/terrainOutputs.js';
 
-export const POOL_TYPES = ['height', 'normal', 'tile'];
+/**
+ * Per tile: what is drawn (height, normal, tile), and the ground without the
+ * feature, which features are measured from and meshed against.
+ */
+const POOL_FORMATS = { height: 'height', normal: 'normal', tile: 'tile', ground: 'height', groundNormal: 'normal' };
+/** Generated outputs and where they are copied to; tileShaper.js makes the rest. */
+const COPIES = [['height', 'ground'], ['normal', 'groundNormal'], ['tile', 'tile']];
 
 /** Load the game's world config and build its terrain generator. */
 export async function createWorld(device, { worldDir = '../planet/world' } = {}) {
@@ -57,11 +63,11 @@ export class TilePool {
         this.tileSize = tileSize;
         this.layers = layers;
         this.formats = formats;
-        this.textures = new Map(POOL_TYPES.map(type => [type, device.createTexture({
+        this.textures = new Map(Object.entries(POOL_FORMATS).map(([type, format]) => [type, device.createTexture({
             label: `lab pool ${type}`,
             size: [tileSize, tileSize, layers],
-            format: formats[type],
-            usage: GPUTextureUsage.TEXTURE_BINDING | GPUTextureUsage.COPY_DST | GPUTextureUsage.COPY_SRC,
+            format: formats[format],
+            usage: GPUTextureUsage.TEXTURE_BINDING | GPUTextureUsage.COPY_DST | GPUTextureUsage.COPY_SRC | (format === 'tile' ? 0 : GPUTextureUsage.STORAGE_BINDING),
         })]));
         this.views = new Map([...this.textures].map(([type, t]) => [type, t.createView({ dimension: '2d-array' })]));
         this.entries = new Map();          // key -> { layer, used }
@@ -95,12 +101,19 @@ export class TilePool {
     }
 
     copyIn(encoder, textures, layer) {
-        for (const type of POOL_TYPES) {
-            const src = textures[type]?._gpuTexture?.texture;
+        for (const [from, type] of COPIES) {
+            const src = textures[from]?._gpuTexture?.texture;
             if (!src) continue;
             encoder.copyTextureToTexture({ texture: src }, { texture: this.textures.get(type), origin: { x: 0, y: 0, z: layer } },
                 { width: this.tileSize, height: this.tileSize, depthOrArrayLayers: 1 });
         }
+    }
+
+    layerView(type, layer) { return this.textures.get(type).createView({ dimension: '2d', baseArrayLayer: layer, arrayLayerCount: 1 }); }
+
+    copyLayer(encoder, from, to, layer) {
+        const at = type => ({ texture: this.textures.get(type), origin: { x: 0, y: 0, z: layer } });
+        encoder.copyTextureToTexture(at(from), at(to), { width: this.tileSize, height: this.tileSize, depthOrArrayLayers: 1 });
     }
 
     clear() {
@@ -120,11 +133,11 @@ export function destroyTextures(textures) {
 }
 
 /** Read a generated height texture back to the CPU (heights in normalized units, like the texture). */
-export async function readHeights(device, texture, size) {
+export async function readHeights(device, texture, size, layer = 0) {
     const bytesPerRow = Math.ceil(size * 4 / 256) * 256;
     const buffer = device.createBuffer({ label: 'lab height readback', size: bytesPerRow * size, usage: GPUBufferUsage.COPY_DST | GPUBufferUsage.MAP_READ });
     const encoder = device.createCommandEncoder({ label: 'lab height readback' });
-    encoder.copyTextureToBuffer({ texture }, { buffer, bytesPerRow }, { width: size, height: size, depthOrArrayLayers: 1 });
+    encoder.copyTextureToBuffer({ texture, origin: { x: 0, y: 0, z: layer } }, { buffer, bytesPerRow }, { width: size, height: size, depthOrArrayLayers: 1 });
     device.queue.submit([encoder.finish()]);
     await buffer.mapAsync(GPUMapMode.READ);
     const raw = new Float32Array(buffer.getMappedRange());
@@ -142,8 +155,8 @@ export async function readHeights(device, texture, size) {
  * finished the tile and its copy.
  */
 export class TileStreamer {
-    constructor({ device, world, pool, face, maxInFlight = 4, outputs = null }) {
-        Object.assign(this, { device, world, pool, face, maxInFlight });
+    constructor({ device, world, pool, shaper, face, maxInFlight = 4, outputs = null }) {
+        Object.assign(this, { device, world, pool, shaper, face, maxInFlight });
         this.outputs = outputs ?? world.tileGenerator.requiredTypes;
         this.queue = [];
         this.queued = new Map();     // key -> request time
@@ -196,15 +209,18 @@ export class TileStreamer {
             if (layer < 0) { destroyTextures(textures); this.failed++; return; }
             const encoder = this.device.createCommandEncoder({ label: 'lab pool copy' });
             this.pool.copyIn(encoder, textures, layer);
+            const used = this.shaper.shapeGround(encoder, r.key, layer, textures, this.world.heightScale);
             this.device.queue.submit([encoder.finish()]);
-            const heightTexture = textures.height?._gpuTexture?.texture;
-            const heights = heightTexture ? readHeights(this.device, heightTexture, this.world.tileSize) : null;
+            for (const b of used) b.destroy();
+            const heights = readHeights(this.device, this.pool.textures.get('ground'), this.world.tileSize, layer);
             await this.device.queue.onSubmittedWorkDone();
             const done = performance.now();
             this.generated++;
             this.telemetry.push({ key: r.key, depth: r.depth, waitMs: started - requested, encodeMs: encoded - started, gpuMs: done - encoded, totalMs: done - requested, at: done });
             if (this.telemetry.length > 2000) this.telemetry.splice(0, 1000);
-            if (heights) this._keepHeights(r.key, await heights);
+            const data = await heights;
+            // A reset while this tile was finishing makes its heights stale.
+            if (epoch === this.epoch) this._keepHeights(r.key, data);
             destroyTextures(textures);
             this.onTileReady?.(r.key);
         }).catch((error) => {
@@ -222,7 +238,7 @@ export class TileStreamer {
     }
 
     /**
-     * Ground height (m) at a fine-unit point from the finest tile read back,
+     * Ground height (m, without the feature) at a fine-unit point from the finest tile read back,
      * interpolated between texels as the vertex shader does; null if none.
      * With `depth`, only from tiles of that depth.
      */

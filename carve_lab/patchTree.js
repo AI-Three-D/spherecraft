@@ -104,8 +104,9 @@ export class PatchTree {
      * @param {number} [o.quantize=4]
      * @param {object|null} o.hole            from hole.js, or null
      * @param {((tile: object) => boolean)|null} [o.splitsAtHole]   is this tile, which touches the hole, split? null: the hole is not cut
+     * @param {number} [o.uncutDepth]   while the hole is not cut, the finest depth at it: only tiles down to the carve depth show the feature
      */
-    select({ resident, distanceTo, lodFactor, threshold, quantize = 4, hole = null, splitsAtHole = null }) {
+    select({ resident, distanceTo, lodFactor, threshold, quantize = 4, hole = null, splitsAtHole = null, uncutDepth = Infinity }) {
         const lod = { lodFactor, threshold, quantize };
         const root = this.root();
         const result = { drawn: [], requests: [], retain: new Set([root.key]) };
@@ -122,7 +123,7 @@ export class PatchTree {
                 split = splitsAtHole(t);
             } else {
                 const dist = distanceTo((t.x0 + t.x1) / 2, (t.y0 + t.y1) / 2);
-                split = this.wantsSplit(t.depth, dist, lod);
+                split = this.wantsSplit(t.depth, dist, lod) && (useHole || !hole || t.depth < uncutDepth || !rectOverlapsHole(hole, t.x0, t.y0, t.x1, t.y1));
                 if (split) {
                     const kids = this.children(t);
                     const missing = kids.filter(k => !resident(k.key));

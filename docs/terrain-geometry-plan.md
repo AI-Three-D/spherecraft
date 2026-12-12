@@ -70,8 +70,8 @@ Three rules keep the two in step (`carve_lab/insert/segmentCut.js`):
   touches it (even at a corner) is at the carve depth or finer.
 
 The last rule limits the size of a feature to what can be at the carve depth at once: about
-2 km from the camera with an 8 m lattice. Cutting only the near part needs the heightfield
-version of the rest, [below](#beyond-the-carve-depth).
+2 km from the camera with an 8 m lattice. Cutting only the near
+part is possible now that the rest can be [heightfield](#beyond-the-carve-depth), but is not done.
 
 ### Batches instead of a gate
 
@@ -399,6 +399,20 @@ formations of about 200 m with a hard third, beds of about 40 m inside them, and
 caprock on plateaus. If convincing cliffs can be built from that, the real data can be coarse
 too.
 
+**First result.** The lab's valley (`carve_lab/landform.js`) is stored this way: heights and layer
+offsets on a grid, rivers and side canyons as lines with a bed height. It is 300 m deep with a
+500 m floor.
+
+- **From 256 m cells** the layers give continuous steep bands and benches along both walls, where
+  cliffs can stand. The old surface and the valley floor keep their heights.
+- **From 512 m cells** the floor and most of the benches are lost. The valley is only about three
+  cells across. As a rule of thumb, a valley should be at least five cells wide, rim to rim.
+- **Side canyons survive at both sizes**, because they come from lines. They are about 30 m wide
+  at the bottom. This is the strongest argument for storing rivers as lines with bed heights.
+
+The bed height in the lab is simply the valley's depth, and noise supplies the meso detail. Real
+data will be less tidy.
+
 ### Rendering budget
 
 The target is **1–1.5 ms** for all such geometry in production. Optimization comes later, but
@@ -423,21 +437,22 @@ ready for GPU culling. There should be no drawing pipeline per feature.
 
 ### Beyond the carve depth
 
-*For large landforms the heightfield already has the valley, so this is about the cliffs and
-about small features such as the gorge. The lab applies it to its own tiles; how production
-does it is [deferred](#integration-deferred).*
+*Built in the lab (`carve_lab/tileShaper.js`). How production does it is
+[deferred](#integration-deferred).*
 
-Coarser than the carve depth, the feature displaces the heightfield instead. The plan is to
-apply that displacement **at every depth**, not only coarse ones:
+Coarser than the carve depth, the feature changes the heightfield instead: to its uppermost
+solid surface at each point, averaged over the texel. A gorge narrower than a texel becomes a
+shallower dent instead of a trench that comes and goes.
 
-- There is then one height function, so there's no second version to keep consistent.
-- Inside the hole the heightfield isn't drawn, but its data still feeds `TerrainLightMap`,
-  placement masks and collision. With the displacement applied, they see a plausible
-  surface instead of the uncarved one.
-
-The approximation is the carved shape's uppermost solid surface at each point, smoothed.
-The insert's coarsest version is meshed against the same surface, so the switch at the
-carve depth doesn't pop.
+- **Two heights per tile.** The *ground* is the land without the feature. Features are measured
+  from it and meshed against it. The *height* is what is drawn. So the mesher never sees its own
+  hole, and changing a feature needs no new tiles. This costs a second height and normal texture.
+- **Only where it shows.** The lab changes tiles down to the carve depth. While a hole isn't cut
+  yet, tiles on it stay no finer than that, so the heightfield version stands in until the mesh
+  is there. Production needs the change at every depth, because the data inside the hole still
+  feeds `TerrainLightMap`, placement masks and collision.
+- **The switch** is from 16 m texels to a mesh of 8 m cells, about 2 km away with an 8 m lattice.
+  Place, size and colour match. The outline sharpens. It has not been judged in motion.
 
 ### Other systems
 
@@ -503,21 +518,78 @@ design topic.
         spacings, 25 on mountain sites, and 21 caught in the middle of a fly-through.
         108 views with three mixes of depths showed exactly the same empty pixels as without
         the hole.
-     3. **A stand-in landform in the lab's heightfield.** A simple height change applied to the
-        lab's tiles at every depth, made from deliberately coarse data
-        ([what the erosion data could provide](#what-the-erosion-data-could-provide)). It gives large features a place to stand and keeps the
-        gorge from vanishing at the carve depth. Lab only.
-     4. **Cliff bands and rock styles.** Split the gorge into shape and style, then build a
-        mesa: closed band, heightfield on top, 100–300 m high. Layers follow the erosion
-        simulator's proportions.
-     5. **A large valley.** 4–8 km long and 300–600 m deep in the layered style: nested bands,
-        benches, a flat floor, side canyons. Several features in one field. The lab's patch
-        grows to 8–16 km (`patchDepth=6` or `5`).
-     6. **The library**, one shape or style at a time.
+     3. **A stand-in landform in the lab's heightfield.** Done. A valley made from coarse data
+        ([first result](#what-the-erosion-data-could-provide)), and the gorge as a change to the
+        heightfield beyond the carve depth, seen here from 3 km. Meshes were closed on the
+        plateau, over the edge, on the walls, on the floor and across a side canyon, 18 in all
+        with random depths included. 40 views straight down showed no gaps between tiles.
+     4. **[Next session](#next-session-a-larger-valley): a larger valley** from several patches.
+     5. **The library**, one shape or style at a time, starting with the mesa (a closed band with
+        heightfield on top).
 3. **Production integration** and
 4. **Integration with other systems.** Both [deferred](#integration-deferred).
 5. **Additive geometry.**
 6. **Buildings.**
+
+### Next session: a larger valley
+
+**Goal.** A valley in the lab that is composed of several replacement patches like the gorge's:
+
+- cliffs as patches where the walls are steep;
+- heightfield along the less steep edges;
+- heightfield in the middle.
+
+It comes in different **themes**: the brown layered rock we have, and a grey one. Texturing and
+lighting stay for later, so a theme is mostly its shapes (layers, joints, how walls break) plus a
+base colour. Placement is not in scope: the lab puts the patches on its own valley.
+
+**Reusable cliff segments.** It would be good to have a few cliff segments that can be reused and
+joined, for small cliffs and for big valleys alike, and cropped horizontally and vertically to
+fit different sizes up to some limit. How feasible this is depends on what is reused:
+
+- *Reusing finished meshes* is hard. The rim has to meet the terrain's own vertices, which are
+  different everywhere. A mesh can't be cropped anywhere but at whole cells, can't be bent along a
+  curve, and needs its neighbours' edges to match at every depth.
+- *Reusing the shape* looks feasible, and is the proposal. A cliff segment is a stored 3D shape:
+  how far the rock stands out or back over a piece of wall. The mesher reads it like any other
+  generator and builds the mesh in place. What is hard for meshes then comes for free:
+  - **Joining.** Neighbouring segments overlap by a few metres and are blended before meshing. The
+    joint is best hidden in a vertical crack.
+  - **Horizontal cropping.** Any length: only the part that is used is read.
+  - **Vertical cropping.** The top (cap rock and rim) and the foot (scree) always stay. Height is
+    taken out of the middle, in whole layers so that the bedding stays intact. A segment can't be
+    taller than it was made.
+  - **Bending.** The segment follows a curve, within a limit: at tight corners it needs its own
+    corner piece.
+  - **The terrain join, depths and the heightfield version** work as they do now.
+
+  The price is that meshes are still built and stored per place. Only the shapes are shared.
+
+**Memory.** We can use these sparingly, so that only one or two sets of segments are in memory at
+a time. A segment of 128 m by 100 m at 0.5 m takes about 100 KiB as a map of offsets from the wall,
+or about 3 MiB as a full volume 32 m deep with 8 bits per cell. A map is enough for ledges and
+undercuts. Arches and pillars need the volume. More features may be in view than are near, but
+the far ones are heightfield and need no segments.
+
+**What has to change in the lab:**
+
+1. **Several patches at once.** Today there is one feature. Each patch can be cut on its own, which
+   also helps with size: today a hole is cut as a whole or not at all, so it must be within about
+   2 km. The near patches of a valley can be cut while the far ones are heightfield.
+2. **Patches that touch.** With heightfield between patches nothing new is needed, but a continuous
+   cliff can't cross a strip of heightfield. Patches along one cliff have to share one hole and one
+   field. Simplest is to let one hole have any outline, along the whole cliff, and to cut it in
+   sections later.
+3. **Shape and style apart.** Take the layers, joints and colours out of the gorge, so that both
+   themes work on the gorge and on cliffs.
+4. **A cliff generator** along a curve, reading segments. The curve and the heights of rim and foot
+   come from the lab's valley, where its layers make the steep bands.
+5. **Where the cliff ends**, it has to fade into a slope that heightfield can show.
+
+Suggested order: 3, then 4 with one procedural cliff on one side of the valley, then 1 and 5, and
+reusable segments last. By then it is clear what a segment has to contain. The first check for
+segments: take the procedural cliff, store 128 m of it, and see whether cropping and joining copies
+of it is visible.
 
 ### Integration (deferred)
 
@@ -578,6 +650,11 @@ A 512 × 256 m gorge, 70 m deep, at 800 pixels height:
 The finest depth reaches about 130 m, half of this gorge, so the saving grows with the size of
 the feature.
 
+Lowering the heightfield to the gorge takes 1–3 ms per tile on average and up to about 8 ms, for
+about five tiles, two per frame. It happens when the gorge changes or a tile arrives. Each texel
+searches for the surface step by step, which is slow on a GPU and can be improved. The landform
+takes 0.07 ms per tile.
+
 Drawing at 1280 × 800: with the insert culled or off screen it costs about 0.5 ms. Seen from
 the gorge floor, where it fills most of the screen, the terrain pass goes from 1.6 to 8.2 ms.
 About 3.6 ms of that is the lab's procedural rock relief.
@@ -592,7 +669,10 @@ separately. Rerun with `node tools/perf/carveLabBench.mjs`.
 - Large features use real LOD per segment. They are not limited to small patches with
   heightfield between them.
 - Replacement areas can be irregular, in several parts, and hollow with heightfield inside.
-- The goal is a library of shapes. A large valley is the first big one.
+- The goal is a library of shapes. A large valley is the first big one, made of several patches
+  with heightfield between them, in a brown and a grey theme.
+- Large features are used sparingly: one or two sets of cliff segments in memory at a time. Distant
+  ones are heightfield only.
 - 1–1.5 ms of GPU time is the eventual budget. Optimization comes after the shapes.
 - All lighting work, including shadows in deep valleys, comes in later sessions. Until then
   large walls are judged by their shape, and will look flatter than they should.

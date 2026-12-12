@@ -111,7 +111,7 @@ export class InsertMesher {
     _fail(job, error) { this._release(job); job.reject(error); }
 
     /** Buffers that every build of a feature shares. */
-    _featureBuffers(feature) {
+    featureBuffers(feature) {
         if (feature.gpu) return feature.gpu;
         const { device } = this, U = GPUBufferUsage;
         const upload = (label, data, usage) => {
@@ -156,7 +156,7 @@ export class InsertMesher {
     _bind(job) {
         this._ensureScratch(job);
         const { device, scratch } = this, { feature } = job, { tree, hole, frame, ground, packed } = feature;
-        const gpu = this._featureBuffers(feature);
+        const gpu = this.featureBuffers(feature);
         const all = new ArrayBuffer(UNIFORM_STEP * job.pieces.length);
         job.pieces.forEach((p, n) => {
             const i32 = new Int32Array(all, n * UNIFORM_STEP, BUILD_BYTES / 4), f32 = new Float32Array(all, n * UNIFORM_STEP, BUILD_BYTES / 4);
@@ -185,7 +185,7 @@ export class InsertMesher {
             layout, entries: resources.map((r, binding) => ({ binding, resource: r instanceof GPUBuffer ? { buffer: r, ...(binding === 0 ? { size: BUILD_BYTES } : {}) } : r })),
         });
         job.groups = {
-            columns: group(this.columnsLayout, [uniforms, this.pool.views.get('height'), gpu.mask, scratch.columns]),
+            columns: group(this.columnsLayout, [uniforms, this.pool.views.get('ground'), gpu.mask, scratch.columns]),
             control: group(this.controlLayout, [uniforms, this.counters, this.dispatchArgs, scratch.starts]),
             mesh: group(this.meshLayout, [uniforms, gpu.uniforms, gpu.data, scratch.columns, gpu.mask, scratch.field, scratch.cells, this.counters, scratch.vertices, scratch.indices]),
         };

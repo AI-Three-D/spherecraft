@@ -66,6 +66,8 @@ struct LabTile {
 @group(0) @binding(5) var<storage, read> tiles: array<LabTile>;
 @group(0) @binding(6) var<storage, read> edgeStitch: array<vec4<u32>>;
 @group(0) @binding(7) var<storage, read> holeMask: array<u32>;
+@group(0) @binding(8) var groundTexture: texture_2d_array<f32>;         // heights without the feature
+@group(0) @binding(9) var groundNormalTexture: texture_2d_array<f32>;
 
 ${FRAME_WGSL}
 struct InsertDraw {
@@ -214,15 +216,20 @@ fn gridLine(g: vec2<f32>, fw: vec2<f32>) -> vec2<f32> {
     return min(f, 1.0 - f) / max(fw, vec2<f32>(1.0e-6));
 }
 
-fn groundNormal(local: vec2<f32>, layer: i32, up: vec3<f32>) -> vec3<f32> {
+fn normalUV(local: vec2<f32>) -> vec2<f32> {
     let size = vec2<f32>(textureDimensions(normalTexture));
-    let uv = (clamp(local, vec2<f32>(0.0), vec2<f32>(1.0)) * (size - 1.0) + 0.5) / size;
-    let s = textureSampleLevel(normalTexture, linearSampler, uv, layer, 0.0);
-    var n = normalize(buildSphericalTBN(up) * hemiOctDecode(s.rg * 2.0 - 1.0));
-    if (dot(n, up) < 0.0) {
-        n = -n;
-    }
-    return n;
+    return (clamp(local, vec2<f32>(0.0), vec2<f32>(1.0)) * (size - 1.0) + 0.5) / size;
+}
+fn storedNormal(s: vec4<f32>, up: vec3<f32>) -> vec3<f32> {
+    let n = normalize(buildSphericalTBN(up) * hemiOctDecode(s.rg * 2.0 - 1.0));
+    return select(n, -n, dot(n, up) < 0.0);
+}
+fn drawnNormal(local: vec2<f32>, layer: i32, up: vec3<f32>) -> vec3<f32> {
+    return storedNormal(textureSampleLevel(normalTexture, linearSampler, normalUV(local), layer, 0.0), up);
+}
+// Of the ground as it was before the feature.
+fn groundNormal(local: vec2<f32>, layer: i32, up: vec3<f32>) -> vec3<f32> {
+    return storedNormal(textureSampleLevel(groundNormalTexture, linearSampler, normalUV(local), layer, 0.0), up);
 }
 
 fn tileIdAt(local: vec2<f32>, layer: i32) -> u32 {
@@ -290,11 +297,16 @@ fn shade(v: VOut) -> vec3<f32> {
     let mode = uniforms.debug.x;
     let overlay = uniforms.debug.y;
     let layer = i32(v.info.x);
-    var n = groundNormal(v.local, layer, v.up);
+    var n = drawnNormal(v.local, layer, v.up);
     if (mode == 2u) {
         n = select(-geometric, geometric, dot(geometric, up) >= 0.0);
     }
     var albedo = groundAlbedo(n, up, v.height);
+    // Where the heightfield stands in for the feature, its rock's average colour.
+    let size = vec2<f32>(textureDimensions(heightTexture)) - 1.0;
+    let texel = vec2<i32>(clamp(v.local, vec2<f32>(0.0), vec2<f32>(1.0)) * size + 0.5);
+    let carved = (textureLoad(groundTexture, texel, layer, 0).r - textureLoad(heightTexture, texel, layer, 0).r) * uniforms.heightScale;
+    albedo = mix(albedo, vec3<f32>(0.25, 0.175, 0.115), smoothstep(0.7, 3.0, carved));
     if (mode == 1u) {
         albedo = 0.25 + 0.55 * hash3u(tileIdAt(v.local, layer));
     } else if (mode == 3u) {
