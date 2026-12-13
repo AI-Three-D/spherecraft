@@ -6,7 +6,7 @@
 // Uses separate render passes for each mip level so we can read one mip
 // and write to another without read-write hazards.
 
-import { HDR_FORMAT } from './PostProcessingPipeline.js';
+import { HDR_FORMAT } from './formats.js';
 import { buildBloomDownsampleWGSL } from './shaders/bloomDownsample.wgsl.js';
 import { buildBloomUpsampleWGSL } from './shaders/bloomUpsample.wgsl.js';
 import { buildBloomCompositeWGSL } from './shaders/bloomComposite.wgsl.js';

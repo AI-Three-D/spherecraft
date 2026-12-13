@@ -12,8 +12,7 @@
 import { ToneMappingPass } from './ToneMappingPass.js';
 import { BloomPass } from './BloomPass.js';
 import { DistortionPass } from './DistortionPass.js';
-
-export const HDR_FORMAT = 'rgba16float';
+import { HDR_FORMAT } from './formats.js';
 
 export class PostProcessingPipeline {
     constructor(device, { width, height, outputFormat }) {

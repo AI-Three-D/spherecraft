@@ -8,7 +8,7 @@
 // we use a ping-pong approach: read from HDR-A, write warped result to
 // HDR-B, then the pipeline swaps the active texture.
 
-import { HDR_FORMAT } from './PostProcessingPipeline.js';
+import { HDR_FORMAT } from './formats.js';
 import { buildDistortionWGSL } from './shaders/distortion.wgsl.js';
 
 export class DistortionPass {

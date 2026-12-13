@@ -14,7 +14,8 @@ import { buildStreamerAuthoringRuntime } from '../../world/streamerAuthoringRunt
 import { computeSurfaceTangentFrame } from '../../planet/surfaceFrame.js';
 
 import { Renderer } from '../Renderer.js';
-import { PostProcessingPipeline, HDR_FORMAT } from '../postprocessing/PostProcessingPipeline.js';
+import { PostProcessingPipeline } from '../postprocessing/PostProcessingPipeline.js';
+import { HDR_FORMAT } from '../postprocessing/formats.js';
 import { HeatHazeEmitter } from '../particles/HeatHazeEmitter.js';
 import {  requireObject } from '../../../shared/requireUtil.js';
 export class Frontend {
