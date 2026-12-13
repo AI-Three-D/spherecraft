@@ -3,7 +3,7 @@ import { parseWgsl, validate } from 'naga-wasm';
 import { buildTerrainPassFragmentWGSL, buildTerrainPassVertexWGSL } from '../shaders/webgpu/terrainPass.wgsl.js';
 import { buildTerrainDrawListWGSL, DRAW_BUCKETS, drawBucket, frustumPlanes, TILE_KINDS } from './terrainDrawList.wgsl.js';
 import { buildTileBoundsWGSL } from '../../../world/quadtree/tileBounds.js';
-import { airFrame, AIR_HEIGHTS, airUv, buildAirTableWGSL } from './TerrainAir.js';
+import { airFrame, AIR_HEIGHTS, airUv, buildAirTableWGSL } from '../../ground/TerrainAir.js';
 import { stripGridIndices } from './TerrainPass.js';
 import { normalizeBiomeLandscape } from '../../../world/terrain-generator/biomeLandscapeConfig.js';
 import { compileEcologyRegistry, standNumericId } from '../../../world/ecology/ecologyRegistry.js';

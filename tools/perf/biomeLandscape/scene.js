@@ -1,6 +1,6 @@
 import { faceUVToDir, dirToFaceUV } from '../../../core/world/hydrology/waterGraph.js';
 import { TileAddress } from '../../../core/world/common/tileAddress.js';
-import { decodeBiomeSurface } from '../../../templates/terrain-shaders/biomeLandscape.wgsl.js';
+import { decodeBiomeSurface } from '../../../core/world/common/biomeCover.wgsl.js';
 import { gpuFormatBytesPerTexel } from '../../../core/gpu/texture.js';
 
 const g = () => window.gameEngine;

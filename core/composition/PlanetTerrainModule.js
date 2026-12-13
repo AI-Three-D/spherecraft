@@ -10,6 +10,7 @@ import { QuadtreeTerrainRenderer } from '../renderer/terrain/QuadtreeTerrainRend
 import { NearWaterRenderer } from '../renderer/water/NearWaterRenderer.js';
 import { EcologyField } from '../world/ecology/EcologyField.js';
 import { ObstacleCells } from '../world/ecology/ObstacleCells.js';
+import { createTerrainVegetation } from './terrainVegetation.js';
 import { Logger } from '../../shared/Logger.js';
 
 /**
@@ -71,6 +72,7 @@ export class PlanetTerrainModule extends TerrainModule {
             backend, engineConfig, planetConfig, terrainGenerator, textureManager,
             uniformManager, terrainAODefaults, groundFieldDefaults, tileCategories,
             tileManager: source, worldSystems,
+            vegetation: createTerrainVegetation({ backend, tileManager: source, planetConfig }),
         });
         renderer.setAtmosphereLUT(options.atmosphereLUT ?? null);
         super({ source, renderer, ownsSource: true, initializeSource: true });

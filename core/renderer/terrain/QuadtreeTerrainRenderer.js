@@ -8,18 +8,9 @@ import { Matrix4, Vector4 } from '../../../shared/math/index.js';
 import { TerrainGeometryBuilder } from './geometry/terrainGeometryBuilder.js';
 import { buildSegmentArray } from '../../world/quadtree/lodSegments.js';
 import { TerrainMaterialBuilder } from './materials/terrainMaterialBuilder.js';
-import { createGroundMaterials } from './materials/groundMaterials.js';
+import { createGroundMaterials } from '../ground/groundMaterials.js';
 import { TerrainLightMap } from './light/TerrainLightMap.js';
 import { TerrainPass } from './draw/TerrainPass.js';
-import { GrassPass } from '../grass/GrassPass.js';
-import { ForestPass, forestAges } from '../forest/ForestPass.js';
-import { buildForestFieldWGSL } from '../../world/forest/forestField.wgsl.js';
-import { createForestObstacleWriter } from '../forest/ForestObstacles.js';
-import { ForestCanopyLayer } from '../forest/ForestCanopyLayer.js';
-import { VARIANTS } from '../forest/trees/species.js';
-import { createGrassGrain } from '../grass/grassGrain.js';
-import { createGrassPortraits } from '../grass/grassPortraits.js';
-import { createGrassSlices } from '../grass/grassSlices.js';
 import { usesBiomeLandscape } from '../../world/common/biomeLandscape.js';
 import { aerialFadeRange } from './shaders/webgpu/terrainChunkFragmentShaderBuilder.js';
 import { computeSolidTierFadeDistances } from '../../world/quadtree/solidTierFade.js';
@@ -48,6 +39,8 @@ export class QuadtreeTerrainRenderer {
         this.uniformManager = options.uniformManager || null;
         /** Builds the world systems the passes read (ecology field, obstacle table); the composition owns them. */
         this._worldSystems = options.worldSystems || null;
+        /** Builds the grass and forest drawn with the terrain (options.vegetation); this renderer owns what it builds. */
+        this._vegetation = options.vegetation || null;
         this._atmosphereLUT = null;
         this._geometries = new Map();
         this._materials = new Map();
@@ -136,40 +129,25 @@ export class QuadtreeTerrainRenderer {
         }
     }
 
-    // The grass's looks that the terrain wears too: its grain far off (grassGrain.js) and portraits of the field
-    // rendered from its own blades (grassPortraits.js). Slices of the field (grassSlices.js), past the blades the
-    // terrain traces its sight line through them, are an experiment, off: only made when asked for
-    // (rendering.grass.slices; TerrainPass options.slices too).
+    // The grass's looks that the terrain wears too (grain, portraits, slices), from the composition (options.vegetation).
     async _createGrassLook(grassConfig) {
-        if (!grassConfig?.enabled) return;
-        if (!this._grain) this._grain = createGrassGrain(this.backend.device);
-        if (!this._portraits) this._portraits = await createGrassPortraits(this.backend.device);
-        if (grassConfig.slices === true && !this._slices) this._slices = await createGrassSlices(this.backend.device);
+        if (!grassConfig?.enabled || !this._vegetation?.grassLook) return;
+        const have = { grain: this._grain ?? null, portraits: this._portraits ?? null, slices: this._slices ?? null };
+        const look = await this._vegetation.grassLook({ config: grassConfig, have });
+        this._grain = look.grain;
+        this._portraits = look.portraits;
+        this._slices = look.slices ?? this._slices ?? null;
     }
 
-    // The forest (rendering.forest): its trees, the realized canopy they produce into the ecology field
-    // (far forest, orbit, light under the canopy), and their trunks in the obstacle table.
+    // The forest (rendering.forest), from the composition (options.vegetation): its trees, with their realized canopy
+    // in the ecology field and their trunks in the obstacle table.
     async _createVegetation() {
         const forestConfig = this.engineConfig.rendering?.forest;
-        if (!forestConfig?.enabled || this.forest) return;
-        if (!ForestPass.supported(this.backend.device, this.tileManager, this._ecology)) {
-            Logger.warn('[QTR] forest unavailable: ecology or required GPU resources are missing');
-            return;
-        }
-        const forest = new ForestPass({device:this.backend.device,backend:this.backend,tileManager:this.tileManager,
-            planetConfig:this.planetConfig,ecology:this._ecology,landLight:this._landLight,config:forestConfig});
-        this.forest = await this._attempt('forest unavailable', async () => { await forest.initialize(); return forest; }, () => forest.destroy());
-        if (!this.forest) return;
-        await this._attempt('forest canopy producer unavailable',
-            () => this._ecology.setRealizedProducer(buildForestFieldWGSL(this.forest.fieldConfig)));
-        if (this._obstacles) {
-            await this._attempt('forest trunks unavailable', async () => {
-                this._forestTrunks = await createForestObstacleWriter({ device: this.backend.device, obstacles: this._obstacles, forest: this.forest,
-                    ecology: this._ecology, tileManager: this.tileManager, variants: VARIANTS,
-                    speciesAges: forestAges() });
-                this._obstacles.addWriter(this._forestTrunks);
-            });
-        }
+        if (!forestConfig?.enabled || this.forest || !this._vegetation?.forest) return;
+        this.forest = await this._vegetation.forest({
+            config: forestConfig, ecology: this._ecology, obstacles: this._obstacles, landLight: this._landLight,
+            keepTrunks: trunks => { this._forestTrunks = trunks; },
+        });
     }
 
     // The terrain pass, and the forest as one mesh past its trees (to about 8 km) in its air.
@@ -192,24 +170,19 @@ export class QuadtreeTerrainRenderer {
         if (!this.pass) return false;
         if (this.forest) {
             this.forest.air = pass.air;
-            const layer = new ForestCanopyLayer({ device: this.backend.device, forest: this.forest, ecology: this._ecology, tileManager: this.tileManager,
-                planetConfig: this.planetConfig, format: this.backend.sceneFormat || this.backend.format, speciesAges: forestAges(),
-                variants: VARIANTS, air: pass.air });
-            const made = await this._attempt('forest canopy mesh unavailable', async () => { await layer.initialize(); return layer; });
-            if (made) this.forest.canopyLayer = made;
+            const layer = await this._vegetation?.forestCanopy?.({ forest: this.forest, ecology: this._ecology, air: pass.air });
+            if (layer) this.forest.canopyLayer = layer;
         }
         return true;
     }
 
-    // Grass blades over the ground the pass draws (rendering.grass).
+    // Grass blades over the ground the pass draws (rendering.grass), from the composition (options.vegetation).
     async _createGrass({ biome, grassConfig }) {
-        if (!grassConfig?.enabled || !GrassPass.supported(this.backend.device, this.tileManager)) return;
-        const grass = new GrassPass({
-            device: this.backend.device, backend: this.backend, tileManager: this.tileManager, ground: this._ground,
-            landLight: this._landLight, planetConfig: this.planetConfig, biome, config: grassConfig, grain: this._grain,
+        if (!grassConfig?.enabled || !this._vegetation?.grass) return;
+        this.grass = await this._vegetation.grass({
+            config: grassConfig, ground: this._ground, landLight: this._landLight, biome, grain: this._grain,
             portraits: this._portraits, ecology: this._ecology ?? null, forestShadow: this.forest ?? null,
         });
-        this.grass = await this._attempt('grass unavailable', async () => { await grass.initialize(); return grass; }, () => grass.destroy());
     }
 
     // Whether this frame's terrain is the pass's. Its uniforms are the finest level's, which are made here.

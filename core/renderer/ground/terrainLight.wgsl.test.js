@@ -3,8 +3,8 @@ import { parseWgsl, validate } from 'naga-wasm';
 import { TERRAIN_LIGHT_HEIGHT_WGSL, TERRAIN_LIGHT_SKY_WGSL, TERRAIN_LIGHT_SUN_WGSL } from './terrainLight.wgsl.js';
 import {
     GROUND_MIP_WGSL, buildReliefShader, buildResolveShader, buildStoreShader, buildWideResolveShader, buildWideShader,
-} from '../materials/groundMaterialGenerator.wgsl.js';
-import { GROUND_LAYERS, groundCategoryColors } from '../materials/groundMaterials.js';
+} from './groundMaterialGenerator.wgsl.js';
+import { GROUND_LAYERS, groundCategoryColors } from './groundMaterials.js';
 
 describe('terrain light and ground material shaders', () => {
     it.each([

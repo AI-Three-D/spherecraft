@@ -1,4 +1,4 @@
-import { biomeCoverWGSL, unpackBiomeIceWGSL } from '../../../../../templates/terrain-shaders/biomeLandscape.wgsl.js';
+import { biomeCoverWGSL, unpackBiomeIceWGSL } from '../../../../world/common/biomeCover.wgsl.js';
 // Close and middle ground (terrainShader.groundMaterials): what the terrain is
 // made of at a pixel, from the textures of groundMaterials.js.
 //
@@ -8,10 +8,9 @@ import { biomeCoverWGSL, unpackBiomeIceWGSL } from '../../../../../templates/ter
 // steep ground is drawn from the sides. Past FINE_END the textures have
 // averaged out: their mean colours and the wide patterns remain.
 
-import { GROUND_LAYERS, GROUND_WIDE, GROUND_WIDE_LAYERS } from '../../materials/groundMaterials.js';
+import { GROUND_LAYERS, GROUND_WIDE, GROUND_WIDE_LAYERS } from '../../../ground/groundMaterials.js';
+import { GROUND_WRAP_SHARE } from '../../../ground/groundLattices.js';
 
-/** Metres after which the ground coordinate repeats, as a share of the cube face: a power of two, so it stays exact. */
-export const GROUND_WRAP_SHARE = 1 / 128;
 
 // Whole repeats per wrap along and across, so that the pattern also wraps when turned.
 function lattice(wrapM, periodM, degrees) {

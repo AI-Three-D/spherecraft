@@ -36,7 +36,10 @@ Short map of the current code so agents can jump to the right place and make saf
   - streamed vegetation/props via `renderer/streamer`
 - `core/renderer/terrain/QuadtreeTerrainRenderer.js` is the terrain draw path. It consumes buffers from the quadtree tile manager and owns terrain materials/geometries.
 - `core/renderer/terrain/QuadtreeTerrainRenderer.d.ts` documents its typed configuration and source interface.
-- Close and middle ground is drawn from generated surfaces (`terrain/materials/groundMaterials.js`, shader `terrain/shaders/webgpu/groundSurface.wgsl.js`, lab `terrain_lab/`), lit with `terrain/light/TerrainLightMap.js`. The old atlas path remains for diagnostics.
+- Close and middle ground is drawn from generated surfaces (`ground/groundMaterials.js`, shader `terrain/shaders/webgpu/groundSurface.wgsl.js`, lab `terrain_lab/`), lit with `terrain/light/TerrainLightMap.js`. The old atlas path remains for diagnostics.
+- `core/renderer/ground/` holds what terrain, grass and forest share: ground materials and floor layers, floor plants, ground light, the grass canopy optics, the ground lattices, terrain light WGSL and `TerrainAir`. Terrain, grass and forest import `ground/`; `ground/` imports none of them.
+- Terrain does not construct grass or forest: `core/composition/terrainVegetation.js` builds them and `PlanetTerrainModule` passes the factories to `QuadtreeTerrainRenderer` (`options.vegetation`), which drives and disposes what it gets.
+- `core/world/common/biomeCover.wgsl.js` is the climate texture's biome cover contract (read by terrain, ground surfaces, grass and the ecology writer); the generator's landscape shading stays in `templates/terrain-shaders/biomeLandscape.wgsl.js`.
 - WGSL `discard` is not an early exit and costs hidden-surface removal in opaque draws: return zero in blended passes, and keep it out of the terrain shader.
 - `core/renderer/terrain/materials/terrainBindings.js` owns terrain/water shader bindings and packing. Generic backend materials require an explicit binding specification or adapter.
 

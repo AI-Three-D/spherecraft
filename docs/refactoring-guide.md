@@ -53,7 +53,7 @@ Studio is frozen until Phase 3. No step in this guide updates it, and it may sto
 | 14 | C7 | Move the whitewater buffer contract into `world/water` | S | Done | |
 | 15 | C8 | Break the `quadtree` ↔ `terrain-generator` dependency | S | Done | |
 | 16 | C9 | Move `PlanetTerrainModule` and world-system construction to a composition layer | M | Done | |
-| 17 | C10 | Extract a shared `core/renderer/ground/` layer | M | Todo | |
+| 17 | C10 | Extract a shared `core/renderer/ground/` layer | M | Done | |
 | 18 | C11 | Split hydrology primitives from orchestration | M | Todo | |
 | 19 | S1 | Move the inline code in `planet/index.html` into modules | M | Todo | |
 | 20 | S2 | Per-domain config sections; merge all layers, then validate once | M | Todo | |
@@ -465,6 +465,7 @@ Findings made while working through the catalog. They are not scheduled yet; eac
 | F4 | Fix the failing baseline: `tools/perf` lint errors and the `fieldGroupsPrototype` timeout | S | Todo | B1 |
 | F5 | Share the spray `Particle` struct between the sim and the spray draw | S | Todo | C7 |
 | F6 | Move `Frontend` out of `core/renderer` into the composition layer | M | Todo | C9 |
+| F7 | Stop the terrain shader importing grass and forest WGSL | M | Todo | C10 |
 
 ### F1: Dead copy of the atmosphere LUT base class
 `core/atmosphere/AtmosphericScatteringLUT.js` is an older copy of `core/renderer/atmosphere/atmosphericScatteringLUT.js`. Nothing imports it.
@@ -500,3 +501,12 @@ Every step so far has been held to "no new failures" against this baseline.
 `core/renderer/frontend/frontend.js` is the game's composition layer (AGENTS.md says so), but it sits under `core/renderer` and imports `core/composition/PlanetTerrainModule.js` (before C9, `core/world/PlanetTerrainModule.js`). It also constructs world-side systems such as `WeatherController`. A `core/renderer/** must not import core/composition/**` boundary rule in C12 would flag it.
 
 **Fix:** Move `Frontend` to `core/composition/` (or to `planet/`), or give C12 an explicit exception for `core/renderer/frontend/**` until S15 dissolves it into `RenderModule`s.
+
+### F7: Terrain shading imports grass and forest WGSL
+After C10, grass and forest no longer import terrain, and terrain no longer constructs them. But terrain's own shading still reads grass and forest WGSL for the far grass look and forest shadow and canopy:
+- `terrain/shaders/webgpu/terrainPass.wgsl.js` imports `grassHue.wgsl`, `grassGrain`, `grassPortraits`, `grassMedium.wgsl`, `grassSlices`, `grassField.wgsl`, `forestShadow.wgsl` and `forestCanopy.wgsl`.
+- `terrain/draw/TerrainPass.js` imports `forestCanopy.wgsl`.
+
+So the `terrain` package would still depend on `grass` and `forest` when M3 draws package boundaries.
+
+**Fix:** Decide per piece. Either it is shared ground machinery and moves to `ground/` (as `GRASS_CANOPY` did), or the composition injects it into the terrain shader as WGSL snippets, the way `biome` is passed today.

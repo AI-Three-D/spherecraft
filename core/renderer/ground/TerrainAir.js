@@ -3,7 +3,7 @@
 // path, and the Rayleigh share of what it scatters, depend on the ground's height and its distance alone; the sun's
 // light on the path changes so slowly that the terrain's vertices carry it.
 
-import { getAerialPerspectiveWGSL } from '../../atmosphere/shaders/aerialPerspectiveCommon.js';
+import { getAerialPerspectiveWGSL } from '../atmosphere/shaders/aerialPerspectiveCommon.js';
 
 export const AIR_DISTANCES = 128;
 export const AIR_HEIGHTS = 65;

@@ -11,7 +11,7 @@ import { ECOLOGY_LATTICE_WGSL } from '../../world/ecology/ecologyLattice.wgsl.js
 import { buildDrawnGroundWGSL } from '../../world/ecology/drawnGround.wgsl.js';
 import { buildEcologyReadWGSL } from '../../world/ecology/ecologyField.wgsl.js';
 import { buildForestFieldWGSL } from '../../world/forest/forestField.wgsl.js';
-import { AIR_FRAME_WGSL, AIR_READ_WGSL } from '../terrain/draw/TerrainAir.js';
+import { AIR_FRAME_WGSL, AIR_READ_WGSL } from '../ground/TerrainAir.js';
 import { buildForestTreeWGSL } from './forestPlace.wgsl.js';
 import { TREE_SHADE_WGSL } from './forestShading.wgsl.js';
 import { buildHiZWGSL } from './ForestHiZ.js';

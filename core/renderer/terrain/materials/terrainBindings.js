@@ -4,7 +4,7 @@ import { gpuFormatSampleType } from '../../../gpu/texture.js';
 import { Logger } from '../../../../shared/Logger.js';
 import { requireNumber, requireInt } from '../../../../shared/requireUtil.js';
 import { LAKE_PARAMS_FLOATS } from '../../../world/water/waterWgsl.js';
-import { TERRAIN_LIGHT_FRAME_FLOATS } from '../light/terrainLight.wgsl.js';
+import { TERRAIN_LIGHT_FRAME_FLOATS } from '../../ground/terrainLight.wgsl.js';
 
 const CHUNK_TEXTURE_NAMES = ['heightTexture', 'normalTexture', 'tileTexture', 'splatDataMap', 'splatIndexMap', 'splatValidMap', 'macroMaskTexture'];
 const ATLAS_TEXTURE_NAMES = ['atlasTexture', 'level2AtlasTexture', 'tileTypeLookup', 'macroTileTypeLookup', 'groundAlbedo', 'groundSurface'];

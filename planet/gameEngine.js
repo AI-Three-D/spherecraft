@@ -6,7 +6,7 @@ import { GameTime } from './gameTime.js';
 import { EnvironmentState } from '../core/environment/EnvironmentState.js';
 import { Vector3 } from '../shared/math/index.js';
 import { TextureAtlasManager } from '../core/texture/TextureManager.js';
-import { groundCategoryColors } from '../core/renderer/terrain/materials/groundMaterials.js';
+import { groundCategoryColors } from '../core/renderer/ground/groundMaterials.js';
 import { Spaceship } from './game/spaceShip.js';
 import { SpaceshipModel } from './game/spaceShipModel.js';
 import { AltitudeController } from './game/altitudeController.js';

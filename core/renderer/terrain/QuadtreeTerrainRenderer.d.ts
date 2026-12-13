@@ -79,6 +79,20 @@ export interface TerrainWorldSystems {
     ecology?(args: { biome: object | null; config?: object }): Promise<object | null>;
     obstacles?(args: { config?: object }): Promise<object | null>;
 }
+/**
+ * The grass and forest drawn with the terrain, built by the composition. Each is asked
+ * for when the renderer needs it and resolves to null if it cannot be made. Unlike
+ * TerrainWorldSystems, the renderer owns what these return: it drives and destroys them.
+ */
+export interface TerrainVegetation {
+    grassLook?(args: { config: object; have: { grain: object | null; portraits: object | null; slices: object | null } }):
+        Promise<{ grain: object; portraits: object; slices: object | null }>;
+    forest?(args: { config: object; ecology: object | null; obstacles: object | null; landLight: object | null;
+        keepTrunks(trunks: object): void }): Promise<object | null>;
+    forestCanopy?(args: { forest: object; ecology: object | null; air: object }): Promise<object | null>;
+    grass?(args: { config: object; ground: object | null; landLight: object | null; biome: object | null; grain: object | null;
+        portraits: object | null; ecology: object | null; forestShadow: object | null }): Promise<object | null>;
+}
 export interface QuadtreeTerrainRendererOptions {
     backend: RendererBackend;
     tileManager: TerrainSource;
@@ -90,6 +104,7 @@ export interface QuadtreeTerrainRendererOptions {
     groundFieldDefaults: GroundFieldSettings;
     tileCategories: TerrainTileCategory[];
     worldSystems?: TerrainWorldSystems | null;
+    vegetation?: TerrainVegetation | null;
 }
 /** Reads TerrainSource buffers and textures; it neither generates terrain nor owns its source. */
 export class QuadtreeTerrainRenderer implements TerrainDraw {
