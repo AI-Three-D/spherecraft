@@ -36,7 +36,7 @@ Studio is frozen until Phase 3. No step in this guide updates it, and it may sto
 | # | ID | Step | Effort | Status | PR |
 |---|----|------|--------|--------|----|
 | **Phase 1: Preparation** | | | | | |
-| 1 | B1 | Remove the dead surface-tuning controls | S | Todo | |
+| 1 | B1 | Remove the dead surface-tuning controls | S | Done | |
 | 2 | B2 | Fix the missing `docs/renderer-modules.md` reference in AGENTS.md | S | Todo | |
 | 3 | L1 | Delete `terrain/legacy/` chunk loaders and `masterChunkLoader` getters | S | Todo | |
 | 4 | L2 | Delete unused `aerialTest` from Frontend | S | Todo | |

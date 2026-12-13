@@ -107,7 +107,7 @@ Short map of the current code so agents can jump to the right place and make saf
 - Terrain debug mode is split between:
   - generator debug modes in `WebGPUTerrainGenerator`
   - fragment debug modes in the terrain renderer/material path
-- `GameUI` exposes debug controls for terrain modes, surface tuning, teleporting, and mid/near asset debugging.
+- `GameUI` exposes debug controls for terrain modes, teleporting, and mid/near asset debugging.
 
 ## General Instructions For Agents
 - Keep changes config-driven: prefer editing `planet/runtimeConfigs.js`, `EngineConfig`, `GameDataConfig`, and planet config builders over sprinkling constants.
