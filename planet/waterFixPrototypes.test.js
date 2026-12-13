@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { WATER_FIX_DEFAULT, WATER_FIX_PROTOTYPES, applyWaterFixLive, waterFixIndexOf } from './waterFixPrototypes.js';
 import { WATER_LOOK_DEFAULTS } from '../core/world/water/WaterGpuData.js';
-import { SeaControl } from '../core/world/PlanetTerrainModule.js';
+import { SeaControl } from '../core/composition/PlanetTerrainModule.js';
 
 function fakeEngine() {
     const water = { look: { ...WATER_LOOK_DEFAULTS }, sea: { available: true, enabled: true, levelM: -50 } };

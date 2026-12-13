@@ -22,7 +22,7 @@ Short map of the current code so agents can jump to the right place and make saf
 - `core/renderer/Renderer.js` is the scene-independent core. It manages module lifecycle, frame phases, viewport, and frame submission. It accepts zero modules and has no world/game dependencies.
 - `core/renderer/contracts.d.ts` defines `RenderModule`, `RenderFrame`, camera and backend contracts.
 - `core/renderer/terrain/TerrainModule.js` adapts a `TerrainSource`, `TerrainDraw`, and optional water layers. Contracts live in `core/renderer/terrain/contracts.d.ts`.
-- `core/world/PlanetTerrainModule.js` assembles the production quadtree world, terrain draw, and water renderers; the core does not construct them.
+- `core/composition/PlanetTerrainModule.js` assembles the production quadtree world, its world systems (ecology field, obstacle table), terrain draw, and water renderers; the core does not construct them. `core/world` and `core/renderer` must not import `core/composition`.
 - `core/renderer/frontend/frontend.js` is the existing game's composition layer. It runs terrain through the core and interleaves its other application extensions.
 - Current main path is WebGPU via `core/renderer/backend/webgpuBackend.js`.
 - The game composition coordinates:

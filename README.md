@@ -59,7 +59,8 @@ core/
                 water, lakes, sky, atmosphere, clouds, volumetricClouds, forest,
                 grass, streamer, mesh, particles, postprocessing
   world/        Terrain generation, GPU quadtree (quadtree/), ecology,
-                hydrology, water, biomes, PlanetTerrainModule
+                hydrology, water, biomes
+  composition/  PlanetTerrainModule: assembles world systems with their renderers
   planet/       Cube-sphere maths, chunk mapping, altitude zones
   celestial/    Star system: sun, moon and body directions
   environment/  Weather/wind/cloud/fog snapshot

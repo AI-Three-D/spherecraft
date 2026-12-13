@@ -52,7 +52,7 @@ Studio is frozen until Phase 3. No step in this guide updates it, and it may sto
 | 13 | C6 | Move `buildSegmentArray` to `world/quadtree/lodSegments.js` | S | Done | |
 | 14 | C7 | Move the whitewater buffer contract into `world/water` | S | Done | |
 | 15 | C8 | Break the `quadtree` ↔ `terrain-generator` dependency | S | Done | |
-| 16 | C9 | Move `PlanetTerrainModule` and world-system construction to a composition layer | M | Todo | |
+| 16 | C9 | Move `PlanetTerrainModule` and world-system construction to a composition layer | M | Done | |
 | 17 | C10 | Extract a shared `core/renderer/ground/` layer | M | Todo | |
 | 18 | C11 | Split hydrology primitives from orchestration | M | Todo | |
 | 19 | S1 | Move the inline code in `planet/index.html` into modules | M | Todo | |
@@ -464,6 +464,7 @@ Findings made while working through the catalog. They are not scheduled yet; eac
 | F3 | Compile the terrain shader with the game's own `terrain.json` in a `planet/` test | S | Todo | C4 |
 | F4 | Fix the failing baseline: `tools/perf` lint errors and the `fieldGroupsPrototype` timeout | S | Todo | B1 |
 | F5 | Share the spray `Particle` struct between the sim and the spray draw | S | Todo | C7 |
+| F6 | Move `Frontend` out of `core/renderer` into the composition layer | M | Todo | C9 |
 
 ### F1: Dead copy of the atmosphere LUT base class
 `core/atmosphere/AtmosphericScatteringLUT.js` is an older copy of `core/renderer/atmosphere/atmosphericScatteringLUT.js`. Nothing imports it.
@@ -494,3 +495,8 @@ Every step so far has been held to "no new failures" against this baseline.
 `WHITE_SPRAY_WGSL` (now in `world/water/whitewaterContract.wgsl.js`) declares `struct Particle`, and `buildSprayVertexShader` (`renderer/water/whitewaterProps.wgsl.js`) declares the same struct again by hand. `SPRAY_SEC` (32 bytes) is a third copy of the layout.
 
 **Fix:** Export the struct from the contract module and use it in both shaders.
+
+### F6: `Frontend` is composition but lives in the renderer
+`core/renderer/frontend/frontend.js` is the game's composition layer (AGENTS.md says so), but it sits under `core/renderer` and imports `core/composition/PlanetTerrainModule.js` (before C9, `core/world/PlanetTerrainModule.js`). It also constructs world-side systems such as `WeatherController`. A `core/renderer/** must not import core/composition/**` boundary rule in C12 would flag it.
+
+**Fix:** Move `Frontend` to `core/composition/` (or to `planet/`), or give C12 an explicit exception for `core/renderer/frontend/**` until S15 dissolves it into `RenderModule`s.

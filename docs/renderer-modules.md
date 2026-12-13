@@ -14,7 +14,7 @@ This is a short description of the current state. Modularization step M12 ([modu
 Only terrain uses `RenderModule` today:
 
 - `core/renderer/terrain/TerrainModule.js` adapts a `TerrainSource`, a `TerrainDraw` and optional water layers. Its contracts are in `core/renderer/terrain/contracts.d.ts`.
-- `core/world/PlanetTerrainModule.js` builds the production terrain module (quadtree world, `QuadtreeTerrainRenderer`, ocean and lake layers).
+- `core/composition/PlanetTerrainModule.js` builds the production terrain module (quadtree world, ecology field and obstacle table, `QuadtreeTerrainRenderer`, ocean and lake layers).
 - `core/renderer/frontend/frontend.js` registers it with `rendererCore.addModule(terrain)`.
 
 Everything else (sky, clouds, meshes, particles, shadows, atmosphere banks, postprocessing) is still sequenced by hand in `Frontend.render()`. Steps S14 and S15 of the [refactoring guide](refactoring-guide.md) move those phases into modules.

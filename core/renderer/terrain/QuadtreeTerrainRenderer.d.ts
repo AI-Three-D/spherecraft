@@ -70,6 +70,15 @@ export interface TerrainUniformProvider {
     readonly currentEnvironmentState?: object;
     readonly uniforms: Readonly<Record<string, { value: unknown }>>;
 }
+/**
+ * World systems the terrain passes read, built and owned by the composition. Each is
+ * asked for at most once, when the terrain pass is usable, and resolves to null if it
+ * cannot be made. The renderer updates them each frame but never destroys them.
+ */
+export interface TerrainWorldSystems {
+    ecology?(args: { biome: object | null; config?: object }): Promise<object | null>;
+    obstacles?(args: { config?: object }): Promise<object | null>;
+}
 export interface QuadtreeTerrainRendererOptions {
     backend: RendererBackend;
     tileManager: TerrainSource;
@@ -80,6 +89,7 @@ export interface QuadtreeTerrainRendererOptions {
     terrainAODefaults: TerrainAOSettings;
     groundFieldDefaults: GroundFieldSettings;
     tileCategories: TerrainTileCategory[];
+    worldSystems?: TerrainWorldSystems | null;
 }
 /** Reads TerrainSource buffers and textures; it neither generates terrain nor owns its source. */
 export class QuadtreeTerrainRenderer implements TerrainDraw {

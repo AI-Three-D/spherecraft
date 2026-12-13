@@ -1,7 +1,16 @@
+// core/composition/PlanetTerrainModule.js
+//
+// Composition layer: the one place that knows both the world implementation
+// (quadtree, ecology, obstacles) and the terrain/water draw implementations.
+// core/world and core/renderer do not import this.
+
 import { TerrainModule } from '../renderer/terrain/TerrainModule.js';
-import { QuadtreeTileManager } from './quadtree/GPUQuadtreeTerrain.js';
+import { QuadtreeTileManager } from '../world/quadtree/GPUQuadtreeTerrain.js';
 import { QuadtreeTerrainRenderer } from '../renderer/terrain/QuadtreeTerrainRenderer.js';
 import { NearWaterRenderer } from '../renderer/water/NearWaterRenderer.js';
+import { EcologyField } from '../world/ecology/EcologyField.js';
+import { ObstacleCells } from '../world/ecology/ObstacleCells.js';
+import { Logger } from '../../shared/Logger.js';
 
 /**
  * The sea's switches. The sea is drawn as the lakes are, from the water data
@@ -47,14 +56,29 @@ export class PlanetTerrainModule extends TerrainModule {
             backend, engineConfig, planetConfig, terrainGenerator, textureManager,
             terrainAODefaults, tileCategories,
         });
+        // World systems the terrain passes read. The renderer asks for them once it knows its pass is usable;
+        // they are built here and destroyed in dispose(). Each returns null when it cannot initialize.
+        const worldSystems = {
+            ecology: ({ biome, config }) => PlanetTerrainModule._initializeSystem('ecology field', new EcologyField({
+                device: backend.device, tileManager: source, planetConfig, biome,
+                registry: engineConfig.ecology?.registry ?? null, config,
+            }), system => { this.ecology = system; }),
+            obstacles: ({ config }) => PlanetTerrainModule._initializeSystem('obstacle table', new ObstacleCells({
+                device: backend.device, tileManager: source, planetConfig, config,
+            }), system => { this.obstacles = system; }),
+        };
         const renderer = new QuadtreeTerrainRenderer({
             backend, engineConfig, planetConfig, terrainGenerator, textureManager,
             uniformManager, terrainAODefaults, groundFieldDefaults, tileCategories,
-            tileManager: source,
+            tileManager: source, worldSystems,
         });
         renderer.setAtmosphereLUT(options.atmosphereLUT ?? null);
         super({ source, renderer, ownsSource: true, initializeSource: true });
         this.options = options;
+        /** The ecology field (core/world/ecology/EcologyField.js), once the renderer asked for it. */
+        this.ecology = null;
+        /** The obstacle table (core/world/ecology/ObstacleCells.js), once the renderer asked for it. */
+        this.obstacles = null;
         // The sea (SeaControl; its water is drawn by the water data's layers).
         this.ocean = new SeaControl(this);
         this.lakes = null;
@@ -159,4 +183,28 @@ export class PlanetTerrainModule extends TerrainModule {
 
 
     setLakes(lakes) { this.lakes?.setLakes(lakes); }
+
+    /** Initialize a world system; on failure destroy it, warn and return null. */
+    static async _initializeSystem(name, system, keep) {
+        try {
+            await system.initialize();
+            keep(system);
+            return system;
+        } catch (error) {
+            system.destroy();
+            Logger.warn(`[PlanetTerrainModule] ${name} unavailable: ${error?.message ?? error}`);
+            return null;
+        }
+    }
+
+    dispose() {
+        try {
+            super.dispose();
+        } finally {
+            this.ecology?.destroy();
+            this.ecology = null;
+            this.obstacles?.destroy();
+            this.obstacles = null;
+        }
+    }
 }

@@ -166,7 +166,7 @@ export class Frontend {
     async initializeGPUQuadtree(terrainGenerator) {
         if (!this.gpuQuadtreeEnabled || this.terrainModule) return;
         if (!this.rendererCore || !terrainGenerator) throw new Error('Terrain requires an initialized renderer and terrainGenerator');
-        const { PlanetTerrainModule } = await import('../../world/PlanetTerrainModule.js');
+        const { PlanetTerrainModule } = await import('../../composition/PlanetTerrainModule.js');
         const terrain = new PlanetTerrainModule({
             backend: this.backend,
             engineConfig: this.engineConfig,
