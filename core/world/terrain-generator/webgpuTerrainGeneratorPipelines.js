@@ -70,13 +70,6 @@ export function installWebGPUTerrainGeneratorPipelineMethods(WebGPUTerrainGenera
                 }
 
                 // ── Uniform buffers ───────────────────────────────────────
-                // 1024 bytes: the Uniforms struct (advancedTerrainCompute.wgsl.js)
-                // is 880 bytes as of the erosionConfirmed fields, rounded up
-                // for headroom.
-                this.terrainUniformBuffer = this.device.createBuffer({
-                    size: 1024,
-                    usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST
-                });
                 this.splatUniformBuffer = this.device.createBuffer({
                     size: 80,
                     usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST
@@ -286,7 +279,6 @@ export function installWebGPUTerrainGeneratorPipelineMethods(WebGPUTerrainGenera
                         bindGroupLayout: this.splatValidityBindGroupLayout
                     }
                 );
-                this._padTilePipelineCache = new Map();
                 this._splatDebugProbePipelineCache = new Map();
                 this._padTileUniformBuffer = this.device.createBuffer({
                     label: 'PadTile-Params',
@@ -710,75 +702,6 @@ export function installWebGPUTerrainGeneratorPipelineMethods(WebGPUTerrainGenera
                 }
                 const record = { pipeline, bindGroupLayout };
                 this._splatValidityPipelineCache.set(cacheKey, record);
-                return record;
-            },
-
-        _getPadTilePipelineForFormat(tileFormat = 'r8unorm') {
-                const sampleType = gpuFormatSampleType(tileFormat || 'r8unorm');
-                const cacheKey = `${tileFormat || 'r8unorm'}|${sampleType}`;
-                const cached = this._padTilePipelineCache?.get(cacheKey);
-                if (cached) return cached;
-
-                const shaderModule = this.device.createShaderModule({
-                    label: `PadTile (${cacheKey})`,
-                    code: /* wgsl */`
-        struct PadTileParams {
-            padding: u32,
-            sourceWidth: u32,
-            sourceHeight: u32,
-            _pad0: u32,
-        };
-
-        @group(0) @binding(0) var<uniform> params: PadTileParams;
-        @group(0) @binding(1) var sourceTileTex: texture_2d<f32>;
-        @group(0) @binding(2) var paddedTileTex: texture_storage_2d<rgba8unorm, write>;
-
-        @compute @workgroup_size(8, 8)
-        fn main(@builtin(global_invocation_id) global_id: vec3<u32>) {
-            let outSize = textureDimensions(paddedTileTex);
-            if (global_id.x >= outSize.x || global_id.y >= outSize.y) {
-                return;
-            }
-
-            let sourceSize = vec2<i32>(
-                i32(max(params.sourceWidth, 1u)),
-                i32(max(params.sourceHeight, 1u))
-            );
-            let srcCoord = clamp(
-                vec2<i32>(global_id.xy) - vec2<i32>(i32(params.padding)),
-                vec2<i32>(0),
-                sourceSize - vec2<i32>(1)
-            );
-            let sample = textureLoad(sourceTileTex, srcCoord, 0);
-            textureStore(
-                paddedTileTex,
-                vec2<i32>(global_id.xy),
-                vec4<f32>(sample.r, 0.0, 0.0, 1.0)
-            );
-        }
-        `
-                });
-
-                const bindGroupLayout = this.device.createBindGroupLayout({
-                    entries: [
-                        { binding: 0, visibility: GPUShaderStage.COMPUTE,
-                          buffer: { type: 'uniform' } },
-                        { binding: 1, visibility: GPUShaderStage.COMPUTE,
-                          texture: { sampleType: sampleType, viewDimension: '2d' } },
-                        { binding: 2, visibility: GPUShaderStage.COMPUTE,
-                          storageTexture: { access: 'write-only', format: 'rgba8unorm', viewDimension: '2d' } }
-                    ]
-                });
-
-                const pipeline = this.device.createComputePipeline({
-                    layout: this.device.createPipelineLayout({
-                        bindGroupLayouts: [bindGroupLayout]
-                    }),
-                    compute: { module: shaderModule, entryPoint: 'main' }
-                });
-
-                const record = { pipeline, bindGroupLayout };
-                this._padTilePipelineCache.set(cacheKey, record);
                 return record;
             },
 
