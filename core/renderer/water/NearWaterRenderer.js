@@ -24,7 +24,7 @@ import { WATER_BINDINGS, WATER_DEBUG_DRY } from '../../world/water/waterWgsl.js'
 import { gridIndices } from './waterGrid.js';
 import { buildFieldWaterFragmentShader, buildFieldWaterVertexShader, FIELD_WATER_GRID } from './fieldWaterSurface.wgsl.js';
 import { fillNearWaterUniforms } from './nearWaterUniforms.js';
-import { WHITE_UNIFORM_FLOATS } from './whitewaterLook.wgsl.js';
+import { WHITE_UNIFORM_FLOATS } from '../../world/water/whitewaterContract.wgsl.js';
 import { buildWhitewaterFragmentShader, buildWhitewaterVertexShader, WHITE_GRID } from './whitewaterSurface.wgsl.js';
 import { buildRockFragmentShader, buildRockVertexShader, buildSprayFragmentShader, buildSprayVertexShader, ROCK_GRID } from './whitewaterProps.wgsl.js';
 import { buildSeaFragmentShader, buildSeaVertexShader } from './seaSurface.wgsl.js';

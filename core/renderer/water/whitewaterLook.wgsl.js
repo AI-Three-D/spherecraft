@@ -12,34 +12,6 @@
 // and foam turns into plain coverage with distance (no shimmer), foam has body
 // (shaded by its own pattern, tinted by the sky), and a lit edge where it thins.
 
-// Keep in step with WhitewaterSim.js whitewaterUniforms.
-export const WHITE_UNIFORM_FLOATS = 32;
-export const WHITE_FLAG_LOOK = 1;
-export const WHITE_FLAG_NEAR = 2;
-export const WHITE_FLAG_WALLS = 4;
-
-export const WHITE_UNIFORMS_WGSL = /* wgsl */`
-// Frame of the near simulation (a tangent plane; also the coordinates the
-// surface pattern is laid out in, at any distance).
-struct WhiteU {
-    c: vec3<f32>, R: f32,
-    e1: vec3<f32>, time: f32,
-    e2: vec3<f32>, dx: f32,
-    N: u32, flags: u32, blockCells: u32, gridBlocks: u32,
-    originBlock: vec2<i32>, hmin: f32, waveAmp: f32,
-    cameraXY: vec2<f32>, nearFadeM: vec2<f32>,
-    foamGain: f32, rockDrawM: f32, frameS: f32, simFoamFloor: f32,   // share of the baked foam kept under the solver's
-    pad3: vec4<f32>,
-};
-fn whiteFrameXY(dir: vec3<f32>) -> vec2<f32> {
-    let k = W.R / max(dot(dir, W.c), 1.0e-6);
-    return vec2<f32>(dot(dir, W.e1), dot(dir, W.e2)) * k;
-}
-fn whiteFrameDir(xy: vec2<f32>) -> vec3<f32> {
-    return normalize(W.c + (W.e1 * xy.x + W.e2 * xy.y) / W.R);
-}
-`;
-
 export function whitewaterLookWgsl() {
     return /* wgsl */`
 // The velocity's gradient (1/s) where the solver draws (whitewaterSurface.wgsl.js);

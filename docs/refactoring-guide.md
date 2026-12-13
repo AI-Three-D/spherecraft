@@ -49,7 +49,7 @@ Studio is frozen until Phase 3. No step in this guide updates it, and it may sto
 | 11 | L5 | Retire `AssetStreamer` | M–L | Blocked | Forest/grass must be on by default |
 | 12 | C5 | Move GPU format helpers to a neutral `core/gpu/` layer | S–M | Done | |
 | 13 | C6 | Move `buildSegmentArray` to `world/quadtree/lodSegments.js` | S | Done | |
-| 14 | C7 | Move the whitewater buffer contract into `world/water` | S | Todo | |
+| 14 | C7 | Move the whitewater buffer contract into `world/water` | S | Done | |
 | 15 | C8 | Break the `quadtree` ↔ `terrain-generator` dependency | S | Todo | |
 | 16 | C9 | Move `PlanetTerrainModule` and world-system construction to a composition layer | M | Todo | |
 | 17 | C10 | Extract a shared `core/renderer/ground/` layer | M | Todo | |
@@ -436,6 +436,7 @@ Findings made while working through the catalog. They are not scheduled yet; eac
 | F2 | Remove the unread `textureCache` argument from `WebGPUTerrainGenerator` | S | Todo | L3 |
 | F3 | Compile the terrain shader with the game's own `terrain.json` in a `planet/` test | S | Todo | C4 |
 | F4 | Fix the failing baseline: `tools/perf` lint errors and the `fieldGroupsPrototype` timeout | S | Todo | B1 |
+| F5 | Share the spray `Particle` struct between the sim and the spray draw | S | Todo | C7 |
 
 ### F1: Dead copy of the atmosphere LUT base class
 `core/atmosphere/AtmosphericScatteringLUT.js` is an older copy of `core/renderer/atmosphere/atmosphericScatteringLUT.js`. Nothing imports it.
@@ -460,3 +461,8 @@ At the start of Phase 1, before any change:
 Every step so far has been held to "no new failures" against this baseline.
 
 **Fix:** Give `tools/perf/**` and test files Node globals in `eslint.config.mjs` (or use `import.meta.url` in the test), and give the prototype test an explicit timeout or move it out of the default run.
+
+### F5: Spray particle layout is declared twice
+`WHITE_SPRAY_WGSL` (now in `world/water/whitewaterContract.wgsl.js`) declares `struct Particle`, and `buildSprayVertexShader` (`renderer/water/whitewaterProps.wgsl.js`) declares the same struct again by hand. `SPRAY_SEC` (32 bytes) is a third copy of the layout.
+
+**Fix:** Export the struct from the contract module and use it in both shaders.

@@ -12,7 +12,8 @@
 // the near simulation draws (WhitewaterSim.js, whiteCover) this mesh gives way.
 
 import { commonWgsl, fieldWaterLookupWgsl, shadeWgsl } from './waterSurfaceCommon.wgsl.js';
-import { WHITE_UNIFORMS_WGSL, WHITE_FLAG_LOOK, WHITE_FLAG_NEAR, whitewaterLookWgsl } from './whitewaterLook.wgsl.js';
+import { whitewaterLookWgsl } from './whitewaterLook.wgsl.js';
+import { WHITE_UNIFORMS_WGSL, WHITE_FLAG_LOOK, WHITE_FLAG_NEAR } from '../../world/water/whitewaterContract.wgsl.js';
 import { RIVER_FIELD } from '../../world/water/riverField.js';
 
 // Vertices per page side: every texelStep texels.

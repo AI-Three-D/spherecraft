@@ -20,7 +20,8 @@
 
 import { RIVER_FIELD } from '../../world/water/riverField.js';
 import { commonWgsl, fieldWaterLookupWgsl, shadeWgsl } from './waterSurfaceCommon.wgsl.js';
-import { WHITE_FLAG_LOOK, WHITE_UNIFORMS_WGSL, whitewaterLookWgsl } from './whitewaterLook.wgsl.js';
+import { whitewaterLookWgsl } from './whitewaterLook.wgsl.js';
+import { WHITE_FLAG_LOOK, WHITE_UNIFORMS_WGSL } from '../../world/water/whitewaterContract.wgsl.js';
 
 // Height (m) a lake sheet's overlap under a field page's edge covers.
 const FIELD_OVERLAP_M = 0.02;

@@ -22,7 +22,7 @@
 
 import { createRiverFieldWgsl } from './riverField.wgsl.js';
 import { RIVER_FIELD } from './riverField.js';
-import { WHITE_UNIFORMS_WGSL } from '../../renderer/water/whitewaterLook.wgsl.js';
+import { WHITE_UNIFORMS_WGSL } from './whitewaterContract.wgsl.js';
 
 export const WHITE_BLOCK = 32;
 export const WHITE_SIM_PARAM_FLOATS = 32;
