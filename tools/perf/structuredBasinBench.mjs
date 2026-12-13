@@ -11,7 +11,7 @@ const {createHydrologySampler}=await imp('core/world/hydrology/HydrologyGrid.js'
 const {tangentBasis}=await imp('core/world/hydrology/lakeRefine.js');
 const {dirToFaceUV}=await imp('core/world/hydrology/waterGraph.js');
 const {TileGenerator}=await imp('core/world/quadtree/tileGenerator.js');
-const {TileAddress}=await imp('core/world/quadtree/tileAddress.js');
+const {TileAddress}=await imp('core/world/common/tileAddress.js');
 const feature=process.argv.includes('--feature'),valleys=process.argv.includes('--valleys'),highland=process.argv.includes('--highland')||valleys||feature;
 const output=process.env.BASIN_OUTPUT??`tools/perf/structured-terrain-results/${feature?'valley-feature':valleys?'basin-valleys':highland?'basin-highland':'basin-bank-reach'}`;fs.mkdirSync(output,{recursive:true});
 const prior=JSON.parse(fs.readFileSync('tools/perf/structured-terrain-results/benchmark-256.json'));

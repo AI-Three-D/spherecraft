@@ -2,7 +2,7 @@
 // Nothing is installed in terrain residency, and existing tiles are not regenerated.
 export async function probeFineHeightCost() {
  const g=window.gameEngine,tm=g.renderer.quadtreeTileManager,s=tm.tileStreamer,d=g.renderer.backend.device;
- const {TileGenerator}=await import('/core/world/quadtree/tileGenerator.js'),{TileAddress}=await import('/core/world/quadtree/tileAddress.js'),{dirToFaceUV}=await import('/core/world/hydrology/waterGraph.js');
+ const {TileGenerator}=await import('/core/world/quadtree/tileGenerator.js'),{TileAddress}=await import('/core/world/common/tileAddress.js'),{dirToFaceUV}=await import('/core/world/hydrology/waterGraph.js');
  const o=g.planetConfig.origin,c=g.camera.position,rel=[c.x-o.x,c.y-o.y,c.z-o.z],l=Math.hypot(...rel),f=dirToFaceUV(rel.map(x=>x/l)),depth=tm.quadtreeGPU.maxDepth,D=2**depth,x=Math.floor(f.u*D),y=Math.floor(f.v*D);
  const gen=new TileGenerator(g.terrainGenerator,{textureSize:s.tileTextureSize,requiredTypes:['height'],textureFormats:s.textureFormats,quadtreeMaxDepth:depth,maxGeomLOD:tm.maxGeomLOD,enableSplat:false});
  const saved={update:g.update,render:g.render};g.update=()=>{};g.render=()=>{};await d.queue.onSubmittedWorkDone();

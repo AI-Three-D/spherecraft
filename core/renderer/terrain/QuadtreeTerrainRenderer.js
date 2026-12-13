@@ -22,7 +22,7 @@ import { ObstacleCells } from '../../world/ecology/ObstacleCells.js';
 import { createGrassGrain } from '../grass/grassGrain.js';
 import { createGrassPortraits } from '../grass/grassPortraits.js';
 import { createGrassSlices } from '../grass/grassSlices.js';
-import { usesBiomeLandscape } from '../../world/terrain-generator/biomeLandscapeConfig.js';
+import { usesBiomeLandscape } from '../../world/common/biomeLandscape.js';
 import { aerialFadeRange } from './shaders/webgpu/terrainChunkFragmentShaderBuilder.js';
 import { computeSolidTierFadeDistances } from '../../world/quadtree/solidTierFade.js';
 import { Logger } from '../../../shared/Logger.js';

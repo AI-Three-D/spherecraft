@@ -55,11 +55,12 @@ Short map of the current code so agents can jump to the right place and make saf
   - `GPUQuadtreeTerrain.js` is the tile manager/streaming coordinator
   - `QuadtreeGPU.js` handles traversal/selection buffers
   - `tileStreamer.js` manages tile residency, array textures, and generation queue integration
-  - `tileCache.js`, `tileAddress.js`, and `tileGenerator.js` support addressing/caching/generation
+  - `tileGenerator.js` runs per-tile generation
 - Keep the split clear:
   - world/quadtree = tile visibility, residency, streaming, GPU data management
   - renderer/terrain = geometry, materials, and draw calls
 - `core/world/features` contains terrain feature placement logic used for biome/feature decisions.
+- `core/world/common` holds what the quadtree and the terrain generator both need, so neither imports the other: `tileAddress.js` (tile addressing on a cube face) and `biomeLandscape.js` (`usesBiomeLandscape`).
 
 ## Planet & Coordinates (`core/planet`)
 - `PlanetConfig` in `templates/configs/planetConfig.js` stores radius, atmosphere, terrain scaling, chunk sizing, origins, and cloud band radii.

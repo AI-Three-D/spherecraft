@@ -1,5 +1,5 @@
 import { Logger } from '../../../../shared/Logger.js';
-import { TileAddress } from '../../../world/quadtree/tileAddress.js';
+import { TileAddress } from '../../../world/common/tileAddress.js';
 
 const TAG = '[BakedAssetTileCache]';
 

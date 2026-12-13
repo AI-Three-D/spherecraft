@@ -22,7 +22,7 @@ import { TreeMidSystem } from './TreeMidSystem.js';
 import { ClusterTreeSystem } from './ClusterTreeSystem.js';
 import { LeafMaskBaker } from './LeafMaskBaker.js';
 import { Logger } from '../../../shared/Logger.js';
-import { usesBiomeLandscape } from '../../world/terrain-generator/biomeLandscapeConfig.js';
+import { usesBiomeLandscape } from '../../world/common/biomeLandscape.js';
 import { AssetInstancePool } from './AssetInstancePool.js';
 import { ArchetypeRegistry } from './archetype/ArchetypeRegistry.js';
 import { AssetSelectionBuffer } from './AssetSelectionBuffer.js';

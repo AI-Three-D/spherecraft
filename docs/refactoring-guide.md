@@ -50,7 +50,7 @@ Studio is frozen until Phase 3. No step in this guide updates it, and it may sto
 | 12 | C5 | Move GPU format helpers to a neutral `core/gpu/` layer | S–M | Done | |
 | 13 | C6 | Move `buildSegmentArray` to `world/quadtree/lodSegments.js` | S | Done | |
 | 14 | C7 | Move the whitewater buffer contract into `world/water` | S | Done | |
-| 15 | C8 | Break the `quadtree` ↔ `terrain-generator` dependency | S | Todo | |
+| 15 | C8 | Break the `quadtree` ↔ `terrain-generator` dependency | S | Done | |
 | 16 | C9 | Move `PlanetTerrainModule` and world-system construction to a composition layer | M | Todo | |
 | 17 | C10 | Extract a shared `core/renderer/ground/` layer | M | Todo | |
 | 18 | C11 | Split hydrology primitives from orchestration | M | Todo | |
@@ -457,10 +457,11 @@ C4 moved core shader tests onto a fixture with every landform on. `planet/worldD
 At the start of Phase 1, before any change:
 - `npm run lint` reports 232 errors: 231 `no-undef` in `tools/perf/**` (Node globals such as `process` and `__dirname`, which `eslint.config.mjs` only enables for `tools/types`) and one in `core/world/terrain-generator/terrainFeatureToggles.test.js` (`__dirname`).
 - `npm test` fails `tools/perf/riverBanks/fieldGroupsPrototype.test.js`, which exceeds vitest's 5 s timeout.
+- `core/renderer/forest/forest.test.js` ("builds repeatable archetypes…") takes about 3.2 s alone and sometimes exceeds the 5 s timeout when the whole suite runs in parallel (seen once during C8).
 
 Every step so far has been held to "no new failures" against this baseline.
 
-**Fix:** Give `tools/perf/**` and test files Node globals in `eslint.config.mjs` (or use `import.meta.url` in the test), and give the prototype test an explicit timeout or move it out of the default run.
+**Fix:** Give `tools/perf/**` and test files Node globals in `eslint.config.mjs` (or use `import.meta.url` in the test), and give the prototype and forest archetype tests explicit timeouts (or move the prototype out of the default run).
 
 ### F5: Spray particle layout is declared twice
 `WHITE_SPRAY_WGSL` (now in `world/water/whitewaterContract.wgsl.js`) declares `struct Particle`, and `buildSprayVertexShader` (`renderer/water/whitewaterProps.wgsl.js`) declares the same struct again by hand. `SPRAY_SEC` (32 bytes) is a third copy of the layout.

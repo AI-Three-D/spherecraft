@@ -61,7 +61,7 @@ distances.sort((a,b)=>a-b);report.distribution={byFace,landSamples:distances.len
 if(report.visibility.missingMaskIds.length||report.visibility.missingCoreIds.length||report.gpu.droppedRivers){fs.writeFileSync(`${output}/report.json`,JSON.stringify(report,null,2));throw new Error('Incomplete global water publication');}
 if(process.argv.includes('--no-shore-detail')){const create=device.createShaderModule.bind(device);device.createShaderModule=desc=>create({...desc,code:desc.code.replace('if(regionalShapeParams.limits.z==-2.0&&out.owned)', 'if(false)')});report.disabledShoreDetail=true;}
 if(process.argv.includes('--fine')) {
- const {TileGenerator}=await imp('core/world/quadtree/tileGenerator.js'),{TileAddress}=await imp('core/world/quadtree/tileAddress.js');
+ const {TileGenerator}=await imp('core/world/quadtree/tileGenerator.js'),{TileAddress}=await imp('core/world/common/tileAddress.js');
  const {dirToFaceUV}=await imp('core/world/hydrology/waterGraph.js');
  const {planeToDir}=await imp('core/world/hydrology/lakeRefine.js');
  const tileGen=new TileGenerator(gen,{textureSize:128,requiredTypes:['height','normal','tile','macro','splatData','splatIndex','splatValid','resolvedColor','scatter'],

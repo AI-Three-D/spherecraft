@@ -7,7 +7,7 @@ import { setupLab } from '../../../terrain-lab/labsetup.mjs';
 const cells = Number(process.argv[3] ?? 256);
 const { device, gen, imp } = await setupLab(process.argv[2] ?? '.');
 const { TileGenerator } = await imp('core/world/quadtree/tileGenerator.js');
-const { TileAddress } = await imp('core/world/quadtree/tileAddress.js');
+const { TileAddress } = await imp('core/world/common/tileAddress.js');
 const errors = [], diagnostics = [], diagnosticFailures = [];
 device.addEventListener('uncapturederror', e => errors.push(e.error.message));
 if (cells) await gen.prepareRegionalTerrain({ cells, seamCells: 4 });

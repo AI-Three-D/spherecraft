@@ -586,7 +586,8 @@
 
     <!-- Game modules -->
     <script type="module">
-        import { normalizeBiomeLandscape, usesBiomeLandscape } from '../core/world/terrain-generator/biomeLandscapeConfig.js';
+        import { normalizeBiomeLandscape } from '../core/world/terrain-generator/biomeLandscapeConfig.js';
+        import { usesBiomeLandscape } from '../core/world/common/biomeLandscape.js';
         import { decodeBiomeSurface } from '../templates/terrain-shaders/biomeLandscape.wgsl.js';
         import { GameEngine } from './gameEngine.js';
         import { FrameLoop } from './FrameLoop.js';
@@ -3689,7 +3690,7 @@
                     console.warn('[QT-MANUAL] bench: terrain generator or camera not ready');
                     return null;
                 }
-                const { TileAddress } = await import('../core/world/quadtree/tileAddress.js');
+                const { TileAddress } = await import('../core/world/common/tileAddress.js');
                 const grid = 1 << depth;
                 const cx = Math.min(grid - 1, Math.floor(faceUV.u * grid));
                 const cy = Math.min(grid - 1, Math.floor(faceUV.v * grid));

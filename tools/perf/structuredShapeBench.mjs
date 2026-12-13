@@ -5,7 +5,7 @@ import {setupLab} from '../../../terrain-lab/labsetup.mjs';
 const output=process.env.SHAPE_OUTPUT??'tools/perf/structured-terrain-results/natural-basin';fs.mkdirSync(output,{recursive:true});
 const started=performance.now(),{device,gen,imp,planetConfig,engineConfig}=await setupLab(process.argv[2]??'.');
 const setupMs=performance.now()-started,errors=[];device.addEventListener('uncapturederror',e=>errors.push(e.error.message));
-const {TileGenerator}=await imp('core/world/quadtree/tileGenerator.js'),{TileAddress}=await imp('core/world/quadtree/tileAddress.js');
+const {TileGenerator}=await imp('core/world/quadtree/tileGenerator.js'),{TileAddress}=await imp('core/world/common/tileAddress.js');
 const {WaterService,WATER_SERVICE_DEFAULTS}=await imp('core/world/hydrology/WaterService.js'),{WaterGpuData}=await imp('core/world/water/WaterGpuData.js');
 const {structuredWaterGpuCapacity}=await imp('core/world/water/structuredWaterGpuCapacity.js');
 const {createHydrologySampler}=await imp('core/world/hydrology/HydrologyGrid.js');

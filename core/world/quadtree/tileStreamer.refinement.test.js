@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import { TileStreamer } from './tileStreamer.js';
-import { TileAddress } from './tileAddress.js';
+import { TileAddress } from '../common/tileAddress.js';
 import { AsyncGenerationQueue } from '../asyncGenerationQueue.js';
 
 // Streamer-side refinement bookkeeping, exercised without a GPU: the

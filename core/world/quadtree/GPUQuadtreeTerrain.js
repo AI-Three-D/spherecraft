@@ -8,10 +8,10 @@
 
 // Regional traversal requires the matching quadtree API. A versioned import
 // prevents an older browser-cached module from being mixed with this manager.
-import { usesBiomeLandscape } from '../terrain-generator/biomeLandscapeConfig.js';
+import { usesBiomeLandscape } from '../common/biomeLandscape.js';
 import { QuadtreeGPU } from './QuadtreeGPU.js?regionalTerrainApi=1';
 import { TileStreamer } from './tileStreamer.js';
-import { TileAddress } from './tileAddress.js';
+import { TileAddress } from '../common/tileAddress.js';
 import { buildSegmentArray } from './lodSegments.js';
 import { TileBounds } from './tileBounds.js';
 import { Logger } from '../../../shared/Logger.js';

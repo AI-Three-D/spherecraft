@@ -1,4 +1,4 @@
-// js/world/quadtree/TileAddress.js
+// core/world/common/tileAddress.js
 // Core spatial addressing for the GPU quadtree tile system.
 //
 // A TileAddress identifies a single node in the implicit quadtree over a cube face.

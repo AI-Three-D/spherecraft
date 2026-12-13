@@ -20,7 +20,7 @@
 //   At depth 10, gridSize=1024,  so density = 1  texel per face-UV unit.
 //   This is a natural geometric LOD: coarser tiles have lower sampling density.
 
-import { usesBiomeLandscape } from '../terrain-generator/biomeLandscapeConfig.js';
+import { usesBiomeLandscape } from '../common/biomeLandscape.js';
 import { Logger } from '../../../shared/Logger.js';
 import { gpuFormatBytesPerTexel } from '../../gpu/texture.js';
 import { buildCoarseCategoryColorFragmentWGSL } from '../tileCategoryColors.js';

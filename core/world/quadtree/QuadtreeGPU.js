@@ -21,7 +21,7 @@
 //   // Periodic debug readback:
 //   const results = await qt.readResults();
 
-import { TileAddress } from './tileAddress.js';
+import { TileAddress } from '../common/tileAddress.js';
 import {gpuDeviceLoss,reportGpuAsyncFailure} from '../../../shared/gpuDeviceState.js';
 import { Logger } from '../../../shared/Logger.js';
 import { buildTraversalShaderSource } from './quadtreeTraversal.wgsl.js?regionalTerrainApi=1';

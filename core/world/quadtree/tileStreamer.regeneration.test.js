@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import { TileStreamer } from './tileStreamer.js';
-import { TileAddress } from './tileAddress.js';
+import { TileAddress } from '../common/tileAddress.js';
 
 // In-place regeneration of resident tiles (TileStreamer.regenerateTiles),
 // without a GPU: generation and the array pool are stubs.

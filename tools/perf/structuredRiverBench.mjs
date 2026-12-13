@@ -12,7 +12,7 @@ const {createHydrologySampler}=await imp('core/world/hydrology/HydrologyGrid.js'
 const {riverShapeAt,riverBankExtent}=await imp('core/world/water/riverShapeNoise.js');
 const {dirToFaceUV}=await imp('core/world/hydrology/waterGraph.js');
 const {TileGenerator}=await imp('core/world/quadtree/tileGenerator.js');
-const {TileAddress}=await imp('core/world/quadtree/tileAddress.js');
+const {TileAddress}=await imp('core/world/common/tileAddress.js');
 const output=process.env.RIVER_OUTPUT??'tools/perf/structured-terrain-results/coarse-river';fs.mkdirSync(output,{recursive:true});
 const prior=JSON.parse(fs.readFileSync('tools/perf/structured-terrain-results/benchmark-256.json'));
 const R=planetConfig.radius,opts={cells:256,seamCells:4,basins:{enabled:true},drainage:{enabled:true}};

@@ -77,10 +77,10 @@ class FeedbackDedupeSet {
         }
     }
 }
-import { usesBiomeLandscape } from '../terrain-generator/biomeLandscapeConfig.js';
+import { usesBiomeLandscape } from '../common/biomeLandscape.js';
 import { MipmapGenerator } from '../../texture/MipmapGenerator.js';
 import { AsyncGenerationQueue } from '../asyncGenerationQueue.js';
-import { TileAddress } from './tileAddress.js';
+import { TileAddress } from '../common/tileAddress.js';
 import { TileGenerator } from './tileGenerator.js';
 import { computeTileWorldCenter } from './gpuQuadtreeDiagnosticHelpers.js';
 import { splitOutputTypes } from './terrainOutputs.js';
