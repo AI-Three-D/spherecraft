@@ -1,4 +1,4 @@
-import { NEAR_WATER_UNIFORM_FLOATS } from './nearWaterSurface.wgsl.js';
+import { NEAR_WATER_UNIFORM_FLOATS } from './waterSurfaceCommon.wgsl.js';
 const vec3Of = (v, fallback) => {
     if (v && Number.isFinite(v.x)) return [v.x, v.y, v.z];
     if (v && Number.isFinite(v.r)) return [v.r, v.g, v.b];

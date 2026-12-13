@@ -22,7 +22,7 @@ import { Material } from '../resources/material.js';
 import { Geometry } from '../resources/geometry.js';
 import { WATER_BINDINGS, WATER_DEBUG_DRY } from '../../world/water/waterWgsl.js';
 import { gridIndices } from './waterGrid.js';
-import { buildFieldWaterFragmentShader, buildFieldWaterVertexShader, FIELD_WATER_BINDINGS, FIELD_WATER_GRID } from './fieldWaterSurface.wgsl.js';
+import { buildFieldWaterFragmentShader, buildFieldWaterVertexShader, FIELD_WATER_GRID } from './fieldWaterSurface.wgsl.js';
 import { fillNearWaterUniforms } from './nearWaterUniforms.js';
 import { WHITE_UNIFORM_FLOATS } from './whitewaterLook.wgsl.js';
 import { buildWhitewaterFragmentShader, buildWhitewaterVertexShader, WHITE_GRID } from './whitewaterSurface.wgsl.js';
@@ -30,10 +30,11 @@ import { buildRockFragmentShader, buildRockVertexShader, buildSprayFragmentShade
 import { buildSeaFragmentShader, buildSeaVertexShader } from './seaSurface.wgsl.js';
 import { SEA_VIEW_ONE } from '../terrain/draw/terrainDrawList.wgsl.js';
 import { aerialFadeRange } from '../terrain/shaders/webgpu/terrainChunkFragmentShaderBuilder.js';
+import { buildNearWaterFragmentShader, buildNearWaterVertexShader } from './nearWaterSurface.wgsl.js';
 import {
-    NEAR_WATER_MAX_LAKES, NEAR_WATER_SAMPLER_BINDING, NEAR_WATER_TRANSMITTANCE_BINDING, NEAR_WATER_SCENE_DEPTH_BINDING, NEAR_WATER_UNIFORM_FLOATS,
-    buildNearWaterFragmentShader, buildNearWaterVertexShader,
-} from './nearWaterSurface.wgsl.js';
+    FIELD_WATER_BINDINGS, NEAR_WATER_MAX_LAKES, NEAR_WATER_SAMPLER_BINDING, NEAR_WATER_TRANSMITTANCE_BINDING,
+    NEAR_WATER_SCENE_DEPTH_BINDING, NEAR_WATER_UNIFORM_FLOATS,
+} from './waterSurfaceCommon.wgsl.js';
 
 // Grid vertices per side (odd: a row and a column through the camera). At
 // The grid is densest near the camera and gets coarser toward its extent.

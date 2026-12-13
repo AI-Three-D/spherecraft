@@ -11,9 +11,8 @@
 // whitewater's middle tier: still geometry, animated (whitewaterLook.wgsl.js). Where
 // the near simulation draws (WhitewaterSim.js, whiteCover) this mesh gives way.
 
-import { commonWgsl, shadeWgsl } from './nearWaterSurface.wgsl.js';
+import { commonWgsl, fieldWaterLookupWgsl, shadeWgsl } from './waterSurfaceCommon.wgsl.js';
 import { WHITE_UNIFORMS_WGSL, WHITE_FLAG_LOOK, WHITE_FLAG_NEAR, whitewaterLookWgsl } from './whitewaterLook.wgsl.js';
-import { createRiverFieldWgsl } from '../../world/water/riverField.wgsl.js';
 import { RIVER_FIELD } from '../../world/water/riverField.js';
 
 // Vertices per page side: every texelStep texels.
@@ -37,9 +36,6 @@ const TOOTH_NEAR_M = 40;
 const TOOTH_PAST_ROCKS_M = [10, 60];
 const TOOTH_DEPTH_M = 1.5;
 const TOOTH_KEEP_M = 12;
-export const FIELD_WATER_GROUP = 3;
-export const FIELD_WATER_BINDINGS = Object.freeze({ table: 0, texels: 1, params: 2, flow: 3 });
-
 const FIELD_VOUT = /* wgsl */`
 struct FieldWaterVOut {
     @builtin(position) pos: vec4<f32>,
@@ -53,10 +49,6 @@ struct FieldWaterVOut {
 @group(2) @binding(1) var<uniform> W: WhiteU;
 ${WHITE_UNIFORMS_WGSL}
 `;
-
-export function fieldWaterLookupWgsl() {
-    return createRiverFieldWgsl({ group: FIELD_WATER_GROUP, b: FIELD_WATER_BINDINGS, page: RIVER_FIELD.page, apron: RIVER_FIELD.apron });
-}
 
 export function buildFieldWaterVertexShader() {
     return commonWgsl() + FIELD_VOUT + fieldWaterLookupWgsl() + /* wgsl */`

@@ -9,7 +9,7 @@
 //   dots; these are soft and take the sky and the sun.
 
 import { getAerialPerspectiveWGSL } from '../atmosphere/shaders/aerialPerspectiveCommon.js';
-import { NEAR_WATER_U_WGSL, NEAR_WATER_RASTER_WGSL } from './nearWaterSurface.wgsl.js';
+import { NEAR_WATER_U_WGSL, NEAR_WATER_RASTER_WGSL } from './waterSurfaceCommon.wgsl.js';
 import { WHITE_UNIFORMS_WGSL } from './whitewaterLook.wgsl.js';
 
 export const ROCK_GRID = [30, 17];
