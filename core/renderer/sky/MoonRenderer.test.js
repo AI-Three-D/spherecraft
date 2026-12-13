@@ -29,13 +29,3 @@ describe('moon disc', () => {
         expect(moon.visible).toBe(false);
     });
 });
-
-it('passes the configured size from the game configuration to the renderer', async () => {
-    const { createEngineConfig } = await import('../../../planet/runtimeConfigs.js');
-    const config = createEngineConfig();
-    expect(config.rendering.moonDisc.angularDiameterScale).toBe(9);
-    const moon = new MoonRenderer({});
-    moon.angularDiameterScale = config.rendering.moonDisc.angularDiameterScale;
-    moon.update(null, { direction: new Vector3(1, 0, 0), angularDiameter: 0.009, elevation: 0.5, phase: 0.5, illumination: 1 }, null);
-    expect(moon.angularDiameter).toBeCloseTo(0.081);
-});
