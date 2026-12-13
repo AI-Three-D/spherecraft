@@ -1,0 +1,425 @@
+# Refactoring Guide
+
+This is the plan for paying down structural debt in Spherecraft. It covers everything except the engine/asset-pack split ([modularization.md](modularization.md)) and the Studio update ([studio-update.md](studio-update.md)).
+
+Line references are for commit `9161fc0` and will drift; once modularization step M3 moves the files, the paths will change too. Find code by symbol name when they do.
+
+## Overall order
+
+1. **Phase 1: Preparation** (this document). Clean up the repository, fix the layer violations, and add the config and bootstrap structure that modularization builds on.
+2. **Phase 2: Modularization** ([modularization.md](modularization.md), M1–M13).
+3. **Phase 3: Studio update** ([studio-update.md](studio-update.md), U1–U12).
+4. **Phase 4: Remaining improvements** (this document). Internal restructuring that doesn't block the split.
+
+Studio is frozen until Phase 3. No step in this guide updates it, and it may stop working.
+
+## How to use this guide
+
+- Work through the catalog from top to bottom. Later steps assume the earlier ones are done.
+- Each step has an ID by category:
+  - `B`: fix bugs
+  - `L`: remove legacy code
+  - `C`: untangle cycles and layer violations
+  - `S`: improve separation of concerns
+  - `D`: decision
+- When you finish a step, set its status to `Done` and add the PR. Status values: `Todo`, `In progress`, `Done`, `Blocked`.
+- **Every step must pass:**
+  - `npm test`
+  - `npm run lint`
+  - `npm run typecheck` (run `npm run types:build` and commit the output if a checked public class changed)
+  - a visual check of `planet/index.html` served by `python3 server.py`
+  - Studio is exempt from these checks while it is frozen.
+- Deletion steps must also show that nothing references the removed symbols: search the whole repo, including `planet/index.html` and `tools/`, and check the browser console.
+
+## Catalog
+
+| # | ID | Step | Effort | Status | PR |
+|---|----|------|--------|--------|----|
+| **Phase 1: Preparation** | | | | | |
+| 1 | B1 | Fix or remove the dead surface-tuning controls | S | Todo | |
+| 2 | B2 | Fix the missing `docs/renderer-modules.md` reference in AGENTS.md | S | Todo | |
+| 3 | L1 | Delete `terrain/legacy/` chunk loaders and `masterChunkLoader` getters | S | Todo | |
+| 4 | L2 | Delete unused `aerialTest` from Frontend | S | Todo | |
+| 5 | L3 | Delete the broken terrain-generator atlas path and `baseWorldGenerator.js` | S | Todo | |
+| 6 | L4 | Remove the disabled TileCache bridge | S | Todo | |
+| 7 | C1 | Break the near/field water surface WGSL cycle | S | Todo | |
+| 8 | C2 | Break the atmosphere LUT base/subclass cycle | S | Todo | |
+| 9 | C3 | Break the postprocessing `HDR_FORMAT` cycle | S | Todo | |
+| 10 | C4 | Stop core tests depending on `planet/` | S | Todo | |
+| 11 | L5 | Retire `AssetStreamer` | M–L | Blocked | Forest/grass must be on by default |
+| 12 | C5 | Move GPU format helpers to a neutral `core/gpu/` layer | S–M | Todo | |
+| 13 | C6 | Move `buildSegmentArray` to `world/quadtree/lodSegments.js` | S | Todo | |
+| 14 | C7 | Move the whitewater buffer contract into `world/water` | S | Todo | |
+| 15 | C8 | Break the `quadtree` ↔ `terrain-generator` dependency | S | Todo | |
+| 16 | C9 | Move `PlanetTerrainModule` and world-system construction to a composition layer | M | Todo | |
+| 17 | C10 | Extract a shared `core/renderer/ground/` layer | M | Todo | |
+| 18 | C11 | Split hydrology primitives from orchestration | M | Todo | |
+| 19 | S1 | Move the inline code in `planet/index.html` into modules | M | Todo | |
+| 20 | S2 | Per-domain config sections; merge all layers, then validate once | M | Todo | |
+| 21 | S3 | Extract a world bootstrap factory from `GameEngine.start()` | M | Todo | |
+| 22 | C12 | Add ESLint import-boundary rules | S | Todo | |
+| 23 | D1 | **Decision:** where do clustered lights and shadow cascades live for terrain? | — | Todo | |
+| **Phase 2: Modularization** | | | | | |
+| 24 | — | Carry out [modularization.md](modularization.md), M1–M13 | XL | Todo | |
+| **Phase 3: Studio update** | | | | | |
+| 25 | — | Carry out [studio-update.md](studio-update.md), U1–U12 | L | Todo | |
+| **Phase 4: Remaining improvements** | | | | | |
+| 26 | S4 | Put a `TileResidency` facade over `tileStreamer._tileInfo` | S–M | Todo | |
+| 27 | S5 | Turn quadtree diagnostics into collaborators instead of prototype patches | M | Todo | |
+| 28 | S6 | Break up `GameEngine` | M–L | Todo | |
+| 29 | S7 | Introduce `TerrainFrameState` | M | Todo | |
+| 30 | L6 | Fence off or delete the legacy terrain material and atlas fragment path | L | Todo | Needs S7, D1 |
+| 31 | S8 | Turn the terrain-generator mixins into real objects | M | Todo | |
+| 32 | S9 | Split `tileGenerator._generateTileInternal` | M | Todo | |
+| 33 | S10 | Move skinned-mesh WGSL out; share clustered-light structs and fallback resources | S–M | Todo | |
+| 34 | S11 | Split `GameUI` into panels | M | Todo | |
+| 35 | S12 | Move `QuadtreeGPU` debug readers and buffer creation into helpers | S–M | Todo | |
+| 36 | S13 | Split `TileStreamer` | L | Todo | Needs S4, S5 |
+| 37 | S14 | Add background, composite and update phases to the `RenderModule` contract | M | Todo | |
+| 38 | S15 | Migrate `Frontend.render` phases to `RenderModule`s | L | Todo | Needs S14 |
+| 39 | S16 | *(if L6 keeps the material path)* Generate the uniform struct and packer from one table | M | Todo | Needs L6 |
+
+**Why this split.** Phase 1 holds the cleanup that removes code modularization would otherwise have to migrate (L1–L5), the layer fixes that the package boundaries depend on (C1–C12), and the config and bootstrap structure that becomes `createEngine()` and the `world` asset (S1–S3). D1 is decided in Phase 1 so modularization knows which terrain path is production. Phase 4 items are internal to the engine and don't change what packs see.
+
+---
+
+## 1. Fixing bugs
+
+### B1: Surface-tuning controls do nothing
+`planet/ui/GameUI.js:513-580` builds surface-tuning controls whose handler (`:535-542`) calls `engine.applySurfaceParams`. That method is defined nowhere, so the controls silently do nothing.
+
+**Fix:** Either implement the method on `GameEngine`, routing it to the terrain material and generator, or delete the controls.
+
+### B2: AGENTS.md points to a missing doc
+`AGENTS.md` says "Start with `docs/renderer-modules.md`", but that file does not exist.
+
+**Fix:** Add a short stub describing the current state (only terrain uses `RenderModule`), or remove the reference. Modularization step M12 writes the full doc.
+
+---
+
+## 2. Removing legacy code
+
+### L1: Terrain chunk-loader leftovers
+`core/renderer/terrain/legacy/chunkLoadQueue.js` and `masterChunkLoader.js` are imported nowhere. The getters at `core/renderer/frontend/frontend.js:166-170` read `this.masterChunkLoader`, which is never assigned.
+
+**Fix:** Delete the directory, the getters and their callers.
+
+### L2: `aerialTest` in Frontend
+`frontend.js:413-420` dynamically imports `tools/aerialPerspectiveTest.js` and initializes `this.aerialTest` on every startup. Nothing reads it.
+
+**Fix:** Delete the block. Keep the tool file only if something under `tools/` still uses it.
+
+### L3: Terrain-generator atlas path
+These methods are referenced only by each other and by `core/world/baseWorldGenerator.js`, which nothing imports:
+- `generateAtlasTextures`, `generateLODAtlasTextures` (`webgpuTerrainGeneratorAtlas.js:103`)
+- `runTerrainPassAtlas`, `runLODTerrainPass`, `runSplatPassAtlas`, `runLODSplatPass`
+- `extractChunkDataFromAtlas`, `_runBatchedLODTerrainPasses` (`webgpuTerrainGeneratorBatching.js:10`)
+
+The path calls `getOrCreateAtlasTexture`, which is defined nowhere, so it would throw if run.
+
+**Fix:** Delete `baseWorldGenerator.js`, the methods above, and any helpers and pipelines that become unused. That is about 1,100 lines.
+
+### L4: TileCache bridge
+`enableTileCacheBridge` is hard-coded to `false` (`GPUQuadtreeTerrain.js:267`), so `tileCache.js` only receives `clear()` and `tick()`. The bridge is also broken: it stores a size-0 wrapper (`tileStreamer.js:2504-2509`) and never releases entries on eviction.
+
+**Fix:** Delete `tileCache.js` and the bridge code.
+
+### L5: Retire `AssetStreamer`
+The new `ForestPass`, `ForestCanopyLayer`, `GrassPass` and `GroundProps` systems replace the streamer.
+
+**Blocked until:** those systems are enabled by default. Until then:
+- `core/renderer/streamer` is frozen: bug fixes only, and no new dependencies on it.
+- Modularization does not migrate any of its content.
+
+**Steps:**
+1. **Check coverage.** List every asset and prop type the streamer places. Confirm each one is covered by forest/grass or `GroundProps` (`grass/propMeshes.js`), or is intentionally dropped. Port any missing types first.
+2. **Delete** `core/renderer/streamer/` entirely, plus:
+   - `tools/MidNearDebugPanel.js`, `tools/LeafLODTestSuite.js`, and the prop and leaf texture managers
+   - the prop-atlas startup in `gameEngine.js:644-700`
+   - the streamer wiring in Frontend (`frontend.js:1182-1186`, `:1248-1258`)
+   - the feature flags `streamedAssets`, `treesMid`, `treesFar` and related config
+   - `?propReview` handling in `planet/index.html`
+   - streamer-only debug UI in `GameUI`
+   - `templates/streamer/**`, unless forest/grass reuse its geometry builders (in that case, move `AssetGeometryBuilder` to `shared/geometry`)
+3. **Update AGENTS.md:** the "Assets, Meshes & Streaming" section and the `renderer/streamer` bullet.
+
+### L6: Legacy terrain material and atlas fragment path
+**Needs** S7 and D1.
+
+Production terrain is drawn by `TerrainPass` + `terrainPass.wgsl.js`. The material chain (`TerrainMaterialBuilder`, `terrainChunkFragmentShaderBuilder` at 4,979 lines, and `terrainBindings`) now only serves:
+- the fallback when the pass is unsupported or fails
+- debug modes (110 `debugMode == N` branches)
+- clustered point lights and shadow cascades
+
+**Fix:**
+1. Move `aerialFadeRange` (`terrainChunkFragmentShaderBuilder.js:500`, imported by `NearWaterRenderer.js:32`) to `terrain/terrainShaderConfig.js`.
+2. Move the chain into `core/renderer/terrain/diagnostic/` and load it lazily, or delete it if D1 ports lights and shadows into the pass.
+3. Prune unused debug modes (check `gameEngine._resolveTerrainDebugModes` and the GameUI list).
+4. Delete the splat A/B reference samplers (modes 84–89) and the dead `productionDraw` / `enableGround` branches.
+
+---
+
+## 3. Untangling cycles and layer violations
+
+**Target layering**, where arrows point at what a layer may import:
+
+```
+planet/ (app)  ──►  composition  ──►  core/renderer/*  ──►  core/gpu, shared
+                          │                │ (reads WGSL/data contracts)
+                          └──────────────► core/world/*   ──►  core/gpu, shared
+tools/  ──►  anything            core/*  ──✗──►  planet/, tools/
+```
+
+`core/world` must never import `core/renderer/**`. Renderer → world imports of WGSL buffer layouts are allowed: they are the contract for data that world produces. Modularization step M3 turns these boundaries into package boundaries.
+
+### C1: Water surface WGSL cycle
+`fieldWaterSurface.wgsl.js:14` imports `commonWgsl`/`shadeWgsl` from `nearWaterSurface.wgsl.js`, which imports `fieldWaterLookupWgsl` back (`:24`).
+
+**Fix:** Move all three to `core/renderer/water/waterSurfaceCommon.wgsl.js`.
+
+### C2: Atmosphere LUT cycle
+The base class `atmosphericScatteringLUT.js:198` dynamically imports its only subclass, `webGPUAtmosphericScatteringLUT.js`.
+
+**Fix:** Move the `create` factory to `atmosphere/index.js`, or merge the two classes.
+
+### C3: Postprocessing cycle
+`BloomPass.js:9` and `DistortionPass.js:11` import `HDR_FORMAT` from `PostProcessingPipeline.js`, which imports both passes.
+
+**Fix:** Move the constant to `postprocessing/formats.js`.
+
+### C4: Core tests depend on `planet/`
+- `core/renderer/sky/MoonRenderer.test.js:34` imports `planet/runtimeConfigs.js`.
+- `terrainPass.test.js:53`, `terrainCompute.wgsl.test.js:21` and `ecologyField.test.js:16` read `planet/world/*.json`.
+
+**Fix:** Move the config assertion into a `planet/` test. Give the others small fixtures; modularization step M11 replaces the fixtures with the engine default pack.
+
+### C5: World imports `renderer/resources/texture.js`
+These world files import it: `BiomeQuery.js:19`, `tileStreamer.js:81-95`, `tileGenerator.js:25`, `webgpuTerrainGeneratorPipelines.js:1` and `tileTransitionTableBuilder.js:17`.
+
+**Fix:** Move the format helpers (`gpuFormatBytesPerTexel`, `gpuFormatIsFilterable`, `gpuFormatToWrapperFormat`, `gpuFormatSampleType`), `Texture` and `TextureFilter` to `core/gpu/`.
+
+### C6: Quadtree imports the terrain geometry builder
+`GPUQuadtreeTerrain.js:15,137` uses `TerrainGeometryBuilder` only for `buildSegmentArray`.
+
+**Fix:** Move that function to `core/world/quadtree/lodSegments.js`; the renderer imports it from there.
+
+### C7: Whitewater sim imports renderer layouts
+`world/water/WhitewaterSim.js:31-32` and `whitewaterSim.wgsl.js:25` import buffer layouts from `renderer/water/whitewaterLook.wgsl.js` and `whitewaterProps.wgsl.js`. The sim owns those buffers.
+
+**Fix:** Move `WHITE_UNIFORM_FLOATS`, `WHITE_FLAG_*`, `WHITE_UNIFORMS_WGSL` and `WHITE_SPRAY_WGSL/BYTES/PARTICLES` to `world/water/whitewaterContract.wgsl.js`.
+
+### C8: `quadtree` ↔ `terrain-generator`
+`quadtree/{GPUQuadtreeTerrain,tileGenerator,tileStreamer}.js` import `terrain-generator/biomeLandscapeConfig.js`, and `terrain-generator/regionalTerrain.js` imports `quadtree/tileAddress.js`.
+
+**Fix:** Move `usesBiomeLandscape` and the tile-address math into `core/world/common/`.
+
+### C9: `PlanetTerrainModule` is composition, not world
+- `core/world/PlanetTerrainModule.js` imports `TerrainModule`, `QuadtreeTerrainRenderer` and `NearWaterRenderer`, and builds the ocean and lakes.
+- `QuadtreeTerrainRenderer._createPass` (`:99-237`) constructs the world systems `EcologyField` and `ObstacleCells` (`:123,138`).
+
+**Fix:**
+1. Move `PlanetTerrainModule` to `core/composition/`.
+2. Have it construct `EcologyField` and `ObstacleCells` and inject them into the terrain renderer.
+3. Split the rest of `_createPass` into `_createVegetation()`, `_createTerrainPass()` and `_createGrass()`, with one try/fallback helper.
+
+### C10: grass ↔ terrain and forest ↔ terrain
+Grass and forest import terrain internals:
+- `grassWgsl.js:21` imports `GRASS_CANOPY`, `GROUND_LIGHT_WGSL` and `lattices` from `terrainPass.wgsl.js`.
+- `grassWgsl.js`, `floorPlants.js` and `forestPlace.wgsl.js` import `groundMaterials`, `floorLayers`, `terrainLight.wgsl` and `TerrainAir`.
+- Terrain imports grass and forest to compose them.
+
+**Fix:**
+1. Create `core/renderer/ground/` with those shared pieces plus `floorPlants`.
+2. Terrain, grass and forest all depend on `ground/`. Only the composition layer composes them.
+3. Also remove the runtime import `grass/grassWgsl.js:23` → `templates/terrain-shaders/biomeLandscape.wgsl.js`.
+
+This separates ground machinery from ground content, which is what modularization step M6 extracts.
+
+### C11: hydrology ↔ terrain-generator ↔ water
+`world/hydrology` mixes primitives used by the generator (`waterGraph`, `lakeRefine`, `riverRefine`, `waterCache`) with orchestration that consumes the generator (`lakeCellRivers.js`, `WaterService.js`).
+
+**Fix:** Split into `world/hydrology/core/` (the primitives, `water/riverShapeNoise`, `water/riverSection` and `lakeCellShape`) and `world/hydrology/` (`lakeCellRivers`, `WaterService`, `HydrologyGrid`).
+
+### C12: Lock in the boundaries
+Add `no-restricted-imports` overrides to `eslint.config.mjs`:
+- `core/**` must not import `planet/**`, `tools/**` or `*_lab/**`.
+- `core/world/**` must not import `core/renderer/**`.
+- `core/renderer/{Renderer,backend,contracts}*` must not import `core/world/**`, `core/planet/**` or `core/celestial/**`.
+
+Add a CI check for runtime import cycles, for example with `madge --circular`.
+
+---
+
+## 4. Improving separation of concerns
+
+### S1: Move the inline code in `planet/index.html` into modules
+
+| Lines | Content | Target |
+|---|---|---|
+| 604–3887 | `installQuadtreeDiagnostics` / `window.qtDiag` | `core/diagnostics/qtDiag/*.js` (engine-side), loaded lazily |
+| 3888–4064 | Lake, water, time and regional diagnostics; `runFastFlightTestMatrix` | `core/diagnostics/` |
+| 4130–~4380 | URL-param → config overrides | `planet/urlOverrides.js`, a pure `applyUrlOverrides(params, raw)` with tests; feeds S2 |
+| 4409–4550 | Game loop, FPS counter, loading screen, scripted camera moves | `GameLoopDriver` in `planet/`; the camera scripts go to diagnostics |
+| 4551–4980 | Review toggles plus a global keydown handler | `planet/ui/ReviewTogglesPanel.js`; keys go through `GameInputManager` |
+
+What remains in `index.html` is about 100 lines of bootstrap.
+
+### S2: Per-domain config sections, merged then validated once
+**Problems:**
+- The `EngineConfig` constructor is 707 lines with 288 `require*` calls and 244 `??` defaults.
+- It drops any key it doesn't copy explicitly.
+- `createEngineConfig` (`planet/runtimeConfigs.js:77`, 595 lines) repeats the same default values.
+- Three later layers mutate the validated object without checks: `WorldConfigLoader.js:172-260`, the URL overrides, and `applyDetailLevel` / `applyTerrainFixToConfig`.
+
+**Fix:**
+1. Write one module per domain (`core/config/rendering/terrainShader.js`, `lighting.js`, `lod.js`, `quadtree.js`, `clouds.js`, …), each exporting `DEFAULTS`, a schema and `normalize(raw)`. `createForestConfig` and its siblings (`EngineConfig.js:853-912`) already follow this pattern.
+2. Defaults live only in the section module. `runtimeConfigs.js` keeps only the values that differ from them.
+3. Merge the raw layers first (runtime → world JSON → URL → detail level), then validate once. Nothing mutates the config after validation.
+4. Unknown keys are an error.
+5. Apply the same pattern to `templates/configs/terrainGenerationConfig.js`.
+
+These sections become the `world` asset kind in modularization step M5.
+
+### S3: World bootstrap factory
+`GameEngine.start()` (`planet/gameEngine.js:534-736`) builds the world services inline: `PlanetConfig` → `AltitudeZoneManager` → `SphericalChunkMapper` → `Frontend` → `TextureAtlasManager` → `WebGPUTerrainGenerator` → `EnvironmentState`.
+
+**Fix:**
+1. Add `createWorldRuntime(engineConfig, canvas)`, which returns these services.
+2. Pass the texture managers to `Frontend.initialize` instead of assigning them to renderer fields afterwards.
+
+Modularization step M4 wraps this into `createEngine()`. `StudioWorldEngine` duplicates the same sequence; it is left alone and replaced in Studio update step U2.
+
+### S4: Residency facade over `tileStreamer._tileInfo`
+Files outside `tileStreamer.js` read its private `_tileInfo`:
+- `TerrainLightMap.js:185`
+- `CloudLandMap.js:225`
+- `AtmoBankScatterPass.js:342`
+- `EcologyField.js:166-238` (which also reads `_layerToKey` and `_preferCompleteMaterialLayers`)
+- `GPUQuadtreeTerrain.js` and the quadtree diagnostics
+
+**Fix:**
+1. Add a `TileResidency` API: `has(key)`, `get(key)`, `entries()`, `layerOf(key)`, `keyOfLayer(layer)` and `onCommit` / `onEvict` events.
+2. Switch every external reader to it.
+3. Fix `getLoadedTiles` (`:3451`) to stop re-parsing string keys.
+
+### S5: Quadtree diagnostics as collaborators, not prototype patches
+`GPUQuadtreeTerrain.js:1031` unconditionally installs ~2,500 lines from `gpuQuadtreeTerrain{Runtime,Seam}Diagnostics.js` onto `QuadtreeTileManager.prototype`. Production logic depends on them:
+- `update()` (`:878`) calls `_maybeReadbackVisibleTiles()`, which is defined in the diagnostics file (`:1013`). It drives residency and LRU through `markTilesVisible`, and it ignores its own errors.
+- `getPerfHudSnapshot()` is filled by `_maybeLogLightweightDiagnostics`, which also calls the destructive `consumePressureWindow()`.
+
+**Fix:**
+1. Extract `VisibleTileReadback` (owned by the manager, errors logged rather than ignored).
+2. Extract `StreamingTelemetry` (the HUD snapshot and pressure windows).
+3. Turn the rest into `QuadtreeDiagnostics(manager)`, created only when diagnostics are enabled and using public accessors only.
+
+### S6: Break up `GameEngine`
+`planet/gameEngine.js` is 2,073 lines with 71 imports. Extract:
+
+| Class | Source |
+|---|---|
+| `WorldPrecompute` | `:826-937`: hydrology, erosion seed verification, spawn and prewarm. Returns a result instead of mutating `planetConfig.terrainGeneration` |
+| `WaterController` | `:1541-1784` |
+| `DebugTools` | `:1371-1540`: teleports, daylight hold, lake probe, spawns |
+
+Also:
+- Route the debug keybindings (`:774-811`) through `GameInputManager`.
+- Remove duplicated startup code (`:818-822` vs `:939-942`).
+- Share `advanceClock()` / `updateCamera()` between the initial-load and main branches of `update()`.
+- Replace the more than 40 reaches into Frontend internals with a narrow engine facade.
+
+### S7: `TerrainFrameState`
+`TerrainPass` gets its uniforms from the legacy material: `QuadtreeTerrainRenderer._passDraws` (`:223`) applies `mat0`'s uniforms and passes `mat.uniforms` to the pass.
+
+**Fix:**
+1. Extract a `TerrainFrameState`, owned by `QuadtreeTerrainRenderer`. It holds the camera, sun and ambient light, the transmittance LUT, aerial perspective, wetness, tier fade and debug mode.
+2. Pass it to `TerrainPass` directly. The material path only adapts it.
+3. Extend `terrainPass.test.js`.
+
+### S8: Turn the terrain-generator mixins into objects
+`webgpuTerrainGenerator{Atlas,Batching,Pipelines}.js` install methods onto one prototype and share `this` state. Batching makes about 25 cross-calls into the other two.
+
+**Fix:**
+1. Split into `TerrainPipelineCache(device, shaderOptions)`, `TerrainUniformWriter(config)` and `TilePassEncoder(device, pipelines, uniforms)`. The generator keeps the config and a facade.
+2. Split `_runPaddedQuadtreeSplatPass` (`Batching.js:427`, 483 lines) into one method per encoded pass. Move its probe and prime passes into `SplatProbeDiagnostics`.
+
+### S9: Split `tileGenerator._generateTileInternal`
+`tileGenerator.js:374-874` (complexity 210) mixes four jobs: planning (`:383-523`), building passes (`:524-684`), submitting and fencing (`:685-776`), and wrapping outputs (`:777-831`).
+
+**Fix:**
+1. A pure, unit-testable `planTileGeneration(addr, requiredTypes, formats, flags)`.
+2. Then `buildPasses(plan)`, `submit(plan, passes)` and a table-driven `wrapOutputs(plan)`.
+3. Replace private access in both directions with `gpuFencesInFlight`, `releaseSplatBase(key)` and `regionalTerrainRevision`.
+
+### S10: Skinned-mesh WGSL and shared fallback resources
+`SkinnedMeshRenderer._buildPipeline` (`:1045`, 624 lines) is mostly inline WGSL.
+
+**Fix:**
+1. Move the shaders to `mesh/shaders/skinnedMesh.wgsl.js` and `skinnedShadow.wgsl.js`.
+2. Import `ClLight` / `ClCluster` / `ClParams` from `core/lighting/shaders/clusteredLighting.wgsl.js` instead of copying them.
+3. Merge the dummy-resource helpers repeated in `SkinnedMeshRenderer.js:997-1044`, `webgpuBackend.js` and `terrainBindings.js` into one backend fallback-resources module.
+
+### S11: Split `GameUI`
+`planet/ui/GameUI.js` (1,232 lines) becomes four panels:
+- `HudView` (`:638-1003`)
+- `SettingsPanel` (`:144-330`)
+- `DebugPanel` (`:375-637`, plus the review toggles from S1)
+- `PostFxPanel` (`:24-66`, `:1024-1206`)
+
+### S12: `QuadtreeGPU` helpers
+**Fix:**
+1. Move about 84 debug and readback references (`debugReadMetaBuffer`, `debugReadTraversalParams`, `debugReadTraversalDebugCounters`, …) into `QuadtreeGPUDebugReader(quadtreeGPU)`.
+2. Split `_createBuffers` (`:1233`, 252 lines) by concern: traversal, instances, loaded table, indirect args.
+
+### S13: Split `TileStreamer`
+**Needs** S4 and S5.
+
+`tileStreamer.js` is 4,046 lines with about 90 fields. Target collaborators, each owning its fields:
+
+| Class | Responsibility | Key members today |
+|---|---|---|
+| `TileStorage` | Array pool, hash table, copies, deferred destruction | `TileArrayPool` (`:237`), `TileHashTable` (`:607`), `_flushArrayPoolCopies`, `_uploadDirtyHashSlots` |
+| `TileResidency` | Committed tiles, LRU, eviction, visibility (from S4) | `_commitTile` (`:2404`), `_evictTile`, `markTilesVisible` (`:2848`) |
+| `GenerationScheduler` | Admission, refinement and regeneration queues; budgets | `tickGeneration` (`:1568`), `_queueTile` (`:2071`), `_queueRefinement` (`:2574`), `_queueRegeneration` |
+| `FeedbackReader` | GPU feedback readback → missing addresses | `begin/resolveFeedbackReadback` (`:1808-1918`) |
+| `StreamingStats` | Event sink for counters and windows | `consumePressureWindow` (`:3294`), `_record*Stats` |
+| `TileStreamerDebug` | Debug readback | `:3523-3995` |
+
+- Replace the AO and scatter commit queues and the `tileGenerator._discardSplatBase` call (`:2275`) with `onCommit` / `onEvict` subscribers.
+- `TileStreamer` remains as a coordinator of about 300 lines.
+
+### S14: Extend the `RenderModule` contract
+**Fix:**
+1. Add a pre-scene background phase, a post-scene composite phase over the HDR target, and an `update(frame)` hook to `contracts.d.ts` and `Renderer.js`.
+2. Add a renderer-owned way to run compute in the middle of a frame. This replaces `endRenderPassForCompute` / `resumeRenderPass` and direct access to `backend._renderPassEncoder` / `_commandEncoder` (`frontend.js:902-933,1248-1276`).
+
+### S15: Migrate `Frontend` to `RenderModule`s
+**Needs** S14.
+
+Only terrain is registered with the core renderer (`frontend.js:190`). Migrate the hand-sequenced phases of `render()` (`:726-985`) and `renderTerrain()` (`:1231-1278`), roughly from easiest to hardest:
+1. `MeshModule` (skinned and generic)
+2. `ParticlesModule`
+3. `SkyModule` (star, sky and moon, `:812-850`)
+4. `CirrusModule`
+5. `ShadowModule`
+6. `AtmoBankModule`
+7. Volumetric clouds and postprocessing, using the S14 phases
+
+**Also:** move the weather update and fog boost (`:777-797`) into `update(frame)`, and put the 60-frame diagnostics log behind a flag.
+
+### S16: One field table for terrain uniforms *(if L6 keeps the material path)*
+`packFragmentUniforms` (`terrainBindings.js:499`) writes `f32` / `i32` offsets by hand to mirror the WGSL `FragUniforms` struct.
+
+**Fix:** Generate both the struct and the packer from one field table. `createTerrainBindGroups` (`:183`) takes its binding slots from the same table.
+
+---
+
+## 5. Decisions
+
+### D1: Terrain lights and shadows
+Clustered point lights and shadow cascades exist only in the legacy material path. With lights on, `TerrainPass.ready()` returns false and terrain falls back to that path.
+
+Choose between:
+- porting lights and shadows into `TerrainPass`, which lets L6 delete the legacy path, or
+- accepting the fallback, in which case L6 only fences the path off.
+
+Decide this in Phase 1, so modularization treats only the production terrain path as engine API.
