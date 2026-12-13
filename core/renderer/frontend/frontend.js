@@ -162,14 +162,6 @@ export class Frontend {
         return !!this.quadtreeTileManager?.isReady?.();
     }
 
-    get loadedChunks() {
-        return this.masterChunkLoader?.loadedChunks || new Map();
-    }
-
-    get terrainMeshManager() {
-        return this.masterChunkLoader?.terrainMeshManager || null;
-    }
-
     async initializeGPUQuadtree(terrainGenerator) {
         if (!this.gpuQuadtreeEnabled || this.terrainModule) return;
         if (!this.rendererCore || !terrainGenerator) throw new Error('Terrain requires an initialized renderer and terrainGenerator');
