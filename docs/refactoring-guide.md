@@ -22,6 +22,7 @@ Studio is frozen until Phase 3. No step in this guide updates it, and it may sto
   - `C`: untangle cycles and layer violations
   - `S`: improve separation of concerns
   - `D`: decision
+  - `V`: verify
 - When you finish a step, set its status to `Done` and add the PR. Status values: `Todo`, `In progress`, `Done`, `Blocked`.
 - **Every step must pass:**
   - `npm test`
@@ -59,25 +60,26 @@ Studio is frozen until Phase 3. No step in this guide updates it, and it may sto
 | 21 | S3 | Extract a world bootstrap factory from `GameEngine.start()` | M | Todo | |
 | 22 | C12 | Add ESLint import-boundary rules | S | Todo | |
 | 23 | D1 | **Decision:** where do clustered lights and shadow cascades live for terrain? | — | Todo | |
+| 24 | V1 | Phase 1 verification sweep, including features that are off by default | M | Todo | |
 | **Phase 2: Modularization** | | | | | |
-| 24 | — | Carry out [modularization.md](modularization.md), M1–M13 | XL | Todo | |
+| 25 | — | Carry out [modularization.md](modularization.md), M1–M13 | XL | Todo | |
 | **Phase 3: Studio update** | | | | | |
-| 25 | — | Carry out [studio-update.md](studio-update.md), U1–U12 | L | Todo | |
+| 26 | — | Carry out [studio-update.md](studio-update.md), U1–U12 | L | Todo | |
 | **Phase 4: Remaining improvements** | | | | | |
-| 26 | S4 | Put a `TileResidency` facade over `tileStreamer._tileInfo` | S–M | Todo | |
-| 27 | S5 | Turn quadtree diagnostics into collaborators instead of prototype patches | M | Todo | |
-| 28 | S6 | Break up `GameEngine` | M–L | Todo | |
-| 29 | S7 | Introduce `TerrainFrameState` | M | Todo | |
-| 30 | L6 | Fence off or delete the legacy terrain material and atlas fragment path | L | Todo | Needs S7, D1 |
-| 31 | S8 | Turn the terrain-generator mixins into real objects | M | Todo | |
-| 32 | S9 | Split `tileGenerator._generateTileInternal` | M | Todo | |
-| 33 | S10 | Move skinned-mesh WGSL out; share clustered-light structs and fallback resources | S–M | Todo | |
-| 34 | S11 | Split `GameUI` into panels | M | Todo | |
-| 35 | S12 | Move `QuadtreeGPU` debug readers and buffer creation into helpers | S–M | Todo | |
-| 36 | S13 | Split `TileStreamer` | L | Todo | Needs S4, S5 |
-| 37 | S14 | Add background, composite and update phases to the `RenderModule` contract | M | Todo | |
-| 38 | S15 | Migrate `Frontend.render` phases to `RenderModule`s | L | Todo | Needs S14 |
-| 39 | S16 | *(if L6 keeps the material path)* Generate the uniform struct and packer from one table | M | Todo | Needs L6 |
+| 27 | S4 | Put a `TileResidency` facade over `tileStreamer._tileInfo` | S–M | Todo | |
+| 28 | S5 | Turn quadtree diagnostics into collaborators instead of prototype patches | M | Todo | |
+| 29 | S6 | Break up `GameEngine` | M–L | Todo | |
+| 30 | S7 | Introduce `TerrainFrameState` | M | Todo | |
+| 31 | L6 | Fence off or delete the legacy terrain material and atlas fragment path | L | Todo | Needs S7, D1 |
+| 32 | S8 | Turn the terrain-generator mixins into real objects | M | Todo | |
+| 33 | S9 | Split `tileGenerator._generateTileInternal` | M | Todo | |
+| 34 | S10 | Move skinned-mesh WGSL out; share clustered-light structs and fallback resources | S–M | Todo | |
+| 35 | S11 | Split `GameUI` into panels | M | Todo | |
+| 36 | S12 | Move `QuadtreeGPU` debug readers and buffer creation into helpers | S–M | Todo | |
+| 37 | S13 | Split `TileStreamer` | L | Todo | Needs S4, S5 |
+| 38 | S14 | Add background, composite and update phases to the `RenderModule` contract | M | Todo | |
+| 39 | S15 | Migrate `Frontend.render` phases to `RenderModule`s | L | Todo | Needs S14 |
+| 40 | S16 | *(if L6 keeps the material path)* Generate the uniform struct and packer from one table | M | Todo | Needs L6 |
 
 **Why this split.** Phase 1 holds the cleanup that removes code modularization would otherwise have to migrate (L1–L5), the layer fixes that the package boundaries depend on (C1–C12), and the config and bootstrap structure that becomes `createEngine()` and the `world` asset (S1–S3). D1 is decided in Phase 1 so modularization knows which terrain path is production. Phase 4 items are internal to the engine and don't change what packs see.
 
@@ -413,6 +415,31 @@ Only terrain is registered with the core renderer (`frontend.js:190`). Migrate t
 
 ---
 
+## 4b. Verifying Phase 1
+
+### V1: Phase 1 verification sweep
+**Why.** The per-step checks cover less than they appear to:
+- The visual check is one camera at the spawn point, with the default configuration and random weather. It does not show water up close, night lighting, other altitudes, or any feature that is off by default: `shadows`, `clusteredLighting`, `treesNear` / `treesMid` / `treesFar`, `streamedAssets`, `particles`, `actors`, `lowClouds` / `midClouds`, `cloudParticles`, `fogParticles` and `rendering.forest`.
+- Unit tests mostly validate WGSL and pure functions, not the running renderer.
+- Steps C1–C8 moved code that only runs behind those flags. As an interim check, every runtime module changed since the start of Phase 1 is imported in the browser after each step. That proves the modules resolve and evaluate, not that the features still work.
+
+**Do this after S1–S3 and C12**, so it can use `planet/urlOverrides.js` and the config sections, and before modularization.
+
+**Steps:**
+1. **Harness.** Add URL (or config) overrides for: each feature flag, `rendering.forest.enabled`, a fixed weather preset, a fixed time of day, and a camera position (lat/lon/altitude or a named viewpoint). Add a script under `tools/` that drives `planet/index.html` through a list of cases in headless Chrome and records console errors, `pageerror`s, WebGPU validation errors, screenshots and the FPS/HUD counters.
+2. **Reference run.** Run the same cases on the commit before Phase 1 (`12f9ce9`). Features that were already broken there are recorded as such, not blamed on Phase 1. Cases the old commit cannot express (no overrides yet) use the closest equivalent config edit.
+3. **Cases**, each on the reference commit and on the Phase 1 head:
+   - default config at `detail=low`, `medium` and `high`;
+   - each off-by-default feature switched on alone, and all of them together;
+   - fixed weather (clear, overcast, rain) at noon, sunset and night;
+   - viewpoints: spawn, lake shore, river with whitewater, coast and ocean, mountains, low orbit; this covers the water layers from C1 and C7;
+   - every terrain debug mode listed in GameUI and `gameEngine._resolveTerrainDebugModes` (L6 prunes these later; record what each shows now).
+4. **Compare.** No new console or WebGPU errors in any case. Screenshots compared pairwise per case with a fixed seed and time; differences are explained or fixed. Large differences are expected only where a step changed behaviour on purpose.
+5. **Tests.** Run the full suite at least 10 times with the JSON reporter. Record each test's duration and any failure messages. List every test that fails at least once or runs above 70 % of its timeout, with its cause, rather than rerunning it until it passes.
+6. **Report.** Record results and any new findings in section 6; fix regressions caused by Phase 1 before Phase 2 starts.
+
+D1 changes terrain lighting. If it ports clustered lights and shadows into `TerrainPass`, run the shadow, light and night cases for that step too, not just in V1.
+
 ## 5. Decisions
 
 ### D1: Terrain lights and shadows
@@ -457,11 +484,11 @@ C4 moved core shader tests onto a fixture with every landform on. `planet/worldD
 At the start of Phase 1, before any change:
 - `npm run lint` reports 232 errors: 231 `no-undef` in `tools/perf/**` (Node globals such as `process` and `__dirname`, which `eslint.config.mjs` only enables for `tools/types`) and one in `core/world/terrain-generator/terrainFeatureToggles.test.js` (`__dirname`).
 - `npm test` fails `tools/perf/riverBanks/fieldGroupsPrototype.test.js`, which exceeds vitest's 5 s timeout.
-- `core/renderer/forest/forest.test.js` ("builds repeatable archetypes…") takes about 3.2 s alone and sometimes exceeds the 5 s timeout when the whole suite runs in parallel (seen once during C8).
+- `core/renderer/forest/forest.test.js` ("builds repeatable archetypes…") failed once during C8. Its failure message was not captured, so the cause is not known. Measured afterwards: about 3.2 s when run alone, and 4.1–4.6 s in the full parallel suite, where it passed 8 of 8 runs. None of the files changed in C5–C8 are in its import graph. A timeout is plausible because it runs within 0.4–0.9 s of the 5 s limit, but nondeterminism has not been ruled out.
 
 Every step so far has been held to "no new failures" against this baseline.
 
-**Fix:** Give `tools/perf/**` and test files Node globals in `eslint.config.mjs` (or use `import.meta.url` in the test), and give the prototype and forest archetype tests explicit timeouts (or move the prototype out of the default run).
+**Fix:** Give `tools/perf/**` and test files Node globals in `eslint.config.mjs` (or use `import.meta.url` in the test), and give the prototype test an explicit timeout or move it out of the default run. For the forest test, first find the cause: rerun it in a loop under full-suite load with the failure message recorded, and check its inputs for unseeded randomness, before raising its timeout.
 
 ### F5: Spray particle layout is declared twice
 `WHITE_SPRAY_WGSL` (now in `world/water/whitewaterContract.wgsl.js`) declares `struct Particle`, and `buildSprayVertexShader` (`renderer/water/whitewaterProps.wgsl.js`) declares the same struct again by hand. `SPRAY_SEC` (32 bytes) is a third copy of the layout.
