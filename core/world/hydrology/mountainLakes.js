@@ -14,8 +14,8 @@
 // They are then solved at 32 m like every other lake.
 // Pure JS (worker and main thread), deterministic.
 
-import { MinHeap, faceUVToDir, makeNeighbors } from './waterGraph.js';
-import { tangentBasis, dirToPlane, planeToDir } from './lakeRefine.js';
+import { MinHeap, faceUVToDir, makeNeighbors } from './core/waterGraph.js';
+import { tangentBasis, dirToPlane, planeToDir } from './core/lakeRefine.js';
 
 // Bump on any change to discovery, choice or the drainage paths (cache key).
 export const MOUNTAIN_LAKE_VERSION = 10;

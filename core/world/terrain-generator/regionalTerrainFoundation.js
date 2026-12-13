@@ -1,4 +1,4 @@
-import {hashParts} from '../hydrology/waterCache.js';
+import {hashParts} from '../hydrology/core/waterCache.js';
 import {regionalComputePipelines} from './regionalPipelines.js';
 
 const VERSION='regional-generation-foundation-v1';

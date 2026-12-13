@@ -1,7 +1,7 @@
-import { MinHeap, dirToCell, dirToCellSub, dirToFaceUV,faceUVToDir } from '../hydrology/waterGraph.js';
-import { tangentBasis, planeToDir, dirToPlane } from '../hydrology/lakeRefine.js';
-import { smoothRiverPath, segmentCells, RIVER_POINT_STRIDE } from '../hydrology/riverRefine.js';
-import { riverNoise, RIVER_CARVE_DEFAULTS, riverShapeMaxScale } from '../water/riverShapeNoise.js';
+import { MinHeap, dirToCell, dirToCellSub, dirToFaceUV,faceUVToDir } from '../hydrology/core/waterGraph.js';
+import { tangentBasis, planeToDir, dirToPlane } from '../hydrology/core/lakeRefine.js';
+import { smoothRiverPath, segmentCells, RIVER_POINT_STRIDE } from '../hydrology/core/riverRefine.js';
+import { riverNoise, RIVER_CARVE_DEFAULTS, riverShapeMaxScale } from '../hydrology/core/riverShapeNoise.js';
 import { planRegionalBasins } from './regionalBasins.js';
 import {regionalRiverProfile} from './regionalRiverProfile.js';
 import {regionalRiverCourse} from './regionalRiverCourse.js';

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { carveSeams } from './carveSeams.js';
-import { RIVER_SECTION, riverBankParams, riverSectionHeight } from '../../../core/world/water/riverSection.js';
+import { RIVER_SECTION, riverBankParams, riverSectionHeight } from '../../../core/world/hydrology/core/riverSection.js';
 
 // A patch of nx x ny samples at 0.5 m from h0(x, y) and carved(x, y, h0).
 const patch = (nx, ny, natural, carved) => {

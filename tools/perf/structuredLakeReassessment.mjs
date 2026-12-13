@@ -17,7 +17,7 @@ const started=performance.now(),{device,gen,imp,planetConfig}=await setupLab(pro
 const setupMs=performance.now()-started,errors=[];
 device.addEventListener('uncapturederror',e=>errors.push(e.error.message));
 const {createHydrologySampler}=await imp('core/world/hydrology/HydrologyGrid.js');
-const {solveLakePatch,tangentBasis}=await imp('core/world/hydrology/lakeRefine.js');
+const {solveLakePatch,tangentBasis}=await imp('core/world/hydrology/core/lakeRefine.js');
 let t=performance.now();const roots=await gen.prepareRegionalTerrain({cells:256,seamCells:4});
 const rootsMs=performance.now()-t;
 t=performance.now();const sampler=await createHydrologySampler({device,terrainGenerator:gen});

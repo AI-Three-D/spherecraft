@@ -1,4 +1,4 @@
-import {dirToPlane} from '../hydrology/lakeRefine.js';
+import {dirToPlane} from '../hydrology/core/lakeRefine.js';
 
 // Anchor a course in the actual conservative lake-depth representation.
 // A bounding radius is only a fallback for older analytic basin records.

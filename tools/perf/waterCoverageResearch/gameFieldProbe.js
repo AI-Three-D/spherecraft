@@ -4,7 +4,7 @@
 export async function probeGameField(widths=[1024,3200]) {
  const g=window.gameEngine,device=g.renderer.backend.device,tm=g.renderer.quadtreeTileManager,streamer=tm.tileStreamer,water=g.waterGpuData;
  const {createWaterWgsl,WATER_BINDINGS:B}=await import('/core/world/water/waterWgsl.js');
- const {dirToFaceUV}=await import('/core/world/hydrology/waterGraph.js');
+ const {dirToFaceUV}=await import('/core/world/hydrology/core/waterGraph.js');
  const {createConnectivityBench,summarize}=await import('/tools/perf/waterCoverageResearch/gpuConnectivity.js');
  const saved={update:g.update,render:g.render};g.update=()=>{};g.render=()=>{};await device.queue.onSubmittedWorkDone();
  const R=g.planetConfig.radius,maxH=g.planetConfig.maxTerrainHeight,c=g.camera.position,o=g.planetConfig.origin;

@@ -12,13 +12,13 @@
 // (regionalRiverCourse, packRegionalRiver). Planned once per lake (by key),
 // highest lakes first; a publication maps lake keys to its ids.
 
-import { MinHeap, dirToCell, faceUVToDir } from './waterGraph.js';
-import { tangentBasis, planeToDir, dirToPlane } from './lakeRefine.js';
+import { MinHeap, dirToCell, faceUVToDir } from './core/waterGraph.js';
+import { tangentBasis, planeToDir, dirToPlane } from './core/lakeRefine.js';
 import { regionalRiverCourse } from '../terrain-generator/regionalRiverCourse.js';
 import { packRegionalRiver } from '../terrain-generator/regionalDrainage.js';
-import { lakeCellMask } from '../terrain-generator/lakeCellShape.js';
+import { lakeCellMask } from './core/lakeCellShape.js';
 import { LakeTable } from '../terrain-generator/lakeTable.js';
-import { RIVER_SHAPE_DEFAULTS, riverReachShape } from './riverRefine.js';
+import { RIVER_SHAPE_DEFAULTS, riverReachShape } from './core/riverRefine.js';
 
 export const LAKE_CELL_RIVER_OPTIONS = Object.freeze({ enabled: true, carve: true,
     // Flood: grid cell (m, at a face centre), tile edge (cells), the drop to

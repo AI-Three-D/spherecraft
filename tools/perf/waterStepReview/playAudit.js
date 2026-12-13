@@ -1,5 +1,5 @@
 // Live engine movement, no frozen traversal or simulated selection output.
-import {dirToFaceUV} from '../../../core/world/hydrology/waterGraph.js';
+import {dirToFaceUV} from '../../../core/world/hydrology/core/waterGraph.js';
 import {norm,sub} from './contactGeometry.js';
 
 export async function auditPlay(view,{lakeId=633}={}) {

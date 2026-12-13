@@ -8,8 +8,8 @@ const errors=[];device.addEventListener('uncapturederror',e=>errors.push(e.error
 const {WaterService}=await imp('core/world/hydrology/WaterService.js');
 const {WaterGpuData}=await imp('core/world/water/WaterGpuData.js');
 const {createHydrologySampler}=await imp('core/world/hydrology/HydrologyGrid.js');
-const {tangentBasis}=await imp('core/world/hydrology/lakeRefine.js');
-const {dirToFaceUV}=await imp('core/world/hydrology/waterGraph.js');
+const {tangentBasis}=await imp('core/world/hydrology/core/lakeRefine.js');
+const {dirToFaceUV}=await imp('core/world/hydrology/core/waterGraph.js');
 const {TileGenerator}=await imp('core/world/quadtree/tileGenerator.js');
 const {TileAddress}=await imp('core/world/common/tileAddress.js');
 const feature=process.argv.includes('--feature'),valleys=process.argv.includes('--valleys'),highland=process.argv.includes('--highland')||valleys||feature;
@@ -171,7 +171,7 @@ for(let y=ty-1;y<=ty+1;y++) for(let x=tx-1;x<=tx+1;x++) {
     const encoder=device.createCommandEncoder();encoder.copyTextureToBuffer({texture},{buffer:rb,bytesPerRow:row},[128,128]);
     device.queue.submit([encoder.finish()]);await rb.mapAsync(GPUMapMode.READ);
     const heights=new Float32Array(rb.getMappedRange());
-    const {faceUVToDir}=await imp('core/world/hydrology/waterGraph.js');
+    const {faceUVToDir}=await imp('core/world/hydrology/core/waterGraph.js');
     for(let j=0;j<128;j++) for(let i=0;i<128;i++) {
         const d=faceUVToDir(face,(x+i/127)/grid,(y+j/127)/grid);
         const dot=d.reduce((s,a,k)=>s+a*basin.centre[k],0);

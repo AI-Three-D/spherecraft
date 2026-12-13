@@ -1,6 +1,6 @@
 import { beforeAll, describe, expect, it } from 'vitest';
-import { cellDir } from './waterGraph.js';
-import { dirToPlane, planeToDir } from './lakeRefine.js';
+import { cellDir } from './core/waterGraph.js';
+import { dirToPlane, planeToDir } from './core/lakeRefine.js';
 import { createWaterWorkerCore } from './waterWorkerCore.js';
 import { WaterGpuData, lakeMaskAtlasPlan } from '../water/WaterGpuData.js';
 import { WaterService } from './WaterService.js';

@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest';
-import { faceUVToDir } from '../hydrology/waterGraph.js';
+import { faceUVToDir } from '../hydrology/core/waterGraph.js';
 import { finishRiverFieldBake, prepareRiverFieldBake, riverFieldLayout } from './riverField.js';
 
 // Two full bakes of six rivers: about 5 s.

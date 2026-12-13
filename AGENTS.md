@@ -63,6 +63,7 @@ Short map of the current code so agents can jump to the right place and make saf
   - world/quadtree = tile visibility, residency, streaming, GPU data management
   - renderer/terrain = geometry, materials, and draw calls
 - `core/world/features` contains terrain feature placement logic used for biome/feature decisions.
+- `core/world/hydrology/core/` holds the water primitives the terrain generator and the water data use (`waterGraph`, `lakeRefine`, `riverRefine`, `waterCache`, `riverShapeNoise`, `riverSection`, `lakeCellShape`); it imports nothing else in `core/world`. `core/world/hydrology/` (`WaterService`, `lakeCellRivers`, `HydrologyGrid`, ...) orchestrates them and may use the generator; the generator and `water/` import only `hydrology/core/`.
 - `core/world/common` holds what the quadtree and the terrain generator both need, so neither imports the other: `tileAddress.js` (tile addressing on a cube face) and `biomeLandscape.js` (`usesBiomeLandscape`).
 
 ## Planet & Coordinates (`core/planet`)

@@ -3,7 +3,7 @@
 // mutation, extra GPU probes, lake search expansion or production route changes.
 import fs from 'node:fs';
 import {regionalShapeBounds} from '../../core/world/terrain-generator/regionalShapeModel.js';
-import {MinHeap,faceUVToDir} from '../../core/world/hydrology/waterGraph.js';
+import {MinHeap,faceUVToDir} from '../../core/world/hydrology/core/waterGraph.js';
 const input=process.env.SHAPE_INPUT??'tools/perf/structured-terrain-results/natural-context/threshold-30';
 const output=process.env.SHAPE_OUTPUT??'tools/perf/structured-terrain-results/natural-outlets';
 fs.mkdirSync(output,{recursive:true});

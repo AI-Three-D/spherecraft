@@ -1,8 +1,8 @@
 import {describe,it,expect} from 'vitest';
 import {regionalDepression} from './regionalDepression.js';
 import {planRegionalShapeLake} from './regionalShapeModel.js';
-import {faceUVToDir,dirToFaceUV} from '../hydrology/waterGraph.js';
-import {tangentBasis,planeToDir} from '../hydrology/lakeRefine.js';
+import {faceUVToDir,dirToFaceUV} from '../hydrology/core/waterGraph.js';
+import {tangentBasis,planeToDir} from '../hydrology/core/lakeRefine.js';
 
 describe('terrain-owned broad depression',()=>{
     const cells=128,face=1,grid=64,tileX=40,tileY=20;

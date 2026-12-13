@@ -7,7 +7,7 @@
 // Writes RUN_DIR/analysis.json.
 import fs from 'node:fs';
 import path from 'node:path';
-import { buildWaterGraph, cellDir } from '../../../core/world/hydrology/waterGraph.js';
+import { buildWaterGraph, cellDir } from '../../../core/world/hydrology/core/waterGraph.js';
 
 const dir = path.resolve(process.argv[2]);
 const inv = JSON.parse(fs.readFileSync(path.join(dir, 'inventory.json'), 'utf8'));

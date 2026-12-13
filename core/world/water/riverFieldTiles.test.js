@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest';
-import { faceUVToDir } from '../hydrology/waterGraph.js';
+import { faceUVToDir } from '../hydrology/core/waterGraph.js';
 import { fieldCoords, pageKey, riverFieldLayout } from './riverField.js';
 import { tilesTouchingRiverFieldPages } from './riverFieldTiles.js';
 

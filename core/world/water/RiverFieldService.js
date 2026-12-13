@@ -7,7 +7,7 @@
 // Tiles touching changed pages regenerate (onChanged: water grid cells and pages).
 
 import { Logger } from '../../../shared/Logger.js';
-import { dirToCell } from '../hydrology/waterGraph.js';
+import { dirToCell } from '../hydrology/core/waterGraph.js';
 import { riverWaterLevels } from './riverMouth.js';
 import { extendRiverEnds, fieldDir, finishRiverFieldBake, pageOf, prepareRiverFieldBake, riverFieldLakeCandidates, riverFieldLayout, riverFieldPageFacts, RIVER_FIELD, RIVER_FIELD_WORDS } from './riverField.js';
 import { buildRiverFieldTable, riverFieldParamsData, RIVER_FIELD_PARAMS_BYTES } from './riverField.wgsl.js';

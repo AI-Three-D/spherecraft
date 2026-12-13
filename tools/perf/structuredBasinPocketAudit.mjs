@@ -11,7 +11,7 @@ const errors=[];device.addEventListener('uncapturederror',e=>errors.push(e.error
 const {planRegionalBasins}=await imp('core/world/terrain-generator/regionalBasins.js');
 const {regionalTerrainOptions}=await imp('core/world/terrain-generator/regionalTerrain.js');
 const {createHydrologySampler}=await imp('core/world/hydrology/HydrologyGrid.js');
-const {tangentBasis,planeToDir}=await imp('core/world/hydrology/lakeRefine.js');
+const {tangentBasis,planeToDir}=await imp('core/world/hydrology/core/lakeRefine.js');
 const {createAdvancedTerrainComputeShader}=await imp('core/world/shaders/webgpu/advancedTerrainCompute.wgsl.js');
 const {createRegionalBasinCertificateWgsl}=await imp('core/world/terrain-generator/regionalBasins.wgsl.js');
 const R=planetConfig.radius,output='tools/perf/structured-terrain-results/basin-pocket';fs.mkdirSync(output,{recursive:true});

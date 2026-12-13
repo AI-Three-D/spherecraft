@@ -1,6 +1,6 @@
 // Shared river/lake transition coordinates. The terrain cut and both water
 // surfaces use this same station, level and footprint.
-import { RIVER_SECTION } from './riverSection.js';
+import { RIVER_SECTION } from '../hydrology/core/riverSection.js';
 
 const clamp = (x, a, b) => Math.max(a, Math.min(b, x));
 const smooth = (a, b, x) => { const t = clamp((x-a)/(b-a), 0, 1); return t*t*(3-2*t); };

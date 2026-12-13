@@ -15,7 +15,7 @@
 
 import { LAKE_BUILD_SAMPLES, LAKE_CELL_TIERS, LAKE_LOD_TEXELS, LAKE_RECORD_VEC4, LAKE_TABLE_GROUP, LAKE_TILE_RECORD_CAPACITY, lakeTableHash } from '../../../templates/terrain-shaders/features/featureLakeCells.wgsl.js';
 import { createAdvancedTerrainComputeShader } from '../shaders/webgpu/advancedTerrainCompute.wgsl.js';
-import { faceUVToDir } from '../hydrology/waterGraph.js';
+import { faceUVToDir } from '../hydrology/core/waterGraph.js';
 
 const PROBE_SRC = `
 @group(2) @binding(0) var<storage, read> probeDirs: array<vec4<f32>>;

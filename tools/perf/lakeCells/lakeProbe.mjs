@@ -8,7 +8,7 @@ process.env.LAB_TERRAIN_JSON = JSON.stringify({ baseGenerator: 'lakeLand', regio
 const lab = await setupLab(process.cwd());
 const { gen, imp, device } = lab;
 const { LakeCellRivers } = await imp('core/world/hydrology/lakeCellRivers.js');
-const { tangentBasis, planeToDir, dirToPlane } = await imp('core/world/hydrology/lakeRefine.js');
+const { tangentBasis, planeToDir, dirToPlane } = await imp('core/world/hydrology/core/lakeRefine.js');
 const R = lab.planetConfig.radius;
 const at = process.env.LAKE_AT.split(',').map(Number), l = Math.hypot(...at), c = at.map(v => v / l);
 const frame = { c, ...tangentBasis(c) };
@@ -26,7 +26,7 @@ for (const { x, p } of near) {
 // The nearest lake's own axis (its frame a1, a2): shape distance u (0 at the
 // core's edge, uC the containment curve), ground, water.
 if (near.length) {
-    const L = near[0].x, { lakeShapeU } = await imp('core/world/terrain-generator/lakeCellShape.js');
+    const L = near[0].x, { lakeShapeU } = await imp('core/world/hydrology/core/lakeCellShape.js');
     const fr = { c: L.centre, e1: L.a1, e2: L.a2 }, n = 57, dirs = new Float32Array(n * 4), xs = [];
     for (let i = 0; i < n; i++) { const x = -840 + 30 * i; xs.push(x); dirs.set(planeToDir(x, 0, fr, R), i * 4); }
     const w = await gen.lakeTable.sampleWater(dirs);

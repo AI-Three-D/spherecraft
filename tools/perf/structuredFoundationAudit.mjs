@@ -4,7 +4,7 @@ import {setupLab} from '../../../terrain-lab/labsetup.mjs';
 const out=process.env.REGIONAL_AUDIT_OUTPUT??'tools/perf/structured-terrain-results/mountain-river/foundation-safety';fs.mkdirSync(out,{recursive:true});
 const {device,gen,imp}=await setupLab('.'),errors=[];device.addEventListener('uncapturederror',e=>errors.push(e.error.message));
 const {createHydrologySampler}=await imp('core/world/hydrology/HydrologyGrid.js');
-const {faceUVToDir}=await imp('core/world/hydrology/waterGraph.js');
+const {faceUVToDir}=await imp('core/world/hydrology/core/waterGraph.js');
 const {createRegionalShapeWgsl}=await imp('core/world/terrain-generator/regionalShape.wgsl.js');
 const oldCode=fs.readFileSync(process.env.SHAPE_REFERENCE??'tools/perf/structured-terrain-results/mountain-river/foundation-safety/reference-shape.wgsl.js','utf8');
 fs.writeFileSync(out+'/reference-shape.wgsl.js',oldCode);

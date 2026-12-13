@@ -23,7 +23,7 @@
 // them, a mesh does (riverRocks.js in the renderer), and the simulation's bed
 // where the water is supercritical (rockSolidFroude).
 
-import { riverHash } from './riverShapeNoise.js';
+import { riverHash } from '../hydrology/core/riverShapeNoise.js';
 
 export const RIVER_FLOW = Object.freeze({
     // The fall is measured over this much river (m) and smoothed over as much again.

@@ -193,7 +193,7 @@ if(spec.benchmark) {
     }
     const {TileGenerator}=await imp('core/world/quadtree/tileGenerator.js');
     const {TileAddress}=await imp('core/world/common/tileAddress.js');
-    const {dirToFaceUV}=await imp('core/world/hydrology/waterGraph.js');
+    const {dirToFaceUV}=await imp('core/world/hydrology/core/waterGraph.js');
     const tiles=[];
     for(const dir of spec.benchmark) {
         const {face,u,v}=dirToFaceUV(norm(dir));

@@ -1,7 +1,7 @@
 import {readRegionalField} from './regionalFieldReadback.js';
 import {createSingleRegionalShapeData} from './regionalShape.js';
-import {faceUVToDir,dirToFaceUV,dirToCell} from '../hydrology/waterGraph.js';
-import {planeToDir} from '../hydrology/lakeRefine.js';
+import {faceUVToDir,dirToFaceUV,dirToCell} from '../hydrology/core/waterGraph.js';
+import {planeToDir} from '../hydrology/core/lakeRefine.js';
 
 export function isPlanetWaterSiteRejection(error) {
     return error instanceof Error&&[

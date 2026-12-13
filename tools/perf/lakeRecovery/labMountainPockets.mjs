@@ -24,8 +24,8 @@ const log = (...a) => { const s = a.join(' '); console.log(s); fs.appendFileSync
 const lab = await setupLab(root);
 const { device, gen, imp } = lab;
 const { createHydrologySampler } = await imp('core/world/hydrology/HydrologyGrid.js');
-const { buildWaterGraph, makeNeighbors, faceUVToDir, dirToCell, MinHeap } = await imp('core/world/hydrology/waterGraph.js');
-const { tangentBasis, dirToPlane, planeToDir } = await imp('core/world/hydrology/lakeRefine.js');
+const { buildWaterGraph, makeNeighbors, faceUVToDir, dirToCell, MinHeap } = await imp('core/world/hydrology/core/waterGraph.js');
+const { tangentBasis, dirToPlane, planeToDir } = await imp('core/world/hydrology/core/lakeRefine.js');
 if (gen.regionalTerrainActive) throw new Error('regional terrain active: not the original world');
 
 const R = lab.planetConfig.radius, N = 512, NN = N * N, BLOCK = 32, MARGIN = 1500;

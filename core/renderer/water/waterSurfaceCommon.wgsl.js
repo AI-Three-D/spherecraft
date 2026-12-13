@@ -9,7 +9,7 @@
 // other.
 
 import { createWaterWgsl, WATER_WET_BED } from '../../world/water/waterWgsl.js';
-import { RIVER_SECTION } from '../../world/water/riverSection.js';
+import { RIVER_SECTION } from '../../world/hydrology/core/riverSection.js';
 import { RIVER_FIELD } from '../../world/water/riverField.js';
 import { createRiverFieldWgsl } from '../../world/water/riverField.wgsl.js';
 import { getAerialPerspectiveWGSL } from '../atmosphere/shaders/aerialPerspectiveCommon.js';

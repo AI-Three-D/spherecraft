@@ -6,7 +6,7 @@ import {VALLEY_FEATURE_CASE} from './structuredBasinCases.mjs';
 const {device,gen,imp,planetConfig}=await setupLab(process.argv[2]??'.');
 const errors=[];device.addEventListener('uncapturederror',e=>errors.push(e.error.message));
 const {createHydrologySampler}=await imp('core/world/hydrology/HydrologyGrid.js');
-const {dirToFaceUV}=await imp('core/world/hydrology/waterGraph.js');
+const {dirToFaceUV}=await imp('core/world/hydrology/core/waterGraph.js');
 const opts={cells:256,seamCells:4,basins:{enabled:true,...VALLEY_FEATURE_CASE},valley:{enabled:true}};
 const roots=await gen.prepareRegionalTerrain(opts),feature=roots.valleyFeature;
 const c=feature.seed.centre,e1=feature.seed.axis;

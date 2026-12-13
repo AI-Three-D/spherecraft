@@ -1069,7 +1069,7 @@ export function createGameDataConfig() {
 	    river: {
 	      // Off: the walking-skeleton demo river (straight 16-point carve +
 	      // simulated water patch) read as a ditch across the eroded terrain.
-	      // The water graph (core/world/hydrology/waterGraph.js) replaces it.
+	      // The water graph (core/world/hydrology/core/waterGraph.js) replaces it.
 	      enabled: false,
 	      anchorDir: { x: -1, y: 0, z: 0 },
 	      channelDir: { x: 0, y: 1, z: 0 },

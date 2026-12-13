@@ -36,7 +36,7 @@ export async function passBreakdown({view,frames=30}) {
 
 export async function lookupStats({view}) {
     await(await import('/tools/perf/waterStepReview/qualityScene.js')).poseView(view);
-    const {dirToCellSub}=await import('/core/world/hydrology/waterGraph.js');
+    const {dirToCellSub}=await import('/core/world/hydrology/core/waterGraph.js');
     const w=gameEngine.waterGpuData,rows=[];
     for(const rid of [456,2562,458]) {
         const r=w._appliedRivers.get(rid);if(!r)continue;

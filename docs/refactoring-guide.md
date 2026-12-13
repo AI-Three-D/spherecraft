@@ -54,7 +54,7 @@ Studio is frozen until Phase 3. No step in this guide updates it, and it may sto
 | 15 | C8 | Break the `quadtree` ↔ `terrain-generator` dependency | S | Done | |
 | 16 | C9 | Move `PlanetTerrainModule` and world-system construction to a composition layer | M | Done | |
 | 17 | C10 | Extract a shared `core/renderer/ground/` layer | M | Done | |
-| 18 | C11 | Split hydrology primitives from orchestration | M | Todo | |
+| 18 | C11 | Split hydrology primitives from orchestration | M | Done | |
 | 19 | S1 | Move the inline code in `planet/index.html` into modules | M | Todo | |
 | 20 | S2 | Per-domain config sections; merge all layers, then validate once | M | Todo | |
 | 21 | S3 | Extract a world bootstrap factory from `GameEngine.start()` | M | Todo | |
@@ -466,6 +466,8 @@ Findings made while working through the catalog. They are not scheduled yet; eac
 | F5 | Share the spray `Particle` struct between the sim and the spray draw | S | Todo | C7 |
 | F6 | Move `Frontend` out of `core/renderer` into the composition layer | M | Todo | C9 |
 | F7 | Stop the terrain shader importing grass and forest WGSL | M | Todo | C10 |
+| F8 | Fix stale `tools/perf` imports and the core test that imports `tools/perf` | S | Todo | C11 |
+| F9 | Give lakes stable ids instead of arrival-order slots | S–M | Todo | C11 |
 
 ### F1: Dead copy of the atmosphere LUT base class
 `core/atmosphere/AtmosphericScatteringLUT.js` is an older copy of `core/renderer/atmosphere/atmosphericScatteringLUT.js`. Nothing imports it.
@@ -510,3 +512,17 @@ After C10, grass and forest no longer import terrain, and terrain no longer cons
 So the `terrain` package would still depend on `grass` and `forest` when M3 draws package boundaries.
 
 **Fix:** Decide per piece. Either it is shared ground machinery and moves to `ground/` (as `GRASS_CANOPY` did), or the composition injects it into the terrain shader as WGSL snippets, the way `biome` is passed today.
+
+### F8: Stale imports in `tools/perf`, and a core test importing it
+Found while checking that every specifier rewritten in C11 resolves. These were already broken before Phase 1:
+- 28 scripts under `tools/perf` (the `lakeCells/` scripts and most `structured*.mjs`) import `terrain-lab/labsetup.mjs` or `terrain-lab/png.mjs` through a path that leaves the repository; there is no `terrain-lab` directory in it (the lab here is `terrain_lab/`). `terrainRework/landformLab.mjs` also imports `terrain-lab/node_modules/webgpu/index.js`.
+- `tools/perf/riverBanks/shoreProbe.js` imports `./transectProbe.js`, which does not exist.
+
+Separately, `core/world/hydrology/core/riverSection.test.js` imports `tools/perf/riverMetrics/sectionMetrics.js`, a core → tools dependency that C12's rule would flag.
+
+**Fix:** Repoint or delete the broken scripts. Move `sectionMetrics.js` into core (or a test helper there), or move that test under `tools/`.
+
+### F9: Lake ids are arrival-order slots
+`WaterService.lakes[i].id` is `0..n-1` in the order lakes arrive with streamed terrain, so which lake has which id differs between runs of the same build (C11 checks: the lake set is identical by position and level, but the id → lake mapping differs from run to run). Anything that keys data by lake id across sessions, and any V1 comparison, must match lakes by position.
+
+**Fix:** Derive the id from something stable (the lake cell or its centre), or document that ids are per-session and audit what keys by them.

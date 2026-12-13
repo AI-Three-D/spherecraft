@@ -38,7 +38,7 @@ report.visibility={missingMaskIds:service.lakes.filter(b=>!gpu._layerOf.has(b.id
 report.proofs={count:r.basins.length,minimumRimM:Math.min(...r.basins.map(b=>b.shapeProof.minimumRimM)),
  minimumCoreDepthM:Math.min(...r.basins.map(b=>b.shapeProof.guaranteedDepthM))};
 const {readRegionalField}=await imp('core/world/terrain-generator/regionalFieldReadback.js');
-const {faceUVToDir,dirToFaceUV}=await imp('core/world/hydrology/waterGraph.js');
+const {faceUVToDir,dirToFaceUV}=await imp('core/world/hydrology/core/waterGraph.js');
 const ar=await readRegionalField(device,r.fields[0],{width:r.size,channels:4}),br=await readRegionalField(device,r.fields[1],{width:r.size,channels:4});
 const distances=[],byFace=[];
 for(let face=0;face<6;face++) {
@@ -59,7 +59,7 @@ distances.sort((a,b)=>a-b);report.distribution={byFace,landSamples:distances.len
 if(report.visibility.missingMaskIds.length||report.visibility.missingCoreIds.length||report.gpu.droppedRivers){fs.writeFileSync(`${output}/report.json`,JSON.stringify(report,null,2));throw new Error('Incomplete global water publication');}
 if(process.argv.includes('--fine')) {
  const {TileGenerator}=await imp('core/world/quadtree/tileGenerator.js'),{TileAddress}=await imp('core/world/common/tileAddress.js');
- const {dirToFaceUV}=await imp('core/world/hydrology/waterGraph.js');
+ const {dirToFaceUV}=await imp('core/world/hydrology/core/waterGraph.js');
  const tileGen=new TileGenerator(gen,{textureSize:128,requiredTypes:['height','normal','tile','macro','splatData','splatIndex','splatValid','resolvedColor','scatter'],
   textureFormats:{height:'r32float',normal:'rgba8unorm',tile:'r8unorm'},quadtreeMaxDepth:11,maxGeomLOD:6,enableSplat:true});
  gen._quadtreeSplatDiagCount=3;gen._quadtreeSplatProbePassCount=3;gen._quadtreeSplatPrimeCount=3;

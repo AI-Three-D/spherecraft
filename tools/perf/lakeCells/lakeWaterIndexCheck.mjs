@@ -9,10 +9,10 @@ import { setupLab } from '../../../../terrain-lab/labsetup.mjs';
 process.env.LAB_TERRAIN_JSON = JSON.stringify({ baseGenerator: 'lakeLand', regionalTerrain: { enabled: false }, waterGraph: { enabled: false } });
 const lab = await setupLab(process.cwd());
 const { gen, imp } = lab;
-const { lakeCellMask } = await imp('core/world/terrain-generator/lakeCellShape.js');
+const { lakeCellMask } = await imp('core/world/hydrology/core/lakeCellShape.js');
 const { regionalWaterModel } = await imp('core/world/hydrology/regionalWater.js');
-const { planeToDir } = await imp('core/world/hydrology/lakeRefine.js');
-const { dirToCell } = await imp('core/world/hydrology/waterGraph.js');
+const { planeToDir } = await imp('core/world/hydrology/core/lakeRefine.js');
+const { dirToCell } = await imp('core/world/hydrology/core/waterGraph.js');
 
 const R = lab.planetConfig.radius, N = 512;
 const at = (process.env.LAKE_AT ?? '-42852.0,68395.4,-112323.7').split(',').map(Number);

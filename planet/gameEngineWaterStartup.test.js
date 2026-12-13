@@ -8,7 +8,7 @@ vi.mock('../core/world/hydrology/WaterService.js', () => ({
 vi.stubGlobal('window', {});
 const { GameEngine } = await import('./gameEngine.js');
 const { fieldCoords, pageKey, riverFieldLayout } = await import('../core/world/water/riverField.js');
-const { faceUVToDir } = await import('../core/world/hydrology/waterGraph.js');
+const { faceUVToDir } = await import('../core/world/hydrology/core/waterGraph.js');
 
 const engine = waterGraph => {
     const e = Object.create(GameEngine.prototype), terrainGenerator = {};

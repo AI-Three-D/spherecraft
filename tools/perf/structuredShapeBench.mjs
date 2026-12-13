@@ -9,7 +9,7 @@ const {TileGenerator}=await imp('core/world/quadtree/tileGenerator.js'),{TileAdd
 const {WaterService,WATER_SERVICE_DEFAULTS}=await imp('core/world/hydrology/WaterService.js'),{WaterGpuData}=await imp('core/world/water/WaterGpuData.js');
 const {structuredWaterGpuCapacity}=await imp('core/world/water/structuredWaterGpuCapacity.js');
 const {createHydrologySampler}=await imp('core/world/hydrology/HydrologyGrid.js');
-const {faceUVToDir,dirToFaceUV}=await imp('core/world/hydrology/waterGraph.js');
+const {faceUVToDir,dirToFaceUV}=await imp('core/world/hydrology/core/waterGraph.js');
 const {sampleRegionalShape,regionalShapeBounds}=await imp('core/world/terrain-generator/regionalShapeModel.js');
 const {regionalShapeAddress,regionalShapeOptions}=await imp('core/world/terrain-generator/regionalShape.js');
 const memory={liveBytes:0,peakBytes:0,createdBytes:0};

@@ -1,6 +1,6 @@
 import { expect, it } from 'vitest';
 import { patchRectsMayOverlap } from './patchOverlap.js';
-import { tangentBasis, planeToDir, dirToPlane } from './lakeRefine.js';
+import { tangentBasis, planeToDir, dirToPlane } from './core/lakeRefine.js';
 
 const R = 131000;
 const frame = (centre, x0, y0, nx, ny, spacing = 10) => ({ c: centre, ...tangentBasis(centre), x0, y0, nx, ny, spacing });

@@ -1,6 +1,6 @@
 import {describe,it,expect,vi} from 'vitest';
 import {WaterService} from './WaterService.js';
-import {dirToCell} from './waterGraph.js';
+import {dirToCell} from './core/waterGraph.js';
 
 function service() {
     const s=Object.create(WaterService.prototype);

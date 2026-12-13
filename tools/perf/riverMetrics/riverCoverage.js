@@ -6,7 +6,7 @@
 // cell, by Dijkstra over the grid's neighbours with centre-to-centre
 // distances, and the land's share within given distances. Pure JavaScript.
 
-import { MinHeap, cellDir, makeNeighbors } from '../../../core/world/hydrology/waterGraph.js';
+import { MinHeap, cellDir, makeNeighbors } from '../../../core/world/hydrology/core/waterGraph.js';
 
 /**
  * @param {number} N  cells per face side

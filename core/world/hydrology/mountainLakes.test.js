@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { MOUNTAIN_LAKE_DEFAULTS, chooseMountainLakes, continueDrain, drainFrame, findPockets, pocketSolveFrame } from './mountainLakes.js';
-import { tangentBasis, dirToPlane, planeToDir } from './lakeRefine.js';
-import { RIVER_SHAPE_DEFAULTS, riverReachShape } from './riverRefine.js';
-import { riverWidthFactor } from '../water/riverSection.js';
+import { tangentBasis, dirToPlane, planeToDir } from './core/lakeRefine.js';
+import { RIVER_SHAPE_DEFAULTS, riverReachShape } from './core/riverRefine.js';
+import { riverWidthFactor } from './core/riverSection.js';
 
 const R = 131072;
 const frameAt = (nx, ny, spacing) => ({ c: [0, 0, 1], ...tangentBasis([0, 0, 1]), x0: -nx * spacing / 2, y0: -ny * spacing / 2, spacing, nx, ny });

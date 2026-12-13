@@ -18,8 +18,8 @@ const root = path.resolve(path.dirname(new URL(import.meta.url).pathname), '../.
 const lab = await setupLab(root);
 const { device, gen, imp } = lab;
 const { createHydrologySampler } = await imp('core/world/hydrology/HydrologyGrid.js');
-const { faceUVToDir, dirToCell, MinHeap, buildWaterGraph } = await imp('core/world/hydrology/waterGraph.js');
-const { tangentBasis, dirToPlane, planeToDir } = await imp('core/world/hydrology/lakeRefine.js');
+const { faceUVToDir, dirToCell, MinHeap, buildWaterGraph } = await imp('core/world/hydrology/core/waterGraph.js');
+const { tangentBasis, dirToPlane, planeToDir } = await imp('core/world/hydrology/core/lakeRefine.js');
 const R = lab.planetConfig.radius, N = 512, NN = N * N, BLOCK = 32, SPACING = 32, MARGIN = 1500;
 const minArea = Number(minAreaArg), minLevel = Number(minLevelArg);
 const pockets = JSON.parse(fs.readFileSync(path.join(path.resolve(censusArg), 'pockets.json'), 'utf8'));

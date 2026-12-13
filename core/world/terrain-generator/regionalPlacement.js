@@ -1,5 +1,5 @@
-import {faceUVToDir,dirToFaceUV} from '../hydrology/waterGraph.js';
-import {tangentBasis,planeToDir} from '../hydrology/lakeRefine.js';
+import {faceUVToDir,dirToFaceUV} from '../hydrology/core/waterGraph.js';
+import {tangentBasis,planeToDir} from '../hydrology/core/lakeRefine.js';
 
 // Optional generation-owned placement survey on the same six coarse roots.
 // Height/relief/slope samples rank morphology only; candidates still pass the

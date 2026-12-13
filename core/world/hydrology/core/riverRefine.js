@@ -22,8 +22,8 @@
 // The sparse landscape bake prepares the banks around this surface.
 
 import { MinHeap } from './waterGraph.js';
-import { riverHash, riverNoise } from '../water/riverShapeNoise.js';
-import { RIVER_SECTION, riverWidthFactor } from '../water/riverSection.js';
+import { riverHash, riverNoise } from './riverShapeNoise.js';
+import { RIVER_SECTION, riverWidthFactor } from './riverSection.js';
 
 const NB8 = [[1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [-1, 1], [1, -1], [-1, -1]];
 

@@ -31,7 +31,7 @@ gen.setWaterCarveResources(gpu.carveResources);await device.queue.onSubmittedWor
 report.service={state:service.state,stats:service.stats,gpuReady:gpu._ready};
 if(process.argv.includes('--fine')) {
  const {TileGenerator}=await imp('core/world/quadtree/tileGenerator.js'),{TileAddress}=await imp('core/world/common/tileAddress.js');
- const {dirToFaceUV}=await imp('core/world/hydrology/waterGraph.js');
+ const {dirToFaceUV}=await imp('core/world/hydrology/core/waterGraph.js');
  const tileGen=new TileGenerator(gen,{textureSize:128,requiredTypes:['height','normal','tile','macro','splatData','splatIndex','splatValid','resolvedColor','scatter'],
   textureFormats:{height:'r32float',normal:'rgba8unorm',tile:'r8unorm'},quadtreeMaxDepth:11,maxGeomLOD:6,enableSplat:true});
  gen._quadtreeSplatDiagCount=3;gen._quadtreeSplatProbePassCount=3;gen._quadtreeSplatPrimeCount=3;

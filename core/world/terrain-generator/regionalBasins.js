@@ -1,6 +1,6 @@
 import { createAdvancedTerrainComputeShader } from '../shaders/webgpu/advancedTerrainCompute.wgsl.js';
-import { faceUVToDir } from '../hydrology/waterGraph.js';
-import { tangentBasis } from '../hydrology/lakeRefine.js';
+import { faceUVToDir } from '../hydrology/core/waterGraph.js';
+import { tangentBasis } from '../hydrology/core/lakeRefine.js';
 import { createRegionalBasinCertificateWgsl, createRegionalRouteHeightWgsl, createRegionalPlacementSurveyWgsl } from './regionalBasins.wgsl.js';
 import {regionalComputePipelines} from './regionalPipelines.js';
 import {readRegionalField} from './regionalFieldReadback.js';

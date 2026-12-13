@@ -1,5 +1,5 @@
-import {smoothRiverPath} from '../hydrology/riverRefine.js';
-import {riverNoise} from '../water/riverShapeNoise.js';
+import {smoothRiverPath} from '../hydrology/core/riverRefine.js';
+import {riverNoise} from '../hydrology/core/riverShapeNoise.js';
 
 // Refine a coarse terrain corridor before any render tiles are generated.
 // The field guides bends; it is a placement proxy, not a final-height bound.

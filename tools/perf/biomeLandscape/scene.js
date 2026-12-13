@@ -1,4 +1,4 @@
-import { faceUVToDir, dirToFaceUV } from '../../../core/world/hydrology/waterGraph.js';
+import { faceUVToDir, dirToFaceUV } from '../../../core/world/hydrology/core/waterGraph.js';
 import { TileAddress } from '../../../core/world/common/tileAddress.js';
 import { decodeBiomeSurface } from '../../../core/world/common/biomeCover.wgsl.js';
 import { gpuFormatBytesPerTexel } from '../../../core/gpu/texture.js';

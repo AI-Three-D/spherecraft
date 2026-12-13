@@ -1,7 +1,7 @@
 import { beforeAll, describe, expect, it } from 'vitest';
 import { WaterGpuData, tilesTouchingCells } from './WaterGpuData.js';
 import { RIVER_SEG_FLOATS } from './waterWgsl.js';
-import { dirToCell } from '../hydrology/waterGraph.js';
+import { dirToCell } from '../hydrology/core/waterGraph.js';
 
 // Stub device: records uploads; no GPU in vitest.
 beforeAll(() => {

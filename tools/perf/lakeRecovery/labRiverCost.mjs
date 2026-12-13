@@ -19,10 +19,10 @@ const { device, gen, imp } = lab;
 const { createHydrologySampler } = await imp('core/world/hydrology/HydrologyGrid.js');
 const { createWaterWorkerCore } = await imp('core/world/hydrology/waterWorkerCore.js');
 const { WATER_SERVICE_DEFAULTS } = await imp('core/world/hydrology/WaterService.js');
-const { limitPatchCells, growPatchFrame } = await imp('core/world/hydrology/lakeRefine.js');
-const { cellDir } = await imp('core/world/hydrology/waterGraph.js');
+const { limitPatchCells, growPatchFrame } = await imp('core/world/hydrology/core/lakeRefine.js');
+const { cellDir } = await imp('core/world/hydrology/core/waterGraph.js');
 const { RIVER_SUB } = await imp('core/world/water/waterWgsl.js');
-const { RIVER_CARVE_DEFAULTS, riverShapeMaxScale } = await imp('core/world/water/riverShapeNoise.js');
+const { RIVER_CARVE_DEFAULTS, riverShapeMaxScale } = await imp('core/world/hydrology/core/riverShapeNoise.js');
 if (gen.regionalTerrainActive) throw new Error('regional terrain active: not the original world');
 
 const R = lab.planetConfig.radius, N = 512, SPACING = 32, BAND = 6, MAX_CELLS = 4e6;
