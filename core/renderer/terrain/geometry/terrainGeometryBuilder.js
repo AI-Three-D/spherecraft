@@ -1,5 +1,6 @@
 // js/renderer/terrain/geometry/terrainGeometryBuilder.js
 import { Geometry } from '../../resources/geometry.js';
+import { buildSegmentArray } from '../../../world/quadtree/lodSegments.js';
 
 export class TerrainGeometryBuilder {
     
@@ -13,18 +14,8 @@ export class TerrainGeometryBuilder {
         6: 4,    // 25 vertices minimum
     };
 
-    static buildSegmentArray(baseSegments, maxLOD = 6, minSegments = 4) {
-        const segments = [];
-        let current = Math.max(minSegments, Math.floor(baseSegments));
-        for (let lod = 0; lod <= maxLOD; lod++) {
-            segments.push(Math.max(minSegments, current));
-            current = Math.max(minSegments, Math.floor(current / 2));
-        }
-        return segments;
-    }
-
     static buildSubdivisionMap(baseSegments, maxLOD = 6, minSegments = 4) {
-        const segments = this.buildSegmentArray(baseSegments, maxLOD, minSegments);
+        const segments = buildSegmentArray(baseSegments, maxLOD, minSegments);
         const map = {};
         for (let lod = 0; lod < segments.length; lod++) {
             map[lod] = segments[lod];

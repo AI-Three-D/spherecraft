@@ -6,6 +6,7 @@
 
 import { Matrix4, Vector4 } from '../../../shared/math/index.js';
 import { TerrainGeometryBuilder } from './geometry/terrainGeometryBuilder.js';
+import { buildSegmentArray } from '../../world/quadtree/lodSegments.js';
 import { TerrainMaterialBuilder } from './materials/terrainMaterialBuilder.js';
 import { createGroundMaterials } from './materials/groundMaterials.js';
 import { TerrainLightMap } from './light/TerrainLightMap.js';
@@ -75,7 +76,7 @@ export class QuadtreeTerrainRenderer {
 
     async initialize() {
         const baseSegments = this.engineConfig.chunkSegments;
-        this._lodSegments = TerrainGeometryBuilder.buildSegmentArray(baseSegments);
+        this._lodSegments = buildSegmentArray(baseSegments);
         this._maxGeomLOD = this.tileManager?.maxGeomLOD ??
             Math.max(0, this._lodSegments.length - 1);
 

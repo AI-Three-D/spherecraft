@@ -12,7 +12,7 @@ import { usesBiomeLandscape } from '../terrain-generator/biomeLandscapeConfig.js
 import { QuadtreeGPU } from './QuadtreeGPU.js?regionalTerrainApi=1';
 import { TileStreamer } from './tileStreamer.js';
 import { TileAddress } from './tileAddress.js';
-import { TerrainGeometryBuilder } from '../../renderer/terrain/geometry/terrainGeometryBuilder.js';
+import { buildSegmentArray } from './lodSegments.js';
 import { TileBounds } from './tileBounds.js';
 import { Logger } from '../../../shared/Logger.js';
 import { installQuadtreeTileManagerDiagnostics } from './gpuQuadtreeTerrainDiagnostics.js';
@@ -134,7 +134,7 @@ export class QuadtreeTileManager {
 
         // Compute maxGeomLOD from segment config (needed by QuadtreeGPU for indirect args)
         const baseSegments = this.engineConfig.chunkSegments;
-        const lodSegments = TerrainGeometryBuilder.buildSegmentArray(baseSegments);
+        const lodSegments = buildSegmentArray(baseSegments);
         this._diagLodSegments = Array.isArray(lodSegments) && lodSegments.length > 0
             ? [...lodSegments]
             : this._diagLodSegments;
