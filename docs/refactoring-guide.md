@@ -36,7 +36,7 @@ Studio is frozen until Phase 3. No step in this guide updates it, and it may sto
 | # | ID | Step | Effort | Status | PR |
 |---|----|------|--------|--------|----|
 | **Phase 1: Preparation** | | | | | |
-| 1 | B1 | Fix or remove the dead surface-tuning controls | S | Todo | |
+| 1 | B1 | Remove the dead surface-tuning controls | S | Todo | |
 | 2 | B2 | Fix the missing `docs/renderer-modules.md` reference in AGENTS.md | S | Todo | |
 | 3 | L1 | Delete `terrain/legacy/` chunk loaders and `masterChunkLoader` getters | S | Todo | |
 | 4 | L2 | Delete unused `aerialTest` from Frontend | S | Todo | |
@@ -88,12 +88,12 @@ Studio is frozen until Phase 3. No step in this guide updates it, and it may sto
 ### B1: Surface-tuning controls do nothing
 `planet/ui/GameUI.js:513-580` builds surface-tuning controls whose handler (`:535-542`) calls `engine.applySurfaceParams`. That method is defined nowhere, so the controls silently do nothing.
 
-**Fix:** Either implement the method on `GameEngine`, routing it to the terrain material and generator, or delete the controls.
+**Fix:** Delete the controls.
 
 ### B2: AGENTS.md points to a missing doc
 `AGENTS.md` says "Start with `docs/renderer-modules.md`", but that file does not exist.
 
-**Fix:** Add a short stub describing the current state (only terrain uses `RenderModule`), or remove the reference. Modularization step M12 writes the full doc.
+**Fix:** Add a short stub describing the current state (only terrain uses `RenderModule`). Modularization step M12 writes the full doc.
 
 ---
 
