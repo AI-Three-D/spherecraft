@@ -402,15 +402,6 @@ export class Frontend {
         this.weatherController = new WeatherController(this.backend, weatherConfig);
         await this.weatherController.initialize();
 
-        if (this.atmosphereLUT) {
-            const { AerialPerspectiveTest } = await import('../../../tools/aerialPerspectiveTest.js');
-            this.aerialTest = new AerialPerspectiveTest(
-                this.backend,
-                this.uniformManager,
-                this.atmosphereLUT
-            );
-            await this.aerialTest.initialize();
-        }
         if (this.engineConfig?.features?.clusteredLighting !== false) {
             this.clusterGrid = new ClusterGrid({
                 gridSizeX: 16, gridSizeY: 8, gridSizeZ: 24,

@@ -39,7 +39,7 @@ Studio is frozen until Phase 3. No step in this guide updates it, and it may sto
 | 1 | B1 | Remove the dead surface-tuning controls | S | Done | |
 | 2 | B2 | Fix the missing `docs/renderer-modules.md` reference in AGENTS.md | S | Done | |
 | 3 | L1 | Delete `terrain/legacy/` chunk loaders and `masterChunkLoader` getters | S | Done | |
-| 4 | L2 | Delete unused `aerialTest` from Frontend | S | Todo | |
+| 4 | L2 | Delete unused `aerialTest` from Frontend | S | Done | |
 | 5 | L3 | Delete the broken terrain-generator atlas path and `baseWorldGenerator.js` | S | Todo | |
 | 6 | L4 | Remove the disabled TileCache bridge | S | Todo | |
 | 7 | C1 | Break the near/field water surface WGSL cycle | S | Todo | |
