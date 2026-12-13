@@ -41,7 +41,7 @@ Studio is frozen until Phase 3. No step in this guide updates it, and it may sto
 | 3 | L1 | Delete `terrain/legacy/` chunk loaders and `masterChunkLoader` getters | S | Done | |
 | 4 | L2 | Delete unused `aerialTest` from Frontend | S | Done | |
 | 5 | L3 | Delete the broken terrain-generator atlas path and `baseWorldGenerator.js` | S | Done | |
-| 6 | L4 | Remove the disabled TileCache bridge | S | Todo | |
+| 6 | L4 | Remove the disabled TileCache bridge | S | Done | |
 | 7 | C1 | Break the near/field water surface WGSL cycle | S | Todo | |
 | 8 | C2 | Break the atmosphere LUT base/subclass cycle | S | Todo | |
 | 9 | C3 | Break the postprocessing `HDR_FORMAT` cycle | S | Todo | |

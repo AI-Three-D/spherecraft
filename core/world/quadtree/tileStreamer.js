@@ -84,7 +84,6 @@ import { gpuFormatBytesPerTexel } from '../../renderer/resources/texture.js';
 import { AsyncGenerationQueue } from '../asyncGenerationQueue.js';
 import { TileAddress } from './tileAddress.js';
 import { TileGenerator } from './tileGenerator.js';
-import { TileCache } from './tileCache.js';
 import { computeTileWorldCenter } from './gpuQuadtreeDiagnosticHelpers.js';
 import { splitOutputTypes } from './terrainOutputs.js';
 import { TileVisibilityIndex } from './tileVisibilityIndex.js';
@@ -565,10 +564,6 @@ class TileArrayPool {
         return this.layerVersions[layer] ?? 0;
     }
 
-    getWrapper(type) {
-        return this.wrappers.get(type) || null;
-    }
-
     getWrappers() {
         const out = {};
         for (const type of this.types) {
@@ -899,9 +894,7 @@ export class TileStreamer {
         this.tilePoolSize = clampedPool;
 
         this.arrayPool = null;
-        this.tileCache = null;
         this.hashTable = null;
-        this.enableTileCacheBridge = options.enableTileCacheBridge === true;
 
         this._tileInfo    = new Map();   // keyStr → { layer, depth, keyLo, keyHi, slot, lastUsed }
         this._layerToKey  = new Map();
@@ -1125,14 +1118,6 @@ drainScatterCommitQueue() {
         );
         this._recordPoolHeadroom();
 
-        if (this.enableTileCacheBridge) {
-            this.tileCache = new TileCache({
-                maxBytes: Number.MAX_SAFE_INTEGER,
-                requiredTypes: this.streamedTypes,
-                logStats: this._logStatsEnabled
-            });
-        }
-
         this.hashTable = new TileHashTable(
             this.quadtreeGPU?.getLoadedTileTableCapacity?.() || this.tileHashCapacity
         );
@@ -1221,7 +1206,6 @@ drainScatterCommitQueue() {
         }
         this._tileInfo.clear();
         this._tileState.clear();
-        this.tileCache?.clear();
         const pending = [...this._pendingCopyTextures.flat(), ...this._pendingDestructions.map(item => item.textures).flat()];
         this._pendingCopyTextures = [];
         this._pendingDestructions = [];
@@ -1272,10 +1256,6 @@ this._freshnessSkipCount = 0;
 
         if (this.arrayPool?._pendingCopies) {
             this.arrayPool._pendingCopies.length = 0;
-        }
-
-        if (this.tileCache?.clear) {
-            this.tileCache.clear();
         }
 
         for (const info of this._tileInfo.values()) {
@@ -1342,7 +1322,6 @@ this._freshnessSkipCount = 0;
             this._uploadDirtyHashSlots();
         }
 
-        this.tileCache?.tick?.();
         this._destroyDeferredTextures();
     }
 
@@ -2500,15 +2479,6 @@ async _commitTile(tileAddr, textures, telemetry = null) {
         face: tileAddr.face, depth: tileAddr.depth,
         x: tileAddr.x, y: tileAddr.y, layer,
     });
-
-    if (this.tileCache && this.enableTileCacheBridge) {
-        for (const type of this.requiredTypes) {
-            const texture = this.arrayPool.getWrapper(type);
-            if (texture && !this.tileCache.has(tileAddr, type)) {
-                this.tileCache.set(tileAddr, type, texture, 0);
-            }
-        }
-    }
     this._requestFreshness.delete(key);
     return true;
 }

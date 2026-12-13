@@ -264,7 +264,6 @@ export class QuadtreeTileManager {
               textureFormats,
               textureManager: this.textureManager,
               enableSplat: true,
-              enableTileCacheBridge: false,
               feedbackReadbackInterval: qt.feedbackReadbackInterval,
               feedbackReadbackRingSize: qt.feedbackReadbackRingSize,
               gpuBackpressureLimit: qt.gpuBackpressureLimit ?? 4,   // NEW
