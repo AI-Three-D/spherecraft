@@ -3,8 +3,9 @@ Short map of the current code so agents can jump to the right place and make saf
 
 ## Runtime & Entry
 - Launch via `planet/index.html` and serve with `python3 server.py`.
-- `planet/index.html` contains the active inline module bootstrap.
-- That bootstrap builds `EngineConfig`/`GameDataConfig`, constructs `GameEngine`, and installs `window.qtDiag` GPU quadtree diagnostics helpers.
+- `planet/index.html` contains a short inline module bootstrap: it builds `EngineConfig`/`GameDataConfig`, applies URL review switches (`planet/urlOverrides.js`), constructs `GameEngine`, and starts the frame loop (`planet/GameLoopDriver.js`).
+- Around it: `planet/ui/LoadingScreen.js` (loading and failure screens) and `planet/ui/ReviewTogglesPanel.js` (review toggle buttons; their keys arrive through `GameInputManager.addKeyListener`).
+- Console diagnostics live in `core/diagnostics/` (`qtDiag/installQuadtreeDiagnostics.js`, `worldDiagnostics.js`); the bootstrap loads them lazily and installs `window.qtDiag`.
 
 ## Core Loop (`planet/gameEngine.js`)
 - Owns canvas setup, config validation, timekeeping, camera mode, input, UI, and high-level bootstrapping.
@@ -112,7 +113,7 @@ Short map of the current code so agents can jump to the right place and make saf
   - texture/tile/transition settings
 
 ## Diagnostics & Debugging
-- `window.qtDiag` in the browser console exposes GPU quadtree inspection helpers from the inline module in `planet/index.html`.
+- `window.qtDiag` in the browser console exposes GPU quadtree inspection helpers from `core/diagnostics/qtDiag/installQuadtreeDiagnostics.js`, plus `qtDiag.water` / `.time` / `.regional` and `runFastFlightTestMatrix` from `core/diagnostics/worldDiagnostics.js`.
 - Terrain debug mode is split between:
   - generator debug modes in `WebGPUTerrainGenerator`
   - fragment debug modes in the terrain renderer/material path

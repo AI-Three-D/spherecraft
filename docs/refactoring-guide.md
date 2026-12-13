@@ -55,7 +55,7 @@ Studio is frozen until Phase 3. No step in this guide updates it, and it may sto
 | 16 | C9 | Move `PlanetTerrainModule` and world-system construction to a composition layer | M | Done | |
 | 17 | C10 | Extract a shared `core/renderer/ground/` layer | M | Done | |
 | 18 | C11 | Split hydrology primitives from orchestration | M | Done | |
-| 19 | S1 | Move the inline code in `planet/index.html` into modules | M | Todo | |
+| 19 | S1 | Move the inline code in `planet/index.html` into modules | M | Done | |
 | 20 | S2 | Per-domain config sections; merge all layers, then validate once | M | Todo | |
 | 21 | S3 | Extract a world bootstrap factory from `GameEngine.start()` | M | Todo | |
 | 22 | C12 | Add ESLint import-boundary rules | S | Todo | |
@@ -468,6 +468,7 @@ Findings made while working through the catalog. They are not scheduled yet; eac
 | F7 | Stop the terrain shader importing grass and forest WGSL | M | Todo | C10 |
 | F8 | Fix stale `tools/perf` imports and the core test that imports `tools/perf` | S | Todo | C11 |
 | F9 | Give lakes stable ids instead of arrival-order slots | S–M | Todo | C11 |
+| F10 | Split `installQuadtreeDiagnostics` into modules by concern | M | Todo | S1 |
 
 ### F1: Dead copy of the atmosphere LUT base class
 `core/atmosphere/AtmosphericScatteringLUT.js` is an older copy of `core/renderer/atmosphere/atmosphericScatteringLUT.js`. Nothing imports it.
@@ -488,7 +489,7 @@ C4 moved core shader tests onto a fixture with every landform on. `planet/worldD
 At the start of Phase 1, before any change:
 - `npm run lint` reports 232 errors: 231 `no-undef` in `tools/perf/**` (Node globals such as `process` and `__dirname`, which `eslint.config.mjs` only enables for `tools/types`) and one in `core/world/terrain-generator/terrainFeatureToggles.test.js` (`__dirname`).
 - `npm test` fails `tools/perf/riverBanks/fieldGroupsPrototype.test.js`, which exceeds vitest's 5 s timeout.
-- `core/renderer/forest/forest.test.js` ("builds repeatable archetypes…") failed once during C8. Its failure message was not captured, so the cause is not known. Measured afterwards: about 3.2 s when run alone, and 4.1–4.6 s in the full parallel suite, where it passed 8 of 8 runs. None of the files changed in C5–C8 are in its import graph. A timeout is plausible because it runs within 0.4–0.9 s of the 5 s limit, but nondeterminism has not been ruled out.
+- `core/renderer/forest/forest.test.js` ("builds repeatable archetypes…") failed twice in full-suite runs, during C8 and S1. Neither failure message was captured, so the cause is not known. In 22 instrumented full-suite runs since, it passed every time, taking 4.1–4.9 s against the 5 s limit (about 3.2 s alone). None of the files changed in C5–C8 are in its import graph. A timeout is plausible but not confirmed, and nondeterminism has not been ruled out. The per-step checks now record the failure message of any failing test.
 
 Every step so far has been held to "no new failures" against this baseline.
 
@@ -526,3 +527,8 @@ Separately, `core/world/hydrology/core/riverSection.test.js` imports `tools/perf
 `WaterService.lakes[i].id` is `0..n-1` in the order lakes arrive with streamed terrain, so which lake has which id differs between runs of the same build (C11 checks: the lake set is identical by position and level, but the id → lake mapping differs from run to run). Anything that keys data by lake id across sessions, and any V1 comparison, must match lakes by position.
 
 **Fix:** Derive the id from something stable (the lake cell or its centre), or document that ids are per-session and audit what keys by them.
+
+### F10: `installQuadtreeDiagnostics` is still one 3,300-line function
+S1 moved it out of `planet/index.html` unchanged into `core/diagnostics/qtDiag/installQuadtreeDiagnostics.js`. Its roughly 150 helpers (tile inspection, terrain and splat picking, splat generation windows, coverage and seam checks, capture, benchmarks) share one closure: the engine, its getters and two pieces of state. Splitting them into the `qtDiag/*.js` modules S1 describes means turning that closure into an explicit context object first, which nothing tests today.
+
+**Fix:** Do it together with S5 (quadtree diagnostics as collaborators): one context object built from the public accessors S4/S5 add, then one module per concern, with the `window.qtDiag` member list checked unchanged.

@@ -15,6 +15,8 @@ export class GameInputManager {
         
         this._lastMouseX = 0;
         this._lastMouseY = 0;
+        /** Called with every keydown while input runs (addKeyListener). */
+        this._keyListeners = new Set();
         
         this._onKeyDown = this._onKeyDown.bind(this);
         this._onKeyUp = this._onKeyUp.bind(this);
@@ -63,11 +65,25 @@ export class GameInputManager {
             || (this.isDragging() && (this.mouseDelta.x !== 0 || this.mouseDelta.y !== 0));
     }
 
+    /**
+     * Receive every keydown while input runs, for page-level shortcuts (planet/ui/ReviewTogglesPanel.js).
+     * A listener that throws is logged and does not affect the others or the game's own keys.
+     * @param {(event: KeyboardEvent) => void} listener
+     * @returns {() => void} removes the listener
+     */
+    addKeyListener(listener) {
+        this._keyListeners.add(listener);
+        return () => this._keyListeners.delete(listener);
+    }
+
     _onKeyDown(event) {
         if (!this.keys.has(event.code)) {
             this._justPressedKeys.add(event.code);
         }
         this.keys.add(event.code);
+        for (const listener of this._keyListeners) {
+            try { listener(event); } catch (error) { console.error('[Input] key listener failed:', error); }
+        }
     }
 
     _onKeyUp(event) {
