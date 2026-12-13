@@ -43,7 +43,7 @@ Studio is frozen until Phase 3. No step in this guide updates it, and it may sto
 | 5 | L3 | Delete the broken terrain-generator atlas path and `baseWorldGenerator.js` | S | Done | |
 | 6 | L4 | Remove the disabled TileCache bridge | S | Done | |
 | 7 | C1 | Break the near/field water surface WGSL cycle | S | Done | |
-| 8 | C2 | Break the atmosphere LUT base/subclass cycle | S | Todo | |
+| 8 | C2 | Break the atmosphere LUT base/subclass cycle | S | Done | |
 | 9 | C3 | Break the postprocessing `HDR_FORMAT` cycle | S | Todo | |
 | 10 | C4 | Stop core tests depending on `planet/` | S | Todo | |
 | 11 | L5 | Retire `AssetStreamer` | M–L | Blocked | Forest/grass must be on by default |

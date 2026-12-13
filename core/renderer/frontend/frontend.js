@@ -347,8 +347,8 @@ export class Frontend {
                 'planetConfig.atmosphereSettings'
             );
 
-            const { AtmosphericScatteringLUT } = await import('../atmosphere/atmosphericScatteringLUT.js');
-            this.atmosphereLUT = await AtmosphericScatteringLUT.create(
+            const { createAtmosphericScatteringLUT } = await import('../atmosphere/index.js');
+            this.atmosphereLUT = await createAtmosphericScatteringLUT(
                 this.backend,
                 this.uniformManager
             );
