@@ -1,7 +1,7 @@
 import { faceUVToDir, dirToFaceUV } from '../../../core/world/hydrology/waterGraph.js';
 import { TileAddress } from '../../../core/world/quadtree/tileAddress.js';
 import { decodeBiomeSurface } from '../../../templates/terrain-shaders/biomeLandscape.wgsl.js';
-import { gpuFormatBytesPerTexel } from '../../../core/renderer/resources/texture.js';
+import { gpuFormatBytesPerTexel } from '../../../core/gpu/texture.js';
 
 const g = () => window.gameEngine;
 const generator = () => g().renderer.quadtreeTileManager.tileStreamer.tileGenerator;

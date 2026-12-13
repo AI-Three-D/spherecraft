@@ -1,4 +1,4 @@
-import { gpuFormatBytesPerTexel, gpuFormatSampleType, gpuFormatToWrapperFormat } from '../../renderer/resources/texture.js';
+import { gpuFormatBytesPerTexel, gpuFormatSampleType, gpuFormatToWrapperFormat } from '../../gpu/texture.js';
 import { Logger } from '../../../shared/Logger.js';
 import { getPackedBiomeUniformByteSize, packBiomeUniformData } from '../biomeRuntime.js';
 import { createAdvancedTerrainComputeShader } from '../shaders/webgpu/advancedTerrainCompute.wgsl.js';

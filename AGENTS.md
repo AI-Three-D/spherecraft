@@ -44,6 +44,10 @@ Short map of the current code so agents can jump to the right place and make saf
 - Run `npm run typecheck` alongside `npm test` when changing public contracts. It checks the new JavaScript implementations, TypeScript consumers with JavaScript inference disabled, negative contract examples, and generated declaration freshness.
 - Run `npm run types:build` after changing a checked public class, and commit the generated `.d.ts`. Keep the core free of concrete world imports.
 
+## Shared GPU Layer (`core/gpu`)
+- `core/gpu/texture.js` holds `Texture`, `TextureFormat`/`TextureFilter`/`TextureWrap` and the GPU format helpers (`gpuFormatBytesPerTexel`, `gpuFormatIsFilterable`, `gpuFormatSampleType`, `gpuFormatToWrapperFormat`).
+- Both `core/world` and `core/renderer` import it; it imports neither. `core/renderer/resources` re-exports `Texture` for the public renderer API.
+
 ## World & Terrain Generation (`core/world`)
 - Terrain generation is compute-driven in `core/world/webgpuTerrainGenerator.js`.
 - GPU terrain shaders live under `core/world/shaders/webgpu`.

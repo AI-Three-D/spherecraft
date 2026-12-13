@@ -1,4 +1,4 @@
-import { gpuFormatIsFilterable, Texture, TextureFilter } from '../../renderer/resources/texture.js';
+import { gpuFormatIsFilterable, Texture, TextureFilter } from '../../gpu/texture.js';
 import { Logger } from '../../../shared/Logger.js';
 import {
     compareSplatOutputs,

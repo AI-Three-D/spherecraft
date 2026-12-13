@@ -48,7 +48,7 @@ import { BakedAssetTileCache } from './baking/BakedAssetTileCache.js';
 import { GroundFieldBaker } from './GroundFieldBaker.js';
 import { GroundPropCache } from './GroundPropCache.js';
 import { TreeSourceCache } from './TreeSourceCache.js';
-import { gpuFormatSampleType } from '../resources/texture.js';
+import { gpuFormatSampleType } from '../../gpu/texture.js';
 import { TerrainAOBaker } from './TerrainAOBaker.js';
 import { TreeFarSystem } from './TreeFarSystem.js';
 

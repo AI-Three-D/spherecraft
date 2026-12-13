@@ -78,9 +78,7 @@ class FeedbackDedupeSet {
     }
 }
 import { usesBiomeLandscape } from '../terrain-generator/biomeLandscapeConfig.js';
-import { gpuFormatToWrapperFormat } from '../../renderer/resources/texture.js';
 import { MipmapGenerator } from '../../texture/MipmapGenerator.js';
-import { gpuFormatBytesPerTexel } from '../../renderer/resources/texture.js';
 import { AsyncGenerationQueue } from '../asyncGenerationQueue.js';
 import { TileAddress } from './tileAddress.js';
 import { TileGenerator } from './tileGenerator.js';
@@ -90,8 +88,8 @@ import { TileVisibilityIndex } from './tileVisibilityIndex.js';
 import { computeSolidTierFadeDistances, tileNearestDistanceLowerBound } from './solidTierFade.js';
 import {
     Texture, TextureFormat, TextureFilter, TextureWrap,
-    gpuFormatIsFilterable
-} from '../../renderer/resources/texture.js';
+    gpuFormatBytesPerTexel, gpuFormatIsFilterable, gpuFormatToWrapperFormat
+} from '../../gpu/texture.js';
 import {gpuDeviceLoss,reportGpuAsyncFailure} from '../../../shared/gpuDeviceState.js';
 import { Logger } from '../../../shared/Logger.js';
 

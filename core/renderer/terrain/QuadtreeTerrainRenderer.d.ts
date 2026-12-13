@@ -1,6 +1,6 @@
 import type { RenderCamera, RendererBackend, Vector3Like } from '../contracts.js';
 import type { Geometry } from '../resources/geometry.js';
-import type { Texture } from '../resources/texture.js';
+import type { Texture } from '../../gpu/texture.js';
 import type { TerrainDraw, TerrainSource, TerrainWaterData } from './contracts.js';
 
 export interface TerrainAOSettings {

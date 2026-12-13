@@ -3,7 +3,7 @@
 import { Vector3, Matrix4, Color } from '../../../shared/math/index.js';
 import { Geometry } from '../resources/geometry.js';
 import { Material } from '../resources/material.js';
-import { Texture } from '../resources/texture.js';
+import { Texture } from '../../gpu/texture.js';
 
 function elevationVisible(elevation, diameter, horizonElevation = 0) {
     return (elevation ?? 0) > horizonElevation - Math.max(0.0145, diameter * 0.5);

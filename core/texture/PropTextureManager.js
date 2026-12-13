@@ -14,7 +14,7 @@
 // Prop definitions follow the same layer schema as terrain procedural
 // textures (see textureGenerator.js layer types: fbm, voronoi, fill, etc.).
 
-import { Texture, TextureFormat, TextureFilter, TextureWrap } from '../renderer/resources/texture.js';
+import { Texture, TextureFormat, TextureFilter, TextureWrap } from '../gpu/texture.js';
 import { Logger } from '../../shared/Logger.js';
 
 export class PropTextureManager {

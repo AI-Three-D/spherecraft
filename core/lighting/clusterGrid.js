@@ -1,5 +1,5 @@
 import { Vector3, Vector4, MathUtils } from '../../shared/math/index.js';
-import { Texture, TextureFormat, TextureFilter, TextureWrap } from '../renderer/resources/texture.js';
+import { Texture, TextureFormat, TextureFilter, TextureWrap } from '../gpu/texture.js';
 
 /**
  * Manages the 3D cluster grid for clustered forward rendering

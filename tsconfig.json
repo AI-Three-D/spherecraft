@@ -15,6 +15,7 @@
     "core/renderer/Renderer.js",
     "core/renderer/terrain/TerrainModule.js",
     "core/renderer/**/*.d.ts",
+    "core/gpu/**/*.d.ts",
     "tests/contracts/**/*.ts"
   ]
 }

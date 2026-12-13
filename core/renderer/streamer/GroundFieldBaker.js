@@ -1,5 +1,5 @@
 import { Logger } from '../../../shared/Logger.js';
-import { Texture, TextureFormat, TextureFilter, TextureWrap, gpuFormatSampleType } from '../resources/texture.js';
+import { Texture, TextureFormat, TextureFilter, TextureWrap, gpuFormatSampleType } from '../../gpu/texture.js';
 import { buildGroundFieldBakeShader } from './shaders/groundFieldBake.wgsl.js';
 
 const ACTIVE_FIELD_FLAG = 1;

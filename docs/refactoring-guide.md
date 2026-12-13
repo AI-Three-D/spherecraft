@@ -47,7 +47,7 @@ Studio is frozen until Phase 3. No step in this guide updates it, and it may sto
 | 9 | C3 | Break the postprocessing `HDR_FORMAT` cycle | S | Done | |
 | 10 | C4 | Stop core tests depending on `planet/` | S | Done | |
 | 11 | L5 | Retire `AssetStreamer` | M–L | Blocked | Forest/grass must be on by default |
-| 12 | C5 | Move GPU format helpers to a neutral `core/gpu/` layer | S–M | Todo | |
+| 12 | C5 | Move GPU format helpers to a neutral `core/gpu/` layer | S–M | Done | |
 | 13 | C6 | Move `buildSegmentArray` to `world/quadtree/lodSegments.js` | S | Todo | |
 | 14 | C7 | Move the whitewater buffer contract into `world/water` | S | Todo | |
 | 15 | C8 | Break the `quadtree` ↔ `terrain-generator` dependency | S | Todo | |

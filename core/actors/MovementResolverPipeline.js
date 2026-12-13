@@ -8,7 +8,7 @@
 
 import { Logger } from '../../shared/Logger.js';
 import { buildMovementResolverShader } from './movementResolver.wgsl.js';
-import { gpuFormatSampleType } from '../renderer/resources/texture.js';
+import { gpuFormatSampleType } from '../gpu/texture.js';
 
 export class MovementResolverPipeline {
     constructor(device, textureFormats = {}) {

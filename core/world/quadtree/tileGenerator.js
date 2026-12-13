@@ -22,7 +22,7 @@
 
 import { usesBiomeLandscape } from '../terrain-generator/biomeLandscapeConfig.js';
 import { Logger } from '../../../shared/Logger.js';
-import { gpuFormatBytesPerTexel } from '../../renderer/resources/texture.js';
+import { gpuFormatBytesPerTexel } from '../../gpu/texture.js';
 import { buildCoarseCategoryColorFragmentWGSL } from '../tileCategoryColors.js';
 
 const SPLAT_BASE_CACHE_BYTES = 16 * 1024 * 1024;

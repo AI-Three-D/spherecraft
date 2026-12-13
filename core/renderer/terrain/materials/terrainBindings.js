@@ -1,6 +1,6 @@
 // Terrain shader layouts, uniform packing and water bindings belong to the terrain module.
 // The generic backend invokes this adapter explicitly through Material.bindingAdapter.
-import { gpuFormatSampleType } from '../../resources/texture.js';
+import { gpuFormatSampleType } from '../../../gpu/texture.js';
 import { Logger } from '../../../../shared/Logger.js';
 import { requireNumber, requireInt } from '../../../../shared/requireUtil.js';
 import { LAKE_PARAMS_FLOATS } from '../../../world/water/waterWgsl.js';

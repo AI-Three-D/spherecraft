@@ -1,5 +1,5 @@
 import type { RenderCamera, RenderContext, RenderFrame } from '../contracts.js';
-import type { Texture } from '../resources/texture.js';
+import type { Texture } from '../../gpu/texture.js';
 
 /** Texture slots used by the production terrain shaders. Fixtures can provide just their needed slots. */
 export interface TerrainTextures {

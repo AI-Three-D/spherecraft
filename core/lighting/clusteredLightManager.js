@@ -1,7 +1,7 @@
 
 import { Vector3, Vector4, Box3 } from '../../shared/math/index.js';
 import { Light, LightType } from './lightManager.js';
-import { Texture, TextureFormat, TextureFilter } from '../renderer/resources/texture.js';
+import { Texture, TextureFormat, TextureFilter } from '../gpu/texture.js';
 
 export class ClusteredLightManager {
     constructor(clusterGrid, options = {}) {
