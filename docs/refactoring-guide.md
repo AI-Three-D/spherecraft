@@ -423,3 +423,40 @@ Choose between:
 - accepting the fallback, in which case L6 only fences the path off.
 
 Decide this in Phase 1, so modularization treats only the production terrain path as engine API.
+
+---
+
+## 6. Follow-up findings
+
+Findings made while working through the catalog. They are not scheduled yet; each lists the step that found it.
+
+| ID | Finding | Effort | Status | Found in |
+|----|---------|--------|--------|----------|
+| F1 | Delete the unused `core/atmosphere/AtmosphericScatteringLUT.js` | S | Todo | C2 |
+| F2 | Remove the unread `textureCache` argument from `WebGPUTerrainGenerator` | S | Todo | L3 |
+| F3 | Compile the terrain shader with the game's own `terrain.json` in a `planet/` test | S | Todo | C4 |
+| F4 | Fix the failing baseline: `tools/perf` lint errors and the `fieldGroupsPrototype` timeout | S | Todo | B1 |
+
+### F1: Dead copy of the atmosphere LUT base class
+`core/atmosphere/AtmosphericScatteringLUT.js` is an older copy of `core/renderer/atmosphere/atmosphericScatteringLUT.js`. Nothing imports it.
+
+**Fix:** Delete it.
+
+### F2: Unread `textureCache` in the terrain generator
+After L3, `WebGPUTerrainGenerator` still requires and stores its `textureCache` constructor argument, but nothing reads it.
+
+**Fix:** Drop the argument and update `GameEngine.start()`. `StudioWorldEngine` passes it too; leave it until Studio update step U2, or remove it there in the same change.
+
+### F3: No shader check of the game's terrain settings
+C4 moved core shader tests onto a fixture with every landform on. `planet/worldData.test.js` only checks that `TerrainGenerationConfig` accepts the game's `terrain.json`, so a combination of game settings that fails to compile would no longer be caught by `npm test`.
+
+**Fix:** Add a `planet/` test that compiles `createAdvancedTerrainComputeShader` with the game's settings. It needs the terrain shader bundle, which today is assembled inside `gameEngine.js` (`TERRAIN_SHADER_BUNDLE`) and copied in `terrainCompute.wgsl.test.js`; move it to a module both can import.
+
+### F4: The baseline does not pass the checks
+At the start of Phase 1, before any change:
+- `npm run lint` reports 232 errors: 231 `no-undef` in `tools/perf/**` (Node globals such as `process` and `__dirname`, which `eslint.config.mjs` only enables for `tools/types`) and one in `core/world/terrain-generator/terrainFeatureToggles.test.js` (`__dirname`).
+- `npm test` fails `tools/perf/riverBanks/fieldGroupsPrototype.test.js`, which exceeds vitest's 5 s timeout.
+
+Every step so far has been held to "no new failures" against this baseline.
+
+**Fix:** Give `tools/perf/**` and test files Node globals in `eslint.config.mjs` (or use `import.meta.url` in the test), and give the prototype test an explicit timeout or move it out of the default run.
