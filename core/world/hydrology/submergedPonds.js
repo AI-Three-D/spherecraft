@@ -1,4 +1,4 @@
-import { planeToDir } from './lakeRefine.js';
+import { planeToDir } from './core/lakeRefine.js';
 
 // A fully submerged lower pond cannot have a second visible water surface.
 // Only remove it when every solved water texel is covered by a higher pond;

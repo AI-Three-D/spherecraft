@@ -271,7 +271,7 @@ export async function junctionColumn({ view, px, py0, py1, lake, rid, row = null
     await (await import('/tools/perf/waterStepReview/qualityScene.js')).poseView(view);
     const g = window.gameEngine, s = g.waterService, R = g.planetConfig.radius, o = g.planetConfig.origin || { x: 0, y: 0, z: 0 };
     const { lakeMaskSdf, lakeSdfAt } = await import('/core/world/water/lakeMaskSdf.js');
-    const { dirToPlane } = await import('/core/world/hydrology/lakeRefine.js');
+    const { dirToPlane } = await import('/core/world/hydrology/core/lakeRefine.js');
     const sub = (a, b) => a.map((v, i) => v - b[i]), add = (a, b) => a.map((v, i) => v + b[i]), mul = (a, k) => a.map(v => v * k);
     const norm = a => mul(a, 1 / Math.hypot(...a)), cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
     const O = [o.x, o.y, o.z], fwd = norm(sub(view.look, view.pos)), right = norm(cross(fwd, norm(sub(view.pos, O)))), up = cross(right, fwd);
@@ -319,7 +319,7 @@ export async function lakeApproach({ awayM = 60, spanM = 120, nearM = 30, settle
         still = n === last && !svc._busy ? still + 1 : 0; last = n;
     }
     const { lakeMaskSdf, lakeSdfAt } = await import('/core/world/water/lakeMaskSdf.js');
-    const { dirToPlane } = await import('/core/world/hydrology/lakeRefine.js');
+    const { dirToPlane } = await import('/core/world/hydrology/core/lakeRefine.js');
     const sdf = new Map(), lakeOf = id => { let r = svc.refined.get(id), k = 0; while (!r && svc.mergedInto?.has(id) && k++ < 8) { id = svc.mergedInto.get(id); r = svc.refined.get(id); } return r; };
     const Fof = rec => { if (!sdf.has(rec)) sdf.set(rec, rec.mask ? lakeMaskSdf(rec.mask, rec.frame.nx, rec.frame.ny, rec.frame.spacing) : null); return sdf.get(rec); };
     const rows = [];
@@ -362,7 +362,7 @@ export async function lakeApproach({ awayM = 60, spanM = 120, nearM = 30, settle
 // a lake lies where a river leaves or reaches it.
 export async function heightMap({ pos, halfM = 300, stepM = 20, level, mark = null, lake = null, regionOnly = false }) {
     const g = window.gameEngine, s = g.waterService, w = g.waterGpuData, R = g.planetConfig.radius, o = g.planetConfig.origin || { x: 0, y: 0, z: 0 };
-    const { tangentBasis, planeToDir, dirToPlane } = await import('/core/world/hydrology/lakeRefine.js');
+    const { tangentBasis, planeToDir, dirToPlane } = await import('/core/world/hydrology/core/lakeRefine.js');
     const norm3 = a => { const l = Math.hypot(...a); return a.map(x => x / l); };
     const c = norm3([pos[0] - o.x, pos[1] - o.y, pos[2] - o.z]);
     const f = { c, ...tangentBasis(c) }, n = Math.round(2 * halfM / stepM) + 1, dirs = [];

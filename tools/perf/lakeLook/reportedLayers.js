@@ -38,7 +38,7 @@ export async function reportedLayers({ pos, look, up = [0, 1, 0] }) {
 
 export async function overlapDetail({ a = 2858, b = 2859, pos }) {
     const g = window.gameEngine, w = g.waterGpuData, s = g.waterService;
-    const { planeToDir } = await import('/core/world/hydrology/lakeRefine.js');
+    const { planeToDir } = await import('/core/world/hydrology/core/lakeRefine.js');
     const norm = v => { const n = Math.hypot(...v); return v.map(x => x / n); };
     const dot = (x, y) => x[0] * y[0] + x[1] * y[1] + x[2] * y[2];
     const sample = (r, d) => {
@@ -66,7 +66,7 @@ export async function overlapDetail({ a = 2858, b = 2859, pos }) {
 
 export async function submergedPondCensus() {
     const s = window.gameEngine.waterService;
-    const { hashParts } = await import('/core/world/hydrology/waterCache.js');
+    const { hashParts } = await import('/core/world/hydrology/core/waterCache.js');
     const { MOUNTAIN_LAKE_DEFAULTS, MOUNTAIN_LAKE_VERSION } = await import('/core/world/hydrology/mountainLakes.js');
     const { removeSubmergedPonds } = await import('/core/world/hydrology/submergedPonds.js');
     const P = { ...MOUNTAIN_LAKE_DEFAULTS, ...s.config.refine.mountain };
@@ -81,7 +81,7 @@ export async function submergedPondCensus() {
 
 export async function pondGroupCensus() {
     const s = window.gameEngine.waterService;
-    const { hashParts } = await import('/core/world/hydrology/waterCache.js');
+    const { hashParts } = await import('/core/world/hydrology/core/waterCache.js');
     const { MOUNTAIN_LAKE_DEFAULTS } = await import('/core/world/hydrology/mountainLakes.js');
     const { pondOverlapGroups } = await import('/core/world/hydrology/pondOverlapGroups.js');
     const P = { ...MOUNTAIN_LAKE_DEFAULTS, ...s.config.refine.mountain };
@@ -96,7 +96,7 @@ export async function pondGroupCensus() {
 
 export async function currentPondCensus() {
     const s = window.gameEngine.waterService;
-    const { hashParts } = await import('/core/world/hydrology/waterCache.js');
+    const { hashParts } = await import('/core/world/hydrology/core/waterCache.js');
     const { MOUNTAIN_LAKE_DEFAULTS, MOUNTAIN_LAKE_VERSION } = await import('/core/world/hydrology/mountainLakes.js');
     const { pondOverlapGroups } = await import('/core/world/hydrology/pondOverlapGroups.js');
     const P = { ...MOUNTAIN_LAKE_DEFAULTS, ...s.config.refine.mountain };
@@ -119,10 +119,10 @@ export async function currentPondCensus() {
 
 export async function unresolvedPondDetails() {
     const s = window.gameEngine.waterService;
-    const { hashParts } = await import('/core/world/hydrology/waterCache.js');
+    const { hashParts } = await import('/core/world/hydrology/core/waterCache.js');
     const { MOUNTAIN_LAKE_DEFAULTS, MOUNTAIN_LAKE_VERSION } = await import('/core/world/hydrology/mountainLakes.js');
     const { pondOverlapGroups, sharedPondFrame } = await import('/core/world/hydrology/pondOverlapGroups.js');
-    const { dirToPlane, planeToDir, growPatchFrame } = await import('/core/world/hydrology/lakeRefine.js');
+    const { dirToPlane, planeToDir, growPatchFrame } = await import('/core/world/hydrology/core/lakeRefine.js');
     const P = { ...MOUNTAIN_LAKE_DEFAULTS, ...s.config.refine.mountain }, R = s.radius;
     const items = await s._cache.get(`mlakes:${s._key}:${hashParts([MOUNTAIN_LAKE_VERSION, P, s.config.refine.bandM])}`);
     const ponds = items.filter(p => p.pond), groups = pondOverlapGroups(ponds, R), result = [];
@@ -155,7 +155,7 @@ export async function unresolvedPondDetails() {
 export async function graphMountainCensus() {
     const s = window.gameEngine.waterService, { pondOverlapGroups } = await import('/core/world/hydrology/pondOverlapGroups.js');
     const { patchRectsMayOverlap } = await import('/core/world/hydrology/patchOverlap.js');
-    const { planeToDir, dirToPlane } = await import('/core/world/hydrology/lakeRefine.js');
+    const { planeToDir, dirToPlane } = await import('/core/world/hydrology/core/lakeRefine.js');
     const all = [...s.refined].filter(([id, r]) => r.frame && r.mask && s.rep(id) === id)
         .map(([id, rec]) => ({ id, rec, mountain: !!s.lakes[id]?.mountain }));
     const graphs = all.filter(p => !p.mountain), mountains = all.filter(p => p.mountain), overlaps = [];
@@ -191,9 +191,9 @@ export async function graphMountainCensus() {
 // distinguishes a nested sub-basin from inconsistent patch spill levels.
 export async function comparePondSeeds() {
     const s = window.gameEngine.waterService, R = s.radius;
-    const { hashParts } = await import('/core/world/hydrology/waterCache.js');
+    const { hashParts } = await import('/core/world/hydrology/core/waterCache.js');
     const { MOUNTAIN_LAKE_DEFAULTS } = await import('/core/world/hydrology/mountainLakes.js');
-    const { planeToDir, dirToPlane, growPatchFrame } = await import('/core/world/hydrology/lakeRefine.js');
+    const { planeToDir, dirToPlane, growPatchFrame } = await import('/core/world/hydrology/core/lakeRefine.js');
     const P = { ...MOUNTAIN_LAKE_DEFAULTS, ...s.config.refine.mountain };
     const key = `mlakes:${s._key}:${hashParts([4, P, s.config.refine.bandM])}`;
     const old = await s._cache.get(key);

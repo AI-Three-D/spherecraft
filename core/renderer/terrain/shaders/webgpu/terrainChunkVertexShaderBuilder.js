@@ -1,6 +1,6 @@
 // js/renderer/terrain/shaders/webgpu/terrainChunkVertexShaderBuilder.js
-import { GROUND_WRAP_SHARE } from './groundSurface.wgsl.js';
-import { buildTerrainLightWGSL } from '../../light/terrainLight.wgsl.js';
+import { GROUND_WRAP_SHARE } from '../../../ground/groundLattices.js';
+import { buildTerrainLightWGSL } from '../../../ground/terrainLight.wgsl.js';
 
 /** The point of the cube's surface at a face UV. */
 export const CUBE_POINT_WGSL = /* wgsl */`

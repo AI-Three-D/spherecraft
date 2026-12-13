@@ -51,7 +51,7 @@ export async function regenGpu({ view, tiles = 80 }) {
 // sweep. Generation uses the streamer's normal geometry/refinement outputs.
 export async function fixedTilesGpu({ view, tiles = 80, tileKeys = null }) {
     const q = await import('/tools/perf/waterStepReview/qualityScene.js');
-    const { TileAddress } = await import('/core/world/quadtree/tileAddress.js');
+    const { TileAddress } = await import('/core/world/common/tileAddress.js');
     await q.poseView(view);
     const g = window.gameEngine, ts = g.renderer.quadtreeTileManager.tileStreamer;
     const T = window.__gpuTimer, queue = g.waterGpuData.device.queue;

@@ -16,16 +16,16 @@
 
 import { Logger } from '../../../shared/Logger.js';
 import { createHydrologySampler } from './HydrologyGrid.js';
-import { WaterCache, hashParts } from './waterCache.js';
+import { WaterCache, hashParts } from './core/waterCache.js';
 import { createWaterWorkerCore } from './waterWorkerCore.js';
-import { dirToPlane, growPatchFrame, limitPatchCells, planeToDir, tangentBasis } from './lakeRefine.js';
-import { cellDir, dirToCell } from './waterGraph.js';
+import { dirToPlane, growPatchFrame, limitPatchCells, planeToDir, tangentBasis } from './core/lakeRefine.js';
+import { cellDir, dirToCell } from './core/waterGraph.js';
 import { RIVER_SUB } from '../water/waterWgsl.js';
-import { RIVER_CARVE_DEFAULTS, riverShapeMaxScale } from '../water/riverShapeNoise.js';
-import { RIVER_SECTION } from '../water/riverSection.js';
-import { RIVER_LEVEL_DEFAULTS, RIVER_SOLVE_VERSION } from './riverRefine.js';
+import { RIVER_CARVE_DEFAULTS, riverShapeMaxScale } from './core/riverShapeNoise.js';
+import { RIVER_SECTION } from './core/riverSection.js';
+import { RIVER_LEVEL_DEFAULTS, RIVER_SOLVE_VERSION } from './core/riverRefine.js';
 import { regionalWaterModel,regionalWaterGridN,lakeMaskCells } from './regionalWater.js';
-import { lakeCellMask } from '../terrain-generator/lakeCellShape.js';
+import { lakeCellMask } from './core/lakeCellShape.js';
 import { LakeCellRivers } from './lakeCellRivers.js';
 import { MOUNTAIN_LAKE_DEFAULTS, MOUNTAIN_LAKE_VERSION, chooseMountainLakes, drainFrame, mountainBlockFrame, mountainBlocks, pocketSolveFrame } from './mountainLakes.js';
 import { settledMountainPrefix } from './mountainStreaming.js';

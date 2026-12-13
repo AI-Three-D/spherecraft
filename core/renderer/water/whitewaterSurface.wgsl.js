@@ -10,8 +10,9 @@
 // waterline. Here a dry cell beside water keeps that water's height, and the
 // terrain's depth draws the shoreline wherever the surface meets the ground.
 
-import { commonWgsl, shadeWgsl } from './nearWaterSurface.wgsl.js';
-import { WHITE_FLAG_WALLS, WHITE_UNIFORMS_WGSL, whitewaterLookWgsl } from './whitewaterLook.wgsl.js';
+import { commonWgsl, shadeWgsl } from './waterSurfaceCommon.wgsl.js';
+import { whitewaterLookWgsl } from './whitewaterLook.wgsl.js';
+import { WHITE_FLAG_WALLS, WHITE_UNIFORMS_WGSL } from '../../world/water/whitewaterContract.wgsl.js';
 import { WHITE_BAKED_WORD_WGSL, WHITE_BLOCK } from '../../world/water/whitewaterSim.wgsl.js';
 
 export const WHITE_GRID = WHITE_BLOCK + 1;

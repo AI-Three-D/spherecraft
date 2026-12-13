@@ -10,7 +10,7 @@
 // materials follow the depth under it, and the lakes' own rule elsewhere.
 
 import { createWaterCommonWgsl, createWaterLookupWgsl } from './waterWgsl.js';
-import { RIVER_SECTION } from './riverSection.js';
+import { RIVER_SECTION } from '../hydrology/core/riverSection.js';
 import { createRiverFieldWgsl } from './riverField.wgsl.js';
 import { RIVER_FIELD } from './riverField.js';
 

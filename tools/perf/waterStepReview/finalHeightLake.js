@@ -1,8 +1,8 @@
 // Fixed-resolution source experiment. No selected-mesh input or terrain edits.
 import {TileGenerator} from '../../../core/world/quadtree/tileGenerator.js';
-import {TileAddress} from '../../../core/world/quadtree/tileAddress.js';
+import {TileAddress} from '../../../core/world/common/tileAddress.js';
 import {WaterPageCache} from '../../../core/world/water/WaterPageCache.js';
-import {faceUVToDir,dirToFaceUV} from '../../../core/world/hydrology/waterGraph.js';
+import {faceUVToDir,dirToFaceUV} from '../../../core/world/hydrology/core/waterGraph.js';
 import {lakeMaskSdf,lakeSdfAt} from '../../../core/world/water/lakeMaskSdf.js';
 import {dot,norm} from './contactGeometry.js';
 import {connectDepths,clipWet,buildBodyMask,packBodyMask,bodyMaskWgsl} from './bodyMask.js';

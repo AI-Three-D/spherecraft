@@ -1,5 +1,5 @@
 import { Texture, TextureFormat, TextureFilter, TextureWrap } from
-    '../renderer/resources/texture.js';
+    '../gpu/texture.js';
 
 export class AtmosphericScatteringLUT {
     constructor(backend) {

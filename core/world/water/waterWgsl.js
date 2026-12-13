@@ -27,8 +27,8 @@
 // segments for its cut-only channel correction).
 // Shorelines are exact per pixel: where the terrain height crosses the level.
 
-import { createRiverNoiseWgsl } from './riverShapeNoise.js';
-import { RIVER_SECTION, createRiverSectionWgsl } from './riverSection.js';
+import { createRiverNoiseWgsl } from '../hydrology/core/riverShapeNoise.js';
+import { RIVER_SECTION, createRiverSectionWgsl } from '../hydrology/core/riverSection.js';
 import { createRiverFieldWgsl } from './riverField.wgsl.js';
 
 export const WATER_BINDINGS = Object.freeze({ index: 12, lakes: 13, masks: 14, params: 15, rivers: 16 });

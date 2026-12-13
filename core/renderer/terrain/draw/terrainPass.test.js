@@ -3,11 +3,11 @@ import { parseWgsl, validate } from 'naga-wasm';
 import { buildTerrainPassFragmentWGSL, buildTerrainPassVertexWGSL } from '../shaders/webgpu/terrainPass.wgsl.js';
 import { buildTerrainDrawListWGSL, DRAW_BUCKETS, drawBucket, frustumPlanes, TILE_KINDS } from './terrainDrawList.wgsl.js';
 import { buildTileBoundsWGSL } from '../../../world/quadtree/tileBounds.js';
-import { airFrame, AIR_HEIGHTS, airUv, buildAirTableWGSL } from './TerrainAir.js';
+import { airFrame, AIR_HEIGHTS, airUv, buildAirTableWGSL } from '../../ground/TerrainAir.js';
 import { stripGridIndices } from './TerrainPass.js';
 import { normalizeBiomeLandscape } from '../../../world/terrain-generator/biomeLandscapeConfig.js';
-import { readFileSync } from 'node:fs';
 import { compileEcologyRegistry, standNumericId } from '../../../world/ecology/ecologyRegistry.js';
+import { ecologyTestFixture } from '../../../world/ecology/ecologyTestFixture.js';
 import { forestFloorSurfaces } from '../materials/forestFloor.js';
 
 const valid = code => expect(() => validate(parseWgsl(code))).not.toThrow();
@@ -50,7 +50,7 @@ describe('terrain pass shaders', () => {
         }
     });
     it('validates the forest floor under each stand\'s canopy, from the registry', () => {
-        const compiled = compileEcologyRegistry(JSON.parse(readFileSync(new URL('../../../../planet/world/ecology.json', import.meta.url), 'utf8')));
+        const compiled = compileEcologyRegistry(ecologyTestFixture());
         const floors = forestFloorSurfaces(compiled);
         const spruce = floors.find(f => f.stand === standNumericId('boreal', 'spruce'));
         expect(spruce.shares).toEqual({ moss: 0.85 });

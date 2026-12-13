@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { cellDir, dirToCell } from '../../../core/world/hydrology/waterGraph.js';
+import { cellDir, dirToCell } from '../../../core/world/hydrology/core/waterGraph.js';
 import { coverage, distanceToCells } from './riverCoverage.js';
 
 describe('distanceToCells', () => {

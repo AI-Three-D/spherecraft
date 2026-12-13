@@ -1,6 +1,6 @@
 import {describe,it,expect} from 'vitest';
 import {regionalLakePortal} from './regionalLakePortal.js';
-import {planeToDir,tangentBasis} from '../hydrology/lakeRefine.js';
+import {planeToDir,tangentBasis} from '../hydrology/core/lakeRefine.js';
 describe('lake-depth course portals',()=>{
     const c=[1,0,0],frame={c,...tangentBasis(c)},nx=40,spacing=10,
         basin={radiusM:180,frame:{...frame,x0:-200,y0:-200,nx,ny:nx,spacing},surfaceDepthMask:new Uint8Array(nx*nx)},

@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest';
-import { cellDir, dirToCell } from './waterGraph.js';
-import { dirToPlane, planeToDir, tangentBasis } from './lakeRefine.js';
+import { cellDir, dirToCell } from './core/waterGraph.js';
+import { dirToPlane, planeToDir, tangentBasis } from './core/lakeRefine.js';
 import { createWaterWorkerCore } from './waterWorkerCore.js';
-import { RIVER_SHAPE_DEFAULTS } from './riverRefine.js';
+import { RIVER_SHAPE_DEFAULTS } from './core/riverRefine.js';
 
 // Synthetic planet (metres): a continent around +Z, ocean elsewhere; a
 // valley sloping to the coast with two bowls on its floor (upper at

@@ -13,7 +13,7 @@
 // asset shader can sample the same texture at its instance position.
 
 import { Logger } from '../../../shared/Logger.js';
-import { Texture, TextureFormat, TextureFilter, TextureWrap, gpuFormatSampleType } from '../resources/texture.js';
+import { Texture, TextureFormat, TextureFilter, TextureWrap, gpuFormatSampleType } from '../../gpu/texture.js';
 import { buildTerrainAOBakeShader } from './shaders/terrainAOBake.wgsl.js';
 
 export class TerrainAOBaker {

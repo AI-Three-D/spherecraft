@@ -156,9 +156,6 @@ export class WebGPUTerrainGenerator {
             )
         );
         this.textureCache = requireObject(textureCache, 'textureCache');
-        this.arrayPools = new Map();
-        this.useTextureArrays = true;
-        this.maxArrayBytesPerType = 512 * 1024 * 1024;
         this.maxGpuBiomes = Math.max(1, requireInt(options.maxGpuBiomes ?? 16, 'maxGpuBiomes', 1));
 
         this.detailScale = 0.08;
@@ -178,11 +175,7 @@ export class WebGPUTerrainGenerator {
         this.planetConfig = requireObject(options.planetConfig, 'planetConfig');
         this.setPlanetConfig(this.planetConfig);
 
-        this._debugAtlasLogCount = 0;
-        this._debugAtlasLogBudget = 24;
-
         this.debugMode = 0;
-        this._logUniformsOnNextPass = false;
         this._packedBiomeUniforms = null;
         this.biomeUniformBuffer = null;
         this.biomeBindGroupLayout = null;
@@ -279,15 +272,6 @@ export class WebGPUTerrainGenerator {
 
     getTerrainFeatures() {
         return describeTerrainFeatures(this.terrainFeatures);
-    }
-
-    /**
-     * Request logging of uniforms on the next height map generation pass.
-     * The flag is cleared after logging.
-     */
-    requestUniformLogging() {
-        this._logUniformsOnNextPass = true;
-
     }
 
 

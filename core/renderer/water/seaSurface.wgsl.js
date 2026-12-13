@@ -19,9 +19,11 @@
 //   without meeting a 2 km deep bed, toward the sky.
 // The terrain shading takes wind, sky and sun at this same surface point.
 
-import { commonWgsl, shadeWgsl, LAKE_WHITE_WGSL } from './nearWaterSurface.wgsl.js';
-import { FIELD_WATER_KEEP_M, fieldWaterLookupWgsl } from './fieldWaterSurface.wgsl.js';
-import { WHITE_FLAG_LOOK, whitewaterLookWgsl } from './whitewaterLook.wgsl.js';
+import { commonWgsl, fieldWaterLookupWgsl, shadeWgsl } from './waterSurfaceCommon.wgsl.js';
+import { LAKE_WHITE_WGSL } from './nearWaterSurface.wgsl.js';
+import { FIELD_WATER_KEEP_M } from './fieldWaterSurface.wgsl.js';
+import { whitewaterLookWgsl } from './whitewaterLook.wgsl.js';
+import { WHITE_FLAG_LOOK } from '../../world/water/whitewaterContract.wgsl.js';
 import { SEA_VIEW_ONE } from '../terrain/draw/terrainDrawList.wgsl.js';
 
 // The depth buffer's step (depth24plus): a fragment is deep sea where the ground

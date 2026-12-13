@@ -1,5 +1,5 @@
-import { tangentBasis, planeToDir, dirToPlane } from './lakeRefine.js';
-import { dirToCell, faceUVToDir } from './waterGraph.js';
+import { tangentBasis, planeToDir, dirToPlane } from './core/lakeRefine.js';
+import { dirToCell, faceUVToDir } from './core/waterGraph.js';
 
 // This grid is a lookup index, not terrain or lake-mask resolution. At most
 // two immutable lakes cannot overflow its two slots, even in the same cell.

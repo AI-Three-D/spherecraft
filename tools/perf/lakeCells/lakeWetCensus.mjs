@@ -11,8 +11,8 @@ import { setupLab } from '../../../../terrain-lab/labsetup.mjs';
 process.env.LAB_TERRAIN_JSON = JSON.stringify({ baseGenerator: 'lakeLand', regionalTerrain: { enabled: false }, waterGraph: { enabled: false } });
 const lab = await setupLab(process.cwd());
 const { gen, imp, device } = lab;
-const { tangentBasis, planeToDir, dirToPlane } = await imp('core/world/hydrology/lakeRefine.js');
-const { lakeShapeU } = await imp('core/world/terrain-generator/lakeCellShape.js');
+const { tangentBasis, planeToDir, dirToPlane } = await imp('core/world/hydrology/core/lakeRefine.js');
+const { lakeShapeU } = await imp('core/world/hydrology/core/lakeCellShape.js');
 const { LAKE_CELL_TIERS } = await imp('templates/terrain-shaders/features/featureLakeCells.wgsl.js');
 
 const R = lab.planetConfig.radius;

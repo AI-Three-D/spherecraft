@@ -2,7 +2,7 @@
 // Abstract base class for rendering backends (WebGPU)
 
 /**
- * @typedef {import('../resources/texture.js').Texture} Texture
+ * @typedef {import('../../gpu/texture.js').Texture} Texture
  * @typedef {import('../resources/geometry.js').Geometry} Geometry
  * @typedef {import('../resources/material.js').Material} Material
  * @typedef {import('../resources/renderTarget.js').RenderTarget} RenderTarget

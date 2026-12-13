@@ -2,8 +2,7 @@
 
 import { TextureAtlasKey } from '../world/textureAtlasKey.js';
 import { LODTextureAtlasKey } from '../world/lodTextureAtlasKey.js';
-import { gpuFormatIsFilterable, gpuFormatToWrapperFormat } from '../renderer/resources/texture.js';
-import { Texture, TextureFilter } from '../renderer/resources/texture.js';
+import { Texture, TextureFilter, gpuFormatIsFilterable, gpuFormatToWrapperFormat } from '../gpu/texture.js';
 class TextureArrayPool {
     constructor(device, slots, textureSize, format = 'rgba32float', type = null) {
         

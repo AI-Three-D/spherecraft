@@ -4,8 +4,14 @@
 // Ground types the terrain draws (moss, litter, lichen: forestFloor.js) and those of open ground (the landscape's own
 // grass) are not here.
 
-import { FLOOR, FLOOR_ENTRIES, FLOOR_STANDS } from './grassWgsl.js';
-import { FLOOR_SURFACES, floorOpenWord } from '../terrain/materials/floorLayers.js';
+import { FLOOR_SURFACES, floorOpenWord } from './floorLayers.js';
+
+/** Floor plant kinds, as the grass's KIND numbering continues them (grassWgsl.js). */
+export const FLOOR = Object.freeze({ BILBERRY: 16, LINGONBERRY: 17, FERN: 18, UNDERSTORY: 19, FOREST_GRASS: 20, BRACKEN: 21, ANEMONE: 22, BRAMBLE: 23, AROID: 24, PALMLET: 25, BLUEBELL: 26, IVY: 27, SEEDLING: 28,
+    COTTONGRASS: 29, MARIGOLD: 30, CATTAIL: 31, SAGEBRUSH: 32, CREOSOTE: 33, AGAVE: 34, DESERT_FLOWER: 35, REED: 36, SEDGE: 37, DUNE_GRASS: 38 });
+/** Stands and entries the community table holds (GrassPass.js floorCommunity). */
+export const FLOOR_STANDS = 64;
+export const FLOOR_ENTRIES = 256;
 
 /** Ground type names a registry may use, and the plant the grass system builds for each. */
 export const FLOOR_TYPES = Object.freeze({

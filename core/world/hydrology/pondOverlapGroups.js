@@ -1,4 +1,4 @@
-import { dirToPlane, planeToDir } from './lakeRefine.js';
+import { dirToPlane, planeToDir } from './core/lakeRefine.js';
 import { patchRectsMayOverlap } from './patchOverlap.js';
 
 // Connected components of ponds whose solved water overlaps. Candidate frames

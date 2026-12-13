@@ -1,4 +1,4 @@
-import { Texture, TextureFormat, TextureFilter } from '../renderer/resources/texture.js';
+import { Texture, TextureFormat, TextureFilter } from '../gpu/texture.js';
 import { TEXTURE_LOOKUP_TILE_COUNT } from './tileTextureLimits.js';
 
 /**

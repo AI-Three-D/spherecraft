@@ -36,13 +36,13 @@
 // (lab 2026-10-04: routing from fine exits without this rule made 11
 // two-lake cycles).
 
-import { buildWaterGraph, cellDir, dirToCell, dirToCellSub } from './waterGraph.js';
-import { dirToPlane, lakeMask, lakePatchFrame, lakeSeed, planeToDir, polylinePatchFrame, solveLakePatch } from './lakeRefine.js';
+import { buildWaterGraph, cellDir, dirToCell, dirToCellSub } from './core/waterGraph.js';
+import { dirToPlane, lakeMask, lakePatchFrame, lakeSeed, planeToDir, polylinePatchFrame, solveLakePatch } from './core/lakeRefine.js';
 import { bakeRiverWaterfalls } from './riverFeatures.js';
 import { riverMouthsFromTerrain, insertRiverMouthAnchors, riverMouthAt, riverMouthShape, riverMouthIndexReach } from '../water/riverMouth.js';
 import { continueDrain, findPockets } from './mountainLakes.js';
 import { lakeMaskSdf, lakeSdfAt } from '../water/lakeMaskSdf.js';
-import { corridorMask, RIVER_LEVEL_DEFAULTS, RIVER_POINT_STRIDE, RIVER_SHAPE_DEFAULTS, riverCrestAbove, riverDelta, riverDeltaHalfWidth, riverDeltaProgress, riverLakeApproach, riverLakeHold, riverLakeRims, riverReachShape, riverShape, riverValleyLevels, segmentCells, smoothRiverPath, traceRiverPatch, trunkLevelAt } from './riverRefine.js';
+import { corridorMask, RIVER_LEVEL_DEFAULTS, RIVER_POINT_STRIDE, RIVER_SHAPE_DEFAULTS, riverCrestAbove, riverDelta, riverDeltaHalfWidth, riverDeltaProgress, riverLakeApproach, riverLakeHold, riverLakeRims, riverReachShape, riverShape, riverValleyLevels, segmentCells, smoothRiverPath, traceRiverPatch, trunkLevelAt } from './core/riverRefine.js';
 
 // C2 ramp 0..1 (quintic smoothstep of a clamped value).
 const ramp5 = (t) => { const x = Math.max(0, Math.min(1, t)); return x * x * x * (x * (x * 6 - 15) + 10); };

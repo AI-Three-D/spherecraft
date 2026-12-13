@@ -14,7 +14,7 @@ import {
     LAKE_HEIGHT_PROBE_NOT_FOUND_DEPTH,
     LAKE_HEIGHT_PROBE_NOT_FOUND_LAYER,
 } from './shaders/lakeHeightProbeShader.wgsl.js';
-import { gpuFormatSampleType } from '../resources/texture.js';
+import { gpuFormatSampleType } from '../../gpu/texture.js';
 
 const PARAMS_BYTES = 48;
 const QUERY_BYTES_PER_ENTRY = 16; // vec4<f32>

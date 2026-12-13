@@ -14,7 +14,7 @@
 //
 // Both textures are sampled with textureLoad (nearest, no sampler needed).
 
-import { Texture, TextureFormat, TextureFilter } from '../renderer/resources/texture.js';
+import { Texture, TextureFormat, TextureFilter } from '../gpu/texture.js';
 
 // ── Blend mode integer constants (shared with the WGSL shader) ────────────────
 // Keep in sync with BLEND_MODE_* constants in terrainChunkFragmentShaderBuilder.js.

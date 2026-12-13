@@ -9,7 +9,7 @@ const start=performance.now();
 const {device,gen,imp,planetConfig}=await setupLab(process.argv[2]??'.');
 const errors=[];device.addEventListener('uncapturederror',e=>errors.push(e.error.message));
 const {regionalTerrainOptions}=await imp('core/world/terrain-generator/regionalTerrain.js');
-const {tangentBasis,planeToDir}=await imp('core/world/hydrology/lakeRefine.js');
+const {tangentBasis,planeToDir}=await imp('core/world/hydrology/core/lakeRefine.js');
 const {createAdvancedTerrainComputeShader}=await imp('core/world/shaders/webgpu/advancedTerrainCompute.wgsl.js');
 const {createRegionalBasinCertificateWgsl}=await imp('core/world/terrain-generator/regionalBasins.wgsl.js');
 const R=planetConfig.radius,output='tools/perf/structured-terrain-results/basin-valleys';fs.mkdirSync(output,{recursive:true});

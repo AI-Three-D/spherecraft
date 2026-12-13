@@ -16,11 +16,14 @@
 // 32-bit floats, more than a blade is wide. A tuft's place is the face's anchor plus its lattice offset, and the
 // difference of two directions on the sphere is computed without subtracting large numbers (placeAbout).
 
-import { GROUND_LAYERS, GROUND_WIDE, GROUND_WIDE_LAYERS } from '../terrain/materials/groundMaterials.js';
-import { FLOOR_OPEN_WGSL, floorPoolWGSL } from '../terrain/materials/floorLayers.js';
-import { GRASS_CANOPY, GROUND_LIGHT_WGSL, lattices } from '../terrain/shaders/webgpu/terrainPass.wgsl.js';
-import { buildTerrainLightWGSL } from '../terrain/light/terrainLight.wgsl.js';
-import { biomeCoverWGSL, unpackBiomeIceWGSL } from '../../../templates/terrain-shaders/biomeLandscape.wgsl.js';
+import { GROUND_LAYERS, GROUND_WIDE, GROUND_WIDE_LAYERS } from '../ground/groundMaterials.js';
+import { FLOOR_OPEN_WGSL, floorPoolWGSL } from '../ground/floorLayers.js';
+import { lattices } from '../ground/groundLattices.js';
+import { GROUND_LIGHT_WGSL } from '../ground/groundLight.wgsl.js';
+import { GRASS_CANOPY } from '../ground/grassCanopy.js';
+import { FLOOR, FLOOR_ENTRIES, FLOOR_STANDS } from '../ground/floorPlants.js';
+import { buildTerrainLightWGSL } from '../ground/terrainLight.wgsl.js';
+import { biomeCoverWGSL, unpackBiomeIceWGSL } from '../../world/common/biomeCover.wgsl.js';
 import { GRASS_CANOPY_WGSL, GRASS_HUE_WGSL } from './grassHue.wgsl.js';
 import { FIELD_NOISE_WGSL } from './grassField.wgsl.js';
 import { GRAIN_LATTICES, GRAIN_SIZE, GRAIN_WRAP_M } from './grassGrain.js';
@@ -81,19 +84,14 @@ export const KIND = Object.freeze({ MEADOW: 0, DRY: 1, WOOD: 2, TUNDRA: 3, REED:
  * The forest floor's plants (core/world/ecology: a stand's ground types under the canopy), as the generator builds them
  * from parts (STEM, LEAF, BERRY): codes of the community table (GrassPass.js floorCommunity).
  */
-export const FLOOR = Object.freeze({ BILBERRY: 16, LINGONBERRY: 17, FERN: 18, UNDERSTORY: 19, FOREST_GRASS: 20, BRACKEN: 21, ANEMONE: 22, BRAMBLE: 23, AROID: 24, PALMLET: 25, BLUEBELL: 26, IVY: 27, SEEDLING: 28,
-    COTTONGRASS: 29, MARIGOLD: 30, CATTAIL: 31, SAGEBRUSH: 32, CREOSOTE: 33, AGAVE: 34, DESERT_FLOWER: 35, REED: 36, SEDGE: 37, DUNE_GRASS: 38 });
 /**
  * A floor plant's leaves go between these sizes in pixels, by their rank, as its cards (KIND.CARD: a strip a stem, painted
  * with its leaves) come in: the same plant, its outline kept, until its cards in turn are under a pixel.
  */
 export const LEAF_FULL = 2.0;
 export const LEAF_GONE = 1.0;
-/** Stands and entries the community table holds (GrassPass.js floorCommunity). */
-export const FLOOR_STANDS = 64;
 /** Most weight a stand's floor plants grow by in all (their sum's cap): a long list is a richer floor, not a denser one. */
 export const FLOOR_MOST = 1.5;
-export const FLOOR_ENTRIES = 256;
 
 const n = x => { const s = Number(x).toPrecision(9); return /[.e]/.test(s) ? s : `${s}.0`; };
 const v2 = a => `vec2<f32>(${a.map(n).join(', ')})`;

@@ -43,7 +43,8 @@ if (prototypeMode) report.scope = 'Static connected triangle coverage prototype,
 if (maskMode) report.scope = 'Cached body mask and lower-surface ownership experiment; frozen mesh producer, no production integration or LOD-stability claim.';
 if (finalLakeMode) report.scope = 'Fixed final-height lake shore source and cache; opt-in publication; active terrain LOD is independent of source data.';
 report.gitHead = execFileSync('git', ['rev-parse', 'HEAD'], { cwd: root, encoding: 'utf8' }).trim();
-report.productionSourceSha256 = createHash('sha256').update(fs.readFileSync(path.join(root, 'core/renderer/water/nearWaterSurface.wgsl.js'))).digest('hex');
+report.productionSourceSha256 = ['nearWaterSurface.wgsl.js', 'waterSurfaceCommon.wgsl.js']
+    .reduce((hash, file) => hash.update(fs.readFileSync(path.join(root, 'core/renderer/water', file))), createHash('sha256')).digest('hex');
 const save = () => fs.writeFileSync(path.join(out, 'report.json'), JSON.stringify(report, null, 2));
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 const server = spawn('python3', [path.join(root, 'tools/perf/lakeRecovery/noCacheServer.py'), '8199', root], { stdio: 'ignore' });

@@ -10,8 +10,8 @@
 // Prints the largest differences (f32 on the GPU).
 import { createRequire } from 'node:module';
 import { createTerrainCommon } from '../../../templates/terrain-shaders/terrainCommon.wgsl.js';
-import { createRiverNoiseWgsl } from '../../../core/world/water/riverShapeNoise.js';
-import { createRiverSectionWgsl, riverBankParams, riverBankType, riverSectionHeight } from '../../../core/world/water/riverSection.js';
+import { createRiverNoiseWgsl } from '../../../core/world/hydrology/core/riverShapeNoise.js';
+import { createRiverSectionWgsl, riverBankParams, riverBankType, riverSectionHeight } from '../../../core/world/hydrology/core/riverSection.js';
 
 const req = createRequire('/Users/okkokauhanen/work/DATrain/feature/proj/terrain-lab/package.json');
 const { create, globals } = await import(req.resolve('webgpu'));

@@ -1,6 +1,6 @@
     // renderer/resources/RenderTarget.js
 
-    import { Texture, TextureFormat, TextureFilter } from './texture.js';
+    import { Texture, TextureFormat, TextureFilter } from '../../gpu/texture.js';
 
     export class RenderTarget {
         constructor(width, height, options = {}) {

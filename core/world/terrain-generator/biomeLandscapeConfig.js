@@ -39,10 +39,6 @@ const LIMITS = {
     duneWindDegrees: [32, 0, 360],
 };
 
-export function usesBiomeLandscape(terrain, baseGenerator = terrain?.baseGenerator ?? 'earthLike') {
-    return terrain?.biomeLandscape?.enabled === true && ['earthLike', 'lakeLand'].includes(baseGenerator);
-}
-
 export function normalizeBiomeLandscape(options = { preset: 'legacy' }) {
     if (!options || typeof options !== 'object' || Array.isArray(options)) {
         throw new Error('biomeLandscape must be an object');

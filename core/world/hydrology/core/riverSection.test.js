@@ -1,12 +1,12 @@
 import { describe, expect, it } from 'vitest';
 import { parseWgsl, validate } from 'naga-wasm';
-import { createTerrainCommon } from '../../../templates/terrain-shaders/terrainCommon.wgsl.js';
+import { createTerrainCommon } from '../../../../templates/terrain-shaders/terrainCommon.wgsl.js';
 import { createRiverNoiseWgsl } from './riverShapeNoise.js';
 import {
     RIVER_SECTION, createRiverSectionWgsl, riverBankParams, riverBankRim, riverBankType, riverContainFloor, riverContainedHeight, riverRamp,
     riverSectionHeight, riverSideDepth, riverSoftCut, riverWidthFactor,
 } from './riverSection.js';
-import { quantile, sectionMetrics, summarizeRiver } from '../../../tools/perf/riverMetrics/sectionMetrics.js';
+import { quantile, sectionMetrics, summarizeRiver } from '../../../../tools/perf/riverMetrics/sectionMetrics.js';
 
 const P = RIVER_SECTION;
 const DN = 0.25;

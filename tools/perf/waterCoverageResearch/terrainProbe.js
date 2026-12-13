@@ -1,7 +1,7 @@
 // Read-only probes of final terrain textures and availability in a live game.
 export async function probeTerrain(windowWidthM=3200) {
  const g=window.gameEngine,tm=g.renderer.quadtreeTileManager,s=tm.tileStreamer,device=g.renderer.backend.device,R=g.planetConfig.radius,maxH=g.planetConfig.maxTerrainHeight;
- const {dirToFaceUV}=await import('/core/world/hydrology/waterGraph.js');
+ const {dirToFaceUV}=await import('/core/world/hydrology/core/waterGraph.js');
  const c=g.camera.position,o=g.planetConfig.origin,rel=[c.x-o.x,c.y-o.y,c.z-o.z],l=Math.hypot(...rel),up=rel.map(x=>x/l);
  const normal=a=>{const q=Math.hypot(...a);return a.map(x=>x/q);},cross=(a,b)=>[a[1]*b[2]-a[2]*b[1],a[2]*b[0]-a[0]*b[2],a[0]*b[1]-a[1]*b[0]];
  const east=normal(cross(up,Math.abs(up[1])<.9?[0,1,0]:[1,0,0])),north=cross(up,east),depth=tm.quadtreeGPU.maxDepth,probeN=64;

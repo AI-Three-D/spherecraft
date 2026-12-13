@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { parseWgsl, validate } from 'naga-wasm';
 import { createWaterWgsl, LAKE_PARAMS_FLOATS, LAKE_RECORD_FLOATS, RIVER_SEG_FLOATS } from './waterWgsl.js';
-import { cellDir, dirToCell, dirToCellSub, faceUVToDir } from '../hydrology/waterGraph.js';
+import { cellDir, dirToCell, dirToCellSub, faceUVToDir } from '../hydrology/core/waterGraph.js';
 
 describe('water WGSL', () => {
     it.each([false, true])('validates inside a fragment shader with river field %s', riverField => {

@@ -1,5 +1,4 @@
 import { describe, expect, it } from 'vitest';
-import { readFileSync } from 'node:fs';
 import { parseWgsl, validate } from 'naga-wasm';
 import { normalizeBiomeLandscape } from '../terrain-generator/biomeLandscapeConfig.js';
 import { buildEcologyWriterWGSL } from './ecologyWriter.wgsl.js';
@@ -8,12 +7,13 @@ import { ECOLOGY_LATTICE_WGSL } from './ecologyLattice.wgsl.js';
 import { buildDrawnGroundWGSL } from './drawnGround.wgsl.js';
 import { buildWindWGSL } from './wind.wgsl.js';
 import { ECO_TABLE_VEC4S, compileEcologyRegistry, standNumericId } from './ecologyRegistry.js';
+import { ecologyTestFixture } from './ecologyTestFixture.js';
 import { buildGrassComputeWGSL } from '../../renderer/grass/grassWgsl.js';
 import { buildObstacleAppendWGSL, buildObstacleFinalizeWGSL, buildObstacleReadWGSL } from './obstacles.wgsl.js';
 
 const valid = code => expect(() => validate(parseWgsl(code))).not.toThrow();
 const earth = normalizeBiomeLandscape({ preset: 'earth' });
-const game = JSON.parse(readFileSync(new URL('../../../planet/world/ecology.json', import.meta.url), 'utf8'));
+const game = ecologyTestFixture();
 
 describe('ecology shaders', () => {
     it('validate: the habitat writer, with the landscape rules and without', () => {
@@ -45,12 +45,12 @@ ${buildEcologyReadWGSL({ a: [1, 0], b: [1, 1], layers: [1, 2], withPatch: true }
 });
 
 describe('ecosystem registry', () => {
-    it('compiles the game\'s ecology.json without errors', () => {
+    it('compiles a registry without errors into its table', () => {
         const r = compileEcologyRegistry(game);
         expect(r.errors).toEqual([]);
-        expect(r.ecosystems.map(e => e.id)).toEqual(['mire', 'marsh', 'boreal', 'hemiboreal', 'temperate', 'tropical', 'cold-desert', 'hot-desert']);
+        expect(r.ecosystems.map(e => e.id)).toEqual(['marsh', 'boreal']);
         expect(r.table.length).toBe(ECO_TABLE_VEC4S * 4);
-        expect(r.table[0]).toBe(8);
+        expect(r.table[0]).toBe(2);
         expect(r.table[1]).toBe(r.stands.length);
     });
     it('gives stands stable ids, apart from open ground and unknown', () => {

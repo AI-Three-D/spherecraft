@@ -1,4 +1,4 @@
-import { TileAddress } from './tileAddress.js';
+import { TileAddress } from '../common/tileAddress.js';
 import { clamp01, clampInt } from '../../../shared/math/index.js';
 
 export function normalizeTileAddressLike(tile) {

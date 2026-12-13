@@ -17,7 +17,6 @@ export class GameUI {
         this.crashScreen = null;
         this.debugControls = null;
         this.engine = null;
-        this._surfaceRegenTimer = null;
         this._midNearPanel = null;
     }
 
@@ -409,7 +408,6 @@ export class GameUI {
         });
 
         this._bindTerrainDebugControls();
-        this._bindSurfaceControls();
         this._bindTeleportControls();
         this._createPostProcessPanel();
     }
@@ -452,34 +450,6 @@ export class GameUI {
                 <button id="terrain-debug-next-btn" style="font-size: 11px;">Next</button>
             </div>
             <div style="margin-top: 8px; border-top: 1px solid #444; padding-top: 6px;">
-                <div style="font-weight: bold; margin-bottom: 4px;">SURFACE (TILES)</div>
-                <div style="display: grid; grid-template-columns: 1fr auto; gap: 4px 8px; align-items: center;">
-                    <label for="surface-rock-min">Rock min</label>
-                    <span id="surface-rock-min-value">0.05</span>
-                    <input id="surface-rock-min" type="range" min="0" max="0.6" step="0.01" />
-
-                    <label for="surface-rock-max">Rock max</label>
-                    <span id="surface-rock-max-value">0.25</span>
-                    <input id="surface-rock-max" type="range" min="0" max="0.8" step="0.01" />
-
-                    <label for="surface-rock-slope-start">Slope start</label>
-                    <span id="surface-rock-slope-start-value">0.25</span>
-                    <input id="surface-rock-slope-start" type="range" min="0" max="1" step="0.01" />
-
-                    <label for="surface-rock-slope-full">Slope full</label>
-                    <span id="surface-rock-slope-full-value">0.60</span>
-                    <input id="surface-rock-slope-full" type="range" min="0" max="1" step="0.01" />
-                </div>
-                <div style="display: flex; gap: 8px; margin-top: 6px; align-items: center;">
-                    <label style="display: flex; align-items: center; gap: 4px;">
-                        <input type="checkbox" id="surface-auto-regen" checked />
-                        Auto regen
-                    </label>
-                    <button id="surface-apply-btn" style="font-size: 11px;">Apply</button>
-                    <button id="surface-regen-btn" style="font-size: 11px;">Regenerate</button>
-                </div>
-            </div>
-            <div style="margin-top: 8px; border-top: 1px solid #444; padding-top: 6px;">
                 <div style="font-weight: bold; margin-bottom: 4px;">TELEPORT</div>
                 <div style="display: flex; gap: 6px; flex-wrap: wrap; margin-bottom: 6px;">
                     <button data-teleport-lat="90" data-teleport-lon="0" style="font-size: 11px;">North Pole</button>
@@ -508,74 +478,6 @@ export class GameUI {
                 </div>
             </div>
         `;
-    }
-
-    _bindSurfaceControls() {
-        const panel = this.debugControls;
-        if (!panel) return;
-
-        const defaults = this._getSurfaceDefaults();
-        const controls = [
-            { id: 'surface-rock-min', valueId: 'surface-rock-min-value', key: 'rockCoverageMin', value: defaults.rockCoverageMin },
-            { id: 'surface-rock-max', valueId: 'surface-rock-max-value', key: 'rockCoverageMax', value: defaults.rockCoverageMax },
-            { id: 'surface-rock-slope-start', valueId: 'surface-rock-slope-start-value', key: 'rockSlopeStart', value: defaults.rockSlopeStart },
-            { id: 'surface-rock-slope-full', valueId: 'surface-rock-slope-full-value', key: 'rockSlopeFull', value: defaults.rockSlopeFull }
-        ];
-
-        const autoRegen = panel.querySelector('#surface-auto-regen');
-        const applyBtn = panel.querySelector('#surface-apply-btn');
-        const regenBtn = panel.querySelector('#surface-regen-btn');
-
-        const updateDisplay = (ctrl, value) => {
-            const label = panel.querySelector(`#${ctrl.valueId}`);
-            if (label) label.textContent = Number(value).toFixed(2);
-        };
-
-        const applyParams = (regenerate = false) => {
-            if (!this.engine?.applySurfaceParams) return;
-            const params = {};
-            for (const ctrl of controls) {
-                const input = panel.querySelector(`#${ctrl.id}`);
-                if (!input) continue;
-                params[ctrl.key] = parseFloat(input.value);
-            }
-            this.engine.applySurfaceParams(params, { regenerate });
-        };
-
-        const scheduleRegen = () => {
-            if (!autoRegen?.checked) return;
-            if (this._surfaceRegenTimer) {
-                clearTimeout(this._surfaceRegenTimer);
-            }
-            this._surfaceRegenTimer = setTimeout(() => {
-                applyParams(true);
-            }, 250);
-        };
-
-        for (const ctrl of controls) {
-            const input = panel.querySelector(`#${ctrl.id}`);
-            if (!input) continue;
-            input.value = String(ctrl.value);
-            updateDisplay(ctrl, ctrl.value);
-            input.addEventListener('input', () => {
-                updateDisplay(ctrl, input.value);
-                applyParams(false);
-                scheduleRegen();
-            });
-        }
-
-        applyBtn?.addEventListener('click', () => applyParams(false));
-        regenBtn?.addEventListener('click', () => applyParams(true));
-    }
-
-    _getSurfaceDefaults() {
-        const surface = this.engine?.planetConfig?.terrainGeneration?.surface;
-        return {
-            rockCoverageMin: surface?.rockCoverageMin ?? 0.05,
-            rockCoverageMax: surface?.rockCoverageMax ?? 0.25,
-            rockSlopeStart: surface?.rockSlopeStart ?? 0.25,
-            rockSlopeFull: surface?.rockSlopeFull ?? 0.6
-        };
     }
 
     _bindTeleportControls() {
@@ -1224,9 +1126,5 @@ export class GameUI {
         }
         this.debugControls = null;
         this.engine = null;
-        if (this._surfaceRegenTimer) {
-            clearTimeout(this._surfaceRegenTimer);
-            this._surfaceRegenTimer = null;
-        }
     }
 }

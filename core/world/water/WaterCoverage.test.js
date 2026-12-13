@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { coarser, lakeCellListed, riverPageCells } from './WaterCoverage.js';
 import { fieldCoords, fieldDir, riverFieldLayout } from './riverField.js';
-import { dirToCell } from '../hydrology/waterGraph.js';
+import { dirToCell } from '../hydrology/core/waterGraph.js';
 
 describe('water coverage', () => {
     it('covers every cell a page of the river field touches', () => {

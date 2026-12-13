@@ -3,8 +3,8 @@ import {createRegionalShapeBakeWgsl} from './regionalShape.wgsl.js';
 import {regionalComputePipelines} from './regionalPipelines.js';
 import {planRegionalShapeLake,sampleRegionalShape,regionalShapeBounds} from './regionalShapeModel.js';
 import {encodeLakeSurfaceDepth} from '../water/lakeSurfaceField.js';
-import {faceUVToDir,dirToFaceUV} from '../hydrology/waterGraph.js';
-import {tangentBasis,planeToDir} from '../hydrology/lakeRefine.js';
+import {faceUVToDir,dirToFaceUV} from '../hydrology/core/waterGraph.js';
+import {tangentBasis,planeToDir} from '../hydrology/core/lakeRefine.js';
 import {regionalDepression} from './regionalDepression.js';
 
 // Explicit canonical address for reproducible diagnostic comparisons. The

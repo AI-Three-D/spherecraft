@@ -8,7 +8,7 @@ const setupMs=performance.now()-started,errors=[];
 device.addEventListener('uncapturederror',e=>errors.push(e.error.message));
 const {createRegionalShapeData}=await imp('core/world/terrain-generator/regionalShape.js');
 const {createHydrologySampler}=await imp('core/world/hydrology/HydrologyGrid.js');
-const {faceUVToDir}=await imp('core/world/hydrology/waterGraph.js');
+const {faceUVToDir}=await imp('core/world/hydrology/core/waterGraph.js');
 const memory={liveBytes:0,peakBytes:0,createdBytes:0};
 for(const method of ['createBuffer','createTexture']) {
     const create=device[method].bind(device);

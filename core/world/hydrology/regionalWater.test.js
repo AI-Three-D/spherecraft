@@ -1,7 +1,7 @@
 import {describe,it,expect} from 'vitest';
 import {regionalWaterModel,regionalWaterGridN,lakeMaskCells} from './regionalWater.js';
-import {dirToCell} from './waterGraph.js';
-import {planeToDir,tangentBasis} from './lakeRefine.js';
+import {dirToCell} from './core/waterGraph.js';
+import {planeToDir,tangentBasis} from './core/lakeRefine.js';
 
 describe('published regional basin water',()=>{
     it('lists a lake in every cell its mask texels cover, texels wider than a cell or not (the checkerboard)',()=>{

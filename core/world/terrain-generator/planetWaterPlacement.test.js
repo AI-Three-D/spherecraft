@@ -1,7 +1,7 @@
 import {describe,it,expect} from 'vitest';
 import {planetWaterOptions,selectPlanetWaterRegions,packPlanetWaterAtlas,planetWaterAtlasChunks,planetShapeOwnership,planetBasinDirectory,isPlanetWaterSiteRejection,retainPlanetLakeFootprints} from './planetWaterPlacement.js';
-import {faceUVToDir,dirToFaceUV} from '../hydrology/waterGraph.js';
-import {tangentBasis,planeToDir} from '../hydrology/lakeRefine.js';
+import {faceUVToDir,dirToFaceUV} from '../hydrology/core/waterGraph.js';
+import {tangentBasis,planeToDir} from '../hydrology/core/lakeRefine.js';
 import {sampleRegionalShape} from './regionalShapeModel.js';
 const region=(face,depth,x,y,cells=128)=>{
  const size=cells+3,controls=Float32Array.from({length:size*size},(_,k)=>100+k*.01),mask=new Uint8Array(cells*cells);mask[50*cells+50]=1;

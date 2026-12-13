@@ -1,6 +1,6 @@
 import { Logger } from '../../../shared/Logger.js';
 import { Matrix4, clampInt } from '../../../shared/math/index.js';
-import { gpuFormatSampleType } from '../resources/texture.js';
+import { gpuFormatSampleType } from '../../gpu/texture.js';
 import { MidNearGeometryBuilder } from './MidNearGeometryBuilder.js';
 import { ClusterSourceCache, CLUSTER_SOURCE_FLAGS } from './ClusterSourceCache.js';
 import { buildClusterTreeBakeShader } from './shaders/clusterTreeBake.wgsl.js';

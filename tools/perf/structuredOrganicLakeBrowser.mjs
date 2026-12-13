@@ -39,7 +39,7 @@ try{
             lighting=await page.evaluate(()=>window.qtDiag.regional.daylight());
             poses=await page.evaluate(async()=>{
                 const g=window.gameEngine,s=g.terrainGenerator.regionalTerrain.shapeData,c=s.depression.centre;
-                const {tangentBasis}=await import('/core/world/hydrology/lakeRefine.js');
+                const {tangentBasis}=await import('/core/world/hydrology/core/lakeRefine.js');
                 const b=tangentBasis(c),R=g.planetConfig.radius,o=g.planetConfig.origin??{x:0,y:0,z:0};
                 const position=(x,y,z)=>Object.fromEntries(['x','y','z'].map((a,k)=>[a,o[a]+c[k]*(R+580.2+z)+b.e1[k]*x+b.e2[k]*y]));
                 return [

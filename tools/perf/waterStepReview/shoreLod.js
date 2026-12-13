@@ -1,7 +1,7 @@
 // Bounded traversal experiment: retain detail only in requested shore pages.
 // Literal keys keep the experiment separate from a production residency API.
 import {buildTraversalShaderSource} from '../../../core/world/quadtree/quadtreeTraversal.wgsl.js';
-import {faceUVToDir} from '../../../core/world/hydrology/waterGraph.js';
+import {faceUVToDir} from '../../../core/world/hydrology/core/waterGraph.js';
 
 export async function installShoreLod(metadata,{depth=10,rangeM=1100}={}) {
     const g=window.gameEngine,q=g.renderer.quadtreeTileManager.quadtreeGPU,d=q.device,cam=g.camera.position,o=g.planetConfig.origin;

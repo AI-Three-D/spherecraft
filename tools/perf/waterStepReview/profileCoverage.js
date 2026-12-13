@@ -4,7 +4,7 @@
 // reconstruct a current camera image, GPU rounding, lake masks, or confluences.
 import {
     riverBankParams, riverChannel, riverSectionHeight, riverSideDepth,
-} from '../../../core/world/water/riverSection.js';
+} from '../../../core/world/hydrology/core/riverSection.js';
 
 export const PROFILE_FIXTURE = Object.freeze({
     spacingM: 0.25, nMinM: 0, nMaxM: 21, sMinM: -10, sMaxM: 10,

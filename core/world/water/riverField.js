@@ -27,9 +27,9 @@
 // 5. Wet: ground below W, connected to a channel or to lake water.
 //    Signed distance to that region for soft edges and materials.
 
-import { dirToFaceUV, faceUVToDir } from '../hydrology/waterGraph.js';
-import { riverHash } from './riverShapeNoise.js';
-import { riverBankType } from './riverSection.js';
+import { dirToFaceUV, faceUVToDir } from '../hydrology/core/waterGraph.js';
+import { riverHash } from '../hydrology/core/riverShapeNoise.js';
+import { riverBankType } from '../hydrology/core/riverSection.js';
 import { packFlowTexel, plumeAt, riverFlowDesign, riverPlumes, riverRocks, RIVER_FLOW, RIVER_ROCK_FLOATS } from './riverFlow.js';
 import { rockFlowDeflection } from './rockFlow.js';
 

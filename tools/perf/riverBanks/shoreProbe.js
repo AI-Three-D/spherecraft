@@ -2,7 +2,7 @@
 // section as transectAt. Heights omit tile micro detail; slopes use 0.5 m
 // finite differences. No production shader or water data is changed.
 import { transectAt } from './transectProbe.js';
-import { riverShapeAt } from '../../../core/world/water/riverShapeNoise.js';
+import { riverShapeAt } from '../../../core/world/hydrology/core/riverShapeNoise.js';
 import { createAdvancedTerrainComputeShader } from '../../../core/world/shaders/webgpu/advancedTerrainCompute.wgsl.js';
 
 export async function shoreTransect({ view, halfM = 25, stepM = 0.5 }) {

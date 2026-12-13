@@ -1,6 +1,6 @@
 import { createAdvancedTerrainComputeShader } from '../shaders/webgpu/advancedTerrainCompute.wgsl.js';
-import { hashParts } from '../hydrology/waterCache.js';
-import { TileAddress } from '../quadtree/tileAddress.js';
+import { hashParts } from '../hydrology/core/waterCache.js';
+import { TileAddress } from '../common/tileAddress.js';
 import { createRegionalTerrainBakeWgsl, createRegionalTerrainBoundsWgsl } from './regionalTerrain.wgsl.js';
 import { terrainDisplacementBudgets } from './terrainHeightContract.js';
 import { planRegionalBasins, createRegionalBasinCertifier } from './regionalBasins.js';

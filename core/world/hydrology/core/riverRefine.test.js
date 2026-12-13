@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { RIVER_SECTION } from '../water/riverSection.js';
+import { RIVER_SECTION } from './riverSection.js';
 import { corridorMask, fitNonIncreasingQuantile, RIVER_LEVEL_DEFAULTS, riverCrestAbove, riverDelta, riverDeltaHalfWidth, riverLakeApproach, riverLakeHold, riverReachShape, riverShape, riverThinScale, RIVER_SHAPE_DEFAULTS, riverValleyLevels, riverLakeRims, segmentCells, smoothRiverPath, traceRiverPatch, trunkLevelAt } from './riverRefine.js';
 
 // 60 x 30 patch, 16 m cells, frame origin at (0, 0). A valley runs along

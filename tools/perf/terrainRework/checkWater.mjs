@@ -27,7 +27,7 @@ try {
         results[scenario.name] = await page.evaluate(async () => {
             const g = window.gameEngine;
             const table = g.terrainGenerator.lakeTable, rivers = g.waterService._lakeCells.rivers.table;
-            const { faceUVToDir } = await import('/core/world/hydrology/waterGraph.js');
+            const { faceUVToDir } = await import('/core/world/hydrology/core/waterGraph.js');
             const dirs = [];
             for (const [u, v] of [[0.367, 0.369], [0.37, 0.37], [0.36, 0.36], [0.397, 0.361], [0.41, 0.34]]) {
                 const d = faceUVToDir(5, u, v);

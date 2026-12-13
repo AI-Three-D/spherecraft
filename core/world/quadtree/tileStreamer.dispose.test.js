@@ -12,7 +12,7 @@ describe('terrain world ownership', () => {
         const source = Object.create(TileStreamer.prototype);
         Object.assign(source, {
             _generationEpoch: 0, _generationQueue: queue, _refinementQueue: queue, _regenQueue: queue,
-            _tileInfo: new Map(), _tileState: new Map(), tileCache: { clear: vi.fn() },
+            _tileInfo: new Map(), _tileState: new Map(),
             _pendingCopyTextures: [[pending]], _pendingDestructions: [{ textures: [queued] }],
             _feedbackRing: [slot], _externalArrayTextures: { terrainAO: external },
             arrayPool: { _pendingCopies: [], textures: new Map([['height', array]]), wrappers: new Map(),

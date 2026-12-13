@@ -7,7 +7,7 @@
 // nearest listed segment belongs to (the carve's shore materials use it).
 
 import { RIVER_SEG_FLOATS, RIVER_SUB } from '/core/world/water/waterWgsl.js';
-import { dirToCellSub } from '/core/world/hydrology/waterGraph.js';
+import { dirToCellSub } from '/core/world/hydrology/core/waterGraph.js';
 
 export async function listAt(view) {
     await (await import('/tools/perf/waterStepReview/qualityScene.js')).poseView(view);

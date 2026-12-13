@@ -12,8 +12,8 @@ import { buildEcologyReadWGSL } from '../../world/ecology/ecologyField.wgsl.js';
 import { buildWindWGSL } from '../../world/ecology/wind.wgsl.js';
 import { speciesShrubs } from './trees/species.js';
 import { buildForestFieldWGSL } from '../../world/forest/forestField.wgsl.js';
-import { buildTerrainLightWGSL } from '../terrain/light/terrainLight.wgsl.js';
-import { AIR_FRAME_WGSL, AIR_READ_WGSL } from '../terrain/draw/TerrainAir.js';
+import { buildTerrainLightWGSL } from '../ground/terrainLight.wgsl.js';
+import { AIR_FRAME_WGSL, AIR_READ_WGSL } from '../ground/TerrainAir.js';
 import { buildForestShadowWGSL } from './forestShadow.wgsl.js';
 import { buildHiZWGSL } from './ForestHiZ.js';
 

@@ -5,7 +5,7 @@
 
 import { buildTerrainPassFragmentWGSL, buildTerrainPassVertexWGSL, TERRAIN_PASS_FLOATS } from '../shaders/webgpu/terrainPass.wgsl.js';
 import { buildTerrainDrawListWGSL, DRAW_BUCKETS, DRAW_LIST_FRAME_FLOATS, drawBucket, frustumPlanes, HORIZON_DIRECTIONS, HORIZON_EPOCHS, HORIZON_RINGS, HORIZON_TILES, SEA_VIEW_WORDS, TILE_KIND, TILE_KINDS } from './terrainDrawList.wgsl.js';
-import { TerrainAir } from './TerrainAir.js';
+import { TerrainAir } from '../../ground/TerrainAir.js';
 import { forestFloorSurfaces } from '../materials/forestFloor.js';
 import { forestStandColors } from '../../forest/forestCanopy.wgsl.js';
 import { WaterCoverage } from '../../../world/water/WaterCoverage.js';

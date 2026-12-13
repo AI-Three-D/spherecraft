@@ -18,7 +18,7 @@ import { createEarthlikeConstants, createEarthlikeBase } from '../../../../templ
 import { createLakeLandConstants, createLakeLandBase } from '../../../../templates/terrain-shaders/base/lakeLandBase.wgsl.js';
 import { TILE_TYPES, TILE_CATEGORIES } from '../../../../templates/configs/tileTypes.js';
 import { TerrainGenerationConfig } from '../../../../templates/configs/terrainGenerationConfig.js';
-import worldTerrain from '../../../../planet/world/terrain.json';
+import { ALL_LANDFORMS_TERRAIN as worldTerrain } from './terrainTestFixture.js';
 import { createRegionalTerrainBakeWgsl, createRegionalTerrainBoundsWgsl } from '../../terrain-generator/regionalTerrain.wgsl.js';
 import {createRegionalValleyAnchorWgsl} from '../../terrain-generator/regionalValleyFeature.wgsl.js';
 import {createRegionalShapeBakeWgsl} from '../../terrain-generator/regionalShape.wgsl.js';

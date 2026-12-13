@@ -9,10 +9,10 @@ const {WaterService}=await imp('core/world/hydrology/WaterService.js');
 const {WaterGpuData}=await imp('core/world/water/WaterGpuData.js');
 const {structuredWaterGpuCapacity}=await imp('core/world/water/structuredWaterGpuCapacity.js');
 const {createHydrologySampler}=await imp('core/world/hydrology/HydrologyGrid.js');
-const {riverShapeAt,riverBankExtent}=await imp('core/world/water/riverShapeNoise.js');
-const {dirToFaceUV}=await imp('core/world/hydrology/waterGraph.js');
+const {riverShapeAt,riverBankExtent}=await imp('core/world/hydrology/core/riverShapeNoise.js');
+const {dirToFaceUV}=await imp('core/world/hydrology/core/waterGraph.js');
 const {TileGenerator}=await imp('core/world/quadtree/tileGenerator.js');
-const {TileAddress}=await imp('core/world/quadtree/tileAddress.js');
+const {TileAddress}=await imp('core/world/common/tileAddress.js');
 const output=process.env.RIVER_OUTPUT??'tools/perf/structured-terrain-results/coarse-river';fs.mkdirSync(output,{recursive:true});
 const prior=JSON.parse(fs.readFileSync('tools/perf/structured-terrain-results/benchmark-256.json'));
 const R=planetConfig.radius,opts={cells:256,seamCells:4,basins:{enabled:true},drainage:{enabled:true}};
@@ -347,7 +347,7 @@ for(let i=0;i<2;i++) for(const enabled of [false,true]) {
     pairedFine.push({enabled,...cost(await timed(()=>fine(addresses)))});
 }
 liveWater.gpu.enabled=true;liveWater.gpu.carve.enabled=true;liveWater.gpu.update(liveWater.svc,camera.position,0);
-const {faceUVToDir}=await imp('core/world/hydrology/waterGraph.js');
+const {faceUVToDir}=await imp('core/world/hydrology/core/waterGraph.js');
 let finalWetFailures=0,finalWetSamples=0,finalSamples=0,minFinalDepthM=Infinity;
 for(const str of addresses) {
     const address=TileAddress.fromString(str),textures=await tileGen.generateTile(address),texture=textures.height._gpuTexture.texture;

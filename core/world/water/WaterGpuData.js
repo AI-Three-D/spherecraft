@@ -17,11 +17,11 @@
 
 import { lakeMaskSdf, lakeSdfSmoothAt, resampleLakeMaskSdf } from './lakeMaskSdf.js';
 import { LAKE_PARAMS_FLOATS, LAKE_RECORD_FLOATS, NARROW_RIVER_DRAW_M, NARROW_RIVER_HW_M, RIVER_MAX_SEGS_PER_CELL, RIVER_SEG_FLOATS, RIVER_SUB } from './waterWgsl.js';
-import { dirToCell } from '../hydrology/waterGraph.js';
-import { planeToDir, tangentBasis } from '../hydrology/lakeRefine.js';
+import { dirToCell } from '../hydrology/core/waterGraph.js';
+import { planeToDir, tangentBasis } from '../hydrology/core/lakeRefine.js';
 import {resampleLakeSurfaceMask} from './lakeSurfaceField.js';
 import {WATER_GPU_CAPACITY_DEFAULTS as CAPACITY} from './structuredWaterGpuCapacity.js';
-import { RIVER_CARVE_DEFAULTS } from './riverShapeNoise.js';
+import { RIVER_CARVE_DEFAULTS } from '../hydrology/core/riverShapeNoise.js';
 import { riverMouths, riverMouthAt, riverWaterLevels } from './riverMouth.js';
 
 export const WATER_LOOK_DEFAULTS = Object.freeze({

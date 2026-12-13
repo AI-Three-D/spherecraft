@@ -31,7 +31,7 @@ for (const [label, Queue] of [['before', BeforeQueue], ['after', AsyncGeneration
 // Real streamer admission at capacity: replace 1024 distant predictive
 // requests with a nearer 1024-tile feedback burst, without running GPU jobs.
 const { TileStreamer } = await import('../../core/world/quadtree/tileStreamer.js');
-const { TileAddress: Address } = await import('../../core/world/quadtree/tileAddress.js');
+const { TileAddress: Address } = await import('../../core/world/common/tileAddress.js');
 const burstTimes = [];
 for (let run = 0; run < 15; run++) {
     const streamer = new TileStreamer({ limits: { maxTextureArrayLayers: 2048 } }, null, { maxDepth: 11 }, {
@@ -225,7 +225,7 @@ gen._getHeightInputPipelineForFormat = (format, heightFormat, options = {}) => {
     return referencePipelines.get(key);
 };
 const { TileGenerator } = await imp('core/world/quadtree/tileGenerator.js');
-const { TileAddress } = await imp('core/world/quadtree/tileAddress.js');
+const { TileAddress } = await imp('core/world/common/tileAddress.js');
 const size = engineConfig.gpuQuadtree.tileTextureSize;
 const tileGen = new TileGenerator(gen, { textureSize: size, requiredTypes: ['splatData', 'splatIndex', 'splatValid'],
     enableSplat: true, textureFormats: { height: 'r32float', normal: 'rgba8unorm', tile: 'r8unorm' } });

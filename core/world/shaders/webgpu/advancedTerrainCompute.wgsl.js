@@ -1,5 +1,5 @@
 // js/world/shaders/webgpu/advancedTerrainCompute.wgsl.js
-import { usesBiomeLandscape } from '../../terrain-generator/biomeLandscapeConfig.js';
+import { usesBiomeLandscape } from '../../common/biomeLandscape.js';
 import { biomeLandscapeWGSL } from '../../../../templates/terrain-shaders/biomeLandscape.wgsl.js';
 import { createNoiseLibrary } from "./noiseLibrary.wgsl.js";
 import { createTerrainFeatureToggleWgsl } from '../../terrain-generator/terrainFeatureToggles.js';

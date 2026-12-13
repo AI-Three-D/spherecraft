@@ -1,4 +1,4 @@
-import { TileAddress } from './tileAddress.js';
+import { TileAddress } from '../common/tileAddress.js';
 import { Logger } from '../../../shared/Logger.js';
 import {
     normalizeTileAddressLike,

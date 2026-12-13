@@ -3,14 +3,16 @@
 // atlas, shadow cascades and clustered lights this has not. What a tile does not need is left out of its shader: on this
 // GPU code costs registers and time whether it runs or not.
 
-import { GROUND_LAYERS, GROUND_WIDE, GROUND_WIDE_LAYERS } from '../../materials/groundMaterials.js';
-import { FLOOR_LAYERS, FLOOR_OPEN_WGSL, floorOpenWord, floorPoolWGSL } from '../../materials/floorLayers.js';
-import { buildTerrainLightWGSL } from '../../light/terrainLight.wgsl.js';
+import { GROUND_LAYERS, GROUND_WIDE, GROUND_WIDE_LAYERS } from '../../../ground/groundMaterials.js';
+import { FLOOR_LAYERS, FLOOR_OPEN_WGSL, floorOpenWord, floorPoolWGSL } from '../../../ground/floorLayers.js';
+import { buildTerrainLightWGSL } from '../../../ground/terrainLight.wgsl.js';
 import { createWaterWgsl } from '../../../../world/water/waterWgsl.js';
 import { getAerialPerspectiveWGSL } from '../../../atmosphere/shaders/aerialPerspectiveCommon.js';
-import { AIR_FRAME_WGSL, AIR_READ_WGSL, AIR_SUN_WGSL } from '../../draw/TerrainAir.js';
-import { GROUND_WRAP_SHARE } from './groundSurface.wgsl.js';
-import { biomeCoverWGSL, unpackBiomeIceWGSL } from '../../../../../templates/terrain-shaders/biomeLandscape.wgsl.js';
+import { AIR_FRAME_WGSL, AIR_READ_WGSL, AIR_SUN_WGSL } from '../../../ground/TerrainAir.js';
+import { GROUND_WRAP_SHARE, lattices } from '../../../ground/groundLattices.js';
+import { GROUND_LIGHT_WGSL } from '../../../ground/groundLight.wgsl.js';
+import { GRASS_CANOPY } from '../../../ground/grassCanopy.js';
+import { biomeCoverWGSL, unpackBiomeIceWGSL } from '../../../../world/common/biomeCover.wgsl.js';
 import { buildEdgeStitchWGSL, CUBE_POINT_WGSL, SAMPLE_HEIGHT_WGSL } from './terrainChunkVertexShaderBuilder.js';
 import { GRASS_CANOPY_WGSL, GRASS_HUE_WGSL } from '../../../grass/grassHue.wgsl.js';
 import { GRAIN_LATTICES } from '../../../grass/grassGrain.js';
@@ -23,39 +25,6 @@ import { SLICE_PERIOD_M } from '../../../grass/grassSlices.js';
 import { GRASS_FIELD_WGSL } from '../../../grass/grassField.wgsl.js';
 
 export const TERRAIN_PASS_FLOATS = 72;
-/** The ground's daylight, in the shader's floats h, h2, h3 (the grass blades far off take it too: grassWgsl.js). Needs step3. */
-export const GROUND_LIGHT_WGSL = /* wgsl */`
-// Daylight on the ground (terrainChunkFragmentShaderBuilder.js terrainLight).
-fn lightAt(n: h3, shape: h3, up: h3, sunDir: h3, sun: h3, ambient: h3, open: h, leaf: h, land: h2) -> h3 {
-    let sunUp = dot(up, sunDir);
-    let day = step3(-0.10, 0.20, sunUp);
-    let facing = dot(n, sunDir);
-    var direct = max(facing, 0.0) * saturate(facing + 2.0 * open - 1.0);
-    direct = mix(direct, max((facing + 0.35) / 1.35, 0.0) * mix(h(0.75), 1.0, open), 0.6 * leaf);
-    direct *= step3(-0.06, 0.18, dot(shape, sunDir)) * land.x;
-    let skyTint = ambient / max(dot(ambient, h3(0.333)), 1.0e-4);
-    let overhead = 0.5 + 0.5 * dot(n, up);
-    let sky = dot(sun, h3(0.333)) * 0.34 * day * mix(h3(1.0), skyTint, 0.8);
-    let covered = 1.0 - land.y;
-    let bounce = sun * max(sunUp, 0.0) * h3(0.115, 0.105, 0.070) * mix(h(0.55), 1.0, land.x) * (covered + (1.0 - overhead) * 0.8);
-    let hollow = mix(open, 1.0, 0.45);
-    let light = sun * direct + (ambient + sky * overhead * land.y + bounce) * hollow;
-    return max(light, h3(mix(h(0.30), 0.06, day) * mix(1.0, hollow, day)));
-}
-`;
-/**
- * The grass canopy past the blades (GrassPass.js): how deep a sight line sees into it (blade area met per unit of
- * grass share, Beer-Lambert), and its brightness against the ground's grass colour. Fitted to the blades so that the
- * ground they hand over to looks as they do (tools/perf/grass/).
- */
-export const GRASS_CANOPY = Object.freeze({
-    // Optical depth of the canopy straight down where it is all grass; the blades' ramp (1 - ramp (1 - t)); the blades'
-    // albedo against the ground's grass mean (which holds their shade and soil); the ground under standing blades.
-    depth: 2.0, ramp: 0.78, gain: 1.5, lower: 1.0,
-    // Light through the blades: from behind (by the facing), toward the sun, its tint, and its strength.
-    back: 0.55, toward: 0.45, tint: [1.1, 1.2, 0.8], glow: 0.6,
-});
-
 const FRAME_WGSL = /* wgsl */`
 struct Frame {
     view: mat4x4<f32>,
@@ -178,27 +147,6 @@ fn main(@builtin(vertex_index) vertex: u32, @builtin(instance_index) instance: u
 `;
 }
 
-// Whole repeats per wrap along and across, so that the pattern also wraps when turned (groundSurface.wgsl.js).
-export function lattices(faceSizeMeters) {
-    const wrap = faceSizeMeters * GROUND_WRAP_SHARE;
-    const lattice = (period, degrees) => {
-        const n = wrap / period, a = degrees * Math.PI / 180;
-        return [Math.round(n * Math.cos(a)), Math.round(n * Math.sin(a))];
-    };
-    // Rounded as groundSurface.wgsl.js prints them: over the planet a last digit moves the patterns by metres.
-    const turned = (period, degrees) => [Math.cos(degrees * Math.PI / 180), Math.sin(degrees * Math.PI / 180)].map(x => Number((x * wrap / period).toFixed(5)));
-    const turns = [11, 37, 23, 68, 52, 0, 17, 74, 31, 58, 42, 65, 29, 47, 61, 13, 79];
-    const [mosaic, cliff, fields] = GROUND_WIDE;
-    const unit = n => n.map(x => x / Math.hypot(...n));
-    return {
-        over: n => n.map(x => x / wrap), unit,
-        near: GROUND_LAYERS.map((l, i) => lattice(l.periodM, turns[i])),
-        far: GROUND_LAYERS.map((l, i) => lattice(l.periodM * 4.7, turns[i] + 33)),
-        mosaic: lattice(mosaic.periodM, 20),
-        fields: [turned(fields.periodM, -35), turned(fields.periodM * 5.3, 12)],
-        cliff: [lattice(cliff.periodM, 0), ...[4.6, 21, 97].map((k, i) => turned(cliff.periodM * k, [7, -5, 4][i]))],
-    };
-}
 
 // The landscape's rules in the shader's own floats: they read 8-bit climate, and their widths are tenths.
 const halfCover = code => code.replace(/vec3<f32>/g, 'h3').replace(/\bf32\b/g, 'h');

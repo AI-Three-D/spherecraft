@@ -7,7 +7,7 @@
 // for every level from its population (area averages of cover, crownLAI keeping the mean transmission at 45 degrees).
 
 import { ECOLOGY_LATTICE_WGSL } from './ecologyLattice.wgsl.js';
-import { biomeCoverWGSL, unpackBiomeIceWGSL } from '../../../templates/terrain-shaders/biomeLandscape.wgsl.js';
+import { biomeCoverWGSL, unpackBiomeIceWGSL } from '../common/biomeCover.wgsl.js';
 import { ECO_LAI_SCALE, ECO_TOP_SCALE } from './ecologyField.wgsl.js';
 import { ECO_MAX_ECOSYSTEMS } from './ecologyRegistry.js';
 

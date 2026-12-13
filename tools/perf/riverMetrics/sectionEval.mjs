@@ -21,9 +21,9 @@ import path from 'node:path';
 import zlib from 'node:zlib';
 import { lod0Spacing } from './riverSections.js';
 import { sectionMetrics, summarizeRiver } from './sectionMetrics.js';
-import { RIVER_SECTION, riverBankParams, riverBankType, riverSectionHeight, riverWidthFactor } from '../../../core/world/water/riverSection.js';
-import { RIVER_SHAPE_DEFAULTS, riverShape } from '../../../core/world/hydrology/riverRefine.js';
-import { RIVER_CARVE_DEFAULTS, riverNoise } from '../../../core/world/water/riverShapeNoise.js';
+import { RIVER_SECTION, riverBankParams, riverBankType, riverSectionHeight, riverWidthFactor } from '../../../core/world/hydrology/core/riverSection.js';
+import { RIVER_SHAPE_DEFAULTS, riverShape } from '../../../core/world/hydrology/core/riverRefine.js';
+import { RIVER_CARVE_DEFAULTS, riverNoise } from '../../../core/world/hydrology/core/riverShapeNoise.js';
 import { quantile } from './sectionMetrics.js';
 import { MOUNTAIN_LAKE_DEFAULTS } from '../../../core/world/hydrology/mountainLakes.js';
 

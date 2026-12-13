@@ -7,7 +7,7 @@
 // stale entries are never read. No-op where IndexedDB is missing (Node lab,
 // some private windows); failures are logged and treated as cache misses.
 
-import { Logger } from '../../../shared/Logger.js';
+import { Logger } from '../../../../shared/Logger.js';
 
 const DB_NAME = 'spherecraft-water';
 const STORE = 'entries';

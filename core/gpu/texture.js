@@ -1,4 +1,7 @@
-// js/renderer/resources/texture.js
+// core/gpu/texture.js
+//
+// Texture descriptions and GPU format helpers. This is a neutral layer: both
+// core/world and core/renderer use it, and it imports neither.
 // CHANGES: Add RGBA32UINT to TextureFormat, update utility functions
 
 export const TextureFormat = {

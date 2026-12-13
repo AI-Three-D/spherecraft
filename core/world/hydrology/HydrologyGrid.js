@@ -17,7 +17,7 @@
 // simulation's bed), once setWaterCarveResources gave the river data.
 
 import { createAdvancedTerrainComputeShader } from '../shaders/webgpu/advancedTerrainCompute.wgsl.js';
-import { hashParts } from './waterCache.js';
+import { hashParts } from './core/waterCache.js';
 import { RIVER_CARVE_BINDINGS } from '../water/riverCarve.wgsl.js';
 import { RIVER_FIELD_BINDINGS } from '../water/riverField.wgsl.js';
 

@@ -7,7 +7,7 @@
 // Uses the same height texture + hash table as movementResolver.
 
 import { Logger } from '../../../shared/Logger.js';
-import { gpuFormatSampleType } from '../../../core/renderer/resources/texture.js';
+import { gpuFormatSampleType } from '../../../core/gpu/texture.js';
 
 function buildTerrainRaycastShader() {
     return /* wgsl */`

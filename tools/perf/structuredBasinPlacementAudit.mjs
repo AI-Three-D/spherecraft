@@ -9,9 +9,9 @@ const started=performance.now(),{device,gen,imp,planetConfig}=await setupLab(pro
 const {planRegionalBasins}=await imp('core/world/terrain-generator/regionalBasins.js');
 const {regionalTerrainOptions}=await imp('core/world/terrain-generator/regionalTerrain.js');
 const {createHydrologySampler}=await imp('core/world/hydrology/HydrologyGrid.js');
-const {tangentBasis}=await imp('core/world/hydrology/lakeRefine.js');
+const {tangentBasis}=await imp('core/world/hydrology/core/lakeRefine.js');
 const {TileGenerator}=await imp('core/world/quadtree/tileGenerator.js');
-const {TileAddress}=await imp('core/world/quadtree/tileAddress.js');
+const {TileAddress}=await imp('core/world/common/tileAddress.js');
 const errors=[];device.addEventListener('uncapturederror',e=>errors.push(e.error.message));
 const output=process.env.BASIN_OUTPUT??'tools/perf/structured-terrain-results/basin-highland';fs.mkdirSync(output,{recursive:true});
 const setupWallMs=performance.now()-started,setupMemory=process.memoryUsage();

@@ -4,9 +4,9 @@
 // game's ecology.json), under trees or on open ground. The plants on it are the grass system's (grass/floorPlants.js);
 // the terrain takes their colour where they thin away.
 
-import { FLOOR_LOOKS } from '../../grass/floorPlants.js';
-import { FLOOR_SURFACES } from './floorLayers.js';
-export { FLOOR_LAYERS, FLOOR_SURFACES } from './floorLayers.js';
+import { FLOOR_LOOKS } from '../../ground/floorPlants.js';
+import { FLOOR_SURFACES } from '../../ground/floorLayers.js';
+export { FLOOR_LAYERS, FLOOR_SURFACES } from '../../ground/floorLayers.js';
 
 /**
  * Per stand with any floor surface or plant: { stand: numeric id, open, shares, plants }.

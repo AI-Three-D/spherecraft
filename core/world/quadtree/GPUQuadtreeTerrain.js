@@ -8,11 +8,11 @@
 
 // Regional traversal requires the matching quadtree API. A versioned import
 // prevents an older browser-cached module from being mixed with this manager.
-import { usesBiomeLandscape } from '../terrain-generator/biomeLandscapeConfig.js';
+import { usesBiomeLandscape } from '../common/biomeLandscape.js';
 import { QuadtreeGPU } from './QuadtreeGPU.js?regionalTerrainApi=1';
 import { TileStreamer } from './tileStreamer.js';
-import { TileAddress } from './tileAddress.js';
-import { TerrainGeometryBuilder } from '../../renderer/terrain/geometry/terrainGeometryBuilder.js';
+import { TileAddress } from '../common/tileAddress.js';
+import { buildSegmentArray } from './lodSegments.js';
 import { TileBounds } from './tileBounds.js';
 import { Logger } from '../../../shared/Logger.js';
 import { installQuadtreeTileManagerDiagnostics } from './gpuQuadtreeTerrainDiagnostics.js';
@@ -134,7 +134,7 @@ export class QuadtreeTileManager {
 
         // Compute maxGeomLOD from segment config (needed by QuadtreeGPU for indirect args)
         const baseSegments = this.engineConfig.chunkSegments;
-        const lodSegments = TerrainGeometryBuilder.buildSegmentArray(baseSegments);
+        const lodSegments = buildSegmentArray(baseSegments);
         this._diagLodSegments = Array.isArray(lodSegments) && lodSegments.length > 0
             ? [...lodSegments]
             : this._diagLodSegments;
@@ -264,7 +264,6 @@ export class QuadtreeTileManager {
               textureFormats,
               textureManager: this.textureManager,
               enableSplat: true,
-              enableTileCacheBridge: false,
               feedbackReadbackInterval: qt.feedbackReadbackInterval,
               feedbackReadbackRingSize: qt.feedbackReadbackRingSize,
               gpuBackpressureLimit: qt.gpuBackpressureLimit ?? 4,   // NEW

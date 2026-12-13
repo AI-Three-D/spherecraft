@@ -7,7 +7,7 @@ const start = performance.now();
 const { device, gen, imp, engineConfig, planetConfig, profiler, collectProfile } = await setupLab(process.argv[2] ?? '.');
 const errors = []; device.addEventListener('uncapturederror', e => errors.push(e.error.message));
 const { QuadtreeGPU } = await imp('core/world/quadtree/QuadtreeGPU.js');
-const { dirToFaceUV } = await imp('core/world/hydrology/waterGraph.js');
+const { dirToFaceUV } = await imp('core/world/hydrology/core/waterGraph.js');
 const output = 'tools/perf/structured-terrain-results/basin-highland';
 const poses = JSON.parse(fs.readFileSync(`${output}/browser.json`)).views.filter(v => v.mode === 'prototype');
 const opts = { cells: 256, seamCells: 4, basins: { enabled: true, ...HIGHLAND_BASIN_CASE } };

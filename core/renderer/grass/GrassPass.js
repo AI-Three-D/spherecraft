@@ -12,7 +12,7 @@ import {
 import { GroundProps } from './GroundProps.js';
 import { GroundFrame } from '../../world/ecology/GroundFrame.js';
 import { WindField } from '../../world/ecology/WindField.js';
-import { FLOOR_COMMUNITY_BYTES, buildFloorCommunity } from './floorPlants.js';
+import { FLOOR_COMMUNITY_BYTES, buildFloorCommunity } from '../ground/floorPlants.js';
 
 const dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
 const cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];

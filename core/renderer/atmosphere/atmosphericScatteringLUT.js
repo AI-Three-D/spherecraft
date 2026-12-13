@@ -1,4 +1,4 @@
-import { Texture, TextureFormat, TextureFilter } from '../resources/texture.js';
+import { Texture, TextureFormat, TextureFilter } from '../../gpu/texture.js';
 
 export class AtmosphericScatteringLUT {
     constructor(backend, uniformManager) {
@@ -192,12 +192,5 @@ export class AtmosphericScatteringLUT {
     
     dispose() {
         throw new Error('AtmosphericScatteringLUT.dispose() must be implemented');
-    }
-    
-    static async create(backend, uniformManager) {
-        const { WebGPUAtmosphericScatteringLUT } = await import('./webGPUAtmosphericScatteringLUT.js');
-        const instance = new WebGPUAtmosphericScatteringLUT(backend, uniformManager);
-        await instance.initialize();
-        return instance;
     }
 }

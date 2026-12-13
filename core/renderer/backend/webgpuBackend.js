@@ -2,7 +2,7 @@
 // backend/webgpuBackend.js
 
 import { Backend } from './backend.js';
-import { TextureFormat } from '../resources/texture.js';
+import { TextureFormat } from '../../gpu/texture.js';
 import { Logger } from '../../../shared/Logger.js';
 import {gpuDeviceLoss,reportGpuAsyncFailure} from '../../../shared/gpuDeviceState.js';
 export class WebGPUBackend extends Backend {

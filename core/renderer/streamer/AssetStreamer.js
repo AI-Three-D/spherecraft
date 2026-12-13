@@ -22,7 +22,7 @@ import { TreeMidSystem } from './TreeMidSystem.js';
 import { ClusterTreeSystem } from './ClusterTreeSystem.js';
 import { LeafMaskBaker } from './LeafMaskBaker.js';
 import { Logger } from '../../../shared/Logger.js';
-import { usesBiomeLandscape } from '../../world/terrain-generator/biomeLandscapeConfig.js';
+import { usesBiomeLandscape } from '../../world/common/biomeLandscape.js';
 import { AssetInstancePool } from './AssetInstancePool.js';
 import { ArchetypeRegistry } from './archetype/ArchetypeRegistry.js';
 import { AssetSelectionBuffer } from './AssetSelectionBuffer.js';
@@ -48,7 +48,7 @@ import { BakedAssetTileCache } from './baking/BakedAssetTileCache.js';
 import { GroundFieldBaker } from './GroundFieldBaker.js';
 import { GroundPropCache } from './GroundPropCache.js';
 import { TreeSourceCache } from './TreeSourceCache.js';
-import { gpuFormatSampleType } from '../resources/texture.js';
+import { gpuFormatSampleType } from '../../gpu/texture.js';
 import { TerrainAOBaker } from './TerrainAOBaker.js';
 import { TreeFarSystem } from './TreeFarSystem.js';
 

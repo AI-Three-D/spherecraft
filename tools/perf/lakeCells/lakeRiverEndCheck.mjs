@@ -72,7 +72,7 @@ if (process.env.LAKE_END_DEBUG) {
 }
 // The lake lookup the field's bake uses (WaterGpuData.lakeEdgeAt) inside the source lake.
 if (process.env.LAKE_END_DEBUG) for (const r of rows.slice(0, 5)) {
-    const e = gpu.lakeEdgeAt(r.d), a = gpu.lakeAt(r.d), { dirToCell } = await imp('core/world/hydrology/waterGraph.js'), cell = dirToCell(r.d, gpu.N);
+    const e = gpu.lakeEdgeAt(r.d), a = gpu.lakeAt(r.d), { dirToCell } = await imp('core/world/hydrology/core/waterGraph.js'), cell = dirToCell(r.d, gpu.N);
     console.log(`s ${r.s}: lakeEdgeAt ${JSON.stringify(e)}, lakeAt ${JSON.stringify(a)}, cell slots ${JSON.stringify(gpu._lakeSlots(cell))}, layers ${JSON.stringify(gpu._lakeSlots(cell).map(sl => gpu._layerOf.get(sl - 1)))}, applied ${JSON.stringify(gpu._lakeSlots(cell).map(sl => !!gpu._applied.get(sl - 1)))}`);
 }
 field.dispose?.();

@@ -18,7 +18,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import zlib from 'node:zlib';
-import { buildWaterGraph, cellDir, dirToCell } from '../../../core/world/hydrology/waterGraph.js';
+import { buildWaterGraph, cellDir, dirToCell } from '../../../core/world/hydrology/core/waterGraph.js';
 import { gridRelief } from '../../../core/world/hydrology/mountainLakes.js';
 import { coverage, distanceToCells } from './riverCoverage.js';
 

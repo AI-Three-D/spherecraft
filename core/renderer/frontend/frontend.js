@@ -14,7 +14,8 @@ import { buildStreamerAuthoringRuntime } from '../../world/streamerAuthoringRunt
 import { computeSurfaceTangentFrame } from '../../planet/surfaceFrame.js';
 
 import { Renderer } from '../Renderer.js';
-import { PostProcessingPipeline, HDR_FORMAT } from '../postprocessing/PostProcessingPipeline.js';
+import { PostProcessingPipeline } from '../postprocessing/PostProcessingPipeline.js';
+import { HDR_FORMAT } from '../postprocessing/formats.js';
 import { HeatHazeEmitter } from '../particles/HeatHazeEmitter.js';
 import {  requireObject } from '../../../shared/requireUtil.js';
 export class Frontend {
@@ -162,18 +163,10 @@ export class Frontend {
         return !!this.quadtreeTileManager?.isReady?.();
     }
 
-    get loadedChunks() {
-        return this.masterChunkLoader?.loadedChunks || new Map();
-    }
-
-    get terrainMeshManager() {
-        return this.masterChunkLoader?.terrainMeshManager || null;
-    }
-
     async initializeGPUQuadtree(terrainGenerator) {
         if (!this.gpuQuadtreeEnabled || this.terrainModule) return;
         if (!this.rendererCore || !terrainGenerator) throw new Error('Terrain requires an initialized renderer and terrainGenerator');
-        const { PlanetTerrainModule } = await import('../../world/PlanetTerrainModule.js');
+        const { PlanetTerrainModule } = await import('../../composition/PlanetTerrainModule.js');
         const terrain = new PlanetTerrainModule({
             backend: this.backend,
             engineConfig: this.engineConfig,
@@ -355,8 +348,8 @@ export class Frontend {
                 'planetConfig.atmosphereSettings'
             );
 
-            const { AtmosphericScatteringLUT } = await import('../atmosphere/atmosphericScatteringLUT.js');
-            this.atmosphereLUT = await AtmosphericScatteringLUT.create(
+            const { createAtmosphericScatteringLUT } = await import('../atmosphere/index.js');
+            this.atmosphereLUT = await createAtmosphericScatteringLUT(
                 this.backend,
                 this.uniformManager
             );
@@ -410,15 +403,6 @@ export class Frontend {
         this.weatherController = new WeatherController(this.backend, weatherConfig);
         await this.weatherController.initialize();
 
-        if (this.atmosphereLUT) {
-            const { AerialPerspectiveTest } = await import('../../../tools/aerialPerspectiveTest.js');
-            this.aerialTest = new AerialPerspectiveTest(
-                this.backend,
-                this.uniformManager,
-                this.atmosphereLUT
-            );
-            await this.aerialTest.initialize();
-        }
         if (this.engineConfig?.features?.clusteredLighting !== false) {
             this.clusterGrid = new ClusterGrid({
                 gridSizeX: 16, gridSizeY: 8, gridSizeZ: 24,

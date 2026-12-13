@@ -1,4 +1,4 @@
-import { Texture, TextureFormat, TextureFilter, TextureWrap } from '../renderer/resources/texture.js';
+import { Texture, TextureFormat, TextureFilter, TextureWrap } from '../gpu/texture.js';
 import { TileTransitionTableBuilder } from '../world/tileTransitionTableBuilder.js'
 import { TEXTURE_LOOKUP_TILE_COUNT } from './tileTextureLimits.js';
 import { getAllProceduralVariantsForLevel } from './webgpu/textureGenerator.js';

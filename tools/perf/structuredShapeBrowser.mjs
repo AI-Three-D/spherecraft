@@ -93,7 +93,7 @@ try {
                     let axis=l.frame.e2.map(v=>-v);
                     if(new URLSearchParams(location.search).has('shapeRegion')) {
                         const s=g.terrainGenerator.regionalTerrain.shapeData,so=s.options;
-                        const {dirToFaceUV}=await import('/core/world/hydrology/waterGraph.js');
+                        const {dirToFaceUV}=await import('/core/world/hydrology/core/waterGraph.js');
                         const {sampleRegionalShape}=await import('/core/world/terrain-generator/regionalShapeModel.js');
                         const heightAt=(a,distance)=>{
                             const d=l.frame.c.map((v,k)=>v+a[k]*distance/R),len=Math.hypot(...d);

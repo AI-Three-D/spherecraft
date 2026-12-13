@@ -9,7 +9,7 @@
 export async function channelAt(view) {
     await (await import('/tools/perf/waterStepReview/qualityScene.js')).poseView(view);
     const g = window.gameEngine, s = g.waterService, w = g.waterGpuData, R = w.R, o = g.planetConfig.origin;
-    const { riverShapeAt } = await import('/core/world/water/riverShapeNoise.js');
+    const { riverShapeAt } = await import('/core/world/hydrology/core/riverShapeNoise.js');
     const shape = { ...(w.carve ?? {}), bankDetail: 0 };
     const p = g.camera.position, cam = [p.x - o.x, p.y - o.y, p.z - o.z];
     const norm = a => { const l = Math.hypot(a[0], a[1], a[2]) || 1; return a.map(v => v / l); };

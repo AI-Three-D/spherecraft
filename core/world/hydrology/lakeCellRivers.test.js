@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { LakeCellRivers, LAKE_CELL_RIVER_OPTIONS } from './lakeCellRivers.js';
-import { tangentBasis, dirToPlane } from './lakeRefine.js';
+import { tangentBasis, dirToPlane } from './core/lakeRefine.js';
 
 // Synthetic terrain in the tangent plane at [-1, 0, 0] (metres), lakes as
 // discs with a bowl, served by a fake lake table (no GPU).

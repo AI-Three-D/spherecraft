@@ -13,7 +13,7 @@ const { WaterService } = await imp('core/world/hydrology/WaterService.js');
 const { WaterGpuData } = await imp('core/world/water/WaterGpuData.js');
 const { RiverFieldService } = await imp('core/world/water/RiverFieldService.js');
 const { sampleRiverField } = await imp('core/world/water/riverField.js');
-const { tangentBasis, planeToDir } = await imp('core/world/hydrology/lakeRefine.js');
+const { tangentBasis, planeToDir } = await imp('core/world/hydrology/core/lakeRefine.js');
 const R = lab.planetConfig.radius, out = process.argv[2] ?? 'river-edge.png';
 const cam = (process.env.LAKE_CAM ?? '-131927.1,-4484.0,-2912.6').split(',').map(Number);
 const look = (process.env.LAKE_LOOK ?? '-131734.1,-4210.1,-2928.7').split(',').map(Number);

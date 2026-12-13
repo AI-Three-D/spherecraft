@@ -28,8 +28,10 @@
 import { fieldCoords, pageKey, riverFieldTexelSdf } from './riverField.js';
 import { RIVER_ROCK_FLOATS, unpackFlowTexel } from './riverFlow.js';
 import { WHITE_BLOCK, WHITE_DIRS_WGSL, WHITE_DRY_SDF, WHITE_INIT_WGSL, WHITE_MEAN_WGSL, WHITE_SIM_PARAM_FLOATS, WHITE_SIM_WGSL, WHITE_SPREAD_WGSL } from './whitewaterSim.wgsl.js';
-import { WHITE_FLAG_LOOK, WHITE_FLAG_NEAR, WHITE_FLAG_WALLS, WHITE_UNIFORM_FLOATS } from '../../renderer/water/whitewaterLook.wgsl.js';
-import { WHITE_SPRAY_BYTES, WHITE_SPRAY_PARTICLES, WHITE_SPRAY_WGSL } from '../../renderer/water/whitewaterProps.wgsl.js';
+import {
+    WHITE_FLAG_LOOK, WHITE_FLAG_NEAR, WHITE_FLAG_WALLS, WHITE_UNIFORM_FLOATS,
+    WHITE_SPRAY_BYTES, WHITE_SPRAY_PARTICLES, WHITE_SPRAY_WGSL,
+} from './whitewaterContract.wgsl.js';
 
 export const WHITEWATER_DEFAULTS = Object.freeze({
     // Cell size (m) and ring size in blocks (24 blocks of 32 cells: 384 m).

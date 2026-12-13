@@ -16,7 +16,7 @@
  *   // result = { tileId: 42, elevation: 0.08, humidity: 0.51, temperature: 0.64, slope: 0.12, ... } or null
  */
 
-import { gpuFormatSampleType } from '../renderer/resources/texture.js';
+import { gpuFormatSampleType } from '../gpu/texture.js';
 
 function buildBiomeQueryShader() {
     return /* wgsl */`

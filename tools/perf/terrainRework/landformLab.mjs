@@ -192,8 +192,8 @@ if(spec.benchmark) {
         generator._quadtreeSplatPrimeCount=3;generator._quadtreeSplatProbePassCount=3;generator._quadtreeSplatDiagCount=3;
     }
     const {TileGenerator}=await imp('core/world/quadtree/tileGenerator.js');
-    const {TileAddress}=await imp('core/world/quadtree/tileAddress.js');
-    const {dirToFaceUV}=await imp('core/world/hydrology/waterGraph.js');
+    const {TileAddress}=await imp('core/world/common/tileAddress.js');
+    const {dirToFaceUV}=await imp('core/world/hydrology/core/waterGraph.js');
     const tiles=[];
     for(const dir of spec.benchmark) {
         const {face,u,v}=dirToFaceUV(norm(dir));
