@@ -141,6 +141,39 @@ describe('water from the drawn ground', () => {
         void d;
     });
 
+    // cell paths on 100 m cells in the tangent plane at +z (R 1000 km)
+    const Rp = 1e6, dirOf = ([x, y]) => { const l = Math.hypot(x / Rp, y / Rp, 1); return [x / Rp / l, y / Rp / l, 1 / l]; };
+    const xyOf = d => [d[0] / d[2] * Rp, d[1] / d[2] * Rp];
+    const turnsOf = pts => {
+        const xy = pts.map(xyOf), t = [];
+        for (let k = 1; k + 1 < xy.length; k++) {
+            const a = [xy[k][0] - xy[k - 1][0], xy[k][1] - xy[k - 1][1]], b = [xy[k + 1][0] - xy[k][0], xy[k + 1][1] - xy[k][1]];
+            t.push(Math.acos(Math.max(-1, Math.min(1, (a[0] * b[0] + a[1] * b[1]) / Math.hypot(...a) / Math.hypot(...b)))) * 180 / Math.PI);
+        }
+        return t;
+    };
+
+    it('straightens a course down a plain: no valley across it to seek, its cells\' corners smoothed away', () => {
+        // the fall line 22.5 degrees off the grid's axis: the cells step east and north-east in turn (45 degree corners)
+        const f = [Math.cos(Math.PI / 8), Math.sin(Math.PI / 8)], ground = d => { const [x, y] = xyOf(d); return -0.004 * (x * f[0] + y * f[1]); };
+        const path = [[0, 0]];
+        for (let k = 1; k < 40; k++) { const [x, y] = path[k - 1]; path.push(k % 2 ? [x + 100, y] : [x + 100, y + 100]); }
+        const pts = path.map(dirOf), orig = pts.map(p => p.slice()), held = pts.map((_, k) => (k === pts.length - 1 ? 1 : 0));
+        expect(Math.max(...turnsOf(pts))).toBeCloseTo(45, 0);
+        refineCourse(pts, held, () => 60, ground, Rp, 3, () => 100);
+        const inner = turnsOf(pts).slice(3, -3);
+        expect(Math.max(...inner)).toBeLessThan(8);
+        pts.forEach((p, k) => expect(ground(p)).toBeLessThanOrEqual(ground(orig[k]) + 0.25));
+    });
+
+    it('pulls a course onto the valley floor beside its cells', () => {
+        // the cells run east along y = 0; the valley's floor lies 30 m to the north
+        const ground = d => { const [x, y] = xyOf(d); return 0.5 * Math.abs(y - 30) - 0.002 * x; };
+        const pts = Array.from({ length: 30 }, (_, k) => dirOf([100 * k, 0])), held = pts.map((_, k) => (k === pts.length - 1 ? 1 : 0));
+        refineCourse(pts, held, () => 60, ground, Rp, 3, () => 100);
+        for (let k = 3; k < pts.length - 3; k++) expect(Math.abs(xyOf(pts[k])[1] - 30)).toBeLessThan(4);
+    });
+
     it('keeps a course round a spur: its points stay by their cells and never climb', () => {
         // a hairpin 100 m cells round the end of a 60 m spur (tangent plane at +z, R 1000 km)
         const Rb = 1e6, spur = d => { const x = d[0] * Rb, y = d[1] * Rb; return 60 * Math.exp(-((y / 120) ** 2)) * (x < 0 ? 1 : Math.exp(-((x / 80) ** 2))); };

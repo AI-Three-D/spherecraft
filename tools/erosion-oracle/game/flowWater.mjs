@@ -3,7 +3,8 @@
 // The water of an export from its own drawn terrain (flowGraph.mjs, flowRivers.mjs):
 //   GROUND_ONLY=1 node tools/erosion-oracle/game/exportAtlas.mjs LEVEL_DIR SAMPLES_JSON OUT_DIR SITES_DIR
 //   node --max-old-space-size=24000 tools/erosion-oracle/game/flowWater.mjs OUT_DIR LEVEL_DIR SAMPLES_JSON [M]
-// writes OUT_DIR/lakes.json and OUT_DIR/rivers.json in the formats the game reads (core/world/hydrology/oracleWater.js).
+// writes OUT_DIR/lakes.json and OUT_DIR/rivers.json in the formats the game reads (core/world/hydrology/oracleWater.js),
+// and the ground's wetness for mires, OUT_DIR/wetness.json and wetness.bin.gz (wetness.mjs; planetCutPreview.js reads it).
 // The rain: the oracle's present climate (oracle/climate.py water_balance: precipitation from the game's humidity,
 // runoff by Budyko) on LEVEL_DIR's temp.npy and hum.npy. M: planet cells to a face's edge, by default four to each of
 // the terrain's node spacings (the level's N; 4096: about 50 m), so that a pass of the drawn ground cannot hide
@@ -20,6 +21,8 @@ import { flowGrid, priorityFlood, receivers, accumulate, hollows } from './flowG
 import { reaches, riverRows, lakeRecord, FLOW_Q_MIN, FREEBOARD, LAKE_MIN_AREA_M2, LAKE_MIN_DEPTH_M } from './flowRivers.mjs';
 import { balanceLakes } from './flowLakes.mjs';
 import { encodeRows } from './riverNetwork.mjs';
+import { spreadFlow, wetThrough, wetnessNodes, WETNESS } from './wetness.mjs';
+import { gzipSync } from 'node:zlib';
 
 const YEAR_S = 365.25 * 86400;
 const Q_MIN = Number(process.env.FLOW_Q_MIN ?? FLOW_Q_MIN), EVAP = Number(process.env.FLOW_EVAP ?? 1);
@@ -138,9 +141,23 @@ async function main() {
         console.log(t(), round, 'passes', JSON.stringify({ lakes: ways.length, cellsLowered: cells, deepestM: +deepest.toFixed(2) }));
     }
     const { flood, rcv, Q, lakes, lakeOf, lakeRecs } = S;
+    // Where the ground stays wet through (wetness.mjs): the rain spread over the slopes of the last round's ground, each
+    // cell's share against the soil's transmissivity, and each atlas node's share of its cells.
+    const spread = spreadFlow(g, { filled: flood.filled, order: flood.order, rcv, runoff, outlet, R });
+    const wet = wetThrough(g, { z, Q: spread, R, outlet, lakeOf });
+    const wetNodes = wetnessNodes(g, wet, meta.span);
+    let landCells = 0, wetSum = 0;
+    for (let c = 0; c < g.n; c++) if (wet[c] >= 0 && lakeOf[c] < 0) { landCells++; wetSum += wet[c]; }
+    const wetStats = { landWetShare: +(wetSum / Math.max(1, landCells)).toFixed(4), nodesWet: wetNodes.reduce((m, v) => m + (v >= 128), 0) };
+    console.log(t(), 'wetness', JSON.stringify({ T: WETNESS.T, ...wetStats }));
+    await writeFile(join(dir, 'wetness.bin.gz'), gzipSync(Buffer.from(wetNodes.buffer)));
+    await writeFile(join(dir, 'wetness.json'), JSON.stringify({ format: WETNESS.format, radius: R, span: meta.span, layers: 6,
+        encoding: 'u8: the share of a node\'s ground wet through, x 255', T: WETNESS.T, width: WETNESS.width, tanMin: WETNESS.tanMin,
+        p: WETNESS.p, flowM: g.M, routing: ROUTING, ...wetStats }));
     // FLOW_FIELDS: a directory for the cells' fields, for studies offline (where mires belong): the ground (z.f32), the
-    // flow (q.f32, m^3/s) and the height above the nearest drainage along the flow (hand.f32: a river cell's ground, a
-    // lake's water or the sea), each a Float32 per cell, and fields.json (the grid). Not read by the game.
+    // flow (q.f32, m^3/s), the height above the nearest drainage along the flow (hand.f32: a river cell's ground, a
+    // lake's water or the sea) and the share wet through (wet.f32, wetness.mjs), each a Float32 per cell, and fields.json
+    // (the grid). Not read by the game.
     if (process.env.FLOW_FIELDS) {
         const out = process.env.FLOW_FIELDS, base = new Float32Array(g.n), hand = new Float32Array(g.n).fill(NaN);
         for (const c of flood.order) {
@@ -151,6 +168,7 @@ async function main() {
         await writeFile(join(out, 'z.f32'), Buffer.from(z.buffer));
         await writeFile(join(out, 'q.f32'), Buffer.from(Q.buffer, Q.byteOffset, Q.byteLength));
         await writeFile(join(out, 'hand.f32'), Buffer.from(hand.buffer));
+        await writeFile(join(out, 'wet.f32'), Buffer.from(wet.buffer));
         await writeFile(join(out, 'fields.json'), JSON.stringify({ M: g.M, n: g.n, radius: R, seaLevel, routing: ROUTING, qMin: Q_MIN,
             blocks: g.blocks.map(b => ({ name: b.name, face: b.face, N: b.N, i0: b.i0, j0: b.j0, nx: b.nx, ny: b.ny, offset: b.offset })) }));
         console.log(t(), 'fields written', out);

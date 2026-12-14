@@ -695,8 +695,10 @@ fn growthAt(layer: i32, local: vec2<f32>, q: vec2<f32>, elevation: f32) -> Growt
     let uv = texelUv(local);
     let up = frame.up.xyz;
     // The ground's own slope (the normal texture's alpha, as the terrain reads it for what the ground is made of:
-    // tileNormalBand.js), not the light's normal, which fades to the smooth base heights near the tile's edges.
-    let groundSine = groundSineOf(textureSampleLevel(tileNormals, clampSampler, uv, layer, 0.0));
+    // tileNormalBand.js), not the light's normal, which fades to the smooth base heights near the tile's edges; and its
+    // wetness from the drainage, where the terrain has it (the blue).
+    let groundSample = textureSampleLevel(tileNormals, clampSampler, uv, layer, 0.0);
+    let groundSine = groundSineOf(groundSample);
     let level = sqrt(max(1.0 - groundSine * groundSine, 0.0));
     let slope = 1.0 - level;
     g.slope = slope;
@@ -719,7 +721,7 @@ fn growthAt(layer: i32, local: vec2<f32>, q: vec2<f32>, elevation: f32) -> Growt
     g.temp = climate.r;
     g.wet = climate.g;
     let ice = ${unpackBiomeIceWGSL};
-    let cover = biomeCover(climate.r, climate.g, sqrt(max(1.0 - level * level, 0.0)), elevation, edge);
+    let cover = biomeCover(climate.r, climate.g, sqrt(max(1.0 - level * level, 0.0)), elevation, edge, groundWetOf(groundSample));
     let dryGrass = step3(0.38, 0.73, a.w * 0.45 + b.w * 0.55 + 0.35 * slope + (0.55 - climate.g) * 0.95);
     g.dryness = dryGrass;
     let litter = mix(0.78, 1.0, step3(0.3, 0.7, a.x * 0.5 + b.x * 0.5));

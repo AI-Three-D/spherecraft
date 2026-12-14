@@ -19,7 +19,7 @@ export function oracleExportName(search = globalThis.location?.search ?? '') {
     return 'current';
 }
 
-/** The oracle export's directory (oracle.json, oracle.bin.gz, lakes.json, rivers.json). */
+/** The oracle export's directory (oracle.json, oracle.bin.gz, lakes.json, rivers.json, wetness.json, wetness.bin.gz). */
 export function oracleExportUrl(search) {
     return new URL(`../../../tools/erosion-oracle/game-data/${oracleExportName(search)}/`, import.meta.url);
 }
@@ -56,7 +56,36 @@ async function loadOracleAtlas(device, generator) {
     }
     // layers 6 and up: the site windows' table and nodes (exportAtlas.mjs)
     const atlas = await fetchAtlas(device, new URL('oracle.bin.gz', path), span, 'erosion oracle atlas', layers);
-    return { ...atlas, metadata };
+    const wetness = await loadOracleWetness(device, path, { radius, span }).catch(error => {
+        atlas.texture.destroy();
+        throw error;
+    });
+    return { ...atlas, byteLength: atlas.byteLength + (wetness?.byteLength ?? 0), wetness: wetness?.texture ?? null,
+        wetnessMetadata: wetness?.metadata ?? null, metadata };
+}
+
+/**
+ * The export's ground wetness, if it has one (tools/erosion-oracle/game/wetness.mjs: wetness.json, wetness.bin.gz):
+ * at each node of the atlas's six faces, the share of the ground the drainage keeps wet through (r8unorm). An export
+ * without it (made before) gives null, and mires follow flat ground.
+ */
+async function loadOracleWetness(device, path, { radius, span }) {
+    const metaResponse = await fetch(new URL('wetness.json', path));
+    if (!metaResponse.ok) return null;
+    const metadata = await metaResponse.json();
+    if (metadata.format !== 'erosion-oracle-wetness-v1' || metadata.radius !== radius || metadata.span !== span || metadata.layers !== 6) {
+        throw new Error('The erosion oracle wetness belongs to a different export or format.');
+    }
+    const response = await fetch(new URL('wetness.bin.gz', path));
+    if (!response.ok || !response.body) throw new Error('The erosion oracle wetness is unavailable.');
+    const data = await new Response(response.body.pipeThrough(new DecompressionStream('gzip'))).arrayBuffer();
+    if (data.byteLength !== 6 * span * span) throw new Error('Invalid erosion oracle wetness extent.');
+    const texture = device.createTexture({
+        label: 'erosion oracle wetness', size: [span, span, 6], format: 'r8unorm',
+        usage: GPUTextureUsage.TEXTURE_BINDING | GPUTextureUsage.COPY_DST,
+    });
+    device.queue.writeTexture({ texture }, data, { bytesPerRow: span, rowsPerImage: span }, [span, span, 6]);
+    return { texture, byteLength: 6 * span * span, metadata };
 }
 
 export async function loadPlanetCutPreview(device, generator, mode = 1) {

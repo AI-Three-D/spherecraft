@@ -138,7 +138,8 @@ fn main() {
             elevation = sampledHeight;
             temperature = sampledClimate.r;
             humidity = sampledClimate.g;
-            slope = sampledNormal.b;
+            // the sine of the ground's own slope (tileNormalBand.js groundSineOf: alpha squared; blue holds wetness)
+            slope = sampledNormal.a * sampledNormal.a;
             valid = 1u;
             break;
         }

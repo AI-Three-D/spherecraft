@@ -552,7 +552,7 @@ fn main(in: In) -> @location(0) vec4<f32> {
         // What covers the ground follows the tile's climate: temperature, humidity, glacier ice, bedrock (biomeLandscape.wgsl.js).
         let climate = textureSampleLevel(climateMap, clampSampler, in.uv.xy, layer, 0.0);
         let level = groundLevel;
-        let cover = biomeCover(h(climate.r), h(climate.g), h(sqrt(max(1.0 - level * level, 0.0))), h(in.ground.z), edge);
+        let cover = biomeCover(h(climate.r), h(climate.g), h(sqrt(max(1.0 - level * level, 0.0))), h(in.ground.z), edge, h(groundWetOf(tileNormalSample)));
         let ice = h(${unpackBiomeIceWGSL});
         let lithology = biomeLithology(h(climate.a));
         let mineral = step3(0.30, 0.74, 0.64 * a.x + 0.36 * b.y);

@@ -6,7 +6,7 @@ import { createTerrainFeatureToggleWgsl } from '../../terrain-generator/terrainF
 import { createBiomeScoringWGSL } from "./biomeScoring.wgsl.js";
 import { createRiverCarveWgsl } from '../../water/riverCarve.wgsl.js';
 import { createRegionalTerrainWgsl } from '../../terrain-generator/regionalTerrain.wgsl.js';
-import { planetCutPreviewWgsl } from '../../terrain-generator/planetCutPreview.wgsl.js';
+import { planetCutPreviewWgsl, terrainWetnessWgsl } from '../../terrain-generator/planetCutPreview.wgsl.js';
 import { GROUND_SINE_WGSL, TILE_NORMAL_EDGE_TEXELS } from './tileNormalBand.js';
 import { createRegionalShapeWgsl } from '../../terrain-generator/regionalShape.wgsl.js';
 
@@ -462,7 +462,7 @@ fn packLandscapeClimate(ground: vec4<f32>, cover: BiomeCover, ice: f32, dir: vec
 }
 
 fn landscapeClimatePayload(ground: vec4<f32>, dir: vec3<f32>, seed: i32) -> vec4<f32> {
-    let cover = biomeCover(ground.z, ground.w, ground.g, ground.r * maxTerrainHeightM(), 0.0);
+    let cover = biomeCover(ground.z, ground.w, ground.g, ground.r * maxTerrainHeightM(), 0.0, terrainWetness(dir));
     let ice = landscapeIceCover(ground.r, ground.g, ground.zw, dir, seed);
     return packLandscapeClimate(ground, cover, ice, dir, seed);
 }
@@ -737,6 +737,7 @@ fn computeNormalSlopeFromHeightMapFlat(coordC: vec2<i32>) -> NormalSlope {
     options.regionalShape===true?createRegionalShapeWgsl():'',
     planetCutPreviewWgsl(options.regionalTerrain && options.planetCutMode, { lakeTable: options.lakeTable,
       erosion: options.proceduralErosion !== false ? options.erosionFilter : null, fields: options.oracleFields ?? null }),
+    terrainWetnessWgsl(options.regionalTerrain && options.planetCutMode, { wetness: options.oracleWetness === true }),
     base.base({ ...options, biomeLandscape: landscape, planetCutMode: options.regionalTerrain && options.planetCutMode }),
     `
 const WATER_1: u32 = SURFACE_WATER;
@@ -853,7 +854,7 @@ fn landscapeIceCover(h: f32, slope: f32, climate: vec2<f32>, dir: vec3<f32>, see
 
 fn landscapeCoverAt(h: f32, slope: f32, dir: vec3<f32>, seed: i32) -> BiomeCover {
     let climate = biomeClimateAt(dir, h, seed);
-    return biomeCover(climate.x, climate.y, slope, h * maxTerrainHeightM(), 0.0);
+    return biomeCover(climate.x, climate.y, slope, h * maxTerrainHeightM(), 0.0, terrainWetness(dir));
 }
 
 const LANDSCAPE_SURFACES: u32 = 8u;
@@ -1462,7 +1463,8 @@ if (uniforms.outputType == 0) {
         // Alpha: the ground's own slope (tileNormalBand.js), the light's normal not faded near the edges.
         var groundN = n;
         if (uniforms.face >= 0) { groundN = normalSlopeFromHeightMapSphere(uniforms.face, u, v, du, dv, coordC, false).n; }
-        output = vec4<f32>(enc, slope, groundSineEncode(groundN, up));
+        // b: the ground's wetness from the drainage, where the terrain has it (tileNormalBand.js)
+        output = vec4<f32>(enc, groundWetEncode(terrainWetness(unitDir)), groundSineEncode(groundN, up));
 
         ` : `
         if (uniforms.face >= 0) {
@@ -1509,7 +1511,7 @@ if (uniforms.outputType == 0) {
 
             let tangentNormalUpper = select(-tangentNormal, tangentNormal, tangentNormal.z >= 0.0);
             let enc = hemiOctEncode(tangentNormalUpper) * 0.5 + 0.5;
-            output = vec4<f32>(enc, slope, groundSineEncode(n, up));
+            output = vec4<f32>(enc, groundWetEncode(terrainWetness(unitDir)), groundSineEncode(n, up));
         } else {
             let eps = 1.0;
             let hL = calculateTerrainHeight(wx - eps, wy, uniforms.seed, unitDir);
@@ -1536,7 +1538,7 @@ if (uniforms.outputType == 0) {
 
             let tangentNormalUpper = select(-tangentNormal, tangentNormal, tangentNormal.z >= 0.0);
             let enc = hemiOctEncode(tangentNormalUpper) * 0.5 + 0.5;
-            output = vec4<f32>(enc, slope, groundSineEncode(n, vec3<f32>(0.0, 1.0, 0.0)));
+            output = vec4<f32>(enc, groundWetEncode(-1.0), groundSineEncode(n, vec3<f32>(0.0, 1.0, 0.0)));
         }
         `}
 
@@ -1554,7 +1556,7 @@ if (uniforms.outputType == 0) {
     var cover: BiomeCover;
     var ice = 0.0;
     if (h > oceanLevel) {
-        cover = biomeCover(heightSample.z, heightSample.w, slope, h * maxTerrainHeightM(), 0.0);
+        cover = biomeCover(heightSample.z, heightSample.w, slope, h * maxTerrainHeightM(), 0.0, terrainWetness(unitDir));
         ice = landscapeIceCover(h, slope, heightSample.zw, unitDir, uniforms.seed);
     }
     ${hasBiomeClimateBinding ? 'textureStore(biomeClimateOut, coordC, packLandscapeClimate(heightSample, cover, ice, unitDir, uniforms.seed));' : ''}
@@ -1789,7 +1791,7 @@ ${landscape ? `
     if (uniforms.face >= 0) {
         var cover: BiomeCover;
         if (baseH > uniforms.waterParams.y && terrainFeatureOn(TF_MICRO_DETAIL)) {
-            cover = biomeCover(heightSample.z, heightSample.w, slope, baseH * maxTerrainHeightM(), 0.0);
+            cover = biomeCover(heightSample.z, heightSample.w, slope, baseH * maxTerrainHeightM(), 0.0, terrainWetness(unitDir));
         }
         textureStore(outputTexture, coordC, vec4<f32>(landscapeFinalHeight(baseH, slope, cover, unitDir), 0.0, 0.0, 1.0));
         return;

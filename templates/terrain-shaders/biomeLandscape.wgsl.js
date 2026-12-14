@@ -23,7 +23,9 @@ fn biomeAridity(temperature: f32, humidity: f32) -> f32 {
         * smoothstep(0.56, 0.68, temperature);
 }
 
-fn biomeCover(temperature: f32, humidity: f32, slope: f32, elevationM: f32, detail: f32) -> BiomeCover {
+// wet: the share of the ground the drainage keeps wet through (tileNormalBand.js groundWetOf; the erosion oracle's
+// export), or under 0 where the terrain has none.
+fn biomeCover(temperature: f32, humidity: f32, slope: f32, elevationM: f32, detail: f32, wet: f32) -> BiomeCover {
     let temp = temperature + detail * 0.026;
     let moist = humidity + detail * 0.075;
     let desert = biomeAridity(temp, moist);
@@ -40,11 +42,15 @@ fn biomeCover(temperature: f32, humidity: f32, slope: f32, elevationM: f32, deta
     let snow = freezing * soil;
     let sand = smoothstep(0.62, 0.97, desert) * (1.0 - smoothstep(0.32, 0.62, slope)) * (soil - snow);
     let growing = soil - (snow + sand);
-    // Wet flat ground: in the lowlands, and in a cool climate on uplands too (where little evaporates, peat builds on
-    // any flat wet ground: the north's raised bogs and upland mires).
+    // Wet ground: in the lowlands, and in a cool climate on uplands too (where little evaporates, peat builds on any
+    // wet ground: the north's raised bogs and upland mires). Where the drainage is known, the ground its water keeps
+    // wet through (valley floors, the feet of long slopes, a basin's flats; not a lone flat hilltop) if gentle enough
+    // to hold peat, out to its edge (wet 0.5: planetCutPreview.wgsl.js terrainWetness); else flat ground.
     let cool = 1.0 - smoothstep(${n(normalizedC(19))}, ${n(normalizedC(25))}, temp);
+    let soaked = select(1.0 - smoothstep(0.025, 0.115, slope),
+        smoothstep(0.2, 0.7, wet + 0.1 * detail) * (1.0 - smoothstep(0.08, 0.20, slope)), wet >= 0.0);
     let wetLowland = smoothstep(${n(cfg.marshHumidity - 0.065)}, ${n(cfg.marshHumidity + 0.035)}, moist)
-        * (1.0 - smoothstep(0.025, 0.115, slope))
+        * soaked
         * mix(1.0 - smoothstep(120.0, 1050.0, elevationM), 1.0 - smoothstep(2600.0, 4000.0, elevationM), cool);
     let marsh = growing * wetLowland * (1.0 - treeline * 0.72);
     let upland = growing - marsh;

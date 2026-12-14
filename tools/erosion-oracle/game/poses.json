@@ -1,0 +1,19 @@
+{
+  "about": "Fixed validation poses for an oracle export: render all with renderPoses.mjs and compare sheets between exports. Positions are planet-centred metres at the default radius (131072 m) (HUD pos/look); a pose with aboveGroundM stands that high over the export's drawn ground on its position's line, looking along look - pos. Each pose names what it checks; judge an export on all of them, never tune for one.",
+  "radius": 131072,
+  "poses": [
+    { "name": "p33-mire", "pos": [-122582.3, -15921.4, 44295.3], "look": [-122576.9, -15920.2, 44299.7], "checks": "wet ground: mire on the valley floor, dry on the knolls; pools clustered in the wettest ground, not dotted evenly" },
+    { "name": "p34-river", "pos": [-122656.0, -17585.6, 43719.8], "look": [-122651.0, -17582.4, 43723.6], "checks": "river course: smooth bends on the valley floor, no zigzag corners down the plain, never perched on a bank" },
+    { "name": "p34b-plain-river", "aboveGroundM": 200, "pos": [-122685.4, -18449.1, 43194.4], "look": [-122278.5, -18621.5, 43663.8], "checks": "a river across level ground (t18f's course 800 m north of 34, by the flat drainage): bends with the floor, no straight runs at the grid's angles, water in its channel" },
+    { "name": "p35-pools", "pos": [-122565.6, -15898.5, 44378.0], "look": [-122559.6, -15901.3, 44380.5], "checks": "pools and lake edges by the mire; water stands level and meets the ground" },
+    { "name": "p36-slope", "pos": [-125013.0, -17911.3, 42262.3], "look": [-125009.5, -17912.7, 42256.3], "checks": "valley side: gullies varied in spacing and length; no hilltop bog; rock only on steep walls" },
+    { "name": "p37-gullies", "pos": [-125122.4, -27826.3, 38115.6], "look": [-125117.7, -27831.1, 38113.4], "checks": "the old zipper: no regular comb of equal gullies ending on one line" },
+    { "name": "flat0", "pos": [28627.0, 140327.1, -46727.3], "look": [5848.0, 124287.6, -41083.7], "checks": "aerial: lowland flats stay under 10-15 km, rolling ground between" },
+    { "name": "flat1", "pos": [-16777.3, -125352.2, -81840.9], "look": [4575.0, -109403.4, -71955.7], "checks": "aerial: lowland flats, river network density" },
+    { "name": "flat2", "pos": [-99400.3, -102866.8, 47269.4], "look": [-71583.7, -101585.1, 41560.4], "checks": "aerial: lowland flats, lakes and coast" },
+    { "name": "young_belt", "pos": [-103472.1, -83667.1, 1450.0], "look": [-102739.9, -83075.1, 3703.8], "checks": "young range: sharp crests, deep valleys" },
+    { "name": "old_belt", "aboveGroundM": 800, "pos": [114284.3, 63228.5, -18321.9], "look": [112990.1, 65087.7, -18288.7], "checks": "old range: worn, rounded crests" },
+    { "name": "mature_swell", "aboveGroundM": 1500, "pos": [68528.0, 87279.9, 70282.1], "look": [69129.3, 88045.7, 68230.7], "checks": "rolling upland between ranges" },
+    { "name": "site32-north", "aboveGroundM": 600, "pos": [-55490.9, 39296.1, 112242.2], "look": [-55029.4, 42113.5, 111308.6], "checks": "mid-altitude overview: variety of landforms in one view, no tile-edge lines" }
+  ]
+}

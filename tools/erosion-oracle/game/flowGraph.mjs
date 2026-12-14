@@ -4,8 +4,9 @@
 // and the amount of flow; carving the ground to fit water computed elsewhere was flaky). One graph of cells over
 // the whole planet samples the drawn ground (levelGrid.mjs openAtlas drawn): planet cells M to a face's edge, and
 // finer cells inside the atlas windows, where the drawn ground has finer detail. A priority flood from the sea
-// fills every closed hollow to its spill; each cell drains to its steepest lower neighbour (over a filled hollow,
-// toward its spill); the rain the oracle's climate gives each cell is summed down that tree. Rivers and lakes are
+// fills every closed hollow to its spill; each cell drains down the fall line (receivers: least transversal
+// deviation), and across a filled hollow or level ground toward its lower edge and away from its higher (drainFlats);
+// the rain the oracle's climate gives each cell is summed down that tree. Rivers and lakes are
 // read from it (flowRivers.mjs), so they agree with the drawn ground by construction.
 
 import { dirToFaceUV } from '../../../core/world/hydrology/waterGraph.js';
@@ -220,8 +221,9 @@ export function priorityFlood(g, z, outlet) {
 }
 
 /**
- * Where each cell drains; outlets drain nowhere (-1), and on a filled hollow or a flat a cell drains to the flood's own
- * parent (toward the spill). Either way the flood's order, reversed, visits every cell before the one it drains to.
+ * Where each cell drains; outlets drain nowhere (-1). Either way the flood's order, reversed, visits every cell before
+ * the one it drains to. Without the order, a cell on a filled hollow or a flat drains to the flood's own parent (toward
+ * the spill); with it, across the flat by drainFlats (the order then changes within each flat).
  *
  * Without the flood's order (opts.order): to the neighbour of the steepest fall (D8). With it: by the least transversal
  * deviation (D8-LTD, Orlandini et al. 2003). A path on D8 runs straight at the nearest of the eight directions, so on a
@@ -240,6 +242,7 @@ export function receivers(g, filled, parent, outlet, { order = null, lambda = 1 
 
 function receiversLTD(g, filled, parent, outlet, order, lambda) {
     const rcv = new Int32Array(g.n).fill(-1);
+    const onFlat = drainFlats(g, filled, outlet, rcv, order, parent).state;
     // each cell's catchment (R = 1 units) as its donors come in, and its main donor's catchment and path deviation
     const acc = new Float32Array(g.n), mainArea = new Float32Array(g.n), mainDev = new Float32Array(g.n);
     const nb = new Int32Array(64), dc = [0, 0, 0], dt = [0, 0, 0];
@@ -250,6 +253,14 @@ function receiversLTD(g, filled, parent, outlet, order, lambda) {
         const x = 2 * (b.i0 + i + 0.5) / b.N - 1, y = 2 * (b.j0 + j + 0.5) / b.N - 1, r2 = 1 + x * x + y * y, h = 2 / b.N;
         acc[c] += h * h / (r2 * Math.sqrt(r2));
         if (outlet(c)) continue;
+        if (onFlat[c] === FLAT_DRAINED) {
+            const to = rcv[c];
+            if (to >= 0) {
+                acc[to] += acc[c];
+                if (acc[c] > mainArea[to]) { mainArea[to] = acc[c]; mainDev[to] = 0; }
+            }
+            continue;
+        }
         // the neighbours in the tangent plane at c, round it by angle
         g.cellDir(c, dc);
         const ax = Math.abs(dc[0]) < 0.9 ? 1 : 0, ay = 1 - ax;
@@ -314,6 +325,141 @@ function receiversLTD(g, filled, parent, outlet, order, lambda) {
         }
     }
     return rcv;
+}
+
+const FLAT_DONE = 1, FLAT_DRAINED = 2;
+
+/**
+ * Where the water crosses a flat: filled ground at one level with no lower neighbour, a filled hollow or ground left
+ * level. The ground gives no fall there, and the flood's own way across (its parents, out from where it came in) runs
+ * in the straight lines of the grid's eight directions: a river drawn on them crossed a level plain as a ruled canal.
+ * Water on a flat runs toward its lower edge and away from its higher one (Garbrecht and Martz 1997; Barnes, Lehman
+ * and Mulla 2014): each flat cell gets twice its steps to the lower edge (the cells of its level with a lower
+ * neighbour or the sea beside) plus its steps from the higher edge counted down from the farthest, and drains to the
+ * neighbour of the least such value, lower than its own; with links both ways (flowGrid) a flat cell always has one.
+ * A path then crosses a flat down its middle and bends with its shores.
+ * rcv: set for the flat cells, and for an edge cell whose only way on is the sea at its own level. order: the flood's
+ * order; each flat's cells, its edge cells and the sea cells at its level beside it are reordered among their own
+ * places, so a cell still comes after the one it drains to (cells below the flat's level all come before them, those
+ * above after). parent: the flood's (a flat with no edge, land the sea does not reach, keeps it).
+ * Returns { state } (per cell: FLAT_DRAINED where this set rcv, FLAT_DONE on a flat's edge) and counts.
+ */
+export function drainFlats(g, filled, outlet, rcv, order, parent) {
+    const n = g.n, state = new Uint8Array(n), nb = new Int32Array(64);
+    const lowerBeside = c => {
+        const m = g.neighbours(c, nb), f = filled[c];
+        for (let q = 0; q < m; q++) { const t = nb[q]; if (filled[t] < f || (filled[t] === f && outlet(t))) return true; }
+        return false;
+    };
+    // a cell that reached the flood from a higher one is never flat (its parent is lower)
+    const flatCell = c => !outlet(c) && parent[c] >= 0 && filled[parent[c]] === filled[c] && !lowerBeside(c);
+    const pos = new Int32Array(n).fill(-1);
+    order.forEach((c, k) => { pos[c] = k; });
+    const loc = new Int32Array(n).fill(-1);
+    let flats = 0, flatCells = 0, noEdge = 0, fallback = 0;
+    let cells = new Int32Array(1 << 12), kind = new Uint8Array(1 << 12);
+    for (let k0 = 0; k0 < order.length; k0++) {
+        const s = order[k0];
+        if (state[s] || !flatCell(s)) continue;
+        // the flat: cells of its level joined through each other (not through the sea), and the sea beside at that level
+        const L = filled[s];
+        let m = 0;
+        const add = (c, kd) => {
+            if (m === cells.length) { const a = new Int32Array(m * 2); a.set(cells); cells = a; const b = new Uint8Array(m * 2); b.set(kind); kind = b; }
+            loc[c] = m; cells[m] = c; kind[m++] = kd;
+        };
+        add(s, 0);
+        for (let i = 0; i < m; i++) {
+            if (kind[i] === 2) continue;
+            const q = g.neighbours(cells[i], nb);
+            for (let r = 0; r < q; r++) {
+                const t = nb[r];
+                if (loc[t] >= 0 || filled[t] !== L) continue;
+                if (outlet(t)) add(t, 2);
+                else add(t, flatCell(t) ? 0 : 1);
+            }
+        }
+        // 0: flat, 1: edge (a lower neighbour), 2: the sea at the flat's level
+        const towards = new Int32Array(m).fill(-1), away = new Int32Array(m).fill(-1), queue = new Int32Array(m);
+        let head = 0, tail = 0;
+        for (let i = 0; i < m; i++) if (kind[i] !== 0) { towards[i] = 0; queue[tail++] = i; }
+        const hasEdge = tail > 0;
+        while (head < tail) {
+            const i = queue[head++], q = g.neighbours(cells[i], nb);
+            for (let r = 0; r < q; r++) {
+                const j = loc[nb[r]];
+                if (j >= 0 && kind[j] === 0 && towards[j] < 0 && cells[j] === nb[r]) { towards[j] = towards[i] + 1; queue[tail++] = j; }
+            }
+        }
+        head = tail = 0;
+        for (let i = 0; i < m; i++) {
+            if (kind[i] !== 0) continue;
+            const q = g.neighbours(cells[i], nb);
+            for (let r = 0; r < q; r++) if (filled[nb[r]] > L) { away[i] = 1; queue[tail++] = i; break; }
+        }
+        let farthest = 0;
+        while (head < tail) {
+            const i = queue[head++], q = g.neighbours(cells[i], nb);
+            farthest = Math.max(farthest, away[i]);
+            for (let r = 0; r < q; r++) {
+                const j = loc[nb[r]];
+                if (j >= 0 && kind[j] === 0 && away[j] < 0) { away[j] = away[i] + 1; queue[tail++] = j; }
+            }
+        }
+        for (let i = 0; i < m; i++) state[cells[i]] = FLAT_DONE;
+        if (!hasEdge) { noEdge++; for (let i = 0; i < m; i++) loc[cells[i]] = -1; continue; }
+        const value = i => (kind[i] !== 0 ? -1 : 2 * towards[i] + (away[i] > 0 ? farthest - away[i] : 0));
+        for (let i = 0; i < m; i++) {
+            const c = cells[i], q = g.neighbours(c, nb);
+            if (kind[i] === 1) {
+                // an edge cell whose only way on is the sea at its own level
+                let lower = false, sea = -1;
+                for (let r = 0; r < q; r++) { const t = nb[r]; if (filled[t] < L) lower = true; else if (filled[t] === L && outlet(t)) sea = t; }
+                if (!lower && sea >= 0) { rcv[c] = sea; state[c] = FLAT_DRAINED; }
+                continue;
+            }
+            if (kind[i] !== 0) continue;
+            let best = -1, bestV = value(i);
+            for (let r = 0; r < q; r++) {
+                const j = loc[nb[r]];
+                if (j < 0 || cells[j] !== nb[r]) continue;
+                const v = value(j);
+                if (v < bestV) { bestV = v; best = j; }
+            }
+            if (best < 0) {
+                // (not with links both ways) a neighbour a step nearer the edge
+                fallback++;
+                for (let r = 0; r < q && best < 0; r++) {
+                    const j = loc[nb[r]];
+                    if (j >= 0 && (kind[j] !== 0 || towards[j] === towards[i] - 1)) best = j;
+                }
+                if (best < 0) throw new Error('drainFlats: a flat cell with no way toward its edge');
+            }
+            rcv[c] = cells[best];
+            state[c] = FLAT_DRAINED;
+            flatCells++;
+        }
+        // the new order of the flat: the sea and the edge first, then each cell after the one it drains to
+        const donors = new Int32Array(m + 1);
+        for (let i = 0; i < m; i++) if (kind[i] === 0 || state[cells[i]] === FLAT_DRAINED) donors[loc[rcv[cells[i]]] + 1]++;
+        for (let i = 0; i < m; i++) donors[i + 1] += donors[i];
+        const fill = donors.slice(0, m), list = new Int32Array(m);
+        for (let i = 0; i < m; i++) if (kind[i] === 0 || state[cells[i]] === FLAT_DRAINED) list[fill[loc[rcv[cells[i]]]]++] = i;
+        head = tail = 0;
+        for (const want of [2, 1]) for (let i = 0; i < m; i++) if (kind[i] === want && state[cells[i]] !== FLAT_DRAINED) queue[tail++] = i;
+        while (head < tail) {
+            const i = queue[head++];
+            for (let e = donors[i]; e < donors[i + 1]; e++) queue[tail++] = list[e];
+        }
+        if (tail !== m) throw new Error(`drainFlats: a flat of ${m} cells left ${m - tail} without a way out`);
+        const places = new Int32Array(m);
+        for (let i = 0; i < m; i++) places[i] = pos[cells[i]];
+        places.sort();
+        for (let i = 0; i < m; i++) { const c = cells[queue[i]]; order[places[i]] = c; pos[c] = places[i]; }
+        for (let i = 0; i < m; i++) loc[cells[i]] = -1;
+        flats++;
+    }
+    return { state, flats, flatCells, noEdge, fallback };
 }
 
 function receiversD8(g, filled, parent, outlet) {

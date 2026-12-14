@@ -102,11 +102,14 @@ export function reaches(g, { Q, rcv, order, outlet, lakeOf, lakes, qMin = FLOW_Q
 }
 
 /**
- * A reach's course: its cell centres smoothed and pulled to the bottom of the drawn valley across it (passes of a
- * 1-2-3-2-1 average, then each point moved toward the lowest drawn ground within reachM(k) to either side), the
- * points held (held[k]: its end in water, the end it shares with the next reach) staying put; a first point not
- * held is only pulled across. Each point stays within clampM(k) of its cell's centre (the average would pull a
- * tight bend across the spur it goes round), and one that came out higher than its centre goes back there.
+ * A reach's course: its cell centres pulled to the floor of the drawn valley across them, then smoothed. Each pass
+ * first moves every point toward the lowest drawn ground within reachM(k) to either side, if that low lies inside the
+ * reach (a valley floor; on ground sloping all one way across there is none to find, and the window's edge is not
+ * one), then averages it with its neighbours (1-2-3-2-1). The smoothing comes last, so the course leaves as a curve,
+ * not as the zigzag of points each pulled on its own. The points held (held[k]: its end in water, the end it shares
+ * with the next reach) stay put; a first point not held is only pulled across. Each point stays within clampM(k) of
+ * its cell's centre (the average would pull a tight bend across the spur it goes round), and one that came out
+ * higher than its centre goes back there.
  * pts: unit directions (changed in place).
  */
 export function refineCourse(pts, held, reachM, drawn, R, passes = 3, clampM = reachM) {
@@ -118,6 +121,29 @@ export function refineCourse(pts, held, reachM, drawn, R, passes = 3, clampM = r
         return m <= c ? p : unit([o[0] + dx * c / m, o[1] + dy * c / m, o[2] + dz * c / m]);
     };
     for (let pass = 0; pass < passes; pass++) {
+        // toward the valley floor across the course (each point from the same course, as it stood)
+        const was = pts.map(p => p.slice());
+        for (let k = 0; k + 1 < n; k++) {
+            if (held[k]) continue;
+            const a0 = was[Math.max(0, k - 1)], p = was[k], t = unit([was[k + 1][0] - a0[0], was[k + 1][1] - a0[1], was[k + 1][2] - a0[2]]);
+            const nrm = unit(cross(p, t)), S = 8, a = reachM(k);
+            if (!nrm.every(Number.isFinite)) continue;
+            let best = 0, bestG = Infinity;
+            const gs = [];
+            for (let i = -S; i <= S; i++) {
+                const o = a * i / S, gv = drawn(unit([p[0] + nrm[0] * o / R, p[1] + nrm[1] * o / R, p[2] + nrm[2] * o / R]));
+                gs.push(gv);
+                if (gv < bestG) { bestG = gv; best = i; }
+            }
+            if (best === -S || best === S) continue;   // no floor within reach
+            // the parabola through the lowest sample and its neighbours
+            let off = a * best / S;
+            const l = gs[best + S - 1], c = gs[best + S], r = gs[best + S + 1], den = l - 2 * c + r;
+            if (den > 1e-9) off += a / S * 0.5 * (l - r) / den;
+            off *= 0.7;
+            pts[k] = clamp(k, unit([p[0] + nrm[0] * off / R, p[1] + nrm[1] * off / R, p[2] + nrm[2] * off / R]));
+        }
+        // then smoothed
         const sm = pts.map(p => p.slice());
         for (let k = 1; k + 1 < n; k++) {
             if (held[k]) continue;
@@ -128,26 +154,7 @@ export function refineCourse(pts, held, reachM, drawn, R, passes = 3, clampM = r
             }
             sm[k] = clamp(k, unit(s));
         }
-        for (let k = 0; k + 1 < n; k++) {
-            if (held[k]) { pts[k] = sm[k]; continue; }
-            const a0 = sm[Math.max(0, k - 1)], p = sm[k], t = unit([sm[k + 1][0] - a0[0], sm[k + 1][1] - a0[1], sm[k + 1][2] - a0[2]]);
-            const nrm = unit(cross(p, t)), S = 8, a = reachM(k);
-            if (!nrm.every(Number.isFinite)) { pts[k] = p; continue; }
-            let best = 0, bestG = Infinity;
-            const gs = [];
-            for (let i = -S; i <= S; i++) {
-                const o = a * i / S, gv = drawn(unit([p[0] + nrm[0] * o / R, p[1] + nrm[1] * o / R, p[2] + nrm[2] * o / R]));
-                gs.push(gv);
-                if (gv < bestG) { bestG = gv; best = i; }
-            }
-            let off = a * best / S;
-            if (best > -S && best < S) {   // the parabola through the lowest sample and its neighbours
-                const l = gs[best + S - 1], c = gs[best + S], r = gs[best + S + 1], den = l - 2 * c + r;
-                if (den > 1e-9) off += a / S * 0.5 * (l - r) / den;
-            }
-            off *= 0.7;
-            pts[k] = clamp(k, unit([p[0] + nrm[0] * off / R, p[1] + nrm[1] * off / R, p[2] + nrm[2] * off / R]));
-        }
+        for (let k = 1; k + 1 < n; k++) pts[k] = sm[k];
     }
     for (let k = 0; k < n; k++) if (!held[k] && drawn(pts[k]) > drawn(orig[k]) + 0.25) pts[k] = orig[k];
     return pts;
@@ -160,7 +167,9 @@ export function riverRows(g, rs, { Q, drawn, R, cellM, lakes, seaLevel }) {
     const rows = rs.map(r => {
         const pts = r.cells.map(c => g.cellDir(c, [0, 0, 0])), last = r.cells.length - 1;
         const held = r.cells.map((c, k) => (r.wet[k] || (k === last && r.dest.kind === 'river') ? 1 : 0));
-        refineCourse(pts, held, k => 0.6 * cellM(r.cells[k]), drawn, R, 3, k => 0.5 * cellM(r.cells[k]));
+        // within a cell of its centre: a path drained by the least transversal deviation (flowGraph.mjs receivers) keeps
+        // within about a cell of the fall line, so its course straightens inside that; less leaves the cells' corners
+        refineCourse(pts, held, k => 0.6 * cellM(r.cells[k]), drawn, R, 3, k => cellM(r.cells[k]));
         return pts;
     });
     rs.forEach((r, i) => {

@@ -343,6 +343,8 @@ export function installWebGPUTerrainGeneratorPipelineMethods(WebGPUTerrainGenera
                     regionalShape: !!this.regionalTerrain?.shapeData,
                     planetCutMode: this.regionalTerrain?.planetCutMode ?? 0,
                     oracleFields: this.regionalTerrain?.oracleFields ?? null,
+                    // the oracle export's ground wetness (planetCutPreview.wgsl.js terrainWetness; group 2 binding 7)
+                    oracleWetness: this.regionalTerrain?.oracleWetness === true,
                     // 'lakeLand': heights read the lake table (lakeTable.js).
                     lakeTable: this.lakeTable ? 'read' : null,
                     ...extra,

@@ -86,6 +86,25 @@ describe('terrain generation compute shader', () => {
         expect(without).not.toContain('fn oracleFields');
         expect(compile(without)).toBeNull();
     });
+    it('reads the oracle export\'s ground wetness for mires in every landscape tile pipeline, and none without it', () => {
+        const config = new TerrainGenerationConfig({ ...worldTerrain, biomeLandscape: { preset: 'arid' } });
+        const oracle = { ...base, ...config, baseGenerator: 'lakeLand', regionalTerrain: true, planetCutMode: 4, lakeTable: 'read',
+            waterCarve: true, oracleFields: 'hard5-strata3-pos8' };
+        for (const variant of [...Object.values(variants), { hasHeightBindings: true, hasBiomeClimateBinding: true, hasBiomeHeightBinding: true,
+            outputFormat: 'rgba8unorm' }, { preparedLakeTile: true }]) {
+            const wet = createAdvancedTerrainComputeShader({ ...oracle, ...variant, oracleWetness: true });
+            expect(wet).toContain('@group(2) @binding(7) var oracleWetnessMap');
+            expect(compile(wet)).toBeNull();
+        }
+        const normals = createAdvancedTerrainComputeShader({ ...oracle, hasHeightBindings: true, oracleWetness: true });
+        expect(normals).toContain('groundWetEncode(terrainWetness(unitDir))');
+        const dry = createAdvancedTerrainComputeShader(oracle);
+        expect(dry).not.toContain('oracleWetnessMap');
+        expect(dry).toContain('fn terrainWetness(dir: vec3<f32>) -> f32 { return -1.0; }');
+        expect(compile(dry)).toBeNull();
+        // the procedural terrain has no drainage field: mires there follow flat ground
+        expect(createAdvancedTerrainComputeShader({ ...base, ...config, oracleWetness: true })).not.toContain('oracleWetnessMap');
+    });
     it('compiles the river field, and the shore materials only when selected',()=>{
         for(const shape of [false,true])for(const inputs of [{},{hasHeightBindings:true},{hasHeightBindings:true,hasTileBindings:true}]) {
             const src=createAdvancedTerrainComputeShader({...base,waterCarve:true,riverBankDetail:true,

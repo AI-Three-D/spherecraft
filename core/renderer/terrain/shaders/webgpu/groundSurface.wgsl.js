@@ -250,7 +250,7 @@ fn shadeGround(f: GroundFrame, families: vec4<f32>, bed: f32, coarse: vec3<f32>,
     let edge = 0.6 * (a.x - 0.5) + 0.5 * (b.y - 0.5) + 0.35 * (a.y - 0.5);
 ${biomeLandscape ? `
     let setback = clamp(dot(tileNormal, f.up), 0.0, 1.0);
-    let cover = biomeCover(climate.r, climate.g, sqrt(max(1.0 - setback * setback, 0.0)), elevation, edge);
+    let cover = biomeCover(climate.r, climate.g, sqrt(max(1.0 - setback * setback, 0.0)), elevation, edge, -1.0);
     let ice = ${unpackBiomeIceWGSL};
     let lithology = biomeLithology(climate.a);
     let mineral = smoothstep(0.30, 0.74, 0.64 * a.x + 0.36 * b.y);

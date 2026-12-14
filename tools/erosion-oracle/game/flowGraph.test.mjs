@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { flowGrid, priorityFlood, receivers, accumulate, hollows } from './flowGraph.mjs';
+import { flowGrid, priorityFlood, receivers, accumulate, hollows, drainFlats } from './flowGraph.mjs';
 
 // A small planet: M cells to a face's edge, one window on face 4 (its cells split in two), the ground a tilt toward
 // the sea (z < 0 on the -x side) with a closed hollow on face 4 inside the window.
@@ -123,3 +123,74 @@ describe('flow paths and the fall line', () => {
     });
 });
 
+
+// A level corridor (a plain the ground gives no fall on) bent in an L between rising ground, open to the sea at one end:
+// on face 4 (x, y = d0/d2, d1/d2) the sea at x < -0.6, one arm |y| < 0.15 to x = 0.3, the other 0 <= x < 0.3 up to
+// y = 0.8, both about nine cells across.
+describe('flow across a flat', () => {
+    const M = 64, g = flowGrid({ M }), z = new Float32Array(g.n), d = [0, 0, 0];
+    const xy = c => { g.cellDir(c, d); return d[2] > Math.abs(d[0]) && d[2] > Math.abs(d[1]) ? [d[0] / d[2], d[1] / d[2]] : null; };
+    const inL = p => (p[0] < 0.3 && Math.abs(p[1]) < 0.15) || (p[0] >= 0 && p[0] < 0.3 && p[1] > -0.15 && p[1] < 0.8);
+    for (let c = 0; c < g.n; c++) {
+        const p = xy(c);
+        z[c] = p && p[0] < -0.6 ? -10 : p && inL(p) ? 5 : 6 + 300 * (1 - d[2]);
+    }
+    const outlet = c => z[c] < 0, nb = new Int32Array(64);
+    // each flat cell's steps from the rising ground
+    const wall = new Int32Array(g.n).fill(-1), queue = [];
+    for (let c = 0; c < g.n; c++) {
+        if (z[c] !== 5) continue;
+        const m = g.neighbours(c, nb);
+        for (let r = 0; r < m; r++) if (z[nb[r]] > 5) { wall[c] = 1; queue.push(c); break; }
+    }
+    for (let h = 0; h < queue.length; h++) {
+        const c = queue[h], m = g.neighbours(c, nb);
+        for (let r = 0; r < m; r++) { const t = nb[r]; if (z[t] === 5 && wall[t] < 0) { wall[t] = wall[c] + 1; queue.push(t); } }
+    }
+    // from the far end of the second arm, a cell from its rising end: the path's least steps from the rising ground
+    // down that arm, once it has had room to find the middle (the middle is 5)
+    const start = (() => { const v = [0.15, 0.75, 1], l = Math.hypot(...v); return g.locate(v.map(x => x / l)); })();
+    const nearestWall = next => {
+        let least = Infinity;
+        for (let c = next[start], k = 0; c >= 0 && !outlet(c) && k < 4 * M; c = next[c], k++) {
+            const p = xy(c);
+            if (p[1] > 0.3 && p[1] < 0.6) least = Math.min(least, wall[c]);
+        }
+        return least;
+    };
+
+    it('crosses it down the middle toward its lower edge, not in the flood\'s straight lines; a tree in order', () => {
+        const { filled, parent, order } = priorityFlood(g, z, outlet);
+        const byFlood = nearestWall(parent);
+        const rcv = receivers(g, filled, parent, outlet, { order });
+        const at = new Int32Array(g.n).fill(-1);
+        order.forEach((c, k) => { at[c] = k; });
+        for (let k = 1; k < order.length; k++) expect(filled[order[k]]).toBeGreaterThanOrEqual(filled[order[k - 1]]);
+        for (const c of order) {
+            if (outlet(c)) { expect(rcv[c]).toBe(-1); continue; }
+            expect(at[rcv[c]]).toBeLessThan(at[c]);
+            expect(filled[rcv[c]]).toBeLessThanOrEqual(filled[c]);
+        }
+        const Q = accumulate(g, order, rcv, c => (outlet(c) ? 0 : 1));
+        let land = 0, sea = 0;
+        for (const c of order) { if (outlet(c)) sea += Q[c]; else land++; }
+        expect(sea).toBeCloseTo(land, 0);
+        // the flood's way runs at 45 degrees into the rising ground and back; the water keeps to the middle
+        expect(byFlood).toBeLessThanOrEqual(1);
+        expect(nearestWall(rcv)).toBeGreaterThanOrEqual(4);
+    });
+
+    it('counts the flat, every cell of it drained', () => {
+        const { filled, parent, order } = priorityFlood(g, z, outlet);
+        const rcv = new Int32Array(g.n).fill(-1);
+        const r = drainFlats(g, filled, outlet, rcv, order, parent);
+        expect(r.flats).toBe(1);
+        expect(r.fallback).toBe(0);
+        expect(r.noEdge).toBe(0);
+        let flat = 0;
+        for (let c = 0; c < g.n; c++) if (z[c] === 5) flat++;
+        // all of it but its edge row by the sea
+        expect(r.flatCells).toBeGreaterThan(flat * 0.9);
+        expect(r.flatCells).toBeLessThan(flat);
+    });
+});

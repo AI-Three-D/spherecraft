@@ -6,8 +6,12 @@
 // without it still fit; a lake's shore gains the bays and spurs of the slope it lies against.
 //
 // Weathering is uneven, so the slopes are not all combed alike: the gullies' spacing changes across a range
-// (closer on soft rock, wider on hard, as drainage density does, and with a few kilometres' noise), and their
-// depth changes within a kilometre or two, so neighbouring gullies and whole flanks differ.
+// (closer on soft rock, wider on hard, as drainage density does, wider down a slope where they have gathered, and with
+// a kilometre or two of noise), and their depth changes within several hundred metres, so neighbouring gullies differ.
+// Nor do they all run from crest to foot: each begins some way below the crest, where enough water has gathered to cut
+// one, and dies out some way above the valley floor, where the slope eases and it drops its load, and both lie at
+// heights that differ from gully to gully (the topographic position with noise). Without that a flank is a comb of
+// equal gullies the same length, ending on one line at the hill's foot.
 //
 // The rock comes from the export (tools/erosion-oracle/game/exportAtlas.mjs, ground-only exports of a tectonic
 // level): the atlas's second channel at the planet nodes holds hardness (5 bits), strata (3 bits) and the
@@ -33,11 +37,16 @@ const DETAIL = Object.freeze({
     scaleM: [260, 420],   // the first octave's gully spacing, close .. wide: about the oracle's valleys and finer
     octaves: 3,           // e.g. 320, 160, 80 m; finer is the micro detail's
     strength: 0.12,       // x 320 m: gully depth on steep, hard ground about 30-40 m, whatever the spacing
-    spacingKm: 4.0,       // where the spacing changes: noise of this wavelength (km), with the rock
+    spacingKm: 1.6,       // where the spacing changes: noise of this wavelength (km), with the rock and the position
     spacingRock: 0.6,     // how much the rock leans it: soft close, hard wide
+    spacingDown: 0.35,    // how much lower on a slope leans it wide (position -1 .. 1: the valley floor .. the crest)
     spacingEdge: 0.15,    // half the width of the change, in noise units (both spacings drawn there)
-    depthKm: 1.8,         // the depth's noise wavelength (km) ...
-    depth: [0.45, 1.4],   // ... and its range (x strength)
+    depthKm: 0.8,         // the depth's noise wavelength (km) ...
+    depth: [0.3, 1.5],    // ... and its range (x strength)
+    reachKm: 0.6,         // where gullies begin and end: noise of this wavelength (km) on ...
+    head: [0.7, 0.35],    // ... the position they begin below (mean, noise amount) ...
+    foot: [-0.55, 0.3],   // ... and the one they end above
+    reachEdge: 0.2,       // half the width of the beginning and the end, in position
     slopeStart: 0.04,     // no gullies below this slope (floors, summits, saddles) ...
     slopeFull: 0.35,      // ... all of them from this one
     softAmount: [0.6, 1.3],   // strength on the softest .. hardest rock
@@ -110,7 +119,7 @@ fn oracleDetail_d(h: vec4<f32>, dir: vec3<f32>) -> vec4<f32> {
     prm.rounding.y = mix(mix(${num(c.styleCreaseRounding[0])}, ${num(c.styleCreaseRounding[1])}, style), ${num(c.lowAmountRounding)}, soft);
     // spacing: close (soft rock) .. wide (hard), both drawn where it changes
     var lean = fbmAuto_d(dir, ${num(DETAIL.spacingKm)}, 2, prm.seed + 7301, 2.0, 0.5);
-    lean.x += ${num(DETAIL.spacingRock)} * (style - 0.5);
+    lean.x += ${num(DETAIL.spacingRock)} * (style - 0.5) - ${num(DETAIL.spacingDown)} * position;
     let wide = dSmoothstep(-${num(DETAIL.spacingEdge)}, ${num(DETAIL.spacingEdge)}, lean);
     var g = vec4<f32>(0.0);
     if (wide.x < 1.0) { g = oracleGullies_d(dir, R, h.x, slope, position, prm, ${num(DETAIL.scaleM[0])}); }
@@ -121,7 +130,13 @@ fn oracleDetail_d(h: vec4<f32>, dir: vec3<f32>) -> vec4<f32> {
     // depth: deeper and shallower gullies, flanks
     let d = dSmoothstep(-0.5, 0.5, fbmAuto_d(dir, ${num(DETAIL.depthKm)}, 2, prm.seed + 7302, 2.0, 0.5));
     let depth = vec4<f32>(mix(${num(DETAIL.depth[0])}, ${num(DETAIL.depth[1])}, d.x), d.yzw * ${num(DETAIL.depth[1] - DETAIL.depth[0])});
-    let dh = dMul(g, depth);
+    // reach: from below its head to above its foot, each at a position of its own (the position's own gradient left
+    // out of the dual: it changes over the atlas's nodes, slowly beside the gullies)
+    let headAt = fbmAuto_d(dir, ${num(DETAIL.reachKm)}, 2, prm.seed + 7303, 2.0, 0.5) * ${num(DETAIL.head[1])} + dConst(${num(DETAIL.head[0])} - position);
+    let footAt = fbmAuto_d(dir, ${num(DETAIL.reachKm)}, 2, prm.seed + 7304, 2.0, 0.5) * ${num(DETAIL.foot[1])} + dConst(position - ${num(DETAIL.foot[0])});
+    let reach = dMul(dSmoothstep(-${num(DETAIL.reachEdge)}, ${num(DETAIL.reachEdge)}, headAt),
+        dSmoothstep(-${num(DETAIL.reachEdge)}, ${num(DETAIL.reachEdge)}, footAt));
+    let dh = dMul(dMul(g, depth), reach);
     // beside a river the detail stops short of its water (the micro detail's rule)
     let held = riverCarveMicroAt(dir, h.x, dh.x);
     let k = select(1.0, held / dh.x, abs(dh.x) > 1.0e-4);

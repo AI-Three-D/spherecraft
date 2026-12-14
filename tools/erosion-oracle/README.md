@@ -234,6 +234,23 @@ Training pairs: `export_training.py` writes one `.npz` per (level, window) with 
 
 The oracle's terrain and water replace the game's, behind an opt-in URL option; the normal game is untouched.
 
+### Building a game export
+
+```sh
+tools/erosion-oracle/build_export.sh NAME            # L0, L1, the atlas, the water and wetness, the checks
+node tools/erosion-oracle/game/renderPoses.mjs OUT 'planetCut=4&labNoClouds=1&oracle=NAME'
+```
+
+`build_export.sh` runs the chain below into `DATA/l0-NAME`, `DATA/l1-NAME` and `DATA/game/NAME`, keeping a step
+whose output is there (L0 about 8 min, L1 about 1.5 h, the water about 15 min and 24 GB), and logs to
+`DATA/logs/NAME-*.log`; the checks (`checkWater.mjs`, `oracle.flats`, `oracle.landform`) go to
+`NAME-checks.log` and stop it on failure. Every level records its forcing and radius and each later step refuses
+a parent or game sample made under others (`meta.json` forcing, `oracle/levels.py forcing_record`, `check_radius`; `game/levelGrid.mjs checkPlanet`). Builds go to a new NAME; an export the game is
+shown with is not rebuilt in place. `renderPoses.mjs` renders the fixed validation poses (`game/poses.json`: each
+names what it checks) and a labelled contact sheet, with the game's errors per pose in `summary.json`; compare
+sheets of two exports, never tune for one pose. The game opens an export at
+`wizard_game/standalone.html?planetCut=4&oracle=NAME`.
+
 ### Water from the drawn ground (`flowWater.mjs`)
 
 The water can come from the terrain the game draws instead of from the oracle's own water: the exporter writes
@@ -252,8 +269,15 @@ node --max-old-space-size=24000 tools/erosion-oracle/game/flowWater.mjs DATA/gam
   its nodes, and a grid samples it: a pass between two cell centres lies under both, by an error that falls with the
   square of the cell size. At two cells to a node spacing (100 m) the grid held lakes up to 4.5 m over the drawn
   ground's passes (median 0.6 m) and their rivers missed the water; at four, up to 1 m (median 0.2 m).
-  Priority-Flood (Barnes 2014) fills it from the sea; each cell drains down the steepest fall of the filled
-  ground (on a filled flat, toward the flood's way in, the spill). A filled flat at one level is one hollow, however
+  Priority-Flood (Barnes 2014) fills it from the sea; each cell drains down the fall of the filled ground by the
+  least transversal deviation (D8-LTD, Orlandini et al. 2003: a path keeps to the fall line within about a cell,
+  where D8 runs straight at the nearest of the eight directions and turns in corners; `FLOW_ROUTING=d8` for the
+  steepest fall). Across a filled hollow or ground left level, where the ground gives no fall, a cell drains toward
+  the flat's lower edge and away from its higher one (`drainFlats`: twice the steps to the lower edge plus the steps
+  from the higher counted down; Garbrecht and Martz 1997, Barnes et al. 2014), so a river crosses a plain down its
+  middle and bends with its shores. Before, it followed the flood's own way in, ruled lines at the grid's eight
+  angles: on the t18 ground 163 km of river ran in straight lines over 1 km on level ground, the longest 9.6 km; with
+  it 98 km, the longest 5.7 km (the rest along a flat's middle: rivers do not meander here). A filled flat at one level is one hollow, however
   shallow some of its cells; it leaves by the cell the most water leaves by.
 - `flowLakes.mjs`: the hollows the flood filled are the lakes, in balance with the climate (steady fill-spill-merge
   after Barnes et al. 2020). The rain is the oracle's present climate (`oracle/climate.py water_balance`: runoff by
@@ -267,9 +291,14 @@ node --max-old-space-size=24000 tools/erosion-oracle/game/flowWater.mjs DATA/gam
   5 m are all lakes, so no cut is deeper than that.
 - `flowRivers.mjs`: river cells carry at least 0.25 m^3/s (0.1 in L2 windows, 0.05 in L3 windows, so a stream that
   leaves a finer grid runs on until it joins), cut into reaches at springs, junctions and lake outlets; each ends in
-  the sea, a lake or the reach it joins. The cell path is smoothed and pulled to the bottom of the drawn valley
-  across it, every point within half a cell of its own and never higher than it (a plain average pulled tight
-  bends across the spurs they wind round); width 3.5 Q^0.5, at least 3 m, depth 0.30 Q^0.35, at least 0.4 m (a
+  the sea, a lake or the reach it joins. The course (`refineCourse`) is the cell path pulled to the floor of the
+  drawn valley across it, then smoothed, three passes: each point moves to the lowest drawn ground within 0.6 cell
+  to either side only where that low lies inside the reach (on ground sloping all one way across, the lowest sample
+  is the window's edge, and following it walked the points sideways into corners), then the course is averaged
+  (1-2-3-2-1) last, so it leaves as a curve; every point stays within a cell of its own (LTD keeps a path within
+  about a cell of the fall line) and never ends higher than it. On a 600-reach sample of the planet: bends over 35
+  degrees 1.44 to 0.20 per km, the 90th percentile turn 29 to 8 degrees, the course's 99th percentile height above
+  the valley floor across it 0.39 to 0.35 m; width 3.5 Q^0.5, at least 3 m, depth 0.30 Q^0.35, at least 0.4 m (a
   narrower or shallower stream fell between the game's carve and water samples and showed as a row of dots), the
   level a quarter depth under the drawn ground, never rising downstream (`riverNetwork.mjs networkLevels`), springs
   tapered.
@@ -288,6 +317,24 @@ node --max-old-space-size=24000 tools/erosion-oracle/game/flowWater.mjs DATA/gam
   rivers meet the water at its new level. On the default grid one round leaves 13 lakes drawn in pieces and 6
   outlets 64-144 m from their lake; three leave 4 and 1, for 2.5 times the run. A lake still lowered after the last
   round leaves by its own sill in a cut the game carves.
+- `wetness.mjs`: where the ground stays wet through, for mires (TOPMODEL, Beven and Kirkby 1979). The rain of
+  the last round spreads over the filled ground to every lower neighbour by its fall and the contour it crosses
+  (Quinn et al. 1991, 1995, exponent 1.1), not down the rivers' single paths; a cell is wet through where the flow
+  per metre of contour over the slope it drains by, q / tan(b), reaches the soil's transmissivity T = 1e-3 m^2/s
+  (from dry to wet over one decade of the ratio; lakes count as wet, the sea not at all). A flat hilltop gets only
+  its own rain and stays dry; a valley floor or footslope gathering a catchment is wet; in a wet enough climate a
+  flat summit is too (blanket bog). The export's `wetness.bin.gz` holds each atlas node's share of wet ground (u8,
+  the face-edge nodes merged as the atlas's), `wetness.json` the rule's constants and the radius. The game reads it
+  in planet-cut mode 4 (`planetCutPreview.js loadOracleWetness`, binding 7 of the regional group: a shading input,
+  bound only in the generator's own layout, never in the height-only passes' `bindGroupEntries`). A node's share
+  becomes ground, not a blurred field: `planetCutPreview.wgsl.js terrainWetness` ranks the ground by a 0.3 km
+  noise fixed to the planet and makes that share of it wet, graded by how far the share outruns the rank (0.5 at
+  the wet ground's edge, 1 deep in it, 0 out of it). Thresholding the bilinear share itself gave straight,
+  grid-aligned edges at the 256 m nodes. The value rides in the tile normal texture's blue channel
+  (`tileNormalBand.js groundWetOf`; the slope's sine is alpha squared): `biomeCover` grows mire on wet ground
+  out to its edge, fading out from 8 to 20 % slope, instead of on all flat ground, and the ecology writer's pools
+  lie deep in it (from 0.5 to 1), not dotted over the stand. An export without the file draws mires the old way
+  (flat and cool).
 - `FLOW_Q_MIN`, `FLOW_Q_MIN_L2`, `FLOW_Q_MIN_L3`, `FLOW_EVAP` (0: every hollow full), `FLOW_HW_MIN` and
   `FLOW_DEPTH_MIN` (the least half width and depth, m) change those choices;
   `FLOW_CACHE=DIR` keeps the drawn heights of the flow grid between runs on the same ground (the first run takes
@@ -303,6 +350,13 @@ node --max-old-space-size=24000 tools/erosion-oracle/game/flowWater.mjs DATA/gam
   more than 1 m under the drawn ground on 0.54% of its length, its water hidden more than 5 m on 0.20% (on the
   100 m grid: 3.1% and 0.36%; the fitted oracle water: 0.88% hidden). The game's lake mask atlas is 28 MB (25 MB
   on the 100 m grid: smaller lakes' masks are finer).
+- On the t18 ground (2026-12-13, `t18f`: LTD, the courses and flats above, wetness): 5,670 reaches, 14,051 km,
+  one ending nowhere; 4,096 lakes, 5,309 km^2 drawn (347 hollows closed by the climate, 904 km^2); after the third
+  round 63 lakes still lowered (at most 0.31 m). `checkWater.mjs`: 6 lakes drawn in pieces (3.4 km^2 cut off), one
+  outlet sill more than 1 m under its lake; the game's water more than 1 m under its level on 0.05% of the 11,526
+  km of Q >= 1, hidden more than 2 m on 0.05%, none more than 5 m. Course corners (turns over 35 degrees between 50 m
+  steps) 0.11 per km (the D8 export, t18: 0.32), the course on the valley floor across it within 0.04 m at the 90th
+  percentile and 0.76 m at the 99th (t18: 0.10, 1.13).
 - Remaining: 3,427 of the 4,065 outlets run into another lake, half of them within 700 m, about 70 lakes to 100 km
   of river over 5 m^3/s. The water is right for the ground it is given: the hollows are the drawn spline's, which
   raises a valley floor where the valley narrows (the `oracle.bin.gz` notes below), not the oracle's eroded ground.
@@ -314,10 +368,16 @@ the game's own erosion filter. That filter is RuneVision's stacked faded gullies
 `templates/terrain-shaders/features/featureErosionFilter.wgsl.js`, run here only at the octaves the oracle does
 not hold (`core/world/terrain-generator/oracleDetail.wgsl.js`):
 - **Scale:** three octaves from a first gully spacing that changes across a range: 260 m (soft rock) to 420 m
-  (hard rock), as drainage density does, leaned by a 4 km noise; both are drawn where it changes. Their depth
-  does not follow the spacing, and changes within 1-2 km (0.45-1.4 times), so neighbouring gullies and whole
-  flanks differ. One spacing and depth everywhere combed every slope alike, and where both flanks' gullies met
-  at a crest they interlocked like a zipper.
+  (hard rock), as drainage density does, wider lower on a slope where they have gathered, and leaned by a 1.6 km
+  noise; both are drawn where it changes. Their depth does not follow the spacing, and changes within several
+  hundred metres (0.3-1.5 times, an 0.8 km noise), so neighbouring gullies differ.
+- **Reach:** a gully begins some way below the crest, where enough water has gathered to cut one, and dies out
+  some way above the valley floor, where the slope eases and it drops its load. Both lie at a topographic
+  position that differs from gully to gully: the head below position 0.7, the foot above -0.55 (-1 the valley
+  floor, 1 the crest), each moved by an 0.6 km noise (0.35 and 0.3).
+- Without the last two a flank was a comb of equal gullies, the same length and depth, ending on one line at the
+  hill's foot, and where both flanks' gullies met at a crest they interlocked like a zipper (2026-12-13, images 36
+  and 37).
 - **Where:** on slopes only, from a 4 % slope, in full from 35 %. None on valley floors, summits or saddles,
   where the water's levels are set, so lakes and rivers made from the ground without it still fit. A lake's
   shore gains the bays and spurs of the slope it lies against.

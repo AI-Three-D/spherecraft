@@ -2448,11 +2448,12 @@ fn calculateNormal(input: FragmentInput, layer: i32) -> vec3<f32> {
     return worldNormal;
 }
 
+// The sine of the ground's own slope (tileNormalBand.js groundSineOf: the normal texture's alpha squared).
 fn sampleSlope(input: FragmentInput, layer: i32) -> f32 {
     let uv = applyChunkAtlasUV(input.vUv, normalTexture, input.vAtlasOffset, input.vAtlasScale);
     ${normalTextureFilterable
-        ? `return textureSampleLevel(normalTexture, chunkLinearSampler, uv, layer, 0.0).b;`
-        : `return sampleRGBA32FBilinear(normalTexture, uv, layer).b;`
+        ? `let s = textureSampleLevel(normalTexture, chunkLinearSampler, uv, layer, 0.0).a; return s * s;`
+        : `let s = sampleRGBA32FBilinear(normalTexture, uv, layer).a; return s * s;`
     }
 }
 

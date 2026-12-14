@@ -18,6 +18,7 @@
 
 import { createAdvancedTerrainComputeShader } from '../shaders/webgpu/advancedTerrainCompute.wgsl.js';
 import { hashParts } from './waterCache.js';
+import { Logger } from '../../../shared/Logger.js';
 import { RIVER_CARVE_BINDINGS } from '../water/riverCarve.wgsl.js';
 import { RIVER_FIELD_BINDINGS } from '../water/riverField.wgsl.js';
 
@@ -167,9 +168,14 @@ export async function createHydrologySampler({ device, terrainGenerator, samples
         const inputs = terrainGenerator.regionalTerrain;
         let record = regionalGroups.get(pipeline);
         if (record?.inputs !== inputs) {
+            // An entry this pipeline's own layout lacks makes the group invalid, and every sample then reads 0 m
+            // without a word (the wetness at binding 7 did: regionalTerrain.js): said here instead.
+            const scoped = typeof device.pushErrorScope === 'function';
+            if (scoped) device.pushErrorScope('validation');
             record = { inputs, group: device.createBindGroup({
                 layout: pipeline.getBindGroupLayout(2), entries: inputs.bindGroupEntries,
             }) };
+            if (scoped) device.popErrorScope().then(e => { if (e) Logger.error(`[Water] terrain sampler: the regional inputs do not bind (${e.message}); its samples are invalid`); });
             regionalGroups.set(pipeline, record);
         }
         pass.setBindGroup(2, record.group);

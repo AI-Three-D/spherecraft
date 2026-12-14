@@ -148,6 +148,9 @@ export async function createRegionalTerrainData({ device, terrainGenerator: gen,
                 {binding:5,visibility:GPUShaderStage.COMPUTE,texture:{sampleType:'unfilterable-float',viewDimension:'2d'}}]:[]),
             ...(planetCut ? [{ binding: 6, visibility: GPUShaderStage.COMPUTE,
                 texture: { sampleType: 'uint', viewDimension: '2d-array' } }] : []),
+            // the oracle export's ground wetness (planetCutPreview.wgsl.js terrainWetness), when it has one
+            ...(planetCut?.wetness ? [{ binding: 7, visibility: GPUShaderStage.COMPUTE,
+                texture: { sampleType: 'float', viewDimension: '2d-array' } }] : []),
         ] });
         const bindGroupEntries = [
             ...fields.map((texture, binding) => ({ binding, resource: texture.createView({ dimension: '2d-array' }) })),
@@ -157,7 +160,11 @@ export async function createRegionalTerrainData({ device, terrainGenerator: gen,
             ...(shapeData?[{binding:4,resource:{buffer:shapeData.params}},{binding:5,resource:shapeData.texture.createView()}]:[]),
             ...(planetCut ? [{ binding: 6, resource: planetCut.texture.createView({ dimension: '2d-array' }) }] : []),
         ];
-        const bindGroup = device.createBindGroup({ label: `Regional macro inputs v${version}`, layout: bindGroupLayout, entries: bindGroupEntries });
+        // The ground wetness is the shading's input, never the heights': it stays out of bindGroupEntries, the height
+        // inputs that height-only passes bind through their own 'auto' layouts (HydrologyGrid.js, regionalBasins.js).
+        // Those layouts have no binding 7: with it the bind group was invalid and the water's terrain samples all 0 m.
+        const shadingEntries = planetCut?.wetness ? [{ binding: 7, resource: planetCut.wetness.createView({ dimension: '2d-array' }) }] : [];
+        const bindGroup = device.createBindGroup({ label: `Regional macro inputs v${version}`, layout: bindGroupLayout, entries: [...bindGroupEntries, ...shadingEntries] });
         let basinPlan = {basins:[],candidates:[],timings:{totalMs:0}};
         let drainagePlan=null,valleyFeature=null,sharedCertificateCompileMs=0;
         if(basinsConfig) {
@@ -236,6 +243,8 @@ export async function createRegionalTerrainData({ device, terrainGenerator: gen,
             planetCutMode,
             // the oracle export's rock fields in its atlas (oracleDetail.wgsl.js ORACLE_FIELDS), null if it has none
             oracleFields: planetCut?.metadata?.fields ?? null,
+            // and its ground wetness for mires (planetCutPreview.js loadOracleWetness), false if it has none
+            oracleWetness: !!planetCut?.wetness,
             basinsConfig,basins:basinsConfig?.carve===false||valleyFeature?.wet===false?[]:basinPlan.basins,basinPlan,drainageConfig,drainagePlan,placementConfig,placementData,valleyConfig,valleyFeature,shapeConfig,shapeData,worldConfig,
             boundStage: 'natural-final-with-micro-before-intentional-water-excavation',
             regions: Array.from({ length: 6 }, (_, face) => new TileAddress(face, 0, 0, 0)),
@@ -255,7 +264,7 @@ export async function createRegionalTerrainData({ device, terrainGenerator: gen,
                     try {await device.queue.onSubmittedWorkDone();}
                     finally {
                         inputParams.destroy();basinBuffer.destroy();placementData?.buffer.destroy();
-                        valleyBuffer?.destroy();shapeData?.destroy();planetCut?.texture.destroy();await foundation.release();
+                        valleyBuffer?.destroy();shapeData?.destroy();planetCut?.texture.destroy();planetCut?.wetness?.destroy();await foundation.release();
                     }
                 })();
                 return destroying;
@@ -265,7 +274,7 @@ export async function createRegionalTerrainData({ device, terrainGenerator: gen,
         try {await device.queue.onSubmittedWorkDone();}
         finally {
             inputParams?.destroy();basinBuffer?.destroy();placementData?.buffer.destroy();
-            valleyBuffer?.destroy();shapeData?.destroy();planetCut?.texture.destroy();await foundation.release();
+            valleyBuffer?.destroy();shapeData?.destroy();planetCut?.texture.destroy();planetCut?.wetness?.destroy();await foundation.release();
         }
         throw error;
     }

@@ -124,6 +124,48 @@ fn planetCutCubicGrad(t: f32) -> vec4<f32> {
 }
 `;
 
+// the wet ground's patches: the ranking noise's first wavelength (km); the share's stretch, so all or none of the ground
+// is wet at 1 and 0; and how far the share must outrun the ground's rank for the value to reach 1 (deep in wet ground)
+const WET_PATCH_KM = 0.3, WET_STRETCH = 0.12, WET_DEPTH = 0.4;
+
+/**
+ * fn terrainWetness(dir) -> f32: how far into ground the drainage keeps wet through dir lies, 0..1: 0.5 at the wet
+ * ground's edge, 1 deep in it, 0 well out of it; where the terrain has it: the erosion oracle export's wetness.bin.gz
+ * (tools/erosion-oracle/game/wetness.mjs; group 2 binding 7). Else -1 (mires then follow flat ground:
+ * biomeLandscape.wgsl.js biomeCover).
+ * A node holds the share of its ground wet through (bilinear between nodes, as the atlas). The share is placed within
+ * the ground, not spread over it: a world-anchored noise ranks the ground, and the share's worth of it, first in the
+ * ranking, is wet; the value is how far the share outruns the rank. A node half wet is wet over half its ground, in
+ * patches some hundred metres across, whose edges follow the noise, not the nodes' grid (a sharp step of a bilinear
+ * share drew straight edges and square corners along it), and whose middles, deepest where the share is high, hold
+ * the pools. Every reader takes it from here (through the tile normal texture's blue), so the terrain, the grass and
+ * the habitat's pools agree.
+ */
+export function terrainWetnessWgsl(mode = 0, { wetness = false } = {}) {
+    if (mode !== 4 || !wetness) return /* wgsl */`
+fn terrainWetness(dir: vec3<f32>) -> f32 { return -1.0; }
+`;
+    return /* wgsl */`
+@group(2) @binding(7) var oracleWetnessMap: texture_2d_array<f32>;
+fn terrainWetness(dir: vec3<f32>) -> f32 {
+    let face = mtnFacePos(dir);
+    let cells = f32(textureDimensions(oracleWetnessMap).x - 1u);
+    let pixel = (vec2<f32>(face.x, face.y) * 0.5 + 0.5) * cells;
+    let node = vec2<i32>(clamp(floor(pixel), vec2<f32>(0.0), vec2<f32>(cells - 1.0)));
+    let t = clamp(pixel - vec2<f32>(node), vec2<f32>(0.0), vec2<f32>(1.0));
+    let a = textureLoad(oracleWetnessMap, node, face.face, 0).r;
+    let b = textureLoad(oracleWetnessMap, node + vec2<i32>(1, 0), face.face, 0).r;
+    let c = textureLoad(oracleWetnessMap, node + vec2<i32>(0, 1), face.face, 0).r;
+    let d = textureLoad(oracleWetnessMap, node + vec2<i32>(1, 1), face.face, 0).r;
+    let share = mix(mix(a, b, t.x), mix(c, d, t.x), t.y);
+    // the ground's rank, about evenly 0..1 (wet first), against the share
+    let rank = smoothstep(-0.45, 0.45, fbmAuto_d(dir, ${WET_PATCH_KM.toFixed(2)}, 2, 7311, 2.0, 0.5).x);
+    let lead = share * ${(1 + 2 * WET_STRETCH).toFixed(2)} - ${WET_STRETCH.toFixed(2)} - rank;
+    return saturate(0.5 + 0.5 * lead / ${WET_DEPTH.toFixed(2)});
+}
+`;
+}
+
 // erosion: the erosion filter's configuration when the filter is compiled in (mode 4 draws the oracle's meso
 // detail with it, oracleDetail.wgsl.js), else null; fields: the export's rock fields format (its oracle.json).
 export function planetCutPreviewWgsl(mode = 0, { lakeTable = null, erosion = null, fields = null } = {}) {

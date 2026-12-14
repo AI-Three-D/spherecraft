@@ -89,10 +89,12 @@ fn main(@builtin(global_invocation_id) gid: vec3<u32>, @builtin(workgroup_id) wg
     // The ground's own slope (the normal texture's alpha, tileNormalBand.js), as the terrain and the grass read it: not
     // the light's normal, which fades to the smooth base heights within two texels of the tile's edges, flatter there
     // than the ground (the texels by an edge would take a mire's level ground along every tile's edge).
-    let groundSine = groundSineOf(textureLoad(tileNormals, src, layer, 0));
+    let groundSample = textureLoad(tileNormals, src, layer, 0);
+    let groundSine = groundSineOf(groundSample);
     let level = sqrt(max(1.0 - groundSine * groundSine, 0.0));
     let elevation = textureLoad(tileHeight, src, layer, 0).r * wf.scale.y;
-    let cover = biomeCover(climate.r, climate.g, sqrt(max(1.0 - level * level, 0.0)), elevation, 0.0);
+    // with the ground's wetness from the drainage, where the terrain has it (the normal texture's blue)
+    let cover = biomeCover(climate.r, climate.g, sqrt(max(1.0 - level * level, 0.0)), elevation, 0.0, groundWetOf(groundSample));
     var bed = 0.0;
     if (j0.w != 0u) { bed = saturate(textureLoad(tileBeds, src, layer, 0).r); }
     // Nothing grows under the sea (the landscape's cover does not know of it).
@@ -174,6 +176,10 @@ fn main(@builtin(global_invocation_id) gid: vec3<u32>, @builtin(workgroup_id) wg
     ${biome ? `if (hint != 0u && hintPool > 0.0) {
         let t = saturate((coverShare(cover, hintClass) - hintFrom) / 0.2);
         pool = hintPool * select(smoothstep(0.05, 0.3, realized.x), t * t * (3.0 - 2.0 * t), hintTrees < 0.5 || hintOpenFloor > 0.5);
+        // where the drainage is known, its pools lie deep in its wet ground (a valley mire's middle, a water track), none
+        // at its edge (0.5: planetCutPreview.wgsl.js terrainWetness): not dotted evenly over the stand
+        let wet = groundWetOf(groundSample);
+        pool *= select(1.0, smoothstep(0.5, 1.0, wet), wet >= 0.0);
     }` : ''}
     textureStore(outB, gid.xy, layer, vec4<u32>(stand | (hint << 16u), bitcast<u32>(pool), 0u, 0u));
 }
