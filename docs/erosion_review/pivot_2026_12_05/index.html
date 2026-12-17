@@ -1,0 +1,29 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Terrain teacher pivot — visual review</title>
+  <style>
+    body { font: 16px/1.5 system-ui, sans-serif; max-width: 1300px; margin: auto; padding: 1.5rem; color: #202b2a; background: #f7f8f6; }
+    h1, h2 { line-height: 1.2; }
+    img { display: block; width: 100%; height: auto; border: 1px solid #c8d0ca; background: white; }
+    section { margin: 3rem 0; }
+    .note { padding: 1rem; border-left: 4px solid #b46b26; background: #fff3e3; }
+  </style>
+</head>
+<body>
+  <h1>Terrain teacher pivot — visual review</h1>
+  <p class="note"><strong>Prototype, not production terrain.</strong> The middle image adds detail from real terrain examples; the right image keeps existing sampled downhill paths. Blue marks the supplied water samples. These are overhead diagnostic views, not in-game renders. The same fixed settings were used at every site.</p>
+  <section><h2>Spawn lake district</h2><img src="lakes-terrain.png" alt="Spawn: original terrain, example detail, and path-preserving detail"></section>
+  <section><h2>Lowland</h2><img src="lowland-terrain.png" alt="Lowland: original terrain, example detail, and path-preserving detail"></section>
+  <section><h2>Alpine</h2><img src="alpine-terrain.png" alt="Alpine: original terrain, example detail, and path-preserving detail"></section>
+  <section><h2>Coast</h2><img src="coast-terrain.png" alt="Coast: original terrain, example detail, and path-preserving detail"></section>
+  <section><h2>Plateau</h2><img src="plateau-terrain.png" alt="Plateau: original terrain, example detail, and path-preserving detail"></section>
+  <h2>Can a compact representation reproduce the prototype?</h2>
+  <p>These comparisons show the example-based result, one small neural student, and a 128 m anchor cache. Spawn and lowland were held out of student training. The cache and its guard are offline experiments; neither has been integrated into the game.</p>
+  <section><h2>Spawn cache comparison</h2><img src="lakes-cache.png" alt="Spawn: example teacher, small student, and cached reconstruction"></section>
+  <section><h2>Lowland cache comparison</h2><img src="lowland-cache.png" alt="Lowland: example teacher, small student, and cached reconstruction"></section>
+  <p>See <a href="../PIVOT_2026-12-05.md">the experiment report</a> for measurements, limitations, and next steps.</p>
+</body>
+</html>

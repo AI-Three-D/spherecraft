@@ -1,0 +1,7 @@
+{
+ "name": "iso-control",
+ "description": "Control for p1c: the t18c simulator (drainage-routed glaciers) with a floating crust only (lem.Forcing.isostasy defaults), to tell the crust's effect on the terrain from the ice's.",
+ "l0": {"input": "inputs/planet-512.f32", "args": ["--tectonic", "--isostasy", "{}"]},
+ "windows": {"sites": "lab_sites.json", "level": 1},
+ "record_every": {"l0": 10, "l1": 10}
+}

@@ -1,0 +1,30 @@
+--- a/core/world/shaders/webgpu/advancedTerrainCompute.wgsl.js
++++ b/core/world/shaders/webgpu/advancedTerrainCompute.wgsl.js
+@@ -438,12 +438,25 @@
+ }
+ 
+ ${landscape ? `
++// Less than half a step of the 8-bit climate, the same at a place whichever tile stores it. Temperature and humidity
++// change by a step only every few hundred metres; rounded alone, each step would be a line across smooth ground
++// (snow fields most of all). With this the steps' edges are fine grain and the filtered field follows the true one.
++// A value already on a step keeps it.
++fn landscapeClimateDither(dir: vec3<f32>) -> f32 {
++    var v = bitcast<vec3<u32>>(dir) * 1664525u + 1013904223u;
++    v.x += v.y * v.z; v.y += v.z * v.x; v.z += v.x * v.y;
++    v ^= v >> vec3<u32>(16u);
++    v.x += v.y * v.z;
++    return (f32(v.x >> 8u) / 16777216.0 - 0.5) * (0.98 / 255.0);
++}
++
+ fn packLandscapeClimate(ground: vec4<f32>, cover: BiomeCover, ice: f32, dir: vec3<f32>, seed: i32) -> vec4<f32> {
+     let neutral = 128.0 / 255.0;
+-    if (ground.r <= uniforms.waterParams.y) { return vec4<f32>(ground.zw, neutral, 0.5); }
++    let grain = landscapeClimateDither(dir);
++    if (ground.r <= uniforms.waterParams.y) { return vec4<f32>(ground.zw + grain, neutral, 0.5); }
+     let vegetation = cover.grass + cover.forest + 0.68 * cover.marsh + 0.18 * cover.tundra;
+     let coverSignal = neutral + vegetation * (1.0 - ice) * (1.0 - neutral) - ice * neutral;
+-    return vec4<f32>(ground.zw, coverSignal, biomeProvince_d(dir, seed).x);
++    return vec4<f32>(ground.zw + grain, coverSignal + grain, biomeProvince_d(dir, seed).x + grain);
+ }
+ 
+ fn landscapeClimatePayload(ground: vec4<f32>, dir: vec3<f32>, seed: i32) -> vec4<f32> {

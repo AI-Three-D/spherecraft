@@ -158,7 +158,8 @@ describe('WaterGpuData', () => {
         expect(gpu._table[15]).toBe(16);expect(gpu._table[0]).toBe(100);
         const replacement={...rec,surfaceDepthMask:undefined,surfaceDepthRangeM:0};
         svc.refined.set(0,replacement);svc.version++;gpu.update(svc,cam,0);
-        expect(gpu._table[15]).toBe(0);expect([...uploads.at(-1)]).toEqual(new Array(64).fill(255));
+        // Back to the solved shore: a signed-distance mask (half a cell outward; all inside saturates at +127).
+        expect(gpu._table[15]).toBe(-0.5*frame.spacing);expect([...uploads.at(-1)]).toEqual(new Array(64).fill(255));
     });
     it('repeated water publication releases its lake and river data', () => {
         const dev=stubDevice();let liveBytes=0;

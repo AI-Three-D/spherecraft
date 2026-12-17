@@ -281,11 +281,11 @@ it('does not flood low ground beyond a river\'s reach', async () => {
     expect(valueAt(0, 80, r.level)).toBeCloseTo(100, 3);
 });
 
-it('cuts the water\'s strip off behind a bank\'s crest, and nowhere else', async () => {
+async function crestBake(crestM) {
     const L = riverFieldLayout(R);
     // A river along x at 100 m; a crest 0.3 m over the water 14-18 m from its centre, a hollow
     // 1.5 m under the water behind it (owner 2026-11-10: a see-through sheet over such a hollow).
-    const ground = (x, y) => { const a = Math.abs(y); return a < 14 ? 100.5 : a < 18 ? 100.3 : 98.5; };
+    const ground = (x, y) => { const a = Math.abs(y); return a < 14 ? 100.5 : a < 18 ? 100 + crestM : 98.5; };
     const n = 31, st = 20, points = new Float32Array(n * st);
     for (let k = 0; k < n; k++) {
         const x = -300 + 20 * k, d = at(x, 0);
@@ -305,6 +305,13 @@ it('cuts the water\'s strip off behind a bank\'s crest, and nowhere else', async
         const p = r.keys.indexOf(key);
         return arr[p * L.P * L.P + (Math.floor(q.y) % L.P) * L.P + (Math.floor(q.x) % L.P)];
     };
+    return { r, valueAt };
+}
+
+it('cuts the water\'s strip off behind a bank\'s crest, and nowhere else', async () => {
+    // A bank 1.5 m over the water 14-18 m from the centre, a hollow 1.5 m under the water behind it
+    // (owner 2026-11-10: a see-through sheet over such a hollow).
+    const { r, valueAt } = await crestBake(1.5);
     expect(valueAt(0, 0, r.wet)).toBe(1);
     expect(valueAt(0, 0, r.level)).toBeCloseTo(100, 3);
     // The hollow behind the crest reads far outside (no strip drawn over it, a wall to the near
@@ -346,6 +353,42 @@ it('keeps a steep stream wet down to its lake: the bed follows the eased level',
         return arr[p * L.P * L.P + (Math.floor(q.y) % L.P) * L.P + (Math.floor(q.x) % L.P)];
     };
     for (let x = 40; x < 170; x += 2) expect(valueAt(x, 0, r.wet)).toBe(1);
+});
+
+it('lets a river fall from its lake\'s outlet where the banks below are lower than the lake', async () => {
+    // A lake at 100 for x < -150; below its outlet the river falls to 97, its banks at 98.5 from the outlet on.
+    // Eased at the lake's level, its surface stood over those banks; flooded, the near simulation drained
+    // them again: a dry wedge beside the rapid cut in straight lines (owner o1, 2026-12-16).
+    const L = riverFieldLayout(R);
+    const lakeLevel = 100;
+    const ground = (x, y) => x < -150 ? 96 : Math.abs(y) < 5 ? 96 : 98.5;
+    const n = 31, st = 20, points = new Float32Array(n * st);
+    for (let k = 0; k < n; k++) {
+        const x = -300 + 20 * k, d = at(x, 0), wl = x < -150 ? lakeLevel : 97;
+        points.set([d[0], d[1], d[2], wl, 4, 1.2, 1, 1, wl, x < -150 ? -1 : 0, 0, 0, 0, wl, -1e4, -1e4, wl, 1.2, -1e20, 0], k * st);
+    }
+    const arc = Float64Array.from({ length: n }, (_, k) => 20 * k);
+    const levels = Float64Array.from({ length: n }, (_, k) => points[k * st + 16]);
+    const sampleNatural = async (dirs4) => {
+        const out = new Float32Array(dirs4.length / 4);
+        for (let i = 0; i < out.length; i++) { const [x, y] = planeXY([dirs4[i * 4], dirs4[i * 4 + 1], dirs4[i * 4 + 2]]); out[i] = ground(x, y); }
+        return out;
+    };
+    const r = await bakeRiverField({ rivers: [{ rec: { points, stride: st, mouths: [{ s: 150, level: lakeLevel, hw: 4, sign: -1, landM: 64 }] }, arc, rid: 4, levels, srcLevel: lakeLevel }],
+        L, sampleNatural, lakeAt: (d) => (planeXY(d)[0] < -150 ? { level: lakeLevel } : null), debug: true, o: { ...RIVER_FIELD, meanderAmp: 0 } });
+    const valueAt = (x, y, arr) => {
+        const q = fieldCoords(at(x, y), L), key = pageKey(q.face, Math.floor(q.x / L.P), Math.floor(q.y / L.P), L);
+        const p = r.keys.indexOf(key);
+        return arr[p * L.P * L.P + (Math.floor(q.y) % L.P) * L.P + (Math.floor(q.x) % L.P)];
+    };
+    // Below the outlet: the river under its banks, wet in its channel, the banks dry.
+    for (let x = -144; x < 0; x += 8) {
+        expect(valueAt(x, 0, r.level)).toBeLessThanOrEqual(98.5 - RIVER_FIELD.containM + 1e-3);
+        expect(valueAt(x, 0, r.wet)).toBe(1);
+        for (const y of [-12, 12]) expect(valueAt(x, y, r.wet)).toBe(0);
+    }
+    // The lake keeps its level.
+    expect(valueAt(-220, 0, r.level)).toBeCloseTo(lakeLevel, 3);
 });
 
 it('keeps a steep stream its full width under the lake mask, up to where it reaches the lake', async () => {

@@ -28,11 +28,13 @@ import { readdir, stat } from 'node:fs/promises';
 import { dirToCell, dirToFaceUV } from '../../../core/world/hydrology/waterGraph.js';
 import { tangentBasis, planeToDir, dirToPlane } from '../../../core/world/hydrology/lakeRefine.js';
 import { RIVER_Q_MIN, taperSpring, decodeRows, encodeRows, networkLevels, spreadRivers, stitchHandovers, containedLevels } from './riverNetwork.mjs';
-import { openLevel, openAtlas, cellTaps, readNpy, planetTaps as planetNodeTaps, checkPlanet } from './levelGrid.mjs';
+import { openLevel, openAtlas, cellTaps, sampleCubicHeld, readNpy, planetTaps as planetNodeTaps, checkPlanet } from './levelGrid.mjs';
 import { ORACLE_FIELDS } from '../../../core/world/terrain-generator/oracleDetail.wgsl.js';
 import { prefilterGrid, prefilterPlanet } from './splinePrefilter.mjs';
 import { fitRiverNodes, riverCourse } from './riverCourse.mjs';
 import { lakeRim, lowerUnderWater, lowerNecks } from './lakeGround.mjs';
+import { sweepValleys } from './valleySweep.mjs';
+import { lakeBasinNodes, outletCorridor, basinWater, LAKE_BASIN } from './lakeBasin.mjs';
 
 const MASK_N = 64;
 const MAX_LAKES = 4096;   // the game's lake capacity in lake-table worlds (gameEngine.js _tickWater)
@@ -73,7 +75,7 @@ function windowCell(w, d) {
 // reaches past the cells, and holes in the cells can be under water), never the sea nor another lake of the
 // grid; then one texel more, so the drawn shore (where the ground meets the level) lies inside it. The frame
 // grows until that water is inside it.
-function gridLakes({ cells, cellDir, cellOf, label, depth, h, cellM, R, keep, source, drawn, seaLevel }) {
+function gridLakes({ cells, cellDir, cellOf, label, depth, h, cellM, R, keep, source, drawn, seaLevel, corridor = null }) {
     const groups = new Map();
     for (const c of cells) if (depth[c] > 0 && label[c] >= 0) {
         if (!groups.has(label[c])) groups.set(label[c], []);
@@ -94,15 +96,31 @@ function gridLakes({ cells, cellDir, cellOf, label, depth, h, cellM, R, keep, so
         let extent = 0;
         for (const c of members) extent = Math.max(extent, ...dirToPlane(cellDir(c), frame, R).map(Math.abs));
         let wet, reach, spacing, drawnCells = 0;
-        for (let grow = 1.5; ; grow *= 2) {
+        if (VALLEY_SWEEP) {
+            // the water its drawn basin holds (lakeBasin.mjs basinWater), within the lake and LAKE_FRAME_CELLS around
+            reach = extent + LAKE_FRAME_CELLS * cellM;
+            spacing = 2 * reach / MASK_N;
+            const b = basinWater({ n: MASK_N, spacing, level, bandM: LAKE_SHORE_BAND_M, bandReachM: LAKE_SHORE_BAND_REACH_M, texel: (u, v) => {
+                const d = planeToDir(-reach + u * spacing, -reach + v * spacing, frame, R), c = cellOf(d), g = drawn(d);
+                const mine = c >= 0 && label[c] === id && depth[c] > 0;
+                return { own: mine, forbidden: (c >= 0 && depth[c] > 0 && !mine) || g < seaLevel, g };
+            } });
+            wet = b.mask;
+            drawnCells = b.drawnTexels;
+            level = b.level;
+        }
+        for (let grow = 1.5; !VALLEY_SWEEP; grow *= 2) {
             reach = extent + grow * cellM;
             spacing = 2 * reach / MASK_N;
             const at = (i, j) => planeToDir(-reach + (i + 0.5) * spacing, -reach + (j + 0.5) * spacing, frame, R);
-            const state = new Uint8Array(MASK_N * MASK_N);   // 1 own cell, 2 open (under the level), 0 closed
+            const state = new Uint8Array(MASK_N * MASK_N);   // 1 own cell, 2 open (under the level), 3 shore band, 0 closed
             for (let j = 0; j < MASK_N; j++) for (let i = 0; i < MASK_N; i++) {
                 const d = at(i, j), c = cellOf(d), g = drawn(d);
                 if (c >= 0 && label[c] === id && depth[c] > 0) state[j * MASK_N + i] = 1;
-                else if (g < level && g >= seaLevel && !(c >= 0 && depth[c] > 0)) state[j * MASK_N + i] = 2;
+                else if (g >= seaLevel && !(c >= 0 && depth[c] > 0)) {
+                    if (g < level && !(VALLEY_SWEEP && corridor && c >= 0 && corridor[c] && g < level - LAKE_SPILL_M)) state[j * MASK_N + i] = 2;
+                    else if (VALLEY_SWEEP && g >= level && g < level + LAKE_SHORE_BAND_M) state[j * MASK_N + i] = 3;
+                }
             }
             // every cell of the lake in it, not only those under a texel's centre: an arm narrower than a texel
             // (669 m on lake 2, 43 km across) fell between the centres, and the game drew the lake in pieces
@@ -119,6 +137,22 @@ function gridLakes({ cells, cellDir, cellOf, label, depth, h, cellM, R, keep, so
                 if (i === 0 || j === 0 || i === MASK_N - 1 || j === MASK_N - 1) { if (state[t] === 2) edge = true; continue; }
                 for (const n of [t - 1, t + 1, t - MASK_N, t + MASK_N]) if (!wet[n] && state[n] === 2) { wet[n] = 1; queue.push(n); }
             }
+            // the shore band: at most LAKE_SHORE_BAND_REACH_M out from the water, through band texels
+            if (VALLEY_SWEEP) {
+                let front = queue.slice();
+                for (let k = 0; k < Math.ceil(LAKE_SHORE_BAND_REACH_M / spacing) && front.length; k++) {
+                    const next = [];
+                    for (const t of front) {
+                        const i = t % MASK_N, j = (t - i) / MASK_N;
+                        for (const [a, b] of [[-1, 0], [1, 0], [0, -1], [0, 1]]) {
+                            if (i + a < 0 || j + b < 0 || i + a >= MASK_N || j + b >= MASK_N) continue;
+                            const n = (j + b) * MASK_N + i + a;
+                            if (!wet[n] && state[n] === 3) { wet[n] = 1; next.push(n); }
+                        }
+                    }
+                    front = next;
+                }
+            }
             drawnCells = 0;
             for (let j = 0; j < MASK_N; j++) for (let i = 0; i < MASK_N; i++) if (wet[j * MASK_N + i] && drawn(at(i, j)) < level) drawnCells++;
             if (!edge || grow >= 12) break;
@@ -126,6 +160,7 @@ function gridLakes({ cells, cellDir, cellOf, label, depth, h, cellM, R, keep, so
         Object.assign(frame, { x0: -reach, y0: -reach, spacing, nx: MASK_N, ny: MASK_N });
         const bits = new Uint8Array(MASK_N * MASK_N / 8);   // row-major, bit (t & 7) of byte t >> 3
         for (let j = 0; j < MASK_N; j++) for (let i = 0; i < MASK_N; i++) {
+            if (VALLEY_SWEEP) { const t = j * MASK_N + i; if (wet[t]) bits[t >> 3] |= 1 << (t & 7); continue; }   // basinWater's mask
             let any = 0;
             for (let b = Math.max(0, j - 1); b <= Math.min(MASK_N - 1, j + 1); b++)
                 for (let a = Math.max(0, i - 1); a <= Math.min(MASK_N - 1, i + 1); a++) any |= wet[b * MASK_N + a];
@@ -150,13 +185,35 @@ const FREEBOARD = 0.25, SHORE_REACH = 3;
 // GROUND_ONLY=1: the terrain alone (the oracle's ground as the corner means, no node moved for any water, no lake
 // surfaces), for water derived from the drawn terrain itself (flowWater.mjs).
 const GROUND_ONLY = process.env.GROUND_ONLY === '1';
-// With GROUND_ONLY, two ways to draw the oracle's ground less smoothed (the game's approximating spline lifts a narrow
-// valley's floor): ORACLE_PREFILTER=1 writes B-spline coefficients so the drawn surface passes through the node
-// values (splinePrefilter.mjs; planet and windows); ORACLE_NODES=2 draws the planet from twice as many nodes to a
-// face's edge (the level's ground interpolated at the cell centres and edges too, not only at the corners; the
-// atlas's layers grow to the planet's span).
+// Two ways to draw the oracle's ground less smoothed (the game's approximating spline lifts a narrow valley's floor):
+// ORACLE_PREFILTER=1 writes B-spline coefficients so the drawn surface passes through the node values
+// (splinePrefilter.mjs; planet and windows), with the oracle's own water too (the lakes' ground is lowered under
+// their water first, then prefiltered, and the lake masks and river levels are measured on that drawn ground);
+// ORACLE_NODES=2 (GROUND_ONLY only) draws the planet from twice as many nodes to a face's edge (the level's ground
+// interpolated at the cell centres and edges too, not only at the corners; the atlas's layers grow to the planet's
+// span).
 const PREFILTER = process.env.ORACLE_PREFILTER === '1', NODES = Number(process.env.ORACLE_NODES ?? 1);
-if ((PREFILTER || NODES !== 1) && !GROUND_ONLY) throw new Error('ORACLE_PREFILTER and ORACLE_NODES need GROUND_ONLY=1');
+// ORACLE_NODE_INTERP=keys: the planet's ground nodes from a cubic of the level's cells (levelGrid.mjs sampleCubicHeld:
+// Keys' kernel, held within the nearest four cells) instead of bilinear. With ORACLE_NODES=2 bilinear nodes draw every
+// diagonal ridge, valley and shore as a staircase of the level's cells (the meso gullies then come and go in
+// rectangles where its slope does); the cubic draws them smooth, and holds fewer closed hollows. Rock fields stay
+// bilinear.
+const NODE_INTERP = process.env.ORACLE_NODE_INTERP ?? 'bilinear';
+if (!['bilinear', 'keys'].includes(NODE_INTERP)) throw new Error('ORACLE_NODE_INTERP: bilinear or keys');
+// VALLEY=1: the oracle's valleys swept along its rivers into the planet's nodes (valleySweep.mjs), and no node
+// lowered to fit a river (lowerUnderRivers only measures what would be left above the water); best with
+// ORACLE_NODES=2 and ORACLE_PREFILTER=1. Planet only (no site windows).
+const VALLEY_SWEEP = process.env.VALLEY === '1';
+if (NODES !== 1 && !GROUND_ONLY && !VALLEY_SWEEP) throw new Error('ORACLE_NODES needs GROUND_ONLY=1 or VALLEY=1');
+// With VALLEY=1 the oracle's lakes too are drawn so the game's per-tile micro relief (advancedTerrainCompute.wgsl.js
+// landscapeMicroM: +-2.5 m on grass, 4.8 m in forest) shapes their shores and nothing else:
+// - LAKE_BED_M: the lake's cells drawn at least this far under its level (most L1 lakes are fills under 3 m deep,
+//   and the relief stood through them as speckles of land all over the water);
+// - the mask takes in the shore band, the ground up to LAKE_SHORE_BAND_M over the level, so the relief's hollows
+//   there hold water and the water ends on the ground, not on the mask's texels (the sawtooth); never ground more
+//   than LAKE_SPILL_M under the level along an outlet's path (lakeBasin.mjs outletCorridor: its valley falling away).
+// The bed and the rim are set on the nodes directly (lakeBasin.mjs lakeBasinNodes) before the valleys are swept.
+const LAKE_BED_M = 3.5, LAKE_SHORE_BAND_M = 3, LAKE_SHORE_BAND_REACH_M = 300, LAKE_SPILL_M = 0.5, LAKE_FRAME_CELLS = 4;
 if (!Number.isInteger(NODES) || NODES < 1 || NODES > 4) throw new Error('ORACLE_NODES: 1 to 4');
 const RAISE = process.env.RAISE === '1', RAISE_CLEAR_M = 0.15;
 
@@ -541,7 +598,8 @@ async function main() {
     const planetNodes = new Float32Array(6 * span * span), planetSurface = new Float32Array(6 * span * span);
     const planetFloor = new Float32Array(6 * span * span).fill(Infinity);
     const planetLow = new Float32Array(6 * span * span);   // the lowest oracle ground around the node
-    const rock = GROUND_ONLY ? await rockSource(levelDir) : null;
+    // the rock fields ride in the atlas's second channel (the lakes are drawn from lakes.json, not from it)
+    const rock = await rockSource(levelDir);
     const planetHard = rock && new Float32Array(6 * span * span), planetStrata = rock && new Float32Array(6 * span * span);
     for (let face = 0; face < 6; face++) for (let y = 0; y < span; y++) for (let x = 0; x < span; x++) {
         let value = 0, surface = -Infinity, bed = Infinity, low = Infinity, hard = 0, strata = 0;
@@ -552,9 +610,11 @@ async function main() {
             if (level.lakeDepth[cell] > 0) bed = Math.min(bed, ground[cell]);
             if (w > 0) low = Math.min(low, ground[cell]);
         }
+        if (NODE_INTERP === 'keys') value = sampleCubicHeld(ground, faceUVToDir(face, x / nodeN, y / nodeN), N);
         planetNodes[face * span * span + y * span + x] = value;
         planetSurface[face * span * span + y * span + x] = GROUND_ONLY ? -Infinity : surface;
-        planetFloor[face * span * span + y * span + x] = bed;
+        // (VALLEY: a lake's bed may go to LAKE_BED_M under its level, under the oracle's own shallow bed)
+        planetFloor[face * span * span + y * span + x] = VALLEY_SWEEP && Number.isFinite(bed) ? Math.min(bed, surface - LAKE_BED_M - 0.5) : bed;
         planetLow[face * span * span + y * span + x] = low;
         if (rock) { planetHard[face * span * span + y * span + x] = hard; planetStrata[face * span * span + y * span + x] = strata; }
     }
@@ -572,8 +632,19 @@ async function main() {
         }
         return out;
     }, c => level.lakeDepth[c] > 0, c => !!level.ocean[c], c => lake[c]);
-    const planetLowered = GROUND_ONLY ? {} : lowerUnderWater(planetNodes, planetFloor, wetPlanet, planetTaps,
-        c => lake[c] - Math.max(0.25, 0.5 * level.lakeDepth[c]), planetRim.cells, planetRim.goal);
+    const corridor = VALLEY_SWEEP ? outletCorridor({ N, receiver: await readNpy(join(levelDir, 'receiver.npy')), lakeDepth: level.lakeDepth }) : null;
+    const planetLowered = GROUND_ONLY ? {} : VALLEY_SWEEP
+        ? lakeBasinNodes({ nodes: planetNodes, span, N, ground, lakeDepth: level.lakeDepth, lakeLevel: lake, lakeLabel: await readNpy(join(levelDir, 'lake_label.npy')), ocean: level.ocean, corridor, P: { ...LAKE_BASIN, cellM: radius * Math.PI / 2 / N } })
+        : lowerUnderWater(planetNodes, planetFloor, wetPlanet, planetTaps,
+        c => lake[c] - (VALLEY_SWEEP ? Math.max(LAKE_BED_M, level.lakeDepth[c]) : Math.max(0.25, 0.5 * level.lakeDepth[c])), planetRim.cells, planetRim.goal);
+    if (VALLEY_SWEEP) {
+        if (windows.length) throw new Error('VALLEY=1 draws the planet only (no SITES_DIR)');
+        const alluviumPath = join(levelDir, 'alluvium.npy');
+        planetLowered.valley = sweepValleys({ nodes: planetNodes, span, N, ground, receiver: await readNpy(join(levelDir, 'receiver.npy')),
+            Q: await readNpy(join(levelDir, 'Q_m3s.npy')), lakeDepth: level.lakeDepth, lakeLevel: lake, ocean: level.ocean,
+            alluvium: (await stat(alluviumPath).catch(() => null)) ? await readNpy(alluviumPath) : null, seaLevel, radius });
+        console.log('valleys swept:', JSON.stringify(planetLowered.valley));
+    }
     planetLowered.faceEdgeCopies = syncFaceEdges(planetNodes, nodeN);
     if (PREFILTER) planetLowered.prefilter = prefilterPlanet(planetNodes, span);
     const fields = rock ? packRockFields(planetNodes, planetHard, planetStrata, nodeN, NODES) : null;
@@ -694,10 +765,10 @@ async function main() {
         const joint = new Float32Array(offset), buf = [];
         joint.set(planetNodes, 0);
         for (const w of windows) joint.set(w.nodes, w.offset);
-        const necks = lowerNecks(joint, dirs.map((_, i) => i), i => drawnTaps(dirs[i], N, windows, buf), i => levels[i]);
+        const necks = lowerNecks(joint, dirs.map((_, i) => i), i => drawnTaps(dirs[i], nodeN, windows, buf), i => levels[i]);
         planetNodes.set(joint.subarray(0, planetNodes.length));
         for (const w of windows) w.nodes.set(joint.subarray(w.offset, w.offset + w.nodes.length));
-        necks.faceEdgeCopies = syncFaceEdges(planetNodes, N);
+        necks.faceEdgeCopies = syncFaceEdges(planetNodes, nodeN);
         encodePlanet();
         windows.forEach(encodeWindow);
         console.log('lake necks (through the windows\' blend):', JSON.stringify(necks));
@@ -706,7 +777,7 @@ async function main() {
     await mkdir(outDir, { recursive: true });
     await writeFile(join(outDir, 'oracle.bin.gz'), gzipSync(Buffer.from(values.buffer)));
     const manifest = { format: 'erosion-oracle-atlas-v1', seed, radius, seaLevel, span, offset: OFFSET, scale: SCALE,
-        level: level.meta.level ?? 0, sourceN: N, nodes: NODES, prefilter: PREFILTER, source: resolve(levelDir),
+        level: level.meta.level ?? 0, sourceN: N, nodes: NODES, nodeInterp: NODE_INTERP, prefilter: PREFILTER, source: resolve(levelDir),
         ...(fields ? { fields: ORACLE_FIELDS.format } : {}),
         minHeightM: minH, maxHeightM: maxH, lakeNodes,
         layers, windows: windows.map(({ site, level: L, face, N: n, i0, j0, nx, ny, halo, source, lakeCells }, k) =>
@@ -722,7 +793,7 @@ async function main() {
     for (let c = 0; c < level.h.length; c++) if (level.lakeDepth[c] > 0) planetCells.push(c);
     const lakes = gridLakes({ cells: planetCells, label: lakeLabel, depth: level.lakeDepth, h: level.h, R: radius,
         cellDir: planetDir,
-        cellOf: d => dirToCell(d, N), cellM: radius * Math.PI / 2 / N, keep: d => owner(d) < 0, source: 'planet', drawn, seaLevel });
+        cellOf: d => dirToCell(d, N), cellM: radius * Math.PI / 2 / N, keep: d => owner(d) < 0, source: 'planet', drawn, seaLevel, corridor });
     windows.forEach((w, k) => {
         const cells = [];
         for (let c = 0; c < w.lakeDepth.length; c++) if (w.lakeDepth[c] > 0) cells.push(c);
@@ -798,11 +869,12 @@ async function main() {
     // The ground fitted under the rivers (lowerUnderRivers), then their levels brought down to what the game keeps on
     // it (containedLevels, networkLevels), in turn until the levels hold (RIVER_FIT_ROUNDS at most).
     const ceiling = all.slice(), tapBuf = [];
-    const drawnNow = d => { drawnTaps(d, N, windows, tapBuf); let v = 0; for (let t = 0; t < tapBuf.length; t += 2) v += all[tapBuf[t]] * tapBuf[t + 1]; return v; };
+    const drawnNow = d => { drawnTaps(d, nodeN, windows, tapBuf); let v = 0; for (let t = 0; t < tapBuf.length; t += 2) v += all[tapBuf[t]] * tapBuf[t + 1]; return v; };
     let riverLowered;
     for (let round = 0; round < RIVER_FIT_ROUNDS; round++) {
-        riverLowered = lowerUnderRivers({ rivers, N, windows, all, floor: riverFloor, ceiling, radius, freeboard: FREEBOARD,
-            clearM: RAISE ? RAISE_CLEAR_M : null });
+        // VALLEY: no node moves (every node at its floor); what stays above the water is measured
+        riverLowered = lowerUnderRivers({ rivers, N: nodeN, windows, all, floor: VALLEY_SWEEP ? all.slice() : riverFloor, ceiling, radius,
+            freeboard: FREEBOARD, clearM: RAISE ? RAISE_CLEAR_M : null });
         const rows = rivers.map(decodeRows);
         const contained = containedLevels(rivers, rows, { drawn: drawnNow, R: radius });
         const levels = networkLevels(rivers, rows, { lakeLevel: id => lakes[id].levelM, seaLevel });
@@ -811,7 +883,7 @@ async function main() {
         if (contained.maxDropM < RIVER_FIT_HOLD_M) break;
     }
     planetNodes.set(all.subarray(0, planetNodes.length));
-    riverLowered.faceEdgeCopies = syncFaceEdges(planetNodes, N);
+    riverLowered.faceEdgeCopies = syncFaceEdges(planetNodes, nodeN);
     for (const w of windows) w.nodes.set(all.subarray(w.offset, w.offset + w.nodes.length));
     minH = Infinity; maxH = -Infinity;
     encodePlanet();

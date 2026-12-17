@@ -1,0 +1,15 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Forest field lab</title>
+<style>
+html,body{margin:0;background:#101612;color:#e9ede5;font:14px system-ui} canvas{display:block;width:100vw;height:100vh}
+aside{position:fixed;top:16px;left:16px;background:#101a17e8;border:1px solid #77908366;border-radius:8px;padding:14px;max-width:300px}
+h1{font-size:16px;margin:0 0 8px} p{line-height:1.4;margin:8px 0;color:#bfcfc2} button,select{background:#273b30;color:white;border:1px solid #66806d;border-radius:4px;padding:5px;margin:2px} label{display:block;margin-top:10px} input{vertical-align:middle} #status{font:12px monospace}
+</style></head><body>
+<canvas id="canvas"></canvas><aside><h1>Forest field lab</h1>
+<p>Experimental canopy surface on synthetic terrain. This is a representation study, not the game renderer.</p>
+<label>View <select id="view"><option value="aerial">Aerial</option><option value="ridge">Ridge</option><option value="ground">Ground</option></select></label>
+<label>Canopy <select id="mode"><option value="volume">Density experiment</option><option value="surface">Opaque control</option></select></label>
+<label>Forest coverage <input id="coverage" type="range" min="0" max="100" value="68"><span id="coverageValue">68%</span></label>
+<label>Sun angle <input id="sun" type="range" min="10" max="80" value="34"><span id="sunValue">34°</span></label>
+<p id="status">Initializing WebGPU…</p><p><a href="./geometry/" style="color:#a8cfb2">Near-field geometry control</a></p></aside><script type="module" src="./main.js"></script></body></html>

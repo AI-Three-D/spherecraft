@@ -70,14 +70,15 @@ fn main(@builtin(vertex_index) vi: u32, @builtin(instance_index) ii: u32) -> Fie
     let ty = f32(pg.z) * P + f32((vi / n) * ${FIELD_WATER_STEP}u);
     let v = riverFieldInPage(pg.w, pg.y, pg.z, tx, ty);
     let dir = riverFieldDir(pg.x, tx, ty);
+    let fl = riverFlowInPage(pg.w, pg.y, pg.z, tx, ty);
+    let vel = riverFlowWorld(pg.x, tx, ty, fl.x, fl.y);
+    let xy = whiteFrameXY(dir);
     let wp = U.origin + dir * (U.R + v.y);
     var o: FieldWaterVOut;
     o.pos = nearWaterRasterPositionReserve(wp, ${TOOTH_AHEAD_M.toFixed(1)});
     o.wp = wp;
     o.sdf = v.z;
-    o.xy = whiteFrameXY(dir);
-    let fl = riverFlowInPage(pg.w, pg.y, pg.z, tx, ty);
-    let vel = riverFlowWorld(pg.x, tx, ty, fl.x, fl.y);
+    o.xy = xy;
     o.flow = vec4<f32>(dot(vel, W.e1), dot(vel, W.e2), fl.z, fl.w);
     // The surface's own plane, tilted by its fall: water falling toward the camera stands
     // above its eye, and by the planet's up alone that is the water's underside: no body,
@@ -165,7 +166,9 @@ fn main(in: FieldWaterVOut) -> @location(0) vec4<f32> {
             nearWaterBedOverride = max(front, fieldWaterToe(in.sdf, normalize(U.cameraPos - in.wp), normalize(in.wp - U.origin), ramp));
         }
     }
-    if (whiteCovered(in.xy)) { return vec4<f32>(0.0); }
+    // The simulation's surface is drawn where the ground lies behind it; over a coarse tile's tooth it
+    // is not (its fragments fail the depth test), and this water stays (a narrow stream drew in pieces).
+    if (front > 0.0 && whiteCovered(in.xy)) { return vec4<f32>(0.0); }
     let dir = normalize(in.wp - U.origin);
     // The signed distance comes from the vertices: no field lookup per fragment.
     if (in.sdf < -keep) { return vec4<f32>(0.0); }

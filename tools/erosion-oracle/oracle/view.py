@@ -32,7 +32,8 @@ def _colour(h, slope, shade, alluv, water_depth, sea_level):
 
 
 def perspective(h, dx, cam_xy, cam_z_above, heading_deg, pitch=-0.12, fov_deg=70, width=960, height=540,
-                far=None, water_depth=None, alluvium=None, sea_level=-50.0, haze=(178, 196, 214), exaggeration=1.0):
+                far=None, water_depth=None, alluvium=None, sea_level=-50.0, haze=(178, 196, 214), exaggeration=1.0,
+                ice=None):
     """h: 2D grid (rows y). cam_xy in grid cells. cam_z_above: metres above ground. heading 0 = +x (columns).
     Returns a PIL image."""
     ny, nx = h.shape
@@ -43,6 +44,8 @@ def perspective(h, dx, cam_xy, cam_z_above, heading_deg, pitch=-0.12, fov_deg=70
     slope = np.hypot(gx, gy)
     shade = hillshade(h, dx, azimuth=300, altitude=35)
     col = _colour(h, slope, shade, alluvium, wd, sea_level)
+    if ice is not None:          # glacier ice: shaded white
+        col = np.where(ice[..., None], np.array([232.0, 238.0, 246.0]) * (0.55 + 0.45 * shade[..., None]), col)
     cx, cy = cam_xy
     i0 = int(np.clip(round(cx), 0, nx - 1))
     j0 = int(np.clip(round(cy), 0, ny - 1))

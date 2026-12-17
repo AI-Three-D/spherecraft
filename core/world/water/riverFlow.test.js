@@ -53,6 +53,19 @@ describe('design flow', () => {
         expect(steep.foam[mid(steep)]).toBeGreaterThan(0.6);
     });
 
+    it('runs with the discharge a reach carries, and foams by the amount of water at the same fall', () => {
+        const withQ = (q, hw, D) => { const S = stations({ slope: () => 0.03, hw: () => hw, D: () => D }); S.q = new Float64Array(S.m).fill(q); riverFlowDesign(S, 3); return S; };
+        const big = withQ(40, 11, 1.1), small = withQ(4, 4, 0.5);
+        expect(big.Q).toBe(40);
+        const q = (S, i) => S.V[i] * S.Rh[i] * (S.hwL[i] + S.hwR[i]);
+        expect(q(big, mid(big)) / 40).toBeCloseTo(1, 1);
+        expect(big.foam[mid(big)]).toBeGreaterThan(0.6);
+        expect(small.foam[mid(small)]).toBeLessThan(big.foam[mid(big)] - 0.3);
+        // much water on a gentle fall stays calm
+        const S = stations({ slope: () => 0.002, hw: () => 11, D: () => 1.1 }); S.q = new Float64Array(S.m).fill(40); riverFlowDesign(S, 3);
+        expect(S.foam[mid(S)]).toBeLessThan(0.15);
+    });
+
     it('runs a wide steep reach shallow and fast, the discharge unchanged', () => {
         // River 453: 15 m wide on a 44 % fall ran at 1.9 m/s, 5.6 m wide at 5.3 m/s.
         const S = stations({ slope: (s) => (s > 500 && s < 700 ? 0.44 : 0.15), hw: (s) => (s > 500 && s < 700 ? 7.5 : 2.8), D: () => 2.6 });
@@ -159,7 +172,8 @@ describe('design flow', () => {
         const S = stations({ fade: (s) => (s > 1000 ? 1 : 0) });
         riverFlowDesign(S, 3);
         expect(S.V[S.m - 20]).toBe(0);
-        expect(S.foam[S.m - 20]).toBe(0);
+        // carried foam breaks up in the still water within a few metres
+        expect(S.foam[S.m - 20]).toBeLessThan(0.01);
     });
 });
 
@@ -196,18 +210,33 @@ describe('rocks', () => {
         for (const r of rocks) expect(r.top - (r.base + 1.2 * 0.08 * r.r)).toBeLessThanOrEqual(Math.max(RIVER_FLOW.rockTallest * r.r, 0.25) + 1e-6);
     });
 
-    it('are sparse: a rock to every 100 m2 of steep channel, ledges aside', () => {
-        const S = stations({ L: 4000, slope: () => 0.08, hw: () => 12 });
-        riverFlowDesign(S, 7);
-        const count = riverRocks(S, 7).filter(r => r.kind === 0).length, area = 4000 * 24;
-        expect(count / area).toBeGreaterThan(0.006);
-        expect(count / area).toBeLessThan(0.0105);
+    it('follow the bed sequence: scattered on a plane bed, crowded on a cascade, ledges aside', () => {
+        const density = (slope) => {
+            const S = stations({ L: 4000, slope: () => slope, hw: () => 12 });
+            riverFlowDesign(S, 7);
+            return riverRocks(S, 7).filter(r => r.kind === 0).length / (4000 * 24);
+        };
+        const plane = density(0.04), cascade = density(0.2);
+        expect(plane).toBeGreaterThan(0.004);
+        expect(plane).toBeLessThan(0.0105);
+        expect(cascade).toBeGreaterThan(0.06);
+    });
+
+    it('steps closer together the steeper the bed (step height / spacing ~ 1.5 x the fall)', () => {
+        const gap = (slope) => {
+            const S = stations({ L: 4000, slope: () => slope, hw: () => 6, D: () => 0.8 });
+            riverFlowDesign(S, 7);
+            const xs = [...new Set(riverRocks(S, 7).filter(r => r.kind === 1).map(r => Math.round(S.s[Math.round(r.x / S.ds)] / 2)))].sort((a, b) => a - b);
+            return 4000 / Math.max(xs.length, 1);
+        };
+        expect(gap(0.04)).toBeGreaterThan(2 * gap(0.12));
+        expect(gap(0.04)).toBeLessThan(40);
     });
 
     it('some break the surface, some stay under it', () => {
         const S = stations({ slope: () => 0.08 });
         riverFlowDesign(S, 7);
-        const rocks = riverRocks(S, 7), out = rocks.filter(r => r.top > r.W).length;
+        const rocks = riverRocks(S, 7).filter(r => r.kind === 0), out = rocks.filter(r => r.top > r.W).length;
         expect(out / rocks.length).toBeGreaterThan(0.2);
         expect(out / rocks.length).toBeLessThan(0.8);
     });

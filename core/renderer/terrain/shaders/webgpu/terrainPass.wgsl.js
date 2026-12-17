@@ -597,16 +597,9 @@ fn main(in: In) -> @location(0) vec4<f32> {
         let floorShare = select(step3(0.05, 0.3, h(eco.cover)), h(floorFrom(floorOpen, classShare)), floorOpen != 0u);
         let floorTake = floorShare * h(min(fkSum, 1.0));
         let openGround = select(h(0.0), h(1.0), floorOpen != 0u);
-        // Its pools: the field's share of ground under open water, between its texels (the writer's, from the habitat
-        // and as far as its floor is there: the one value the grass and the props leave free too), so no pool is cut
-        // along a texel's edge.
-        // (Only on flat ground, as the landscape's marsh: a carr on a hillside keeps no water. Its sine, as floorPool's.)
-        let poolFlat = 1.0 - smoothstep(0.03, 0.1, sqrt(max(f32(slope) * (2.0 - f32(slope)), 0.0)));
-        let poolShare = floorTexels.pool * poolFlat;
-        if (poolShare > 0.0) {
-            let pw = floorPool(up32 * frame.planetRadius, poolShare, footprint);
-            marshWater = h(pw.x); marshShore = h(pw.y);
-        }${floorPatches ? `
+        // No mire pools: drawn as open water in the ground's material they stood pasted on the land, blobs with hard
+        // edges and a mud strip against the rivers (owner 2026-12-17: removed; to be made again, better, as the
+        // terrain's own small basins). marshWater and marshShore stay 0.${floorPatches ? `
         // Its layers in patches by their shares, each by a pattern of its own (the ground's mosaic and fields), not mixed
         // evenly everywhere: so one stands alone over most of the ground, as the landscape's own layers do, and the
         // second fine surface (fineAt) is drawn only where two meet.

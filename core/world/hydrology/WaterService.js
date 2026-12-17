@@ -27,7 +27,7 @@ import { RIVER_LEVEL_DEFAULTS, RIVER_SOLVE_VERSION } from './riverRefine.js';
 import { regionalWaterModel,regionalWaterGridN,lakeMaskCells } from './regionalWater.js';
 import { lakeCellMask } from '../terrain-generator/lakeCellShape.js';
 import { LakeCellRivers } from './lakeCellRivers.js';
-import { oracleLakeBasins, oracleRiverRecords } from './oracleWater.js';
+import { ORACLE_MAX_LAKES, oracleLakeBasins, oracleRiverRecords } from './oracleWater.js';
 import { MOUNTAIN_LAKE_DEFAULTS, MOUNTAIN_LAKE_VERSION, chooseMountainLakes, drainFrame, mountainBlockFrame, mountainBlocks, pocketSolveFrame } from './mountainLakes.js';
 import { settledMountainPrefix } from './mountainStreaming.js';
 import { pondOverlapGroups, sharedPondFrame } from './pondOverlapGroups.js';
@@ -395,22 +395,85 @@ export class WaterService {
         };
         const [lakes, rivers] = await Promise.all([get(urls.lakes), urls.rivers ? get(urls.rivers) : null]);
         const N = this.config.gridN;
-        const basins = oracleLakeBasins(lakes, this.radius, N);
-        const records = rivers ? oracleRiverRecords(rivers, { radius: this.radius, gridN: N, carve: this.config.carve,
-            lakeLevels: basins.map(b => b.levelM) }) : [];
-        // regionalWaterModel lists rivers only beside lakes with a carve configured
-        if (records.length && !basins.length) throw new Error('erosion oracle rivers need at least one lake record');
-        Object.assign(this, regionalWaterModel({ sourceKey: 'erosionOracle', basins, drainageConfig: records.length ? { carve: true } : null,
-            drainagePlan: { rivers: records } }, this.radius, N));
-        this._oracleLakes = { lakes: basins.length, rivers: records.length, urls };
-        this.version++;
-        this.state = 'ready';
-        if (records.length) {
+        const all = oracleLakeBasins(lakes, this.radius, N);
+        // the sampler first: its sea level is the level rivers into the sea end at
+        if (rivers?.rivers?.length) {
             this._sampler = await createHydrologySampler({ device: this.device, terrainGenerator: this.terrainGenerator,
                 directionsOnly: true, eagerCarved: false });
             if (this._carveResources) await this._sampler.setWaterCarveResources(this._carveResources);
             if (this._fieldResources) await this._sampler.setRiverFieldResources(this._fieldResources);
         }
+        const records = rivers ? oracleRiverRecords(rivers, { radius: this.radius, gridN: N, carve: this.config.carve,
+            lakeLevels: all.map(b => b.levelM), seaLevel: this._sampler?.seaLevelM }) : [];
+        // regionalWaterModel lists rivers only beside lakes with a carve configured
+        if (records.length && !all.length) throw new Error('erosion oracle rivers need at least one lake record');
+        // The lakes on the GPU: at most ORACLE_MAX_LAKES lake slots. More lakes than that stream: the ones
+        // largest as seen from the camera are resident, each in a slot it keeps while resident
+        // (_publishOracleLakes). River records keep the export's lake ids and stay the same objects.
+        this._oracleLakes = { lakes: all.length, rivers: records.length, urls, all, records,
+            cap: Math.min(this.config.oracleMaxResident ?? ORACLE_MAX_LAKES, ORACLE_MAX_LAKES),
+            outflow: new Set(records.map(r => r.fromLake)), slotOf: new Map(), ofSlot: [], recs: new Map(),
+            publishedAt: null, publishes: 0 };
+        this._publishOracleLakes(this._camDir);
+        this.state = 'ready';
+    }
+
+    /**
+     * Publishes the resident oracle lakes as the regional model (lake id = GPU slot). All of them when they
+     * fit; else the cap's worth largest as seen from dir (patch half-size over its distance, residents
+     * favoured by oracleResidentHold so the set does not flicker at the margin), slots kept while resident.
+     */
+    _publishOracleLakes(dir) {
+        const O = this._oracleLakes, { all, cap } = O, R = this.radius;
+        let chosen;
+        if (all.length <= cap) {
+            if (O.ofSlot.length) return;
+            chosen = all.map((_, g) => g);
+        } else {
+            const hold = this.config.oracleResidentHold ?? 1.5, score = new Float64Array(all.length);
+            for (let g = 0; g < all.length; g++) {
+                const b = all[g], c = b.centre;
+                const d = dir ? Math.acos(Math.max(-1, Math.min(1, dir[0] * c[0] + dir[1] * c[1] + dir[2] * c[2]))) * R : 0;
+                score[g] = b.radiusM / Math.max(d - b.radiusM, 100) * (O.slotOf.has(g) ? hold : 1);
+            }
+            // the cap-th largest score (a typed sort: ~20 ms for the planet's 300k lakes, a comparator sort ~10x that)
+            const threshold = Float64Array.from(score).sort()[all.length - cap];
+            chosen = [];
+            for (let g = 0; g < all.length; g++) if (score[g] > threshold) chosen.push(g);
+            for (let g = 0; g < all.length && chosen.length < cap; g++) if (score[g] === threshold) chosen.push(g);
+        }
+        const keep = new Set(chosen), free = [];
+        for (let s = 0; s < O.ofSlot.length; s++) {
+            if (keep.has(O.ofSlot[s])) continue;
+            O.slotOf.delete(O.ofSlot[s]);
+            free.push(s);
+        }
+        free.reverse();
+        let added = 0;
+        for (const g of chosen) {
+            if (O.slotOf.has(g)) continue;
+            const s = free.length ? free.pop() : O.ofSlot.length;
+            O.ofSlot[s] = g; O.slotOf.set(g, s); added++;
+        }
+        // More lakes than slots: every slot freed is taken again, the slots stay contiguous.
+        if (free.length) throw new Error('oracle lake slots: resident set shrank');
+        O.publishedAt = dir;
+        if (!added && O.publishes) return;
+        const basins = O.ofSlot.map((g, s) => ({ ...all[g], id: s }));
+        const model = regionalWaterModel({ sourceKey: 'erosionOracle', basins, drainageConfig: O.records.length ? { carve: true } : null,
+            drainagePlan: { rivers: O.records } }, R, this.config.gridN);
+        for (const lake of model.lakes) lake.closed = !O.outflow.has(O.ofSlot[lake.id]);
+        // A lake staying in its slot keeps its record object (applied once on the GPU).
+        for (const [s, rec] of model.refined) {
+            const g = O.ofSlot[s], old = O.recs.get(g);
+            if (old && old.slot === s) model.refined.set(s, old.rec);
+            else O.recs.set(g, { slot: s, rec });
+        }
+        for (const g of O.recs.keys()) if (!O.slotOf.has(g)) O.recs.delete(g);
+        Object.assign(this, model);
+        O.publishes++;
+        this.version++;
+        if (all.length > cap) Logger.info(`[Water] oracle lakes: ${cap} of ${all.length} resident, ${added} new`);
     }
 
     _publishLakeCells() {
@@ -439,7 +502,16 @@ export class WaterService {
     }
 
     update(cameraPosition) {
-        if (this._oracleLakes) return;
+        if (this._oracleLakes) {
+            const O = this._oracleLakes;
+            if (!cameraPosition || this.state !== 'ready' || O.all.length <= O.cap) return;
+            const o = this.planetConfig?.origin ?? { x: 0, y: 0, z: 0 };
+            const v = [cameraPosition.x - o.x, cameraPosition.y - o.y, cameraPosition.z - o.z], l = Math.hypot(...v) || 1;
+            const dir = this._camDir = [v[0] / l, v[1] / l, v[2] / l], at = O.publishedAt;
+            const moveM = this.config.oracleRelistM ?? 2000;
+            if (!at || Math.acos(Math.min(1, dir[0] * at[0] + dir[1] * at[1] + dir[2] * at[2])) * this.radius > moveM) this._publishOracleLakes(dir);
+            return;
+        }
         if (this._lakeCells) {
             if (cameraPosition) {
                 const o = this.planetConfig?.origin ?? { x: 0, y: 0, z: 0 };

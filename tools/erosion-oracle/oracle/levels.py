@@ -457,6 +457,9 @@ class PlanetParent:
         s = sphere.FaceSampler(self.field(name).astype(np.float64), self.N, pad=2)
         return s(d, cubic=cubic)
 
+    def sample_array(self, arr, d, cubic=False):
+        return sphere.FaceSampler(np.asarray(arr, np.float64), self.N, pad=2)(d, cubic=cubic)
+
     def nodes_near(self, region: Region, margin_cells=3):
         """Parent node indices whose position falls within the region's window plus a margin."""
         fi, fj = region.frac_index(self.xyz / R_PLANET)
@@ -484,6 +487,11 @@ class RegionParent:
 
     def sample(self, name, d, cubic=True):
         a = self.field(name).astype(np.float64).reshape(self.region.ny, self.region.nx)
+        fi, fj = self.region.frac_index(d)
+        return bicubic_grid(a, fi, fj) if cubic else bilinear_grid(a, fi, fj)
+
+    def sample_array(self, arr, d, cubic=False):
+        a = np.asarray(arr, np.float64).reshape(self.region.ny, self.region.nx)
         fi, fj = self.region.frac_index(d)
         return bicubic_grid(a, fi, fj) if cubic else bilinear_grid(a, fi, fj)
 
@@ -667,6 +675,26 @@ def tectonic_forcing(g, dx, P, temp, hum, h_game, parent, d, target, ocean, rim=
     out["boundary_fn"] = lambda tf: snap + tf * (target - snap)
     out["snapshot_t_frac"] = child_start_frac(level)
     out["glacier_fn"] = tectonics.GlacierClimate(temp, hum, h_game, g0)
+    if meta.get("isostasy") is not None:
+        out["isostasy"] = meta["isostasy"]        # the crust floats here as it did in the parent
+    if meta.get("ice") is not None:
+        # the parent ran ice as a physical layer: so does this level, from the parent's ice where it begins and
+        # with the parent's thickness held on its rim (a window) through the run
+        from . import ice as icemod
+        fixed_ice = ocean | (rim if rim is not None else np.zeros_like(ocean))
+        cont = parent.sample("ice_cont", d, cubic=False)
+        pice = None
+        if os.path.exists(os.path.join(parent.dir, "ice_H_frames.npz")):
+            pice = icemod.ParentIce(parent, d, fixed_ice, ocean, g0, g.area)
+        icem = icemod.IceModel(g, temp, hum, h_game, fixed_ice.astype(np.uint8), ocean,
+                               icemod.IceParams.from_dict(meta["ice"]["params"]), t0=g0, continentality=cont,
+                               hfix_fn=pice, H0=None if pice is None else pice.H0, radius=R_PLANET,
+                               sea_level=SEA)
+        cs = child_start_frac(level)
+        if cs is not None:
+            icem.frame_from = g0 + cs * (1.0 - g0)
+        out["glacier_fn"] = None
+        out["ice_model"] = icem
     return out, {"init_target": snap, "t_frac0": g0}
 
 
@@ -689,7 +717,9 @@ def save_snapshot(out_dir, st, uplift0, meta):
     meta["snapshot_t_frac"] = st.snapshot["t_frac"]
 
 
-def run_region(parent_dir, region: Region, spec: LevelSpec, game: GameInput, out_dir, steps=None, verbose=True):
+def run_region(parent_dir, region: Region, spec: LevelSpec, game: GameInput, out_dir, steps=None, verbose=True,
+               recorder_fn=None):
+    """recorder_fn: optional callable(graph, t_frac0) -> labrec.Recorder; its record is saved beside the level."""
     os.makedirs(out_dir, exist_ok=True)
     t0 = time.time()
     parent = open_parent(parent_dir)
@@ -729,7 +759,10 @@ def run_region(parent_dir, region: Region, spec: LevelSpec, game: GameInput, out
     if verbose:
         print(f"L{spec.level} region {region.nx}x{region.ny} face {region.face} inflows {ncross} "
               f"Q_in {qin.sum() / hydro.YEAR_S:.1f} m3/s, rim cells closed at entries {int(entry.sum())}", flush=True)
-    st = lem.evolve(g, init, F, P, verbose=verbose)
+    recorder = recorder_fn(g, tinfo["t_frac0"]) if recorder_fn is not None else None
+    st = lem.evolve(g, init, F, P, verbose=verbose, recorder=recorder)
+    if recorder is not None:
+        recorder.save(out_dir)
     # today's hydrology: inflow scaled from erosion climate to today's by the parent's own ratio is not known;
     # use the parent's today discharge where available
     q_today_in = _today_inflow(parent, region)
@@ -745,6 +778,10 @@ def run_region(parent_dir, region: Region, spec: LevelSpec, game: GameInput, out
         save.update(tectonic_fields(extra["rock_params"], st.h, save["uplift_total"]))
     if st.ice is not None:
         save["ice_flux"] = st.ice
+    icem = extra.get("ice_model")
+    if icem is not None:
+        from . import ice as icemod
+        icemod.save(icem, out_dir)
     for k, v in save.items():
         np.save(os.path.join(out_dir, k + ".npy"), v.astype(np.float32) if v.dtype == np.float64 else v)
     np.save(os.path.join(out_dir, "receiver_erosion.npy"), st.routing.srcv)
@@ -756,6 +793,10 @@ def run_region(parent_dir, region: Region, spec: LevelSpec, game: GameInput, out
             "seconds": time.time() - t0, "hydro": hy["summary"], "inflow_crossings": ncross,
             "rim_closed_at_entries": int(entry.sum()),
             "filled_cells": st.filled_cells, "breached_cells": st.breached_cells, "t_frac0": tinfo["t_frac0"]}
+    if icem is not None:
+        meta["ice"] = {"params": icem.P.to_dict(), "stats": icem.stats}
+    if extra.get("isostasy") is not None:
+        meta["isostasy"] = extra["isostasy"]
     if tect:
         save_snapshot(out_dir, st, extra.get("uplift0", 0.0), meta)
         meta["forcing"] = forcing_record(out_dir, adopted)

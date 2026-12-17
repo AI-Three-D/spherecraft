@@ -40,6 +40,7 @@ import { createTerrainThemeForPlanet } from './TerrainThemeFactory.js';
 import { TERRAIN_THEME } from './TerrainTheme.js';
 import { HydrologyPrecompute } from '../core/world/hydrology/HydrologyPrecompute.js';
 import { WaterService } from '../core/world/hydrology/WaterService.js';
+import { ORACLE_MAX_LAKES } from '../core/world/hydrology/oracleWater.js';
 import { WaterGpuData, lakeMaskAtlasPlan, tilesTouchingCells } from '../core/world/water/WaterGpuData.js';
 import { tilesTouchingRiverFieldPages } from '../core/world/water/riverFieldTiles.js';
 import { RiverFieldService } from '../core/world/water/RiverFieldService.js';
@@ -1492,8 +1493,9 @@ this.renderer.leafNormalTextureManager = this.leafNormalTextureManager;
             });
             this.waterService.start();
             // Lake cells: capacity for the lakes near the camera, which come
-            // and go with the terrain.
-            if (terrainGenerator.lakeTable) this._createWaterGpuData(terrainGenerator, device, { maxLakes: 4096, maskLayerSize: 64, maskTilesPerAxis: 8, maxMaskLayers: 4096 });
+            // and go with the terrain; the erosion oracle's: its fixed list (oracleWater.js).
+            const lakeSlots = this.waterService.config?.oracleLakes ? ORACLE_MAX_LAKES : 4096;
+            if (terrainGenerator.lakeTable) this._createWaterGpuData(terrainGenerator, device, { maxLakes: lakeSlots, maskLayerSize: 64, maskTilesPerAxis: 8, maxMaskLayers: lakeSlots });
             else if (!precompute) this._createWaterGpuData(terrainGenerator, device);
             return;
         }
@@ -1557,6 +1559,10 @@ this.renderer.leafNormalTextureManager = this.leafNormalTextureManager;
         // modes. Otherwise precompute can keep tracing distant rivers for
         // tens of seconds while the river at the camera is ready but invisible.
         const precompute = this.waterService.config?.refine?.precompute === true;
+        // The erosion oracle's lakes stream with the camera, synchronously (WaterService._publishOracleLakes):
+        // the lakes it reaches are resident before a river field bakes around them.
+        const oracle = !!this.waterService._oracleLakes;
+        if (oracle && !this.riverFieldService?.busy) this.waterService.update(cam);
         if (cam && this.waterGpuData) {
             const rel = { x: cam.x - origin.x, y: cam.y - origin.y, z: cam.z - origin.z };
             if (precompute) this._tickWhitewater(rel);
@@ -1567,7 +1573,7 @@ this.renderer.leafNormalTextureManager = this.leafNormalTextureManager;
         // Let a ready field bake start before scheduling another discovery job.
         // A bake reads the current lake masks, so keep them stable until it
         // finishes; discovery resumes immediately afterward.
-        if (!this.riverFieldService?.busy) this.waterService.update(cam);
+        if (!oracle && !this.riverFieldService?.busy) this.waterService.update(cam);
     }
 
     _regenerateWaterCells(changed, pages = null) {

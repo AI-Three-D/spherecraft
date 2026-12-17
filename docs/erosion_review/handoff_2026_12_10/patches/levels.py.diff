@@ -1,0 +1,48 @@
+--- a/tools/erosion-oracle/oracle/levels.py
++++ b/tools/erosion-oracle/oracle/levels.py
+@@ -28,7 +28,10 @@
+ 
+ from . import core, sphere, climate, lem, fields, hydro, tectonics
+ 
+-R_PLANET = 131072.0
++# The planet's radius (m). The game's input export says which it is for (inputs/planet-*.json "radius"); the runners
++# check it. Set ORACLE_RADIUS_M for another planet: every landform scale in the oracle is in metres on the ground (a
++# bigger planet has more provinces of the same size), and N per face sets the cell size (2 R / N at face centres).
++R_PLANET = float(os.environ.get("ORACLE_RADIUS_M", 131072.0))
+ SEA = -50.0
+ MIN_SEA_KM2 = 1000.0     # L0: below-sea-level components smaller than this are land (inland basins)
+ 
+@@ -48,7 +51,23 @@
+     coupling: str = "lowpass"
+     # initial surface: the parent upsampled, low-passed at this many parent cells (0 = as is), plus roughness
+     init_sigma_cells: float = 0.0
++
++
++def check_radius(radius, what):
++    """Stop when an input or a parent level is for another planet than the one the oracle runs at."""
++    if radius is not None and abs(float(radius) - R_PLANET) > 1e-6 * R_PLANET:
++        raise SystemExit(f"{what} is for a planet of radius {float(radius):.0f} m, the oracle runs at {R_PLANET:.0f} m:"
++                         " set ORACLE_RADIUS_M")
++
+ 
++def input_radius(path):
++    """The radius the game's input export (path.f32, with path.json beside it) is for, or None."""
++    j = os.path.splitext(path)[0] + ".json"
++    if not os.path.exists(j):
++        return None
++    with open(j) as f:
++        return json.load(f).get("radius")
++
+ 
+ def face_dx(N):
+     return 2.0 * R_PLANET / N
+@@ -535,7 +554,8 @@
+     """Fields a tectonic level saves for the game and for review: the hardness of the rock at the surface
+     (bedding and caprock in) and the provinces."""
+     out = {"rock_hard": rock_params.hardness(h - uplift_total)}
+-    for k in ("belt", "age", "plateau", "basin", "strata", "swell", "swell_end", "plateau_start", "dome", "dome_start"):
++    for k in ("belt", "age", "plateau", "basin", "strata", "swell", "swell_end", "plateau_start", "dome", "dome_start",
++              "hills", "ranges", "range_age"):
+         out["prov_" + k] = getattr(rock_params.p, k)
+     return out
+ 

@@ -1,0 +1,28 @@
+--- a/tools/erosion-oracle/run_level0.py
++++ b/tools/erosion-oracle/run_level0.py
+@@ -17,7 +17,7 @@
+ from oracle import core, sphere, climate, lem, render, hydro, fields, levels, tectonics
+ 
+ SEA = -50.0
+-R = 131072.0
++R = levels.R_PLANET
+ 
+ 
+ def load_input(path, N_in):
+@@ -55,6 +55,7 @@
+     ap.add_argument("--tectonic", action="store_true")
+     ap.add_argument("--lateral", type=float, default=tectonics.LATERAL)
+     args = ap.parse_args()
++    levels.check_radius(levels.input_radius(args.input), args.input)
+     os.makedirs(args.out, exist_ok=True)
+     t0 = time.time()
+ 
+@@ -116,7 +117,7 @@
+         np.save(os.path.join(args.out, "ice_flux.npy"), st.ice.astype(np.float32))
+     if prov is not None:
+         for k in ("belt", "age", "plateau", "basin", "hard", "strata", "meso", "swell", "swell_end", "plateau_start",
+-                  "dome", "dome_start"):
++                  "dome", "dome_start", "hills", "ranges", "range_age"):
+             np.save(os.path.join(args.out, "prov_" + k + ".npy"), getattr(prov, k).astype(np.float32))
+     hydro.save(hy, args.out)
+     meta = {"N": args.N, "radius": R, "tectonic": bool(args.tectonic), "sea_level": SEA, "params": P.to_dict(), "args": vars(args),

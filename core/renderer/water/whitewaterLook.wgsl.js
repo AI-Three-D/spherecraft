@@ -282,13 +282,16 @@ fn whiteSurface(wp: vec3<f32>, N0: vec3<f32>, xy: vec2<f32>, vel: vec2<f32>, foa
     let soft = 0.012 + min(2.4 * mix(1.0, 0.33, calm * (1.0 - c0)) * px, 0.45);
     // Lace is a thin film, not foam: what water carries keeps its body.
     let film = 1.0 - 0.6 * calm;
-    let mask = smoothstep(cut - soft, cut + soft, pat) * smoothstep(0.0, 0.12, fa) * waterFoamFar(dist) * film;
+    // Thin lace (still water's own, foam under ~0.5) is a faint film of bubbles, not foam: at full
+    // brightness and up to 40 % cover it read as scraps of white paper on a calm meadow river.
+    let thin = mix(0.4, 1.0, smoothstep(0.15, 0.5, fa));
+    let mask = smoothstep(cut - soft, cut + soft, pat) * smoothstep(0.0, 0.12, fa) * waterFoamFar(dist) * film * thin;
     // Foam is not a white sheet: thin lace lets the water through and goes grey,
     // thick foam is bright, and the sun models it by the surface's own slope.
     let lit = sky * 0.85 + sun * (0.1 + 0.9 * max(dot(N, L), 0.0));
     // Far away the pattern is gone and only its average brightness is left.
     let thick = mix(0.82, smoothstep(cut, cut + 0.2, pat), c1);
-    let foamCol = vec3<f32>(0.90, 0.94, 0.97) * lit * mix(0.13, 0.36, thick);
+    let foamCol = vec3<f32>(0.90, 0.94, 0.97) * lit * mix(0.13, 0.36, thick * thin);
     nearWaterHardShore = mask;
     return vec4<f32>(mix(reflected, foamCol, mask), mix(fres, 1.0, mask));
 }

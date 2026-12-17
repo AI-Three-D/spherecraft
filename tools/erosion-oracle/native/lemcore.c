@@ -14,6 +14,11 @@
 //   lem_threshold    threshold hillslopes: no slope above a critical gradient, debris handed to the rivers
 //   lem_helmholtz    implicit diffusion / screened-Poisson low-pass, conjugate gradient, Dirichlet on fixed nodes
 //   lem_noise3       world-anchored 3D gradient noise
+//   lem_ice_step     glacier ice: shallow-ice flow with sliding, implicit step with Picard passes, CG on the ice
+//   lem_ice_debris   debris carried by the ice and dropped where it melts (till, moraines)
+//   lem_ice_plastic  plastic ice surface over an extent (Nye), Dijkstra front from the margin
+//   lem_ice_balance  balance flux of the ice down its surface: through-flux, out-flux per slot
+//   lem_dilate       a mask grown by neighbour rings
 //
 // Build: see build.sh. No global state; all routines are re-entrant.
 
@@ -744,4 +749,403 @@ i32 lem_num_threads(void) {
 #else
     return 1;
 #endif
+}
+
+// ------------------------------------------------------------------------------------------------
+// Glacier ice: shallow-ice flow (internal deformation + basal sliding) on the graph, one backward-Euler step with
+// Picard iterations; debris carried by the ice.
+//
+// Flux across a cardinal edge i->j (m^3/yr):  q_ij = k_ij (s_i - s_j),  s = b + H,
+//   k_ij = cond_ij D_e,   D_e = YEAR (rho g)^3 (fd_up H_e^5 + fs_up H_e^3) S_e^2            (m^2/yr)
+// fd = 2 A E / (n + 2) for Glen's n = 3 (Pa^-3 s^-1); fs the Budd sliding coefficient (Pa^-3 m^2 s^-1; 0 where the
+// bed is frozen): u_def = fd (rho g H S)^3 H (depth mean), u_slide = fs (rho g H S)^3 / H. Both are the upstream
+// node's (higher s). H_e = min(mean(H_i, H_j), H_up): a node without ice gives none, so ice does not leak through
+// rock steps (mass is conserved over a steep bed, cf. Jarosch et al. 2013), and ice entering a trough is not
+// over-counted. S_e^2 = ((s_i - s_j)/d)^2 + the mean squared cross-edge slope of the two nodes, so k_ij = k_ji.
+// The linear system
+//     (area/dt + sum_j k_ij) H_i - sum_j k_ij H_j = area (H_old/dt + M) - sum_j k_ij (b_i - b_j)
+// is symmetric positive definite; Jacobi-preconditioned CG on the active set (ice, a positive balance, a fixed
+// neighbour with ice, and one ring around them). Fixed nodes hold Hfix (0 at the sea: ice reaching it calves).
+// After each solve H < 0 is set to 0 (more ablation than ice), and that volume is reported. The coefficients of
+// each Picard pass come from the mean of the previous coefficients' thickness and the latest solution.
+#define ICE_RG (910.0 * 9.81)
+#define YEAR_S 31556952.0
+
+static void node_grad(i32 n, const i64 *off, const i32 *nbr, const float *ex, const float *ey,
+                      const double *s, double *gx, double *gy) {
+#pragma omp parallel for schedule(static)
+    for (i32 i = 0; i < n; i++) {
+        double sxx = 0, sxy = 0, syy = 0, bx = 0, by = 0;
+        for (i64 k = off[i]; k < off[i + 1]; k++) {
+            double x = ex[k], y = ey[k], d = s[nbr[k]] - s[i];
+            sxx += x * x; sxy += x * y; syy += y * y; bx += x * d; by += y * d;
+        }
+        double det = sxx * syy - sxy * sxy;
+        if (det > 1e-12 * (sxx + syy) * (sxx + syy)) {
+            gx[i] = (syy * bx - sxy * by) / det;
+            gy[i] = (sxx * by - sxy * bx) / det;
+        } else {
+            gx[i] = 0.0; gy[i] = 0.0;
+        }
+    }
+}
+
+static void ice_coeffs(i32 n, const i64 *off, const i32 *nbr, const float *cond, const float *dist,
+                       const double *b, const double *H, const double *fd, const double *fs,
+                       const double *g2, double *k, double *fnew) {
+    const double rg3 = ICE_RG * ICE_RG * ICE_RG * YEAR_S;
+#pragma omp parallel for schedule(static)
+    for (i32 i = 0; i < n; i++) {
+        for (i64 s = off[i]; s < off[i + 1]; s++) {
+            k[s] = 0.0;
+            fnew[s] = 1.0;
+            float c = cond[s];
+            if (c <= 0.0f) continue;
+            i32 j = nbr[s];
+            double si = b[i] + H[i], sj = b[j] + H[j];
+            i32 up = (si > sj || (si == sj && i < j)) ? i : j;
+            double Hm = 0.5 * (H[i] + H[j]);
+            double He = Hm < H[up] ? Hm : H[up];
+            if (He <= 0.0) continue;
+            double se = (si - sj) / (double)dist[s];
+            double se2 = se * se;
+            double pi = g2[i] - se2, pj = g2[j] - se2;
+            double S2 = se2 + 0.5 * ((pi > 0 ? pi : 0.0) + (pj > 0 ? pj : 0.0));
+            double H2 = He * He;
+            k[s] = (double)c * rg3 * (fd[up] * H2 * H2 * He + fs[up] * H2 * He) * S2;
+            fnew[s] = S2 > 0.0 ? 1.0 + 2.0 * se2 / S2 : 1.0;
+        }
+    }
+}
+
+// Returns the CG iterations used in total; stats[0] Picard passes, stats[1] last Picard change (m, max),
+// stats[2] volume set to zero (m^3), stats[3] calved flux into fixed nodes (m^3/yr), stats[4] active nodes.
+i32 lem_ice_step(i32 n, const i64 *off, const i32 *nbr, const float *cond, const float *dist, const float *ex,
+                 const float *ey, const double *area, const double *b, double *H, const double *M,
+                 const double *fd, const double *fs, const u8 *fixed, const double *Hfix, double dt, i32 picard,
+                 double picard_tol, i32 maxit, double tol, i32 newton, double relax, double *gmag, float *qslot,
+                 double *qnode, double *stats) {
+    i64 nnz = off[n];
+    double *Hold = (double *)malloc(sizeof(double) * (size_t)n);
+    double *Hc = (double *)malloc(sizeof(double) * (size_t)n);
+    double *gx = (double *)malloc(sizeof(double) * (size_t)n);
+    double *gy = (double *)malloc(sizeof(double) * (size_t)n);
+    double *g2 = (double *)malloc(sizeof(double) * (size_t)n);
+    double *sv = (double *)malloc(sizeof(double) * (size_t)n);
+    double *k = (double *)malloc(sizeof(double) * (size_t)nnz);
+    double *fn = (double *)malloc(sizeof(double) * (size_t)nnz);
+    double *s0 = (double *)malloc(sizeof(double) * (size_t)n);
+    i32 *pos = (i32 *)malloc(sizeof(i32) * (size_t)n);
+    i32 *act = (i32 *)malloc(sizeof(i32) * (size_t)n);
+    u8 *seed = (u8 *)malloc((size_t)n);
+    memcpy(Hold, H, sizeof(double) * (size_t)n);
+    for (i32 i = 0; i < n; i++) if (fixed[i]) { Hold[i] = Hfix[i]; H[i] = Hfix[i]; }
+    memcpy(Hc, Hold, sizeof(double) * (size_t)n);
+    i32 cg_total = 0, pass = 0;
+    double change = 0.0, clipped = 0.0;
+    double *x = NULL, *r = NULL, *z = NULL, *p = NULL, *q = NULL, *dinv = NULL, *rhs = NULL;
+    for (pass = 0; pass < picard; pass++) {
+        // coefficients at Hc
+#pragma omp parallel for schedule(static)
+        for (i32 i = 0; i < n; i++) sv[i] = b[i] + Hc[i];
+        node_grad(n, off, nbr, ex, ey, sv, gx, gy);
+#pragma omp parallel for schedule(static)
+        for (i32 i = 0; i < n; i++) g2[i] = gx[i] * gx[i] + gy[i] * gy[i];
+        ice_coeffs(n, off, nbr, cond, dist, b, Hc, fd, fs, g2, k, fn);
+        memcpy(s0, sv, sizeof(double) * (size_t)n);
+        // Newton in the surface slope: the flux k(S^2) ds is linearised about the current surface s0 as
+        //   q ~ f k ds - (f - 1) k ds0,   f = 1 + 2 se^2 / S^2  (3 for flow straight along the edge)
+        // (symmetric; the thickness factor stays a Picard lag). newton = 0 keeps plain Picard (f = 1).
+        if (!newton) {
+#pragma omp parallel for schedule(static)
+            for (i64 q2 = 0; q2 < nnz; q2++) fn[q2] = 1.0;
+        }
+        // active set
+        for (i32 i = 0; i < n; i++) seed[i] = (H[i] > 0.0 || Hc[i] > 0.0 || M[i] > 0.0) ? 1 : 0;
+        i32 na = 0;
+        for (i32 i = 0; i < n; i++) {
+            pos[i] = -1;
+            if (fixed[i]) continue;
+            int on = seed[i];
+            for (i64 s = off[i]; s < off[i + 1] && !on; s++) {
+                i32 j = nbr[s];
+                if (seed[j] || (fixed[j] && Hfix[j] > 0.0)) on = 1;
+            }
+            if (on) { pos[i] = na; act[na++] = i; }
+        }
+        stats[4] = (double)na;
+        if (na == 0) { pass++; break; }
+        free(x); free(r); free(z); free(p); free(q); free(dinv); free(rhs);
+        x = (double *)malloc(sizeof(double) * (size_t)na);
+        r = (double *)malloc(sizeof(double) * (size_t)na);
+        z = (double *)malloc(sizeof(double) * (size_t)na);
+        p = (double *)malloc(sizeof(double) * (size_t)na);
+        q = (double *)malloc(sizeof(double) * (size_t)na);
+        dinv = (double *)malloc(sizeof(double) * (size_t)na);
+        rhs = (double *)malloc(sizeof(double) * (size_t)na);
+#pragma omp parallel for schedule(static)
+        for (i32 a = 0; a < na; a++) {
+            i32 i = act[a];
+            double diag = area[i] / dt;
+            double f = area[i] * (Hold[i] / dt + M[i]);
+            for (i64 s = off[i]; s < off[i + 1]; s++) {
+                double kk = k[s];
+                if (kk == 0.0) continue;
+                i32 j = nbr[s];
+                double kt = fn[s] * kk;
+                diag += kt;
+                f -= kt * (b[i] - b[j]);
+                f += (fn[s] - 1.0) * kk * (s0[i] - s0[j]);
+                if (fixed[j]) f += kt * Hfix[j];
+            }
+            dinv[a] = 1.0 / diag;
+            rhs[a] = f;
+            x[a] = H[i];
+        }
+        // r = rhs - A x
+#pragma omp parallel for schedule(static)
+        for (i32 a = 0; a < na; a++) {
+            i32 i = act[a];
+            double acc = x[a] / dinv[a];
+            for (i64 s = off[i]; s < off[i + 1]; s++) {
+                double kk = k[s];
+                if (kk == 0.0) continue;
+                i32 pj = pos[nbr[s]];
+                if (pj >= 0) acc -= fn[s] * kk * x[pj];
+            }
+            r[a] = rhs[a] - acc;
+            z[a] = r[a] * dinv[a];
+            p[a] = z[a];
+        }
+        double bnorm = sqrt(dotp(na, rhs, rhs));
+        if (bnorm == 0.0) bnorm = 1.0;
+        double rz = dotp(na, r, z);
+        i32 it = 0;
+        for (; it < maxit; it++) {
+            double rn = sqrt(dotp(na, r, r));
+            if (rn <= tol * bnorm) break;
+#pragma omp parallel for schedule(static)
+            for (i32 a = 0; a < na; a++) {
+                i32 i = act[a];
+                double acc = p[a] / dinv[a];
+                for (i64 s = off[i]; s < off[i + 1]; s++) {
+                    double kk = k[s];
+                    if (kk == 0.0) continue;
+                    i32 pj = pos[nbr[s]];
+                    if (pj >= 0) acc -= fn[s] * kk * p[pj];
+                }
+                q[a] = acc;
+            }
+            double pq = dotp(na, p, q);
+            if (pq == 0.0) break;
+            double alpha = rz / pq;
+#pragma omp parallel for schedule(static)
+            for (i32 a = 0; a < na; a++) {
+                x[a] += alpha * p[a];
+                r[a] -= alpha * q[a];
+                z[a] = r[a] * dinv[a];
+            }
+            double rz2 = dotp(na, r, z);
+            double beta = rz2 / rz;
+            rz = rz2;
+#pragma omp parallel for schedule(static)
+            for (i32 a = 0; a < na; a++) p[a] = z[a] + beta * p[a];
+        }
+        cg_total += it;
+        // new thickness; zero below zero; Picard change
+        change = 0.0;
+        clipped = 0.0;
+        for (i32 i = 0; i < n; i++) if (!fixed[i] && pos[i] < 0) H[i] = 0.0;
+        for (i32 a = 0; a < na; a++) {
+            i32 i = act[a];
+            double v = x[a];
+            if (v < 0.0) { clipped += -v * area[i]; v = 0.0; }
+            double d = fabs(v - Hc[i]);
+            if (d > change) change = d;
+            H[i] = v;
+        }
+        for (i32 i = 0; i < n; i++) Hc[i] = fixed[i] ? Hfix[i] : (1.0 - relax) * Hc[i] + relax * H[i];
+        if (change < picard_tol) { pass++; break; }
+    }
+    // outputs at the final thickness, with the last pass's coefficients (the flux of the last linear system)
+#pragma omp parallel for schedule(static)
+    for (i32 i = 0; i < n; i++) sv[i] = b[i] + H[i];
+    node_grad(n, off, nbr, ex, ey, sv, gx, gy);
+    double calve = 0.0;
+    for (i32 i = 0; i < n; i++) {
+        gmag[i] = sqrt(gx[i] * gx[i] + gy[i] * gy[i]);
+        double out = 0.0;
+        for (i64 s = off[i]; s < off[i + 1]; s++) {
+            i32 j2 = nbr[s];
+            double qq = k[s] * (fn[s] * (sv[i] - sv[j2]) - (fn[s] - 1.0) * (s0[i] - s0[j2]));
+            if (qslot) qslot[s] = (float)qq;
+            if (qq > 0.0) {
+                out += qq;
+                if (fixed[nbr[s]] && !fixed[i]) calve += qq;
+            }
+        }
+        qnode[i] = out;
+    }
+    stats[0] = (double)pass;
+    stats[1] = change;
+    stats[2] = clipped;
+    stats[3] = calve;
+    free(Hold); free(Hc); free(gx); free(gy); free(g2); free(sv); free(k); free(fn); free(s0); free(pos); free(act);
+    free(seed);
+    free(x); free(r); free(z); free(p); free(q); free(dinv); free(rhs);
+    return cg_total;
+}
+
+// Debris carried by the ice. order: nodes by descending ice surface (every node after the nodes that feed it).
+// qslot: flux out of each node along each slot (m^3/yr, lem_ice_step); acc: ice added at the node by a positive
+// balance (m^3/yr); src: debris entering the ice at the node (m^3/yr rock: eroded from the bed, fallen from the
+// walls). At each node the part of the ice passing through that melts there lets its share of the debris go
+// (melt-out till; at the margin, where all of it melts, a moraine); the rest moves on with the ice, split by flux.
+// Debris reaching a fixed node goes to `lost` (into the sea or out of the window). dep: m^3/yr per node.
+// inflow: the ice entering each node (m^3/yr) when qslot holds only outflows (lem_ice_balance); NULL when qslot is
+// antisymmetric (lem_ice_step).
+void lem_ice_debris(i32 n, i32 m, const i64 *off, const i32 *nbr, const float *qslot, const double *acc,
+                    const double *inflow, const i32 *order, const u8 *fixed, const double *src, double *carry,
+                    double *dep, double *lost) {
+    double ls = 0.0;
+    for (i32 i = 0; i < n; i++) { carry[i] = 0.0; dep[i] = 0.0; }
+    for (i32 o = 0; o < m; o++) {
+        i32 i = order[o];
+        double load = carry[i] + src[i];
+        if (load <= 0.0) continue;
+        if (fixed[i]) { ls += load; continue; }
+        double in = acc[i] > 0.0 ? acc[i] : 0.0, out = 0.0;
+        for (i64 s = off[i]; s < off[i + 1]; s++) {
+            double qq = qslot[s];
+            if (qq > 0.0) out += qq; else if (!inflow) in -= qq;
+        }
+        if (inflow) in += inflow[i];     // fluxes stored on the donors' slots only (lem_ice_balance)
+        if (out <= 0.0) { dep[i] += load; continue; }
+        double frac = in > out ? out / in : 1.0;
+        dep[i] += (1.0 - frac) * load;
+        double send = frac * load / out;
+        for (i64 s = off[i]; s < off[i + 1]; s++) {
+            double qq = qslot[s];
+            if (qq > 0.0) carry[nbr[s]] += send * qq;
+        }
+    }
+    *lost = ls;
+}
+
+// ------------------------------------------------------------------------------------------------
+// Ice as a perfectly plastic body fed by its balance flux (the production ice model; lem_ice_step's shallow-ice
+// dynamics need time steps far below an erosion step on steep 1 km terrain).
+//
+// lem_ice_plastic: the ice surface over a given extent. Inside it the surface rises from the margin (s = b) so that
+// the basal shear stress equals the yield stress tau: (s - b) |grad s| = tau / (rho g) (Nye 1952; the method of
+// ice-sheet reconstructions, Benn & Hulton 2010, Gowan et al. 2016). Solved as a Dijkstra-ordered front on the
+// graph: s_i = min over settled neighbours j of the root s > max(s_j, b_i) of (s - s_j)(s - b_i) = tau_i d_ij/(rho g)
+// (the slope taken along the edge; the stress from the mean thickness on the edge). Nodes outside the extent and fixed nodes are seeds: s = b, or sfix where it is
+// given (a window's rim holding its parent's ice).
+void lem_ice_plastic(i32 n, const i64 *off, const i32 *nbr, const float *dist, const double *b, const double *tau,
+                     const u8 *ext, const u8 *fixed, const double *sfix, double *s) {
+    HItem *hp = (HItem *)malloc(sizeof(HItem) * (size_t)(off[n] + n + 1));
+    u8 *done = (u8 *)calloc((size_t)n, 1);
+    i64 size = 0, seq = 0;
+    for (i32 i = 0; i < n; i++) {
+        if (!ext[i] || fixed[i]) {
+            s[i] = (fixed[i] && sfix) ? sfix[i] : b[i];
+            // only seeds that border the extent start the front
+            int border = 0;
+            for (i64 k = off[i]; k < off[i + 1] && !border; k++) {
+                i32 j = nbr[k];
+                if (ext[j] && !fixed[j]) border = 1;
+            }
+            if (border) {
+                HItem it = { s[i], seq++, i };
+                hpush(hp, &size, it);
+            } else {
+                done[i] = 1;
+            }
+        } else {
+            s[i] = INFINITY;
+        }
+    }
+    const double rg = ICE_RG;
+    while (size > 0) {
+        HItem it = hpop(hp, &size);
+        i32 j = it.idx;
+        if (done[j] || it.key > s[j]) continue;
+        done[j] = 1;
+        for (i64 k = off[j]; k < off[j + 1]; k++) {
+            i32 i = nbr[k];
+            if (done[i] || !ext[i] || fixed[i]) continue;
+            double c = tau[i] * (double)dist[k] / rg;
+            // the stress on the edge from its mean thickness: (s - s_j)(H_i + H_j)/2 = c, exact for Nye's
+            // profile on a flat bed (H^2 = 2 tau x / rho g). Where the bed rises above the neighbour's surface
+            // the thickness of node i alone bounds it from below: (s - s_j)(s - b_i) = c.
+            double hj = s[j] - b[j];
+            if (hj < 0.0) hj = 0.0;
+            double p = b[i] - hj, a = s[j] - p;
+            double cand = 0.5 * ((s[j] + p) + sqrt(a * a + 8.0 * c));
+            double a1 = s[j] - b[i];
+            double low = 0.5 * ((s[j] + b[i]) + sqrt(a1 * a1 + 4.0 * c));
+            if (cand < low) cand = low;
+            if (cand < s[i]) {
+                s[i] = cand;
+                HItem jt = { cand, seq++, i };
+                hpush(hp, &size, jt);
+            }
+        }
+    }
+    for (i32 i = 0; i < n; i++) if (!isfinite(s[i])) s[i] = b[i];
+    free(hp);
+    free(done);
+}
+
+// lem_ice_balance: the balance flux on an ice surface s. nodes (m of them) in descending s: each takes what its
+// upslope neighbours send (in), adds its accumulation src and loses its ablation loss (m^3/yr ice); what is left
+// (out) goes on to its lower neighbours in proportion to (slope)^p. thru = in + src: the ice passing through the
+// node (what the ice must carry there). qslot: flux out along each slot. A node with nowhere lower keeps its out
+// (a sink: ice stranded in a hollow of its own surface).
+void lem_ice_balance(i32 n, i32 m, const i64 *off, const i32 *nbr, const float *dist, const double *s,
+                     const i32 *nodes, const double *src, const double *loss, double p, double *in, double *out,
+                     float *qslot) {
+    for (i64 k = 0; k < off[n]; k++) qslot[k] = 0.0f;
+    for (i32 i = 0; i < n; i++) { in[i] = 0.0; out[i] = 0.0; }
+    for (i32 o = 0; o < m; o++) {
+        i32 i = nodes[o];
+        double t = in[i] + src[i] - loss[i];
+        if (t < 0.0) t = 0.0;
+        out[i] = t;
+        if (t <= 0.0) continue;
+        double wsum = 0.0;
+        for (i64 k = off[i]; k < off[i + 1]; k++) {
+            double d = s[i] - s[nbr[k]];
+            if (d > 0.0) wsum += pow(d / (double)dist[k], p);
+        }
+        if (wsum <= 0.0) continue;
+        for (i64 k = off[i]; k < off[i + 1]; k++) {
+            double d = s[i] - s[nbr[k]];
+            if (d <= 0.0) continue;
+            double q = t * pow(d / (double)dist[k], p) / wsum;
+            qslot[k] = (float)q;
+            in[nbr[k]] += q;
+        }
+    }
+}
+
+// lem_dilate: out = mask grown by `rings` neighbour rings (breadth-first layers).
+void lem_dilate(i32 n, const i64 *off, const i32 *nbr, const u8 *mask, i32 rings, u8 *out) {
+    i32 *front = (i32 *)malloc(sizeof(i32) * (size_t)(n > 0 ? n : 1));
+    i32 *next = (i32 *)malloc(sizeof(i32) * (size_t)(n > 0 ? n : 1));
+    i32 nf = 0;
+    for (i32 i = 0; i < n; i++) { out[i] = mask[i] ? 1 : 0; if (mask[i]) front[nf++] = i; }
+    for (i32 r = 0; r < rings && nf > 0; r++) {
+        i32 nn = 0;
+        for (i32 a = 0; a < nf; a++) {
+            i32 i = front[a];
+            for (i64 k = off[i]; k < off[i + 1]; k++) {
+                i32 j = nbr[k];
+                if (!out[j]) { out[j] = 1; next[nn++] = j; }
+            }
+        }
+        i32 *t = front; front = next; next = t; nf = nn;
+    }
+    free(front); free(next);
 }

@@ -1,0 +1,7 @@
+{
+ "name": "p1b-ice",
+ "description": "P1b: as p1-ice, with walls failing under ice (wall_support 1.25), a till store limit (60 m) and soft-bed glacial erosion; P1: ice as a physical layer (oracle/ice.py: plastic surface and balance flux, PDD mass balance, basal temperature, sliding erosion with supercooling and flotation limits, debris and moraines) on the t18c L0 settings and the L1 windows; the climate is still the oracle's step (warm before the ice ages, cold through them).",
+ "l0": {"input": "inputs/planet-512.f32", "args": ["--tectonic", "--ice"]},
+ "windows": {"sites": "lab_sites.json", "level": 1},
+ "record_every": {"l0": 10, "l1": 10}
+}

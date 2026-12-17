@@ -390,6 +390,19 @@ hardness (5 bits), strata (3 bits) and topographic position (8 bits, from valley
 level cells), and `oracle.json` then says `"fields": "hard5-strata3-pos8"`. An export without them gets medium
 rock at mid slope.
 
+### Ground relief (`core/world/terrain-generator/groundRelief.js`)
+
+On gentle ground the spline is perfectly smooth below its nodes, so a lake's shore was the spline's own contour:
+blobs, straight sides, smooth edges (owner 2026-12-14). The relief adds knolls and hollows a few metres high and
+40-640 m across where the ground is gentle (full below a 2 % slope, none above 10 %, where the gullies take over).
+It is higher on hard rock (x1.25) than on soft (x0.6), and runs from smooth to hummocky in 4 km patches (x0.25-1).
+The fbm has five octaves at Hurst ~0.7. It is part of the ground the water is computed on. `levelGrid.mjs drawn`
+adds it, so the export's lakes lie in its hollows, and the game adds the same function to the ground it draws
+(`planetCutPreview.wgsl.js oracleHeight_d`). `noiseLibraryJs.js` is the shaders' noise in JS, checked against values
+the GPU gave. An export built with it records the parameters in `oracle.json` (`"relief": {...}`, format
+`ground-relief-v1`), and the game draws that export's relief from them. An export without them (t18f and older)
+gets none, so its water still fits.
+
 ### Face edges
 
 Each cube face draws its own B-spline right to its edges: the taps beyond an edge read the neighbouring face's

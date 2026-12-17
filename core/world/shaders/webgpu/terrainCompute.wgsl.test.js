@@ -23,6 +23,7 @@ import { createRegionalTerrainBakeWgsl, createRegionalTerrainBoundsWgsl } from '
 import {createRegionalValleyAnchorWgsl} from '../../terrain-generator/regionalValleyFeature.wgsl.js';
 import {createRegionalShapeBakeWgsl} from '../../terrain-generator/regionalShape.wgsl.js';
 import { terrainDisplacementBudgets } from '../../terrain-generator/terrainHeightContract.js';
+import { GROUND_RELIEF } from '../../terrain-generator/groundRelief.js';
 import { createRegionalBasinCertificateWgsl, createRegionalRouteHeightWgsl, createRegionalPlacementSurveyWgsl } from '../../terrain-generator/regionalBasins.wgsl.js';
 
 // Compiles the terrain generation shader the way
@@ -85,6 +86,18 @@ describe('terrain generation compute shader', () => {
         const without = createAdvancedTerrainComputeShader({ ...oracle, proceduralErosion: false });
         expect(without).not.toContain('fn oracleFields');
         expect(compile(without)).toBeNull();
+    });
+    it('adds the export\'s ground relief to the oracle ground only when its oracle.json has it', () => {
+        const oracle = { ...base, baseGenerator: 'lakeLand', regionalTerrain: true, planetCutMode: 4, lakeTable: 'read',
+            waterCarve: true, oracleFields: 'hard5-strata3-pos8' };
+        const plain = createAdvancedTerrainComputeShader(oracle);
+        expect(plain).toMatch(/fn groundRelief_d\(dir: vec3<f32>, base: vec4<f32>\) -> vec4<f32> \{ return vec4<f32>\(0\.0\); \}/);
+        for (const extra of [{}, { proceduralErosion: false }, { oracleFields: null }]) {
+            const relief = createAdvancedTerrainComputeShader({ ...oracle, ...extra, oracleRelief: GROUND_RELIEF });
+            expect(relief).toContain('fn groundReliefHardness');
+            expect(relief).toMatch(/h \+= groundRelief_d\(dir, base\);/);
+            expect(compile(relief)).toBeNull();
+        }
     });
     it('reads the oracle export\'s ground wetness for mires in every landscape tile pipeline, and none without it', () => {
         const config = new TerrainGenerationConfig({ ...worldTerrain, biomeLandscape: { preset: 'arid' } });

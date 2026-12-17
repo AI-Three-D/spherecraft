@@ -1,0 +1,7 @@
+{
+ "name": "baseline-t18c",
+ "description": "The simulator as it built t18 (L0 t18c settings, L1 windows), with the lab recorder: the reference every later scenario is measured against.",
+ "l0": {"input": "inputs/planet-512.f32", "args": ["--tectonic"]},
+ "windows": {"sites": "lab_sites.json", "level": 1},
+ "record_every": {"l0": 10, "l1": 10}
+}

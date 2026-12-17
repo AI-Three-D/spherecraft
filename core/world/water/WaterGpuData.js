@@ -375,9 +375,10 @@ export class WaterGpuData {
             { bytesPerRow: S, rowsPerImage: S }, { width: S, height: S, depthOrArrayLayers: 1 });
     }
 
-    /** Masks as signed distances: the mask atlas (every lake solved), except depth masks. */
+    /** Masks as signed distances, every solved lake except depth masks: its bed in the terrain is carved from the
+     *  distance to its shore (riverCarve.wgsl.js LAKE_BED), with or without the mask atlas. */
     _sdfMasks(rec) {
-        return !!this._slots && !rec.surfaceDepthMask;
+        return !rec.surfaceDepthMask;
     }
 
     _writeTable(svc) {
@@ -420,6 +421,8 @@ export class WaterGpuData {
             if (svc.version !== this._appliedVersion) {
                 const l = Math.hypot(cameraPos.x, cameraPos.y, cameraPos.z) || 1;
                 const camDir = [cameraPos.x / l, cameraPos.y / l, cameraPos.z / l];
+                // Lakes the service no longer publishes (streamed out) leave the index and free their layer.
+                for (const id of [...this._applied.keys()]) if (!svc.refined.has(id)) this._unapply(svc, id);
                 for (const [id, rec] of svc.refined) {
                     if (this._applied.get(id) === rec || !rec.maskCells) continue;
                     // The lake's old footprint, and those of lakes merged into it,

@@ -2,6 +2,9 @@
 import { readFile, stat } from 'node:fs/promises';
 import { join } from 'node:path';
 import { dirToCell, dirToFaceUV, faceUVToDir } from '../../../core/world/hydrology/waterGraph.js';
+import { groundRelief, reliefParams, unpackHardness } from '../../../core/world/terrain-generator/groundRelief.js';
+import { oracleWetnessAt } from '../../../core/world/terrain-generator/oracleWetness.js';
+import { ORACLE_FIELDS } from '../../../core/world/terrain-generator/oracleDetail.wgsl.js';
 
 export async function readNpy(path) {
     const buf = await readFile(path);
@@ -73,6 +76,32 @@ export function cellTaps(d, N) {
     return taps;
 }
 
+/**
+ * The level's ground at direction d, interpolated by Keys' cubic convolution (a = -0.5) over the 4 x 4 cell centres
+ * around it and held within the lowest and highest of the 2 x 2 nearest (so it makes no new pit or peak between
+ * cells). Bilinear values of a cell grid draw a diagonal ridge or valley as a staircase of cells, which the game's
+ * spline keeps; this does not. Taps beyond a face edge read the neighbour face's cells.
+ */
+const keys = t => {
+    t = Math.abs(t);
+    return t < 1 ? 1.5 * t * t * t - 2.5 * t * t + 1 : t < 2 ? -0.5 * t * t * t + 2.5 * t * t - 4 * t + 2 : 0;
+};
+export function sampleCubicHeld(field, d, N) {
+    const frame = dirToFaceUV(d);
+    const u = frame.u * N - 0.5, v = frame.v * N - 0.5;
+    const i = Math.floor(u), j = Math.floor(v), fu = u - i, fv = v - j;
+    let s = 0, lo = Infinity, hi = -Infinity;
+    for (let dy = -1; dy < 3; dy++) {
+        const wy = keys(fv - dy);
+        for (let dx = -1; dx < 3; dx++) {
+            const z = field[dirToCell(faceUVToDir(frame.face, (i + dx + 0.5) / N, (j + dy + 0.5) / N), N)];
+            s += z * wy * keys(fu - dx);
+            if (dx >= 0 && dx < 2 && dy >= 0 && dy < 2) { lo = Math.min(lo, z); hi = Math.max(hi, z); }
+        }
+    }
+    return Math.min(hi, Math.max(lo, s));
+}
+
 export function sampleField(field, d, N) {
     let s = 0;
     for (const { cell, w } of cellTaps(d, N)) s += field[cell] * w;
@@ -85,6 +114,8 @@ export function sampleField(field, d, N) {
 // far inside each face the point lies. The weights are a function of the direction alone, so every face draws the
 // same ground along an edge they share, and nothing changes deeper inside a face.
 export const PLANET_EDGE_BLEND = 1.0;
+// the step (m) of the spline's slope for the ground relief (groundRelief.js): central differences
+const RELIEF_STEP_M = 4;
 const cubeAt = (face, x, y) => [[1, y, -x], [-1, y, x], [x, 1, -y], [x, -1, y], [x, y, 1], [-x, y, -1]][face];
 const bsplineWeights = t => { const a = 1 - t; return [a * a * a / 6, (4 - 6 * t * t + 3 * t * t * t) / 6, (1 + 3 * t + 3 * t * t - 3 * t * t * t) / 6, t * t * t / 6]; };
 
@@ -127,8 +158,9 @@ export function planetTaps(d, cells, out) {
 }
 
 /**
- * The game's oracle terrain (exportAtlas.mjs output): the planet's nodes, then each site window blended in over its
- * halo, as planetCutPreview.wgsl.js oracleHeight_d does. drawn(d) is the shader's own interpolation (planetTaps:
+ * The game's oracle terrain (exportAtlas.mjs output): the planet's nodes with the low relief of their gentle ground
+ * (groundRelief.js, when the export's oracle.json has it), then each site window blended in over its halo, as
+ * planetCutPreview.wgsl.js oracleHeight_d does (less the meso gullies, which are on slopes only). drawn(d) is the shader's own interpolation (planetTaps:
  * the faces' cubic B-splines, joined at their edges; the windows' splines with clamped taps), at any span the export
  * has (ORACLE_NODES).
  */
@@ -138,7 +170,12 @@ export async function openAtlas(dir) {
     const raw = gunzipSync(await readFile(join(dir, 'oracle.bin.gz')));
     const v = new Uint16Array(raw.buffer, raw.byteOffset, raw.byteLength / 2);
     const { span, offset, scale } = meta, cells = span - 1;
-    const tap = (layer, x, y) => v[2 * (layer * span * span + y * span + x)] / scale - offset;
+    // fine windows (layer 6 row 0 second value 2): a window node's height carries a fraction in its second channel
+    const fineWindows = (meta.layers ?? 6) > 6 && v[2 * (6 * span * span) + 1] === 2;
+    const tap = (layer, x, y) => {
+        const at = 2 * (layer * span * span + y * span + x);
+        return (v[at] + (fineWindows && layer > 6 ? v[at + 1] / 65536 : 0)) / scale - offset;
+    };
     const bilinear = (layer, px, py, maxX, maxY) => {
         const x = Math.min(Math.max(Math.floor(px), 0), maxX - 1), y = Math.min(Math.max(Math.floor(py), 0), maxY - 1);
         const tx = Math.min(Math.max(px - x, 0), 1), ty = Math.min(Math.max(py - y, 0), 1);
@@ -165,14 +202,67 @@ export async function openAtlas(dir) {
     };
     const smooth = t => t * t * (3 - 2 * t);
     const taps = [];
+    // the planet's spline alone (oracleSample_d)
+    const planet = d => {
+        planetTaps(d, cells, taps);
+        let h = 0;
+        for (let t = 0; t < taps.length; t += 2) h += v[2 * taps[t]] / scale * taps[t + 1];
+        return h - offset;
+    };
+    // The low relief (groundRelief_d): the spline's slope by central differences over RELIEF_STEP_M, the rock's
+    // hardness bilinear between the own face's nodes.
+    const relief = reliefParams(meta.relief), radius = meta.radius, hardOn = meta.fields === ORACLE_FIELDS.format;
+    if (relief && !(radius > 0)) throw new Error(`${dir}: an export with ground relief needs its radius`);
+    // With peat the relief gives way where the export's wetness (its wetness.bin, as the game reads it) is wet through.
+    let wetBytes = null;
+    if (relief?.peat) {
+        const wm = JSON.parse(await readFile(join(dir, 'wetness.json'), 'utf8').catch(() => 'null'));
+        if (wm) {
+            if (wm.format !== 'erosion-oracle-wetness-v1' || wm.radius !== radius || wm.span !== span || wm.layers !== 6) throw new Error(`${dir}: its wetness is of another export`);
+            wetBytes = gunzipSync(await readFile(join(dir, 'wetness.bin.gz')));
+            if (wetBytes.length !== 6 * span * span) throw new Error(`${dir}: wetness extent`);
+        }
+    }
+    const e1 = [0, 0, 0], e2 = [0, 0, 0], q = [0, 0, 0];
+    const at = (d, e, s) => {
+        const eps = s * RELIEF_STEP_M / radius;
+        q[0] = d[0] + e[0] * eps; q[1] = d[1] + e[1] * eps; q[2] = d[2] + e[2] * eps;
+        const l = Math.hypot(q[0], q[1], q[2]);
+        q[0] /= l; q[1] /= l; q[2] /= l;
+        return planet(q);
+    };
+    const hardness = d => {
+        if (!hardOn) return 0;
+        const f = dirToFaceUV(d), px = f.u * cells, py = f.v * cells;
+        const x = Math.min(Math.max(Math.floor(px), 0), cells - 1), y = Math.min(Math.max(Math.floor(py), 0), cells - 1);
+        const tx = Math.min(Math.max(px - x, 0), 1), ty = Math.min(Math.max(py - y, 0), 1);
+        let s = 0, w = 0;
+        for (let k = 0; k < 4; k++) {
+            const ox = k & 1, oy = k >> 1, [hv, hw] = unpackHardness(v[2 * (f.face * span * span + (y + oy) * span + x + ox) + 1]);
+            const wk = (ox ? tx : 1 - tx) * (oy ? ty : 1 - ty) * hw;
+            s += hv * wk; w += wk;
+        }
+        return w > 0.001 ? s / w : 0;
+    };
+    const reliefAt = d => {
+        const a = Math.abs(d[0]) < 0.9 ? [1, 0, 0] : [0, 1, 0], k = a[0] * d[0] + a[1] * d[1] + a[2] * d[2];
+        e1[0] = a[0] - d[0] * k; e1[1] = a[1] - d[1] * k; e1[2] = a[2] - d[2] * k;
+        const l = Math.hypot(e1[0], e1[1], e1[2]);
+        e1[0] /= l; e1[1] /= l; e1[2] /= l;
+        e2[0] = d[1] * e1[2] - d[2] * e1[1]; e2[1] = d[2] * e1[0] - d[0] * e1[2]; e2[2] = d[0] * e1[1] - d[1] * e1[0];
+        const gx = (at(d, e1, 1) - at(d, e1, -1)) / (2 * RELIEF_STEP_M), gy = (at(d, e2, 1) - at(d, e2, -1)) / (2 * RELIEF_STEP_M);
+        return groundRelief(d, radius, Math.hypot(gx, gy), hardness(d), relief, oracleWetnessAt(d, wetBytes, span, radius));
+    };
     return {
         meta,
+        /** The placed wetness at d its relief's peat reads (oracleWetness.js), -1 where it reads none. */
+        wetness: d => oracleWetnessAt(d, wetBytes, span, radius),
+        /** The low relief (m) at d (groundRelief.js), 0 where the export has none. */
+        relief: d => (relief ? reliefAt(d) : 0),
         /** The terrain the game draws (oracleHeight_d): the shader's own interpolation. */
         drawn(d) {
-            planetTaps(d, cells, taps);
-            let h = 0;
-            for (let t = 0; t < taps.length; t += 2) h += v[2 * taps[t]] / scale * taps[t + 1];
-            h -= offset;
+            let h = planet(d);
+            if (relief) h += reliefAt(d);
             for (const w of meta.windows ?? []) {
                 const [x, y, dn] = plane(w.face, d);
                 if (dn <= 0.5) continue;

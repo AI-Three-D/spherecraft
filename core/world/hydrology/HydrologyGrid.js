@@ -122,7 +122,7 @@ export async function createHydrologySampler({ device, terrainGenerator, samples
     // compiled on first use.
     let carvedPipeline = null, carvedDirsPipeline = null;
     let carvedPromise = null;
-    let carveGroup = null, carveDirsGroup = null;
+    let carveGroup = null, carveDirsGroup = null, lakeMaskSampler = null;
     const carvedReady = () => {
         if (terrainGenerator.waterCarve !== true) return Promise.resolve(null);
         carvedPromise ??= (async () => {
@@ -321,6 +321,15 @@ export async function createHydrologySampler({ device, terrainGenerator, samples
             { binding: V.texels, resource: { buffer: v.texels } },
             { binding: V.params, resource: { buffer: v.params } },
         ];
+        // With the shore materials compiled (bankDetail) the height reads the lakes too: their beds
+        // (riverCarve.wgsl.js LAKE_BED), the same ground the tiles draw.
+        if (terrainGenerator.terrainConfig?.waterGraph?.carve?.bankDetail > 0) {
+            const C = RIVER_CARVE_BINDINGS;
+            lakeMaskSampler ??= device.createSampler({ label: 'HydroDirs-lake-masks', magFilter: 'linear', minFilter: 'linear' });
+            entries.push({ binding: C.index, resource: { buffer: carveRes.index } }, { binding: C.params, resource: { buffer: carveRes.params } },
+                { binding: C.lakes, resource: { buffer: carveRes.lakes } }, { binding: C.masks, resource: carveRes.masks },
+                { binding: C.sampler, resource: lakeMaskSampler });
+        }
         if(carvedPipeline)carveGroup = device.createBindGroup({ label: 'HydroPatch-carve', layout: carvedPipeline.getBindGroupLayout(1), entries });
         carveDirsGroup = device.createBindGroup({ label: 'HydroDirs-carve', layout: carvedDirsPipeline.getBindGroupLayout(1), entries });
     }

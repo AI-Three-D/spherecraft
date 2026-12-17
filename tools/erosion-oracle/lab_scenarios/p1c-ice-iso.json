@@ -1,0 +1,7 @@
+{
+ "name": "p1c-ice-iso",
+ "description": "P1c: ice as a physical layer (oracle/ice.py, with walls failing under ice, a till store limit and soft-bed erosion) and a floating crust (lem.Forcing.isostasy: the tectonic rate is crustal thickening; the surface rises by its buoyant part and by the rebound under erosion, flexural scale 25 km; the ice load presses its bed down), on the t18c L0 settings and the L1 windows. Climate: the oracle's step.",
+ "l0": {"input": "inputs/planet-512.f32", "args": ["--tectonic", "--ice", "--isostasy", "{}"]},
+ "windows": {"sites": "lab_sites.json", "level": 1},
+ "record_every": {"l0": 10, "l1": 10}
+}

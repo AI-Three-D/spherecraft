@@ -1,0 +1,141 @@
+--- a/tools/erosion-oracle/oracle/tectonics.py
++++ b/tools/erosion-oracle/oracle/tectonics.py
+@@ -6,13 +6,17 @@
+ - planet (60-150 km): orogenic belts (ridged, warped noise) and their age. A young belt rises for the whole run and
+   stays jagged; an old one stops early and wears down to rounded mountains and broad valleys.
+ - regional (30-150 km): swells, the slow broad uplift of the land between belts, at two scales so uplands and
+-  lowlands alternate inside a region, and when it ended. Where there is none the land stays a shield or platform
+-  (plains and rolling ground, harder rock left standing as hills); where it ended long ago the valleys have widened
+-  into broad, shallow forms; where it goes on they are still cutting.
+-- macro (10-45 km): plateaus (flat-lying strata lifted as a block late in the history, at a time that varies: young
+-  ones keep broad tables between the canyons at their edges, older ones are cut into mesas and buttes), domes
+-  (uplands of the land between belts lifted late: hill masses rising out of the lowlands), basins (sinking slowly,
+-  filled with sediment: plains), and rock domains (crystalline, sedimentary, soft sediments).
++  lowlands alternate inside a region, and when it ended. Where it ended long ago the valleys have widened into
++  broad, shallow forms; where it goes on they are still cutting. Minor ranges: lines of hills and mountains between
++  the belts (fault blocks, old ranges lifted again), in segments, each with its own age.
++- macro (9-30 km): hill country: the land between belts never quite stops rising (the rebound of what is worn
++  away, slow warping), at a rate that varies at 9-22 km, so hills, rolling ground and small lowlands alternate and
++  no plain is much more than 10-15 km across (the owner's limit). Plateaus (flat-lying strata lifted as a block late
++  in the history, at a time that varies: young ones keep tables between the canyons at their edges, older ones are
++  cut into mesas and buttes), domes (uplands lifted late: hill masses rising out of the lowlands), basins (sinking
++  slowly, filled with sediment: plains, intermontane in size), and rock domains (crystalline, sedimentary, soft).
++  Every scale is in metres on the ground, not a share of the planet, so a bigger planet has more provinces of the
++  same size.
+ - meso (0.5-8 km): rock hardness and uplift vary inside a province; a belt's folded rock in bands along its axis
+   (hard ridges and soft valleys: ridge-and-valley ground, trellis drainage); intrusions (hard bodies that are left
+   standing as knobs and inselbergs); bedding (hard and soft beds in the rock's own frame, so a canyon wall steps)
+@@ -49,8 +53,14 @@
+ 
+ 
+ PENEPLAIN_M = 250.0
+-CRATON = 0.1        # uplift of land without a swell, relative to a full swell's
+-DOME = 2.5          # a dome's uplift rate relative to a full swell's
++SWELL = 0.3         # a full swell's uplift rate, relative to u_upland (1 made the swells' land 20-38 % steep at L1)
++CRATON = 0.1        # uplift of land without a swell or hills, relative to u_upland
++HILLS = 0.25        # hill country's uplift (to the end of the run) at its fullest, relative to u_upland
++RANGE = 0.35        # a minor range's uplift rate relative to a belt's
++RANGE_GATE = -0.2   # the share of the range network that is raised: lower edge of the segment noise's smoothstep
++HILLS_COARSE = 0.75  # hill country's 22 km noise weight ...
++HILLS_FINE = 0.5     # ... and its 9 km noise weight
++DOME = 2.5          # a dome's uplift rate relative to u_upland
+ FOLD = 0.6          # hardness contrast of a belt's folded bands
+ PLUTON = 0.8        # hardness of an intrusion
+ 
+@@ -74,6 +84,9 @@
+     plateau_start: np.ndarray  # fraction of the run at which a plateau starts to rise, 0.7 .. 0.9
+     dome: np.ndarray        # late upland of the land between belts, 0..1
+     dome_start: np.ndarray  # fraction of the run at which a dome starts to rise, 0.55 .. 0.9
++    hills: np.ndarray = None      # hill country: the lasting uplift of the land between belts, 0..1
++    ranges: np.ndarray = None     # minor range, 0..1
++    range_age: np.ndarray = None  # 0 young (active to the end) .. 1 old (stopped at 40 % of the run)
+ 
+ 
+ def provinces(xyz, dx, seed=101):
+@@ -85,9 +98,18 @@
+     ridge = 1.0 - np.abs(nb) / (2.0 * NOISE_STD)
+     belt = _smooth(0.8, 0.95, ridge)
+     age = np.clip(0.5 + 0.35 * _nz(xyz, 140000.0, 2, seed + 11), 0.0, 1.0)
+-    plateau = _smooth(1.45, 1.95, _nz(w, 45000.0, 2, seed + 12)) * (1.0 - belt)   # about a twentieth of the land
++    # minor ranges: ridges of a second warped noise at 40 km (4-6 km wide), on about half of that network in
++    # segments 20-60 km long, between the belts (about 6 % of the planet); each segment has its own age
++    nr = core.noise3(w, 40000.0, 2, 0.5, seed + 26)
++    ranges = (_smooth(0.82, 0.95, 1.0 - np.abs(nr) / (2.0 * NOISE_STD))
++              * _smooth(RANGE_GATE, RANGE_GATE + 0.7, _nz(xyz, 70000.0, 2, seed + 27)) * (1.0 - belt))
++    range_age = np.clip(0.5 + 0.4 * _nz(xyz, 60000.0, 1, seed + 28), 0.0, 1.0)
++    # plateaus: blocks of about 8-20 km on about a thirtieth of the land (a 2-octave _nz has a std of ~1.17)
++    plateau = _smooth(1.9, 2.4, _nz(w, 20000.0, 2, seed + 12)) * (1.0 - belt) * (1.0 - ranges)
+     plateau_start = 0.7 + 0.2 * _smooth(-1.0, 1.0, _nz(xyz, 100000.0, 1, seed + 23))
+-    basin = _smooth(0.6, 1.4, -_nz(w, 60000.0, 2, seed + 13)) * (1.0 - belt) * (1.0 - plateau)
++    # basins: intermontane, 5-15 km across, on about a sixteenth of the land between belts
++    basin = (_smooth(1.5, 2.1, -_nz(w, 14000.0, 2, seed + 13)) * (1.0 - belt) * (1.0 - plateau)
++             * (1.0 - ranges))
+     meso = _nz(xyz, 8000.0, _octaves(8000.0, dx), seed + 14)
+     # rock domains (crystalline +, soft sediment -) at 25 km, harder in belt cores, softer in basins; meso on top
+     dom = _nz(w, 25000.0, _octaves(25000.0, dx, 3), seed + 15)
+@@ -95,7 +117,8 @@
+     fold = np.cos(2.0 * np.pi * nb / (0.25 * NOISE_STD) + 0.6 * meso)
+     # intrusions: hard bodies ~6 km across on about a twelfth of the ground
+     pluton = _smooth(1.2, 1.6, _nz(w, 6000.0, _octaves(6000.0, dx, 2), seed + 18))
+-    hard = np.tanh(0.5 * dom + 0.7 * belt - 0.9 * basin + 0.25 * meso + FOLD * belt * fold + PLUTON * pluton)
++    hard = np.tanh(0.5 * dom + 0.7 * belt + 0.4 * ranges - 0.9 * basin + 0.25 * meso + FOLD * belt * fold
++                   + PLUTON * pluton)
+     strata = np.clip(_smooth(-0.2, 0.6, -dom) * (1.0 - 0.8 * belt) + plateau, 0.0, 1.0)
+     # swells: a regional (120 km) and a subregional (35 km) field, so uplands and lowlands alternate inside a region;
+     # none on about a sixth of the land, full on a sixth; ends spread over the run at both scales
+@@ -103,31 +126,42 @@
+     swell_end = 0.3 + 0.7 * _smooth(-0.8, 0.8, 0.8 * _nz(xyz, 150000.0, 2, seed + 17)
+                                     + 0.6 * _nz(xyz, 40000.0, 2, seed + 20))
+     # domes: 10-30 km uplands on about a twelfth of the land between belts, rising from a time that varies
+-    dome = (_smooth(1.1, 1.7, _nz(w, 25000.0, 2, seed + 21)) * (1.0 - belt) * (1.0 - plateau) * (1.0 - basin))
++    dome = (_smooth(1.1, 1.7, _nz(w, 25000.0, 2, seed + 21)) * (1.0 - belt) * (1.0 - plateau) * (1.0 - basin)
++            * (1.0 - ranges))
+     dome_start = 0.55 + 0.35 * _smooth(-1.0, 1.0, _nz(xyz, 60000.0, 1, seed + 22))
++    # hill country at 22 and 9 km (fixed octaves: every level sees the same uplift): none on about an eighth of the
++    # land (small lowlands), full on an eighth
++    hills = _smooth(-1.0, 1.0, HILLS_COARSE * _nz(w, 22000.0, 2, seed + 24) + HILLS_FINE * _nz(xyz, 9000.0, 2, seed + 25))
+     return Provinces(belt=belt, age=age, plateau=plateau, basin=basin, hard=hard, strata=strata, meso=meso,
+-                     swell=swell, swell_end=swell_end, plateau_start=plateau_start, dome=dome, dome_start=dome_start)
++                     swell=swell, swell_end=swell_end, plateau_start=plateau_start, dome=dome, dome_start=dome_start,
++                     hills=hills, ranges=ranges, range_age=range_age)
+ 
+ 
+ def uplift_rate(p: Provinces, t_frac: float, u_belt=1.6e-3, u_upland=6e-5, u_plateau=6e-4, u_basin=-1.5e-5):
+-    """Rock uplift rate (m/yr) at a fraction t_frac of the run. A belt of age a rises until 1 - 0.75 a of the run;
+-    a plateau rises as a block late (from 70-90 % of it), so its canyons have not yet reached everywhere; the land
+-    between rises with its swell until the swell ends, and a dome from its start to the end; a basin sinks slowly
+-    throughout."""
++    """Rock uplift rate (m/yr) at a fraction t_frac of the run. A belt of age a rises until 1 - 0.75 a of the run,
++    a minor range of age a until 1 - 0.6 a; a plateau rises as a block late (from 70-90 % of it), so its canyons
++    have not yet reached everywhere; the land between rises with its hill country to the end and with its swell
++    until the swell ends, and a dome from its start to the end; a basin sinks slowly throughout."""
++    z = np.zeros_like(p.belt)
++    hills = z if p.hills is None else p.hills
++    ranges = z if p.ranges is None else p.ranges
++    range_age = z if p.range_age is None else p.range_age
++    tf = np.full_like(p.belt, t_frac)
+     stop = 1.0 - 0.75 * p.age
+-    belt_on = 1.0 - _smooth(stop - 0.08, stop + 0.08, np.full_like(p.age, t_frac))
+-    tf = np.full_like(p.plateau_start, t_frac)
++    belt_on = 1.0 - _smooth(stop - 0.08, stop + 0.08, tf)
++    rstop = 1.0 - 0.6 * range_age
++    range_on = 1.0 - _smooth(rstop - 0.08, rstop + 0.08, tf)
+     plat_on = _smooth(p.plateau_start, p.plateau_start + 0.06, tf)
+     # the plateau's uplift over the rest of the run is the same whenever it starts (about 1.7 km)
+     plat_rate = u_plateau * 0.11 / np.maximum(1.0 - p.plateau_start - 0.03, 0.05)
+     dome_on = _smooth(p.dome_start - 0.03, p.dome_start + 0.03, tf)
+     # the land between: a tenth of u_upland always (a craton's isostatic rise as it is worn down, so its harder rock
+-    # is left standing), its swell on top until the swell ends
+-    swell_on = 1.0 - _smooth(p.swell_end - 0.05, p.swell_end + 0.05, np.full_like(p.swell_end, t_frac))
+-    upland = (u_upland * (CRATON + p.swell * swell_on) * np.maximum(1.0 + 0.4 * p.meso, 0.0)
++    # is left standing), its hill country always, its swell on top until the swell ends
++    swell_on = 1.0 - _smooth(p.swell_end - 0.05, p.swell_end + 0.05, tf)
++    upland = (u_upland * (CRATON + HILLS * hills + SWELL * p.swell * swell_on) * np.maximum(1.0 + 0.4 * p.meso, 0.0)
+               * (1.0 - p.basin) * (1.0 - p.plateau))   # a plateau is stable until it rises
+-    return (u_belt * p.belt * (1.0 + 0.25 * p.meso) * belt_on + plat_rate * p.plateau * plat_on
+-            + upland + u_upland * DOME * p.dome * dome_on + u_basin * p.basin)
++    return (u_belt * (p.belt * belt_on + RANGE * ranges * range_on) * (1.0 + 0.25 * p.meso)
++            + plat_rate * p.plateau * plat_on + upland + u_upland * DOME * p.dome * dome_on + u_basin * p.basin)
+ 
+ 
+ SEASON_C = 10.0      # half the range of the year's temperature about its mean (C)

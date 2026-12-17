@@ -1,0 +1,142 @@
+{
+  "url": "http://127.0.0.1:8780/wizard_game/standalone.html?forest=1",
+  "errors": [],
+  "setup": {
+    "loading": {
+      "enabled": true,
+      "active": false,
+      "complete": true,
+      "phase": "ready",
+      "title": "Planetfall ready",
+      "detail": "Initial load timed out; revealing with current terrain residency.",
+      "progress": 1,
+      "startedAt": 31191.700000047684,
+      "finishedAt": 49294.800000071526,
+      "stableFrames": 0,
+      "stableFramesRequired": 20,
+      "revealStarted": false,
+      "stats": {
+        "hasVisibleReadback": true,
+        "visibleTiles": 157,
+        "residentVisibleTiles": 157,
+        "exactVisibleTiles": 108,
+        "ancestorVisibleTiles": 49,
+        "residentVisibleRatio": 1,
+        "exactVisibleRatio": 0.6878980891719745,
+        "loadedTiles": 182,
+        "freeLayers": 1866,
+        "pendingGenerations": 222,
+        "activeGenerations": 0,
+        "pendingCopies": 2,
+        "dirtySlots": 1,
+        "visibleReadbackAgeMs": 866.5
+      },
+      "waterPending": true
+    },
+    "forest": true
+  },
+  "pose": {
+    "height": 447.2135009765625,
+    "position": [
+      -62535.888737461006,
+      11782.12419376317,
+      -115102.28848070354
+    ],
+    "target": [
+      -62535.48280000876,
+      11880.626469477413,
+      -115083.28487857395
+    ],
+    "settled": false,
+    "resident": {
+      "hasVisibleReadback": true,
+      "visibleTiles": 185,
+      "residentVisibleTiles": 185,
+      "exactVisibleTiles": 185,
+      "ancestorVisibleTiles": 0,
+      "residentVisibleRatio": 1,
+      "exactVisibleRatio": 1,
+      "loadedTiles": 548,
+      "freeLayers": 1500,
+      "pendingGenerations": 133,
+      "activeGenerations": 0,
+      "pendingCopies": 0,
+      "dirtySlots": 0,
+      "visibleReadbackAgeMs": 571
+    }
+  },
+  "frame": {
+    "verticesPerTree": [
+      11322,
+      7182,
+      27036,
+      5634,
+      3654,
+      12336
+    ],
+    "trees": 2867,
+    "treeForms": [
+      0,
+      0,
+      287,
+      0,
+      0,
+      2580
+    ],
+    "ecology": {
+      "missing": 1480,
+      "pending": 0,
+      "ready": 568,
+      "version": 348,
+      "epoch": 1
+    },
+    "gpuErrors": []
+  },
+  "stability": {
+    "common": 2859,
+    "maxHorizontal": 0.00004215027927230863,
+    "maxVertical": 0.000052992750162486197
+  },
+  "aerial": {
+    "height": 447.2135009765625,
+    "position": [
+      -62572.50052572557,
+      11789.022067048378,
+      -115169.67539563673
+    ],
+    "target": [
+      -62537.86018885711,
+      11881.074383327103,
+      -115087.66065227092
+    ],
+    "settled": true,
+    "resident": {
+      "hasVisibleReadback": true,
+      "visibleTiles": 184,
+      "residentVisibleTiles": 184,
+      "exactVisibleTiles": 184,
+      "ancestorVisibleTiles": 0,
+      "residentVisibleRatio": 1,
+      "exactVisibleRatio": 1,
+      "loadedTiles": 685,
+      "freeLayers": 1363,
+      "pendingGenerations": 0,
+      "activeGenerations": 0,
+      "pendingCopies": 0,
+      "dirtySlots": 0,
+      "visibleReadbackAgeMs": 243.60000002384186
+    }
+  },
+  "aerialFrame": {
+    "treeForms": [
+      0,
+      0,
+      164,
+      0,
+      0,
+      2618
+    ],
+    "trees": 2782,
+    "gpuErrors": []
+  }
+}

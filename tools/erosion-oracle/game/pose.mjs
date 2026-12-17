@@ -2,7 +2,9 @@
 // node tools/erosion-oracle/game/pose.mjs OUT.jpg px,py,pz lx,ly,lz [query]
 // With PROBES=file.json ([{dir:[x,y,z], ...}]) it also samples the game's natural and carved ground there.
 // With EVAL='js' that runs in the page once the camera is placed (e.g. to switch a subsystem off for a comparison).
-// WAIT_MS: how long it waits once the field is idle and the tiles are carved before the shot (default 4000).
+// WAIT_MS: how long it waits once the field is idle and the tiles are carved before the shot (default 15000: in a dense
+// region, 110 rivers and 12k field pages, 4000 shot rivers 200-500 m from the camera still uncarved and pale as the snow
+// beside them, in 4 of 5 runs; 15000 drew them in every run).
 import { readFile, writeFile } from 'node:fs/promises';
 import { launchTerrainLab, labUrl } from '../../neural-terrain/browser.mjs';
 const [out, posArg, lookArg, query = 'planetCut=4&labNoClouds=1'] = process.argv.slice(2);
@@ -51,14 +53,16 @@ try {
         return now - g.quiet > 5000 && now - g.t0 > 8000;
     }, { timeout: 240000, polling: 200 }).then(() => true, () => false);
     const carveSeconds = (Date.now() - tCarve) / 1000;
-    await new Promise(r => setTimeout(r, Number(process.env.WAIT_MS ?? 4000)));
+    await new Promise(r => setTimeout(r, Number(process.env.WAIT_MS ?? 15000)));
     await (await page.$('#gameCanvas')).screenshot({ path: out, type: 'jpeg', quality: 90 });
     const state = await page.evaluate(() => {
         const s = window.gameEngine.waterService, f = window.gameEngine.riverFieldService;
         const gen = window.gameEngine.renderer?.quadtreeTileManager?.tileStreamer;
-        return { carve: window.gameEngine.waterCarveStatus?.() ?? null, queue: gen?.getStats?.() ?? null, water: s && { state: s.state, lakes: s.lakes?.length, rivers: s.riverRecs?.size, oracle: s._oracleLakes ?? null, sampler: !!s._sampler },
+        return { carve: window.gameEngine.waterCarveStatus?.() ?? null, queue: gen?.getStats?.() ?? null, water: s && { state: s.state, lakes: s.lakes?.length, rivers: s.riverRecs?.size, oracle: s._oracleLakes ? (({ lakes, rivers, urls, cap, publishes }) => ({ lakes, rivers, urls, cap, publishes, resident: s.lakes?.length }))(s._oracleLakes) : null, sampler: !!s._sampler },
             field: f && { stage: f.stage ?? null, busy: f.busy, idle: f.isIdle, bakedAt: f.bakedAt, baked: f.rivers?.size, error: String(f.lastError ?? ''), stats: f.stats ?? null } };
     });
+    // EVAL_AFTER=js: an expression evaluated once the shot is taken, its value written as state.after (debugging)
+    if (process.env.EVAL_AFTER) state.after = await page.evaluate(process.env.EVAL_AFTER).catch(e => String(e));
     let probes = null;
     if (process.env.PROBES) {
         const list = JSON.parse(await readFile(process.env.PROBES, 'utf8'));

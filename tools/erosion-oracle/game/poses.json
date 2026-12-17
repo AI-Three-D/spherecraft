@@ -14,6 +14,13 @@
     { "name": "young_belt", "pos": [-103472.1, -83667.1, 1450.0], "look": [-102739.9, -83075.1, 3703.8], "checks": "young range: sharp crests, deep valleys" },
     { "name": "old_belt", "aboveGroundM": 800, "pos": [114284.3, 63228.5, -18321.9], "look": [112990.1, 65087.7, -18288.7], "checks": "old range: worn, rounded crests" },
     { "name": "mature_swell", "aboveGroundM": 1500, "pos": [68528.0, 87279.9, 70282.1], "look": [69129.3, 88045.7, 68230.7], "checks": "rolling upland between ranges" },
-    { "name": "site32-north", "aboveGroundM": 600, "pos": [-55490.9, 39296.1, 112242.2], "look": [-55029.4, 42113.5, 111308.6], "checks": "mid-altitude overview: variety of landforms in one view, no tile-edge lines" }
+    { "name": "site32-north", "aboveGroundM": 600, "pos": [-55490.9, 39296.1, 112242.2], "look": [-55029.4, 42113.5, 111308.6], "checks": "mid-altitude overview: variety of landforms in one view, no tile-edge lines" },
+    { "name": "w1-lake-shape", "pos": [-99613.6, 4296.4, 87533.1], "look": [-99609.9, 4301.6, 87530.3], "checks": "owner 2026-12-14: lakes with straight sides, sharp corners and smooth blob outlines (two closed lakes at one level); shores must follow ground with bays, spits and islands at every scale" },
+    { "name": "w2-alpine-lake", "pos": [-102912.2, -9303.3, 83898.9], "look": [-102911.9, -9297.7, 83894.7], "checks": "owner 2026-12-14: an alpine lake perched high above the lowlands and draining down to them (L1 lake, 1.4 m deep); such lakes do not occur: a lake up there needs a rock basin, else its outlet drains it" },
+    { "name": "w3-river-lake", "pos": [-118414.3, -16137.5, 54055.5], "look": [-118408.6, -16136.1, 54059.3], "checks": "owner 2026-12-14: a lake with smooth edges, its river bordered by bank strips and the mire pools beside it cut off from the water" },
+    { "name": "w4-shore-near", "pos": [-126589.1, 17787.6, 29897.4], "look": [-126585.9, 17782.5, 29901.1], "checks": "owner 2026-12-14: close up, a regular sine-wave waterline that turns into a smooth line from a little higher" },
+    { "name": "w5-mire-river", "pos": [-123481.6, -19466.1, 39793.4], "look": [-123477.4, -19461.6, 39796.7], "checks": "owner 2026-12-14: a river through a mire, the same width and course for 10-30 km, no ponds or wide spots; pools beside it isolated by a bank strip" },
+    { "name": "w6-mire-river-near", "pos": [-124119.8, -19346.6, 37837.6], "look": [-124115.0, -19350.6, 37840.7], "checks": "owner 2026-12-14: the same river near the ground: a gravel strip along both banks, pools cut off from it" },
+    { "name": "w7-lake-edge", "pos": [-125005.1, -20086.2, 34992.7], "look": [-125000.2, -20091.0, 34991.5], "checks": "owner 2026-12-14: a lake edge drawn as a long smooth line across flat grass, no shore detail" }
   ]
 }

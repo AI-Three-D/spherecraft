@@ -1,0 +1,1 @@
+HILLS=0.4,SWELL=0.4

@@ -4,10 +4,13 @@
 // foam, the animated mid-range water and the near simulation all read, so the
 // three agree where they hand over.
 //
-// The traces' own discharge is no use here: it comes from the catchment on a
-// coarse grid (0.005-0.3 m3/s) while the drawn channels are 1-3 m deep and
-// 8-30 m wide on slopes of 4-50 %. Left to that discharge a simulated channel
-// would simply drain. So the flow is designed from the channel as baked:
+// The erosion oracle's reaches carry the simulation's discharge, sized with
+// their channels (fine/fineExport.mjs: width 3.5 Q^0.5, depth 0.30 Q^0.35):
+// they run with it. The game's own traces' discharge is no use here: it comes
+// from the catchment on a coarse grid (0.005-0.3 m3/s) while the drawn
+// channels are 1-3 m deep and 8-30 m wide on slopes of 4-50 %. Left to that
+// discharge a simulated channel would simply drain. So for them the flow is
+// designed from the channel as baked:
 // - a speed from Jarrett's high-gradient law V = C Rh^0.83 S^0.12 (Manning with
 //   a constant n reaches 15 m/s at these slopes; real step-pool streams do not,
 //   they spend the head on turbulence), held to one discharge per river so the
@@ -78,9 +81,16 @@ export const RIVER_FLOW = Object.freeze({
     // 2026-11-05: rocks out of the bed, wave gone). There they are drawn, with their
     // wake, and are not in the solver's bed.
     rockSolidFroude: 1.2,
-    // Foam: from the fall (slope) and the Froude number, each 0..1 between
-    // its two values, the higher wins; riffles and runs of foamWaveM (m).
-    foamSlope: [0.012, 0.09], foamFroude: [0.95, 1.8], foamWaveM: 41, foamWaveAmp: 0.3,
+    // Foam: from the unit stream power rho g Q S / width (W/m2: how hard the water works on its bed, so much water
+    // on a moderate fall foams and a trickle on the same fall does not; owner 2026-12-16: whitewater is the amount
+    // of water) between foamPower[0] and [1] on a log scale, and from the Froude number, each 0..1, the higher wins;
+    // riffles and runs of foamWaveM (m). Was the slope alone (1.2-9 %): a 40 m3/s river on 3 % foamed 0.13.
+    foamPower: [50, 800], foamFroude: [0.95, 1.8], foamWaveM: 41, foamWaveAmp: 0.3,
+    // Foam is carried: what a station makes travels downstream at the water's speed and breaks up over foamLifeS
+    // (s), so it builds over a rapid's first metres and trails off below it, into the pool or lake it runs into.
+    // Each station's own value, it began and ended in straight lines across the river where a short steep reach
+    // met its lakes: a white rectangle between two lakes (owner o1, 2026-12-16).
+    foamLifeS: 10, foamCarryM: [8, 60],
     // Rocks: per m2 of channel from rockSlope[0] to rockSlope[1]. Radius (m)
     // long-tailed, r0 (r1 / r0)^(a^rockRadiusTail) for a in 0..1: half under
     // 0.65 m, one in ten over 2.4 m. A share of them above the water, tops up to
@@ -88,9 +98,18 @@ export const RIVER_FLOW = Object.freeze({
     // the bed: small stones in deep water stay under it, not pillars reaching up.
     rockDensity: 0.01, rockSlope: [0.012, 0.07], rockRadiusM: [0.4, 3.8], rockRadiusTail: 2.2, rockEmergent: 0.5, rockTallest: 1.8,
     rockEmergentM: [0.25, 0.95], rockSubmergedM: [0.1, 0.5], rockAcross: 0.8, rockMaxHw: 0.45, rockBankM: 0.3, rockLeastM: 0.35,
-    // Ledges: a broken lip of low rocks across the channel every ledgeGapM (m)
-    // where it falls faster than ledgeSlope.
-    ledgeSlope: 0.03, ledgeGapM: [70, 200], ledgeRadiusM: [0.6, 2.1], ledgeStepM: 2.2, ledgeTopM: [0.12, 0.3], ledgeMiss: 0.45,
+    // Beds by their fall (Montgomery & Buffington's sequence): a plane bed of scattered stones
+    // (rockDensity) from rockSlope[0]; from cascadeSlope[0] to [1] the cascade's boulders,
+    // cascadeDensity per m2 more. A smooth inclined bed gave the near simulation nothing to
+    // break the water on: a 20 % fall ran as a glassy tilted canal (owner 2026-12-16).
+    cascadeDensity: 0.1, cascadeSlope: [0.06, 0.15],
+    // Ledges: a broken lip of low rocks across the channel where it falls faster
+    // than ledgeSlope, steps of a step-pool bed: a step stands about the channel's
+    // depth over the bed downstream (at least ledgeHeightM), and steps are spaced so that
+    // height / spacing is stepPerSlope times the fall (Abrahams et al. 1995: 1-2), within
+    // ledgeGapM (m), each gap varied by ledgeGapVary. Was a lip every 70-200 m.
+    ledgeSlope: 0.03, ledgeGapM: [4, 200], ledgeHeightM: 0.5, stepPerSlope: 1.5, ledgeGapVary: 0.5,
+    ledgeRadiusM: [0.6, 2.1], ledgeStepM: 2.2, ledgeTopM: [0.12, 0.3], ledgeMiss: 0.3,
     // Foam behind a rock whose top is at most wakeDepthM under the water, wakeLen radii long.
     wakeDepthM: 0.35, wakeLen: 7,
 });
@@ -135,7 +154,12 @@ export function riverFlowDesign(S, rid, o = RIVER_FLOW) {
         area[i] = S.Rh[i] * (S.hwL[i] + S.hwR[i]);
         if (S.fade[i] < 0.5) discharge.push(o.jarrettC * S.Rh[i] ** 0.83 * Math.max(S.slope[i], 1e-4) ** 0.12 * area[i]);
     }
-    // One discharge for the river: speed follows the section it passes through.
+    // One discharge for the river: speed follows the section it passes through. A reach that carries the
+    // simulation's discharge (S.q, riverField.js riverStations) runs with it, its median over the reach.
+    if (S.q) {
+        discharge.length = 0;
+        for (let i = 0; i < m; i++) if (S.fade[i] < 0.5 && S.q[i] > 0) discharge.push(S.q[i]);
+    }
     discharge.sort((a, b) => a - b);
     let Q = discharge[discharge.length >> 1] ?? 0;
     for (const end of S.ends ?? []) {
@@ -181,10 +205,26 @@ export function riverFlowDesign(S, rid, o = RIVER_FLOW) {
         // from its baked state, and the fall in level went up it as a slow wave.
         S.n[i] = clamp((S.Rh[i] / o.areaShape) ** (2 / 3) * Math.sqrt(Math.max(S.slope[i], 1e-6)) / free[i], o.manning[0], o.manning[1]);
         const froude = S.V[i] / Math.sqrt(9.81 * S.Rh[i]);
-        const white = Math.max(smoothstep(o.foamSlope[0], o.foamSlope[1], S.slope[i]), smoothstep(o.foamFroude[0], o.foamFroude[1], froude));
+        const power = 9810 * Q * S.slope[i] / Math.max(S.hwL[i] + S.hwR[i], 1);
+        const white = Math.max(smoothstep(Math.log(o.foamPower[0]), Math.log(o.foamPower[1]), Math.log(Math.max(power, 1e-3))),
+            smoothstep(o.foamFroude[0], o.foamFroude[1], froude));
         S.foam[i] = white * (1 - o.foamWaveAmp + o.foamWaveAmp * along(S.s[i] / o.foamWaveM, seed)) * (1 - fade);
-        S.V[i] *= 1 - fade;
     }
+    // None made while the level still stands at its source lake's (within endLevelM): the lake's water is still
+    // (its texels show none), and foam made over the lip's eased level met the lake's edge in a line across the river.
+    for (const end of S.ends ?? []) {
+        if (end.level === undefined || end.sign > 0) continue;
+        for (let i = 0; i < m && Math.abs(S.W[i] - end.level) <= o.endLevelM; i++) S.foam[i] = 0;
+    }
+    // Carried downstream (stations run with the flow), decaying over the distance the water covers in foamLifeS.
+    // Into still water (a lake's, where the channel fades) it is gone within foamCarryM[0].
+    const carry = i => clamp(free[i] * (1 - S.fade[i]) * o.foamLifeS, o.foamCarryM[0], o.foamCarryM[1]);
+    for (let i = 1, c = S.foam[0] * (1 - Math.exp(-S.ds / carry(0))); i < m; i++) {
+        const k = Math.exp(-(S.s[i] - S.s[i - 1]) / carry(i));
+        c = c * k + S.foam[i] * (1 - k);
+        S.foam[i] = c;
+    }
+    for (let i = 0; i < m; i++) S.V[i] *= 1 - S.fade[i];
     for (const end of S.ends ?? []) {
         if (end.level === undefined) continue;
         // Where the level leaves the lake's, walking in from the lake.
@@ -264,7 +304,8 @@ export function riverRocks(S, rid, o = RIVER_FLOW) {
         if (S.fade[i] > 0.02 || S.mouth[i] > 0.5) continue;
         const steep = smoothstep(o.rockSlope[0], o.rockSlope[1], S.slope[i]);
         const width = S.hwL[i] + S.hwR[i];
-        owed += o.rockDensity * steep * width * S.ds;
+        const cascade = smoothstep(o.cascadeSlope[0], o.cascadeSlope[1], S.slope[i]);
+        owed += (o.rockDensity * steep + o.cascadeDensity * cascade) * width * S.ds;
         while (owed >= 1) {
             owed -= 1;
             const a = rnd(), b = rnd(), hw = 0.5 * width;
@@ -274,7 +315,8 @@ export function riverRocks(S, rid, o = RIVER_FLOW) {
             place(i, (rnd() * 2 - 1) * o.rockAcross, r, top, 0);
         }
         if (S.slope[i] > o.ledgeSlope && S.s[i] >= ledgeAt) {
-            ledgeAt = S.s[i] + o.ledgeGapM[0] + (o.ledgeGapM[1] - o.ledgeGapM[0]) * rnd();
+            const gap = Math.max(o.ledgeHeightM, S.D[i]) / (o.stepPerSlope * S.slope[i]);
+            ledgeAt = S.s[i] + clamp(gap, o.ledgeGapM[0], o.ledgeGapM[1]) * (1 + o.ledgeGapVary * (rnd() - 0.5));
             const count = Math.max(2, Math.round(width / o.ledgeStepM)), lip = -(o.ledgeTopM[0] + (o.ledgeTopM[1] - o.ledgeTopM[0]) * rnd());
             for (let c = 0; c < count; c++) {
                 const u = ((c + 0.5) / count * 2 - 1) * 0.85;

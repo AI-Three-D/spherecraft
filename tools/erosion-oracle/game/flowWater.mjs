@@ -28,6 +28,13 @@ const YEAR_S = 365.25 * 86400;
 const Q_MIN = Number(process.env.FLOW_Q_MIN ?? FLOW_Q_MIN), EVAP = Number(process.env.FLOW_EVAP ?? 1);
 // finer streams where the ground is finer (the windows the player sees close up)
 const Q_MIN_L2 = Number(process.env.FLOW_Q_MIN_L2 ?? 0.1), Q_MIN_L3 = Number(process.env.FLOW_Q_MIN_L3 ?? 0.05);
+// Where a stream begins: channels head at a catchment that shrinks as the ground steepens (the slope-area threshold
+// of channel heads, A S^THETA = const: Montgomery & Dietrich 1988, 1992), so on ground steeper than HEAD_SLOPE a river
+// begins at qMin (HEAD_SLOPE / S)^HEAD_THETA, at least HEAD_LEAST of qMin. S: the fall to the cell's receiver over the
+// drawn ground. Without it a mountain brook began only where it gathered as much water as a lowland river, and the
+// mountains held almost none (owner 2026-12-14: no whitewater, alpine lakes without outlets). FLOW_HEAD_SLOPE=0: off.
+const HEAD_SLOPE = Number(process.env.FLOW_HEAD_SLOPE ?? 0.05), HEAD_THETA = Number(process.env.FLOW_HEAD_THETA ?? 2);
+const HEAD_LEAST = Number(process.env.FLOW_HEAD_LEAST ?? 0.1);
 // rounds of the flow: each takes the passes the one before found on the drawn ground (1: none). On the default grid
 // the first round's lakes are within about a metre of the drawn ground's passes and the third leaves a few tens
 // lowered; a grid too coarse for its ground shows as large lowering in the first round's log.
@@ -42,15 +49,26 @@ const BREACH_M = Number(process.env.FLOW_BREACH_M ?? 0);
 const ROUTING = process.env.FLOW_ROUTING ?? 'ltd';
 if (ROUTING !== 'ltd' && ROUTING !== 'd8') throw new Error(`FLOW_ROUTING: ltd or d8, not ${ROUTING}`);
 
+// The air over the oracle's own ground, as the oracle eroded it (oracle/climate.py relief_climate, tectonics.py
+// GlacierClimate): the game's temperature is for the game's ground h_game, colder by LAPSE_C_PER_M a metre higher, and
+// rising air adds OROGRAPHIC_M_PER_M of precipitation a metre above 0 m, at most OROGRAPHIC_MAX_M (m/yr). Without them
+// today's water fell on the mountains as on the plains around them, dry inland (runoff ~20-50 mm/yr from 500 m up,
+// against ~1.1 m/yr on the lowlands), and the mountains held almost no rivers (owner 2026-12-14). FLOW_OROGRAPHIC=0
+// for the game's climate as it is.
+export const LAPSE_C_PER_M = 0.0065, OROGRAPHIC_M_PER_M = 0.35e-3, OROGRAPHIC_MAX_M = 1.0;
+
 /**
  * Present-day water (m/yr) per cell of the oracle level (oracle/climate.py water_balance): runoff, the land's
  * precipitation less its evapotranspiration (Budyko), and what a lake there loses over the land (open water
- * evaporates at the potential rate: PET - AET).
+ * evaporates at the potential rate: PET - AET). h, hRef (m, optional): the level's ground and the game's, for the
+ * lapse rate and the orographic precipitation (none without them).
  */
-export function climateWater(temp, hum) {
+export function climateWater(temp, hum, h = null, hRef = null) {
     const runoff = new Float32Array(temp.length), lakeLoss = new Float32Array(temp.length);
     for (let k = 0; k < temp.length; k++) {
-        const x = Math.min(1, Math.max(0, (hum[k] - 0.1) / 0.8)), P = 50 + 2550 * x * x, PET = Math.max(0, 55 * (temp[k] + 5));
+        const t = h ? temp[k] - LAPSE_C_PER_M * (h[k] - hRef[k]) : temp[k];
+        const add = h ? Math.min(OROGRAPHIC_MAX_M, OROGRAPHIC_M_PER_M * Math.max(h[k], 0)) : 0;
+        const x = Math.min(1, Math.max(0, (hum[k] - 0.1) / 0.8)), P = 50 + 2550 * x * x + 1000 * add, PET = Math.max(0, 55 * (t + 5));
         const phi = PET / P, aet = P * (1 + phi - (1 + phi ** 2.6) ** (1 / 2.6));
         runoff[k] = Math.max(0, P - aet) / 1000;
         lakeLoss[k] = Math.max(0, PET - aet) / 1000;
@@ -80,12 +98,19 @@ async function main() {
     console.log(t(), 'cells', g.n, 'active', g.activeCount, 'links', g.links,
         g.blocks.slice(5).map(b => `${b.name} ${b.nx}x${b.ny} at ${cellM(b.offset).toFixed(1)} m`).join(', '));
     // the drawn ground at every cell (FLOW_CACHE: a directory keeping it per atlas and grid, for runs on the same ground;
-    // keyed by the atlas's content, so an export rebuilt under the same name is not served stale heights)
+    // keyed by the atlas's content and how it is drawn, so an export rebuilt under the same name is not served stale
+    // heights, and exports of one ground under other names share it)
     const z = new Float32Array(g.n), d = [0, 0, 0];
-    const atlasKey = () => readFile(join(dir, 'oracle.bin.gz')).then(b => createHash('sha256').update(b)
-        .update(JSON.stringify({ prefilter: meta.prefilter, nodes: meta.nodes, windows: meta.windows })).digest('hex').slice(0, 16));
+    // (with peat the relief reads the export's wetness: that too)
+    const peat = !!meta.relief?.peat;
+    const atlasKey = async () => {
+        const h = createHash('sha256').update(await readFile(join(dir, 'oracle.bin.gz')))
+            .update(JSON.stringify({ prefilter: meta.prefilter, nodes: meta.nodes, windows: meta.windows, relief: meta.relief ?? null }));
+        if (peat) h.update(await readFile(join(dir, 'wetness.bin.gz')).catch(() => Buffer.alloc(0)));
+        return h.digest('hex').slice(0, 16);
+    };
     const cache = process.env.FLOW_CACHE
-        ? join(process.env.FLOW_CACHE, `z-${basename(resolve(dir))}-${await atlasKey()}-${g.M}-${g.n}.f32`) : null;
+        ? join(process.env.FLOW_CACHE, `z-${await atlasKey()}-${g.M}-${g.n}.f32`) : null;
     const cached = cache ? await readFile(cache).catch(() => null) : null;
     if (cached && cached.byteLength === z.byteLength) z.set(new Float32Array(cached.buffer, cached.byteOffset, g.n));
     else {
@@ -93,17 +118,36 @@ async function main() {
         if (cache) await writeFile(cache, Buffer.from(z.buffer));
     }
     const outlet = c => z[c] < seaLevel;
-    const climate = climateWater(await readNpy(join(levelDir, 'temp.npy')), await readNpy(join(levelDir, 'hum.npy')));
+    const orographic = process.env.FLOW_OROGRAPHIC !== '0';
+    const climate = climateWater(await readNpy(join(levelDir, 'temp.npy')), await readNpy(join(levelDir, 'hum.npy')),
+        orographic ? await readNpy(join(levelDir, 'h.npy')) : null, orographic ? await readNpy(join(levelDir, 'h_game.npy')) : null);
+    console.log(t(), 'climate', JSON.stringify({ orographic, lapseCPerM: orographic ? LAPSE_C_PER_M : 0, orographicMPerM: orographic ? OROGRAPHIC_M_PER_M : 0 }));
     const levelCell = new Int32Array(g.n);
     for (let c = 0; c < g.n; c++) if (g.active[c]) levelCell[c] = dirToCell(g.cellDir(c, d), levelN);
     const runoff = c => (outlet(c) ? 0 : climate.runoff[levelCell[c]] * area(c) / YEAR_S);
     const loss = c => EVAP * climate.lakeLoss[levelCell[c]] * area(c) / YEAR_S;
-    const qMinOf = c => { const n = g.blockOf(c).name; return n.endsWith('/L3') ? Q_MIN_L3 : n.endsWith('/L2') ? Q_MIN_L2 : Q_MIN; };
+    const qGridOf = c => { const n = g.blockOf(c).name; return n.endsWith('/L3') ? Q_MIN_L3 : n.endsWith('/L2') ? Q_MIN_L2 : Q_MIN; };
+    // the receivers of the solve under way (the channel heads' slopes)
+    let headRcv = null;
+    const fallOf = c => {
+        const r = headRcv ? headRcv[c] : -1;
+        if (r < 0) return 0;
+        const b = g.blockOf(c), k = r - c, along = k === 1 || k === -1 || k === b.nx || k === -b.nx;
+        return Math.max(0, z[c] - z[r]) / (cellM(c) * (along || r < b.offset || r >= b.offset + b.nx * b.ny ? 1 : Math.SQRT2));
+    };
+    const qMinOf = c => {
+        const q = qGridOf(c);
+        if (!(HEAD_SLOPE > 0)) return q;
+        const S = fallOf(c);
+        return S > HEAD_SLOPE ? q * Math.max(HEAD_LEAST, (HEAD_SLOPE / S) ** HEAD_THETA) : q;
+    };
+    console.log(t(), 'channel heads', JSON.stringify({ slope: HEAD_SLOPE, theta: HEAD_THETA, least: HEAD_LEAST }));
     const sourceOf = c => g.blockOf(c).name.replace(/^planet\d$/, 'planet');
     // the flow on the grid's heights, its lakes, and each lake's water on the drawn ground (lakeRecord)
     function solve(round) {
         const flood = priorityFlood(g, z, outlet);
         const rcv = receivers(g, flood.filled, flood.parent, outlet, ROUTING === 'd8' ? {} : { order: flood.order });
+        headRcv = rcv;
         const fedQ = accumulate(g, flood.order, rcv, runoff);
         console.log(t(), round, 'flooded', JSON.stringify({ seeds: flood.seeds, unreached: flood.unreached }));
         const H = hollows(g, z, flood.filled, 0);   // a flat at one level is one hollow, however shallow its cells
@@ -149,11 +193,15 @@ async function main() {
     let landCells = 0, wetSum = 0;
     for (let c = 0; c < g.n; c++) if (wet[c] >= 0 && lakeOf[c] < 0) { landCells++; wetSum += wet[c]; }
     const wetStats = { landWetShare: +(wetSum / Math.max(1, landCells)).toFixed(4), nodesWet: wetNodes.reduce((m, v) => m + (v >= 128), 0) };
-    console.log(t(), 'wetness', JSON.stringify({ T: WETNESS.T, ...wetStats }));
-    await writeFile(join(dir, 'wetness.bin.gz'), gzipSync(Buffer.from(wetNodes.buffer)));
-    await writeFile(join(dir, 'wetness.json'), JSON.stringify({ format: WETNESS.format, radius: R, span: meta.span, layers: 6,
-        encoding: 'u8: the share of a node\'s ground wet through, x 255', T: WETNESS.T, width: WETNESS.width, tanMin: WETNESS.tanMin,
-        p: WETNESS.p, flowM: g.M, routing: ROUTING, ...wetStats }));
+    // With peat the export's wetness is the one its ground was drawn with (the ground before the relief, peatWetness.mjs):
+    // it stays, or the game would draw the relief from another wetness than the water was solved on.
+    console.log(t(), 'wetness', JSON.stringify({ T: WETNESS.T, ...wetStats, written: !peat }));
+    if (!peat) {
+        await writeFile(join(dir, 'wetness.bin.gz'), gzipSync(Buffer.from(wetNodes.buffer)));
+        await writeFile(join(dir, 'wetness.json'), JSON.stringify({ format: WETNESS.format, radius: R, span: meta.span, layers: 6,
+            encoding: 'u8: the share of a node\'s ground wet through, x 255', T: WETNESS.T, width: WETNESS.width, tanMin: WETNESS.tanMin,
+            p: WETNESS.p, flowM: g.M, routing: ROUTING, ...wetStats }));
+    }
     // FLOW_FIELDS: a directory for the cells' fields, for studies offline (where mires belong): the ground (z.f32), the
     // flow (q.f32, m^3/s), the height above the nearest drainage along the flow (hand.f32: a river cell's ground, a
     // lake's water or the sea) and the share wet through (wet.f32, wetness.mjs), each a Float32 per cell, and fields.json
@@ -190,4 +238,5 @@ async function main() {
     console.log(t(), 'written', dir, 'rss GB', (process.memoryUsage().rss / 1e9).toFixed(1));
 }
 
-await main();
+// run as a script (groundWetness.mjs imports climateWater)
+if (process.argv[1] && resolve(process.argv[1]) === resolve(new URL(import.meta.url).pathname)) await main();

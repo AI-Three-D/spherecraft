@@ -15,6 +15,9 @@ import numpy as np
 
 from . import core
 
+RHO_ICE = 910.0
+RHO_MANTLE = 3300.0
+
 
 @dataclass
 class ProcessParams:
@@ -47,6 +50,11 @@ class ProcessParams:
                                     # cannot cut in the short steps; the final coupling step is used instead)
     lateral: float = 0.0            # lateral bank erosion, relative to the river's incision capacity (0: off;
                                     # Forcing.rock_params sets it per node)
+    route_nbrs: int = 8             # 8: water may move to any of the 8 grid neighbours; 4: only across a shared
+                                    # edge (core.use_edge_routing). 4 keeps every valley open on the drawn ground
+                                    # but breeds axis-aligned networks (2026-12-15, l1-t18e): use corner_cut
+    corner_cut: bool = False        # a channel stepping diagonally also cuts the lower of the two cells beside
+                                    # that corner down to the step's mid level (corner_incision)
 
     def to_dict(self):
         return asdict(self)
@@ -78,6 +86,15 @@ class Forcing:
     glacier_fn: object | None = None    # callable(h, t_frac) -> (ice mass balance m/yr, warm 0..1: how much the
                                         # ice erodes) per node, with attributes erosion, lateral and ref
                                         # (tectonics.GlacierClimate): glaciers
+    isostasy: dict | None = None        # with uplift_rate: the crust floats. uplift_rate is then the rate at which
+                                        # the crust thickens (the rock uplift it gives once erosion balances it);
+                                        # the surface rises by (1 - c) of it at once and by c of what erosion
+                                        # takes off (c = compensation, rho_crust / rho_mantle), spread over the
+                                        # flexural scale flex_m; the ice's load presses its bed down by
+                                        # rho_ice / rho_mantle of its thickness (ice: true). Keys: compensation,
+                                        # flex_m, ice
+    ice_model: object | None = None     # ice.IceModel: ice thickness as a state that flows, slides, erodes and
+                                        # carries debris (in place of glacier_fn)
 
 
 @dataclass
@@ -93,6 +110,7 @@ class State:
     breached_cells: int = 0
     snapshot: dict | None = None         # {"h", "uplift_sum", "t_frac"} at Forcing.snapshot_t_frac
     ice: np.ndarray | None = None        # glacier ice flux (m^3/yr) at the last step (Forcing.glacier_fn)
+    ice_H: np.ndarray | None = None      # ice thickness (m) at the end (Forcing.ice_model)
 
 
 def _lake_loss(g, r, lake_net):
@@ -189,13 +207,67 @@ def breach_new_pits(g, h, fixed, pexp, lake_before, up, iters=3, slope=1e-4):
     return h, cut_total
 
 
+def _edge_table(g: core.Graph) -> np.ndarray:
+    """Each node's edge-sharing neighbours (cond > 0), padded with -1: shape (n, 4)."""
+    t = getattr(g, "_edge_table", None)
+    if t is not None:
+        return t
+    rows = np.repeat(np.arange(g.n), np.diff(g.off))
+    keep = g.cond > 0
+    r, nb = rows[keep], g.nbr[keep]
+    start = np.zeros(g.n + 1, np.int64)
+    np.cumsum(np.bincount(r, minlength=g.n), out=start[1:])
+    k = np.arange(r.size) - start[r]
+    t = np.full((g.n, 4), -1, np.int32)
+    ok = k < 4
+    t[r[ok], k[ok]] = nb[ok]
+    g._edge_table = t
+    return t
+
+
+def corner_incision(g: core.Graph, r: core.Routing, h: np.ndarray, free: np.ndarray, channel: np.ndarray) -> np.ndarray:
+    """The ground is drawn by interpolating the nodes, so a channel that steps diagonally from a to b runs on that
+    ground through the corner between them, where the two cells beside it weigh as much as a and b: higher, they
+    dam it. The channel's water crosses that corner, so it cuts there too: the lower of the two corner cells comes
+    down to the step's mid level (a and b's mean) where it stands higher. Applied to every channel node, every step,
+    before diffusion and the threshold slopes shape it. h is lowered in place; returns the volume removed per node
+    (m^3), which the rivers carry as sediment."""
+    E = _edge_table(g)
+    a = np.flatnonzero(channel & free & (r.lake == 0) & (r.srcv >= 0)).astype(np.int64)
+    b = r.srcv[a].astype(np.int64)
+    ea, eb = E[a], E[b]
+    diag = ~np.any(ea == b[:, None], axis=1)
+    a, b, ea, eb = a[diag], b[diag], ea[diag], eb[diag]
+    m = (ea[:, :, None] == eb[:, None, :]) & (ea[:, :, None] >= 0)
+    hit = m.any(axis=2)                                   # which of a's edge neighbours are also b's
+    cand = np.where(hit, ea, -1)
+    hc = np.where(cand >= 0, h[np.maximum(cand, 0)], np.inf)
+    k = np.argmin(hc, axis=1)
+    c = cand[np.arange(a.size), k]
+    target = 0.5 * (h[a] + h[b])
+    ok = (c >= 0) & np.isfinite(hc[np.arange(a.size), k])
+    c, target = c[ok], target[ok]
+    ok = free[c] & (h[c] > target)
+    c, target = c[ok], target[ok]
+    removed = np.zeros(g.n)
+    if c.size:
+        before = h.copy()
+        np.minimum.at(h, c, target)
+        removed = (before - h) * g.area
+    return removed
+
+
 def _pexp(aeff, P):
     ch = -1.0 if P.channel_routing == "dinf" else 50.0
     return np.where(aeff >= P.a_channel, ch, P.p_hill).astype(np.float32)
 
 
-def evolve(g: core.Graph, h0: np.ndarray, F: Forcing, P: ProcessParams, callback=None, verbose=True) -> State:
+def evolve(g: core.Graph, h0: np.ndarray, F: Forcing, P: ProcessParams, callback=None, verbose=True,
+           recorder=None) -> State:
+    """recorder: optional labrec.Recorder. It only reads the state (copies of the per-process height changes, the
+    ice, the lakes) and never changes it: a run with a recorder gives the same heights as one without."""
     n = g.n
+    core.use_edge_routing(g, P.route_nbrs == 4)
     h = np.array(h0, np.float64, copy=True)
     fixed = F.status.astype(np.uint8)
     free = fixed == 0
@@ -217,9 +289,19 @@ def evolve(g: core.Graph, h0: np.ndarray, F: Forcing, P: ProcessParams, callback
     uplift_sum = np.zeros(n)
     debris = np.zeros(n)
     st = State(h=h)
+    icem = F.ice_model
+    floor_dyn = None if F.floor is None else np.array(F.floor, np.float64, copy=True)
+    supra = np.zeros(n)          # debris that fell onto the ice in the last step (m^3)
     t0 = time.time()
     dts = [P.dt] * P.steps + [P.dt * 0.5 ** (k + 1) for k in range(P.settle_steps)]
     t_sim = 0.0
+    iso = F.isostasy if F.uplift_rate is not None else None
+    if iso is not None:
+        iso_c = float(iso.get("compensation", 0.82))
+        iso_flex = float(iso.get("flex_m", 25000.0))
+        iso_ice = bool(iso.get("ice", True)) and F.ice_model is not None
+        denud = np.zeros(n)            # net material removed in the last step (m), erosion less deposition
+        load_ice = np.zeros(n)         # the ice load the bed has already sunk under (m of ice)
     for step, dt in enumerate(dts):
         if F.boundary_fn is not None:
             h[~free] = F.boundary_fn(min(t_sim / t_total, 1.0))[~free]
@@ -244,8 +326,20 @@ def evolve(g: core.Graph, h0: np.ndarray, F: Forcing, P: ProcessParams, callback
         up = None
         if F.uplift_rate is not None:
             up = np.where(free, F.uplift_rate(min(t_sim / t_total, 1.0)) * dt, 0.0)
+            if iso is not None:
+                # the buoyant part of the thickening at once; the rebound under what erosion took off, spread by
+                # the plate's stiffness; the bed sinking under the ice that came, rising where it went
+                resp = iso_c * denud
+                if iso_ice:
+                    H_now = F.ice_model.H
+                    resp = resp - (RHO_ICE / RHO_MANTLE) * (H_now - load_ice)
+                    load_ice = H_now.copy()
+                up = np.where(free, (1.0 - iso_c) * up + core.lowpass(g, np.where(free, resp, 0.0), iso_flex,
+                                                                      fixed=fixed), 0.0)
             h += up
             uplift_sum += up
+            if iso is not None:
+                h_up = h.copy()
         elif P.relax > 0 and step % P.proj_every == 0:
             if F.projector is not None:
                 up = P.relax * F.projector(h)
@@ -258,8 +352,20 @@ def evolve(g: core.Graph, h0: np.ndarray, F: Forcing, P: ProcessParams, callback
         if not P.route_before_uplift:
             r = core.route(g, h, fixed, pexp)
         loss = _lake_loss(g, r, F.lake_net) if P.lake_evaporation else None
-        Q = core.accumulate(g, r, src_water, loss)
+        ice = None
+        if icem is not None:
+            # ice over this step's bed: its precipitation is held as ice, its melt runs off where it melts
+            ice = icem.advance(h, t_sim / t_total, min((t_sim + dt) / t_total, 1.0), dt,
+                               erodibility=np.broadcast_to(K / P.K, (n,)), supraglacial=supra, soft=alluvium)
+            st.ice = ice.qnode
+            st.ice_H = ice.H
+            Q = core.accumulate(g, r, src_water * (1.0 - ice.cover) + ice.melt, loss)
+        else:
+            Q = core.accumulate(g, r, src_water, loss)
         aeff = np.maximum(Q / P.p_ref, g.area * 1e-3)
+        rec = {} if recorder is not None else None
+        if rec is not None:
+            rec["aeff_water"] = aeff.copy()
         ice_w = None
         if F.glacier_fn is not None:
             # glaciers: ice from where the balance is positive flows down the drainage and is lost where it
@@ -273,38 +379,100 @@ def evolve(g: core.Graph, h0: np.ndarray, F: Forcing, P: ProcessParams, callback
                     aeff = aeff + F.glacier_fn.erosion * warm * q_ice / P.p_ref
                 ice_w = warm * q_ice / (q_ice + F.glacier_fn.ref)
             st.ice = q_ice
+            if rec is not None:
+                rec.update(ice_balance=bal, ice_warm=warm, ice_flux=q_ice)
         kq = K * aeff ** P.m
         if np.any(np.asarray(a_crit) > 0):
             kq = kq * (aeff * aeff / (aeff * aeff + np.asarray(a_crit) ** 2))
+        if ice is not None:
+            # rivers under the ice cut little; the meltwater carries the outwash the ice brought to its tongue
+            kq = kq * (1.0 - ice.cover * (1.0 - icem.P.subglacial_fluvial))
+            if rec is not None:
+                rec.update(ice_flux=ice.qnode, ice_warm=ice.warm, ice_balance=ice.balance, ice_H=ice.H,
+                           ice_cover=ice.cover, ice_ub=ice.ub)
         src = debris / dt
+        if ice is not None:
+            src = src + ice.outwash
         if F.sed_inflow is not None:
             src = src + F.sed_inflow
         hb = h.copy()
         qs, dep, exported = core.spl_sed(g, r, h, fixed, kq, aeff, src, Gn, dt, P.sed_iters)
         dh = h - hb
+        caught = None
+        if ice is not None:
+            # sediment the rivers bring to the ice is taken up by it and carried to its margin, not left under it
+            # (where the ice holds the walls up, a deposit there would never be taken away)
+            caught = np.where(ice.cover > 0.5, np.maximum(dh, 0.0), 0.0)
+            h -= caught
+            dh = dh - caught
         alluvium = np.maximum(alluvium + dh, 0.0)
+        if rec is not None:
+            rec.update(dh_spl=dh.copy(), aeff=aeff.copy(), m=P.m)
         lat_debris = None
+        corner_debris = None
+        if P.corner_cut:
+            corner_debris = corner_incision(g, r, h, free, aeff >= P.a_channel)
+            alluvium = np.maximum(alluvium - corner_debris / g.area, 0.0)
+            if rec is not None:
+                rec["dh_corner"] = -corner_debris / g.area
         if np.any(np.asarray(lat) > 0):
             lat_n, bank_n = lat, lat_bank_m
             if ice_w is not None:   # a glacier fills its trough and wears every wall back, whatever its height
                 lat_n = np.asarray(lat) * (1.0 + F.glacier_fn.lateral * ice_w)
                 bank_n = np.where(ice_w > F.glacier_fn.bank_free, np.inf, lat_bank_m)
+            if ice is not None:
+                lat_n = np.asarray(lat_n) * (1.0 - ice.cover)
             lat_debris = core.lateral(g, r, h, fixed, kq, aeff, P.a_channel, lat_n, dt, lat_s_min, bank_n)
+            if rec is not None:
+                rec["dh_lateral"] = -lat_debris / g.area
         if np.any(np.asarray(Dn) > 0):
-            h = core.diffuse(g, h, Dn, fixed, dt)
+            if rec is not None:
+                h_d = h.copy()
+            h = core.diffuse(g, h, Dn if ice is None else np.asarray(Dn) * (1.0 - ice.cover), fixed, dt)
+            if rec is not None:
+                rec["dh_diffusion"] = h - h_d
+        if ice is not None:
+            # the ice's own work: the bed it scoured away and the till and moraines it left
+            h -= ice.erosion
+            h += ice.till
+            alluvium = np.maximum(alluvium - ice.erosion, 0.0) + ice.till
+            if floor_dyn is not None:     # ice may dig below the floor the rivers keep (rock basins, fjords)
+                dug = ice.erosion > 0
+                floor_dyn[dug] = np.minimum(floor_dyn[dug], h[dug])
+            if rec is not None:
+                rec.update(dh_glacial=-ice.erosion, dh_till=ice.till)
         if P.sc > 0:
-            debris = core.threshold(g, r, h, fixed, sc)
+            # ice buttresses the walls it covers, a little: they stand steeper under it, and fail where it has gone
+            # (paraglacial); walls steeper still shed their ice and fail onto it (headwalls, the buzzsaw)
+            sc_eff = sc if ice is None else np.where(ice.cover > 0.5, icem.P.wall_support * np.asarray(sc), sc)
+            debris = core.threshold(g, r, h, fixed, sc_eff)
+            if rec is not None:
+                rec["dh_threshold"] = -debris / g.area
         else:
             debris = np.zeros(n)
         if lat_debris is not None:
             debris = debris + lat_debris
-        if F.floor is not None:
-            np.maximum(h, np.where(free, F.floor, -np.inf), out=h)
+        if corner_debris is not None:
+            debris = debris + corner_debris
+        if ice is not None:
+            # what falls onto the ice rides on it (lateral and medial moraines); the rest goes to the rivers
+            on_ice = ice.H >= icem.P.cover_m
+            supra = np.where(on_ice, debris, 0.0) + caught * g.area
+            debris = np.where(on_ice, 0.0, debris)
+        if floor_dyn is not None:
+            np.maximum(h, np.where(free, floor_dyn, -np.inf), out=h)
+        if iso is not None:
+            denud = np.where(free, h_up - h, 0.0)
+        if rec is not None:
+            rec.update(h=h, lake=r.lake, Q=Q, free=free, uplift=up)
+            recorder.step(step, t_sim, dt, t_total, rec)
         t_sim += dt
         if F.snapshot_t_frac is not None and st.snapshot is None and t_sim >= F.snapshot_t_frac * t_total - 0.5 * dt:
             rs = core.route(g, h, fixed, _pexp(aeff, P))
             st.snapshot = {"h": core.to_regular(g, h.copy(), fixed, rs, aeff >= P.a_channel),
                            "uplift_sum": uplift_sum.copy(), "t_frac": t_sim / t_total}
+            if icem is not None:
+                st.snapshot["ice_H"] = icem.H.copy()
         if callback is not None:
             callback(step, h, r, Q)
         if verbose and (step % P.log_every == 0 or step == len(dts) - 1):
@@ -337,13 +505,15 @@ def evolve(g: core.Graph, h0: np.ndarray, F: Forcing, P: ProcessParams, callback
                                         fixed=fixed)
         up[~free] = 0.0
         h = h + up
-        if F.floor is not None:
-            h = np.maximum(h, np.where(free, F.floor, -np.inf))
+        if floor_dyn is not None:
+            h = np.maximum(h, np.where(free, floor_dyn, -np.inf))
         uplift_sum += up
         h_pre = h
         h, st.breached_cells = breach_new_pits(g, h, fixed, pexp, lake_before, up)
         alluvium = np.maximum(alluvium + (h - h_pre), 0.0)
     h_pre = h
+    if recorder is not None:
+        recorder.prefill(h_pre)
     h, filled = fill_shallow(g, h, fixed, _pexp(aeff, P), P.fill_depth, P.fill_cells)
     alluvium = alluvium + (h - h_pre)
     st.filled_cells = filled

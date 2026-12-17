@@ -160,10 +160,15 @@ export async function createRegionalTerrainData({ device, terrainGenerator: gen,
             ...(shapeData?[{binding:4,resource:{buffer:shapeData.params}},{binding:5,resource:shapeData.texture.createView()}]:[]),
             ...(planetCut ? [{ binding: 6, resource: planetCut.texture.createView({ dimension: '2d-array' }) }] : []),
         ];
-        // The ground wetness is the shading's input, never the heights': it stays out of bindGroupEntries, the height
-        // inputs that height-only passes bind through their own 'auto' layouts (HydrologyGrid.js, regionalBasins.js).
-        // Those layouts have no binding 7: with it the bind group was invalid and the water's terrain samples all 0 m.
-        const shadingEntries = planetCut?.wetness ? [{ binding: 7, resource: planetCut.wetness.createView({ dimension: '2d-array' }) }] : [];
+        // The ground wetness is the shading's input, and the heights' only where the export's relief gives way to peat
+        // (groundRelief.js peat: groundRelief_d reads terrainWetness). Otherwise it stays out of bindGroupEntries, the
+        // height inputs that height-only passes bind through their own 'auto' layouts (HydrologyGrid.js,
+        // regionalBasins.js): those layouts have no binding 7 then, and with it the bind group was invalid and the
+        // water's terrain samples all 0 m. With peat every height reads it, so their layouts have it.
+        const wetnessEntry = planetCut?.wetness ? [{ binding: 7, resource: planetCut.wetness.createView({ dimension: '2d-array' }) }] : [];
+        const heightsReadWetness = !!planetCut?.metadata?.relief?.peat;
+        if (heightsReadWetness) bindGroupEntries.push(...wetnessEntry);
+        const shadingEntries = heightsReadWetness ? [] : wetnessEntry;
         const bindGroup = device.createBindGroup({ label: `Regional macro inputs v${version}`, layout: bindGroupLayout, entries: [...bindGroupEntries, ...shadingEntries] });
         let basinPlan = {basins:[],candidates:[],timings:{totalMs:0}};
         let drainagePlan=null,valleyFeature=null,sharedCertificateCompileMs=0;
@@ -243,6 +248,8 @@ export async function createRegionalTerrainData({ device, terrainGenerator: gen,
             planetCutMode,
             // the oracle export's rock fields in its atlas (oracleDetail.wgsl.js ORACLE_FIELDS), null if it has none
             oracleFields: planetCut?.metadata?.fields ?? null,
+            // and the low relief of its gentle ground (groundRelief.js), null if it was built without it
+            oracleRelief: planetCut?.metadata?.relief ?? null,
             // and its ground wetness for mires (planetCutPreview.js loadOracleWetness), false if it has none
             oracleWetness: !!planetCut?.wetness,
             basinsConfig,basins:basinsConfig?.carve===false||valleyFeature?.wet===false?[]:basinPlan.basins,basinPlan,drainageConfig,drainagePlan,placementConfig,placementData,valleyConfig,valleyFeature,shapeConfig,shapeData,worldConfig,

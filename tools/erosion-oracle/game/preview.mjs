@@ -182,7 +182,7 @@ try {
                     cameraGroundM: p.groundM, cameraDir: p.up, cameraHeightM: p.groundM + view.rise, river: p.river, gpuErrors: await page.evaluate(() => window.previewGpuErrors.slice()),
                     water: await page.evaluate(() => {
                         const s = window.gameEngine.waterService, f = window.gameEngine.riverFieldService;
-                        return s && { state: s.state, lakes: s.lakes?.length, rivers: s.riverRecs?.size, oracle: s._oracleLakes ?? null,
+                        return s && { state: s.state, lakes: s.lakes?.length, rivers: s.riverRecs?.size, oracle: s._oracleLakes ? (({ lakes, rivers, urls, cap, publishes }) => ({ lakes, rivers, urls, cap, publishes, resident: s.lakes?.length }))(s._oracleLakes) : null,
                             riverField: f ? { stage: f.stage ?? null, error: f.lastError?.message ?? f.lastError ?? null, pages: f.pages?.length ?? null } : null };
                     }) });
                 console.log(mode, site.id, view.name, settled ? 'settled' : 'NOT settled', ((Date.now() - t0) / 1000).toFixed(1) + 's');

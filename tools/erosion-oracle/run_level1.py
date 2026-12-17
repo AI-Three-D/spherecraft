@@ -25,6 +25,9 @@ def main():
     ap.add_argument("--game", required=True)
     ap.add_argument("--out", required=True)
     ap.add_argument("--steps", type=int, default=None)
+    ap.add_argument("--route-nbrs", type=int, choices=(4, 8), default=None,
+                    help="routing neighbours (lem.ProcessParams.route_nbrs); default the level's")
+    ap.add_argument("--corner-cut", action="store_true", help="lem.ProcessParams.corner_cut")
     args = ap.parse_args()
     levels.check_radius(levels.input_radius(args.game), args.game)
     with open(os.path.join(args.l0, "meta.json")) as f:
@@ -55,6 +58,10 @@ def main():
     P = spec.params
     if args.steps:
         P = lem.ProcessParams(**{**P.to_dict(), "steps": args.steps})
+    if args.route_nbrs:
+        P = lem.ProcessParams(**{**P.to_dict(), "route_nbrs": args.route_nbrs})
+    if args.corner_cut:
+        P = lem.ProcessParams(**{**P.to_dict(), "corner_cut": True})
     tect = levels.parent_is_tectonic(args.l0)
     extra, tinfo = (levels.tectonic_forcing(g, dx, P, temp, hum, h_game, parent, d, target, ocean, None, 1) if tect
                     else ({}, {"init_target": target, "t_frac0": None}))

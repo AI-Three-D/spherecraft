@@ -73,11 +73,46 @@ struct RockVOut {
 
 export function buildRockVertexShader() {
     return HEAD + ROCK_VOUT + NOISE + /* wgsl */`
-// A lumpy dome: a unit direction's radius (Whitewater's boulder: broad lumps, then roughness).
-fn rockRadius(d: vec3<f32>, seed: f32) -> f32 {
-    let s = seed * 37.0;
-    return 0.82 + 0.34 * pNoise(d * 1.4 + s) + 0.16 * pNoise(d * 3.6 + s + 5.0) + 0.05 * pNoise(d * 9.0 + s + 11.0);
+// A boulder: a stream's stones are sub-angular, broken along joints and only their edges worn, so a
+// stone is the intersection of ROCK_FACES planes at random (its fracture faces), its edges rounded by
+// how worn it is (seed), with lumps. Lumpy domes alone read as smooth grey balls in a cascade
+// (owner 2026-12-16). Returns the radius along d (xyz: unit) and the face normal there (w unused).
+const ROCK_FACES = 7u;
+fn rockFace(seed: f32, k: u32) -> vec4<f32> {
+    let s = vec3<f32>(seed * 91.7 + f32(k) * 13.1, seed * 47.3 + f32(k) * 7.7, seed * 29.9 + f32(k) * 3.3);
+    let z = 2.0 * pHash(s) - 1.0;
+    let a = 6.2831853 * pHash(s + 17.0);
+    let r = sqrt(max(1.0 - z * z, 0.0));
+    // Faces lean toward the sides and the top: the base is in the bed.
+    let n = normalize(vec3<f32>(r * cos(a), 0.35 + 0.65 * abs(z), r * sin(a)));
+    return vec4<f32>(n, 0.78 + 0.2 * pHash(s + 5.0));
 }
+struct RockShape { r: f32, n: vec3<f32> };
+fn rockShape(d: vec3<f32>, seed: f32) -> RockShape {
+    let s = seed * 37.0;
+    let lumps = 0.9 + 0.12 * pNoise(d * 1.4 + s) + 0.05 * pNoise(d * 3.6 + s + 5.0) + 0.02 * pNoise(d * 9.0 + s + 11.0);
+    var r = 1.25;
+    var n = d;
+    // Soft minimum over the faces: the worn edges (width by the stone's wear).
+    let wear = 0.03 + 0.12 * pHash(vec3<f32>(seed * 11.0, 3.0, 7.0));
+    var acc = 0.0; var nAcc = vec3<f32>(0.0);
+    for (var k = 0u; k < ROCK_FACES; k++) {
+        let f = rockFace(seed, k);
+        let c = dot(d, f.xyz);
+        if (c <= 0.05) { continue; }
+        let rk = f.w / c;
+        let w = exp(-(rk - 0.6) / wear);
+        acc += w; nAcc += f.xyz * w;
+        r = min(r, rk);
+    }
+    if (acc > 0.0) {
+        let soft = clamp(-wear * log(acc) + 0.6, 0.45, r);
+        n = normalize(mix(normalize(nAcc), d, 0.25));
+        r = soft;
+    }
+    return RockShape(r * lumps, n);
+}
+fn rockRadius(d: vec3<f32>, seed: f32) -> f32 { return rockShape(d, seed).r; }
 @vertex
 fn main(@builtin(vertex_index) vi: u32, @builtin(instance_index) ii: u32) -> RockVOut {
     let q = i32(ROCK_LIST[ii]);
@@ -88,7 +123,8 @@ fn main(@builtin(vertex_index) vi: u32, @builtin(instance_index) ii: u32) -> Roc
     let az = ring * 6.2831853 + b.y * 6.2831853;
     let pol = lat * 1.85;
     var d = vec3<f32>(sin(pol) * cos(az), cos(pol), sin(pol) * sin(az));
-    let s = rockRadius(d, b.y);
+    let shape = rockShape(d, b.y);
+    let s = shape.r;
     let cam = distance(a.xy, W.cameraXY);
     // Far ones sink out of sight rather than pop.
     let sink = 1.0 - smoothstep(W.rockDrawM * 0.8, W.rockDrawM, cam);
@@ -103,7 +139,7 @@ fn main(@builtin(vertex_index) vi: u32, @builtin(instance_index) ii: u32) -> Roc
     // derivatives of world positions are noise at planet radius in f32.
     o.wp = wp; o.local = vec3<f32>(xy.x - a.x, z - b.x, xy.y - a.y); o.seed = b.y; o.above = z - b.z;
     // The dome's own normal (x, height, y): lumps come from the fragment's detail.
-    o.dome = normalize(vec3<f32>(d.x / max(a.z, 0.1), d.y / h, d.z / max(a.z, 0.1)));
+    o.dome = normalize(vec3<f32>(shape.n.x / max(a.z, 0.1), shape.n.y / h, shape.n.z / max(a.z, 0.1)));
     return o;
 }
 `;
@@ -132,10 +168,12 @@ fn main(in: RockVOut) -> @location(0) vec4<f32> {
     let sky = U.ambientColor * U.ambientIntensity;
     let p = in.local * 1.3 + in.seed * 19.0;
     let grain = 0.5 * pNoise(p) + 0.3 * pNoise(p * 3.1) + 0.2 * pNoise(p * 9.0);
-    var albedo = mix(vec3<f32>(0.055, 0.052, 0.05), vec3<f32>(0.15, 0.14, 0.125), grain);
+    // Grey stream stones (dry albedo about 0.1-0.22); at 0.05-0.15 and wet at under half that they
+    // read as black holes in the water from a few tens of metres.
+    var albedo = mix(vec3<f32>(0.095, 0.09, 0.085), vec3<f32>(0.22, 0.21, 0.19), grain);
     // Wet up to a little over the water, with a dark tide line.
     let wetness = 1.0 - smoothstep(0.05, 0.55, in.above);
-    albedo *= mix(1.0, 0.45, wetness);
+    albedo *= mix(1.0, 0.6, wetness);
     let skyLight = 1.5 + 0.3 * dot(N, up);
     let col = albedo * (sky * skyLight + sun * max(dot(N, L), 0.0));
     return vec4<f32>(propAerial(col, in.wp), 1.0);

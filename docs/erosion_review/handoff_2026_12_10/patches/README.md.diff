@@ -1,0 +1,57 @@
+--- a/tools/erosion-oracle/README.md
++++ b/tools/erosion-oracle/README.md
+@@ -33,16 +33,47 @@
+ - **Provinces** are world-anchored functions of position, so every level and grid sees the same ones:
+   - **Belts:** ridges of a warped 110 km noise, about a fifth of the planet. Each has an age: a young belt
+     rises to the end, an old one stops early and wears down.
+-  - **Plateaus:** about a twentieth of the land. Flat-lying strata with a hard caprock, lifted late as a block,
+-    each at its own time (70-90 % of the history), so canyons cut their edges and tablelands stay between them.
+-    Young plateaus are still whole; older ones are cut into mesas.
+-  - **Basins:** sink slowly and fill with sediment.
++  - **Minor ranges:** lines of hills and mountains between the belts (fault blocks, old ranges lifted again):
++    ridges of a second warped noise at 40 km, 4-6 km wide, raised on about half of that network in segments
++    20-60 km long (about 6 % of the planet). A segment rises at 0.35 of a belt's rate until its own age (an old
++    one stops at 40 % of the history).
++  - **Plateaus:** blocks 8-20 km across on about a thirtieth of the land. Flat-lying strata with a hard caprock,
++    lifted late as a block, each at its own time (70-90 % of the history), so canyons cut their edges and
++    tablelands stay between them. Young plateaus are still whole; older ones are cut into mesas.
++  - **Basins:** intermontane, 5-15 km across, on about a sixteenth of the land between belts. They sink slowly
++    and fill with sediment.
+   - **Swells:** the broad, slow uplift of the land between belts, at two scales (120 km and 35 km), varying
+-    in strength and in when it ended. About a sixth of the land has none: shields and platforms, with a
+-    cratonic tenth of the rate.
++    in strength and in when it ended. At their fullest 0.3 of `u_upland` (`SWELL`).
++  - **Hill country:** the land between belts never quite stops rising (the rebound of what is worn away, slow
++    warping): 0.1-0.35 of `u_upland` (`CRATON` + `HILLS`) to the end of the history, varying at 22 and 9 km,
++    so hills, rolling ground and small lowlands alternate.
+   - **Domes:** about a twelfth of the land outside belts, plateaus and basins. A local upland rising at 2.5
+-    times the swell rate from its own time (55-90 % of the history), so some hill country is young and sharp
++    times `u_upland` from its own time (55-90 % of the history), so some hill country is young and sharp
+     and some worn.
++  - **Scale.** Every province scale is in metres on the ground, not a share of the planet: a planet of twice the
++    radius has about the same shares of each, at the same sizes (`test_provinces_keep_their_size_on_a_bigger_
++    planet`). The radius is `levels.R_PLANET` (`ORACLE_RADIUS_M`, default 131072); the runners stop when the
++    game's input export or the parent level is for another radius. N per face sets the cell size.
++  - **Why the hill country (t18).** Before it, land without a swell rose at a tenth of the swell rate and land
++    whose swell ended early stopped rising; basins were 60 km fields covering a seventh of the land. All of these
++    wore down to sea level and spread into plains: 20-25 % of the land under a 4 % slope at L1, flats up to
++    30-50 km across (t14, t17). The owner's limit is 10-15 km, larger only on cold ground (as under an ice sheet).
++    L0 measures (slope under 4 %, widest flat disc), land of 0 C and warmer: t16 26.6 km, t18 12.6 km, with no
++    land in flats over 15 km; cold land 42.5 km before, 25.7 km now (outwash plains of the warm-based glaciers'
++    sediment). The landform mix by relief within 4 km moved from plain 9 / rolling 45 / hilly 25 / low mountain
++    15 / mountain 6 % to 4 / 38 / 30 / 21 / 7 %. More uplift everywhere (0.2-1.0 of the swell rate) cost rolling
++    ground and barely shrank the cold plains, which are sediment fills; the ranges partition the lowlands
++    instead.
++  - **Why the swells are weaker (t19).** The whole-planet L1 of t18 (swells at the full `u_upland`, hill
++    country at 0.5 of it) met the flat limit (widest warm flat 8.5 km) but was too rugged: median land slope
++    24 % against 12 % in t14, rolling ground 18 % of the land. The land between belts kept 400-900 m of relief
++    within 4 km, most of it from the swells. Calibrated on L1 windows at a fixed validation set (8 Fibonacci
++    sites on warm land plus the owner's two example spots; the windows reproduce the whole-planet L1 within
++    about 2 % on each class): hill country 0.5 → 0.25 alone moved rolling ground 17 → 21 %, swells 1 → 0.3
++    with it 17 → 28 % and the median slope 23.5 → 18.9 %, the owner's "gentle rolling" example to 10 %
++    (t14 there: 10 %). A higher floor (`CRATON` 0.2-0.3) made all land steeper and did not shrink the widest
++    flats, which lie where hill country is absent and the swell ended early. The remaining steep windows are
++    belts, their flanks, ranges and domes.
+ - **Rock hardness** combines several sources:
+   - domains at 25 km;
+   - a belt's folded rock, in bands about 4 km apart along its axis (ridge-and-valley ground, trellis drainage);

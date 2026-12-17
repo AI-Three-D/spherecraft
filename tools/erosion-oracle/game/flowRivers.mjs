@@ -18,8 +18,11 @@
 import { tangentBasis, planeToDir, dirToPlane } from '../../../core/world/hydrology/lakeRefine.js';
 import { networkLevels, taperSpring } from './riverNetwork.mjs';
 import { heap } from './flowGraph.mjs';
+import { ORACLE_MAX_LAKES } from '../../../core/world/hydrology/oracleWater.js';
 
-export const LAKE_MIN_AREA_M2 = 4000, LAKE_MIN_DEPTH_M = 1.5, FLOW_Q_MIN = 0.25, FREEBOARD = 0.25, MAX_LAKES = 4096;
+export const LAKE_MIN_AREA_M2 = 4000, LAKE_MIN_DEPTH_M = 1.5, FLOW_Q_MIN = 0.25, FREEBOARD = 0.25;
+// the game's capacity for an export's lakes (oracleWater.js); FLOW_MAX_LAKES for fewer
+export const MAX_LAKES = Number(process.env.FLOW_MAX_LAKES ?? ORACLE_MAX_LAKES);
 // a mask is at most MASK_MAX texels across, at least two to a cell, and up to MASK_SMALL across for a smaller lake
 // (the game holds a lake under about 6 km across in a 64^2 slot from a mask up to 128 across: lakeMaskAtlasPlan)
 export const MASK_MAX = 1024, MASK_SMALL = 128, PASS_MARGIN_M = 0.05;

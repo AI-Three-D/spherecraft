@@ -1,0 +1,58 @@
+--- a/tools/erosion-oracle/tests/test_tectonics.py
++++ b/tools/erosion-oracle/tests/test_tectonics.py
+@@ -98,16 +98,51 @@
+     def test_uplift_stops_when_a_swell_ends(self):
+         g = sphere.tile_graph(4, 256, 0, 0, 256, 256, R)
+         p = tectonics.provinces(g.xyz, 1024.0)
+-        m = ((p.belt < 1e-9) & (p.plateau < 1e-9) & (p.basin < 0.01) & (p.dome < 1e-9) & (p.swell > 0.5)
+-             & (p.swell_end < 0.6))
++        m = ((p.belt < 1e-9) & (p.plateau < 1e-9) & (p.basin < 0.01) & (p.dome < 1e-9) & (p.ranges < 1e-9)
++             & (p.swell > 0.5) & (p.swell_end < 0.6))
+         self.assertTrue(m.any())
+         early = tectonics.uplift_rate(p, 0.1)[m]
+         late = tectonics.uplift_rate(p, 0.95)[m]
+         self.assertTrue(np.all(late <= early))
+         self.assertLess(late.mean(), 0.5 * early.mean())
+-        craton = 6e-5 * tectonics.CRATON * np.maximum(1 + 0.4 * p.meso[m], 0) * (1 - p.basin[m]) * (1 - p.plateau[m])
+-        np.testing.assert_allclose(late, craton - 1.5e-5 * p.basin[m], rtol=1e-6, atol=1e-12)
++        lasting = (6e-5 * (tectonics.CRATON + tectonics.HILLS * p.hills[m]) * np.maximum(1 + 0.4 * p.meso[m], 0)
++                   * (1 - p.basin[m]) * (1 - p.plateau[m]))
++        np.testing.assert_allclose(late, lasting - 1.5e-5 * p.basin[m], rtol=1e-6, atol=1e-12)
+ 
++    def test_land_between_belts_keeps_rising(self):
++        """Hill country: the land between belts outside basins rises to the end of the run, at a rate that varies
++        (hills and small lowlands alternate) rather than stopping and wearing down to one wide plain."""
++        g = sphere.tile_graph(4, 256, 0, 0, 256, 256, R)
++        p = tectonics.provinces(g.xyz, 1024.0)
++        m = (p.belt < 1e-3) & (p.basin < 1e-3) & (p.plateau < 1e-3) & (p.meso > -2.0)
++        late = tectonics.uplift_rate(p, 0.99)[m]
++        self.assertTrue(np.all(late > 0.0))
++        lo, hi = np.percentile(late, [10, 90])
++        self.assertGreater(hi / lo, 2.5)
++
++    def test_provinces_keep_their_size_on_a_bigger_planet(self):
++        """Every province scale is in metres on the ground: a planet of twice the radius has about the same shares
++        of belts, ranges, plateaus, basins and domes, and basins and plateaus stay small enough that their flat floors
++        and tops are at most about 15-20 km across on both."""
++        from scipy import ndimage
++        stats = []
++        for radius, n in ((R, 128), (2 * R, 256)):   # the same 1.6 km cells
++            p = tectonics.provinces(sphere.planet_xyz(n, radius), 2 * radius / n)
++            cell = np.pi / 2 * radius / n / 1000.0
++            share = {k: float(np.mean(getattr(p, k) > 0.5)) for k in ("belt", "ranges", "plateau", "basin", "dome")}
++            wide = {k: 2 * cell * max(ndimage.distance_transform_edt((getattr(p, k) > 0.5).reshape(6, n, n)[f]).max()
++                                      for f in range(6)) for k in ("plateau", "basin")}
++            stats.append((share, wide))
++        for k in ("belt", "ranges", "plateau", "basin", "dome"):
++            a, b = stats[0][0][k], stats[1][0][k]
++            self.assertGreater(min(a, b), 0.01, k)
++            self.assertLess(abs(a - b) / max(a, b), 0.35, k)
++        self.assertLess(stats[0][0]["plateau"], 0.06)
++        self.assertLess(stats[0][0]["basin"], 0.08)
++        for share, wide in stats:
++            for k, km in wide.items():
++                self.assertLess(km, 30.0, (k, km))
++
+     def test_late_uplands(self):
+         """A plateau's uplift over the rest of the run is the same whenever it starts; a dome rises only after its
+         start; both cover a small share of the ground."""

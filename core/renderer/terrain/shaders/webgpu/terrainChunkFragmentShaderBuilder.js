@@ -2724,8 +2724,23 @@ fn sampleTileColor(
 ) -> vec4<f32> {
     let color = sampleTileColorOwn(tileId, worldTileCoord, localUV, activeSeason, ddx_vUv, ddy_vUv);
     if (fixedSoilBedW <= 0.0 || FIXED_MATERIAL_BED_TILE < 0.0 || abs(tileId - FIXED_MATERIAL_FAMILY_TILE_IDS.z) > 0.5) { return color; }
-    let mud = sampleTileColorOwn(FIXED_MATERIAL_BED_TILE, worldTileCoord, localUV, activeSeason, ddx_vUv, ddy_vUv);
-    return mix(color, mud, fixedSoilBedW);
+    return mix(color, sampleBedMud(worldTileCoord, localUV, activeSeason, ddx_vUv, ddy_vUv), fixedSoilBedW);
+}
+
+// The bed's mud, not one tile repeated: a lake's floor is wide open ground under clear water, and the tile's
+// pebbles in the same pattern every tile across it read as wallpaper (owner 2026-12-16). A second sample at about
+// three times the scale (an irrational step, so the two never line up) takes over in patches of several tiles,
+// and the tone drifts lighter and darker over larger ones.
+fn sampleBedMud(worldTileCoord: vec2<f32>, localUV: vec2<f32>, activeSeason: i32, ddx_vUv: vec2<f32>, ddy_vUv: vec2<f32>) -> vec4<f32> {
+    let a = sampleTileColorOwn(FIXED_MATERIAL_BED_TILE, worldTileCoord, localUV, activeSeason, ddx_vUv, ddy_vUv);
+    let w = worldTileCoord + localUV;
+    let k = 0.3183;
+    let q = w * k + vec2<f32>(0.37, 0.71);
+    let b = sampleTileColorOwn(FIXED_MATERIAL_BED_TILE, floor(q) + vec2<f32>(53.0, 17.0), fract(q), activeSeason, ddx_vUv * k, ddy_vUv * k);
+    let patchMix = smoothstep(-0.35, 0.35, perlin2D(w * 0.17 + vec2<f32>(11.3, 4.1)));
+    let tone = 1.0 + 0.16 * octaveNoise(w * 0.045 + vec2<f32>(3.7, 9.2), 2);
+    let c = mix(a, b, patchMix);
+    return vec4<f32>(c.rgb * tone, c.a);
 }
 
 fn sampleTileColorOwn(

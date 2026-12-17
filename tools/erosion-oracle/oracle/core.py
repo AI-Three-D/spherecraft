@@ -55,6 +55,20 @@ _lib.lem_helmholtz.argtypes = [C.c_int32, _i64p, _i32p, _f32p, _f64p, _f64p, _u8
 _lib.lem_noise3.restype = None
 _lib.lem_noise3.argtypes = [C.c_int32, _f64p, C.c_double, C.c_int32, C.c_double, C.c_uint32, _f64p]
 _lib.lem_num_threads.restype = C.c_int32
+_lib.lem_ice_step.restype = C.c_int32
+_lib.lem_ice_step.argtypes = [C.c_int32, _i64p, _i32p, _f32p, _f32p, _f32p, _f32p, _f64p, _f64p, _f64p, _f64p,
+                              _f64p, _f64p, _u8p, _f64p, C.c_double, C.c_int32, C.c_double, C.c_int32, C.c_double,
+                              C.c_int32, C.c_double, _f64p, _vp, _f64p, _f64p]
+_lib.lem_ice_plastic.restype = None
+_lib.lem_ice_plastic.argtypes = [C.c_int32, _i64p, _i32p, _f32p, _f64p, _f64p, _u8p, _u8p, _vp, _f64p]
+_lib.lem_ice_balance.restype = None
+_lib.lem_ice_balance.argtypes = [C.c_int32, C.c_int32, _i64p, _i32p, _f32p, _f64p, _i32p, _f64p, _f64p, C.c_double,
+                                 _f64p, _f64p, _f32p]
+_lib.lem_dilate.restype = None
+_lib.lem_dilate.argtypes = [C.c_int32, _i64p, _i32p, _u8p, C.c_int32, _u8p]
+_lib.lem_ice_debris.restype = None
+_lib.lem_ice_debris.argtypes = [C.c_int32, C.c_int32, _i64p, _i32p, _f32p, _f64p, _vp, _i32p, _u8p, _f64p, _f64p,
+                                _f64p, C.POINTER(C.c_double)]
 
 
 def num_threads() -> int:
@@ -111,16 +125,64 @@ class Routing:
     sinks: int
 
 
+@dataclass
+class EdgeRouting:
+    """The graph's edge-sharing slots (cond > 0) as their own CSR, for routing water only across shared edges."""
+    off: np.ndarray
+    nbr: np.ndarray
+    slot: np.ndarray     # slot in the full graph of each edge slot
+    dist: np.ndarray
+    clen: np.ndarray
+    ex: np.ndarray | None
+    ey: np.ndarray | None
+
+
+def use_edge_routing(g: Graph, on: bool = True) -> None:
+    """Route water only between cells that share an edge (route_nbrs = 4).
+
+    The ground the game draws interpolates the cells: two cells that touch only at a corner are joined through the
+    two cells beside that corner, so a channel that steps diagonally past two higher corner cells is dammed there
+    (a saddle near the four cells' mean). Routed across edges, a channel heading diagonally splits between the two
+    corner cells (D-infinity over the four edge facets) and cuts both, and every valley the run makes stays open
+    on the drawn ground. Rows keep their angle order, so the facets are the quadrants between edge neighbours.
+    All other processes keep the full graph; the routing's weights are handed back in its slots."""
+    if not on:
+        g.edge_routing = None
+        return
+    if getattr(g, "edge_routing", None) is not None:
+        return
+    keep = g.cond > 0
+    rows = np.repeat(np.arange(g.n), np.diff(g.off))
+    cnt = np.bincount(rows[keep], minlength=g.n)
+    off = np.zeros(g.n + 1, np.int64)
+    np.cumsum(cnt, out=off[1:])
+    slot = np.flatnonzero(keep).astype(np.int64)
+    rd = g.dist if g.rdist is None else g.rdist
+    rx, ry = (g.ex, g.ey) if g.rex is None else (g.rex, g.rey)
+    sub = lambda a: None if a is None else np.ascontiguousarray(a[slot])
+    g.edge_routing = EdgeRouting(off, np.ascontiguousarray(g.nbr[slot]), slot, np.ascontiguousarray(rd[slot]),
+                                 np.ascontiguousarray(g.clen[slot]), sub(rx), sub(ry))
+
+
 def route(g: Graph, h: np.ndarray, status: np.ndarray, pexp: np.ndarray, lake_eps: float = 1e-6) -> Routing:
     n = g.n
     hf = np.empty(n, np.float64)
     stack = np.empty(n, np.int32)
     order = np.empty(n, np.int32)
     parent = np.empty(n, np.int32)
-    sinks = _lib.lem_flood(n, g.off, g.nbr, h, status, hf, stack, order, parent)
-    wgt = np.empty(g.nbr.shape[0], np.float32)
     srcv = np.empty(n, np.int32)
     lake = np.empty(n, np.uint8)
+    e = getattr(g, "edge_routing", None)
+    if e is not None:
+        sinks = _lib.lem_flood(n, e.off, e.nbr, h, status, hf, stack, order, parent)
+        we = np.empty(e.nbr.shape[0], np.float32)
+        _lib.lem_receivers(n, e.off, e.nbr, e.dist, e.clen, _ptr(e.ex), _ptr(e.ey), h, hf, order, parent, status,
+                           np.ascontiguousarray(pexp, np.float32), float(lake_eps), we, srcv, lake)
+        wgt = np.zeros(g.nbr.shape[0], np.float32)
+        wgt[e.slot] = we
+        return Routing(hf, stack, order, parent, wgt, srcv, lake, int(sinks))
+    sinks = _lib.lem_flood(n, g.off, g.nbr, h, status, hf, stack, order, parent)
+    wgt = np.empty(g.nbr.shape[0], np.float32)
     rd = g.dist if g.rdist is None else g.rdist
     rx, ry = (g.ex, g.ey) if g.rex is None else (g.rex, g.rey)
     _lib.lem_receivers(n, g.off, g.nbr, rd, g.clen, _ptr(rx), _ptr(ry), h, hf, order, parent, status,
@@ -307,3 +369,104 @@ def to_regular(g: Graph, h: np.ndarray, fixed: np.ndarray | None = None, r: "Rou
     if fixed is not None:
         out = np.where(fixed != 0, h, out)
     return out
+
+
+@dataclass
+class IceStep:
+    H: np.ndarray        # ice thickness after the step (m)
+    grad: np.ndarray     # ice-surface slope magnitude at the nodes
+    qslot: np.ndarray    # ice flux out of each node along each adjacency slot (m^3/yr)
+    qnode: np.ndarray    # ice flux leaving each node (m^3/yr)
+    cg_iters: int
+    passes: int
+    change: float        # last Picard change (m)
+    clipped: float       # volume set to zero (m^3)
+    calved: float        # flux into fixed nodes (m^3/yr)
+    active: int
+
+
+def ice_step(g: Graph, b: np.ndarray, H: np.ndarray, M: np.ndarray, fd: np.ndarray, fs: np.ndarray,
+             fixed: np.ndarray, Hfix: np.ndarray | None, dt: float, picard: int = 4, picard_tol: float = 0.5,
+             maxit: int = 5000, tol: float = 1e-8, newton: bool = True, relax: float = 0.5) -> IceStep:
+    """One implicit shallow-ice step (native lem_ice_step). b bed (m), H thickness (m), M balance (m ice/yr),
+    fd deformation and fs sliding coefficients per node (Pa^-3 s^-1, Pa^-3 m^2 s^-1), fixed nodes hold Hfix."""
+    n = g.n
+    Hn = np.ascontiguousarray(H, np.float64).copy()
+    gm = np.empty(n, np.float64)
+    qs = np.empty(g.nbr.shape[0], np.float32)
+    qn = np.empty(n, np.float64)
+    stats = np.zeros(5, np.float64)
+    hf = np.zeros(n) if Hfix is None else np.ascontiguousarray(Hfix, np.float64)
+    it = _lib.lem_ice_step(n, g.off, g.nbr, g.cond, g.dist, g.ex, g.ey, g.area, np.ascontiguousarray(b, np.float64),
+                           Hn, np.ascontiguousarray(M, np.float64), np.ascontiguousarray(fd, np.float64),
+                           np.ascontiguousarray(fs, np.float64), np.ascontiguousarray(fixed, np.uint8), hf,
+                           float(dt), int(picard), float(picard_tol), int(maxit), float(tol), int(bool(newton)),
+                           float(relax), gm, _ptr(qs), qn, stats)
+    return IceStep(Hn, gm, qs, qn, int(it), int(stats[0]), float(stats[1]), float(stats[2]), float(stats[3]),
+                   int(stats[4]))
+
+
+def ice_debris(g: Graph, s: np.ndarray, qslot: np.ndarray, acc: np.ndarray, fixed: np.ndarray, src: np.ndarray,
+               nodes: np.ndarray | None = None, inflow: np.ndarray | None = None):
+    """Debris (m^3/yr) carried by the ice and dropped where it melts (native lem_ice_debris). s: ice surface;
+    nodes: the nodes to process (default all). Returns (deposit m^3/yr per node, volume lost to fixed nodes)."""
+    n = g.n
+    idx = np.arange(n) if nodes is None else np.asarray(nodes)
+    order = idx[np.argsort(-s[idx], kind="stable")].astype(np.int32)
+    carry = np.empty(n, np.float64)
+    dep = np.empty(n, np.float64)
+    lost = C.c_double(0.0)
+    inflow = None if inflow is None else np.ascontiguousarray(inflow, np.float64)
+    _lib.lem_ice_debris(n, order.size, g.off, g.nbr, np.ascontiguousarray(qslot, np.float32),
+                        np.ascontiguousarray(acc, np.float64), _ptr(inflow), order,
+                        np.ascontiguousarray(fixed, np.uint8),
+                        np.ascontiguousarray(src, np.float64), carry, dep, C.byref(lost))
+    return dep, lost.value
+
+
+def flood(g: Graph, h: np.ndarray, status: np.ndarray):
+    """Priority flood from the fixed nodes (native lem_flood): (filled surface, flood parent). The parent chain of a
+    node inside a depression leads out over the depression's spill point."""
+    n = g.n
+    hf = np.empty(n, np.float64)
+    stack = np.empty(n, np.int32)
+    order = np.empty(n, np.int32)
+    parent = np.empty(n, np.int32)
+    _lib.lem_flood(n, g.off, g.nbr, np.ascontiguousarray(h, np.float64), np.ascontiguousarray(status, np.uint8), hf,
+                   stack, order, parent)
+    return hf, parent
+
+
+def ice_plastic(g: Graph, b: np.ndarray, tau: np.ndarray, ext: np.ndarray, fixed: np.ndarray,
+                sfix: np.ndarray | None = None) -> np.ndarray:
+    """Plastic ice surface over the extent ext (native lem_ice_plastic): s with (s - b)|grad s| = tau/(rho g) inside,
+    s = b outside (sfix on fixed nodes where given)."""
+    s = np.empty(g.n, np.float64)
+    _lib.lem_ice_plastic(g.n, g.off, g.nbr, g.dist, np.ascontiguousarray(b, np.float64),
+                         np.ascontiguousarray(tau, np.float64), np.ascontiguousarray(ext, np.uint8),
+                         np.ascontiguousarray(fixed, np.uint8),
+                         None if sfix is None else np.ascontiguousarray(sfix, np.float64).ctypes.data_as(C.c_void_p),
+                         s)
+    return s
+
+
+def ice_balance(g: Graph, s: np.ndarray, nodes: np.ndarray, src: np.ndarray, loss: np.ndarray, p: float = 1.1):
+    """Balance flux down the ice surface (native lem_ice_balance) over `nodes` (any order; sorted here by descending
+    s). Returns (in, out, qslot, order): inflow and outflow per node (m^3/yr), flux per slot, the processing order."""
+    n = g.n
+    nodes = np.asarray(nodes)
+    order = nodes[np.argsort(-s[nodes], kind="stable")].astype(np.int32)
+    i_in = np.empty(n, np.float64)
+    i_out = np.empty(n, np.float64)
+    qs = np.empty(g.nbr.shape[0], np.float32)
+    _lib.lem_ice_balance(n, order.size, g.off, g.nbr, g.dist, np.ascontiguousarray(s, np.float64), order,
+                         np.ascontiguousarray(src, np.float64), np.ascontiguousarray(loss, np.float64), float(p),
+                         i_in, i_out, qs)
+    return i_in, i_out, qs, order
+
+
+def dilate(g: Graph, mask: np.ndarray, rings: int) -> np.ndarray:
+    """mask grown by `rings` neighbour rings (native lem_dilate)."""
+    out = np.empty(g.n, np.uint8)
+    _lib.lem_dilate(g.n, g.off, g.nbr, np.ascontiguousarray(mask, np.uint8), int(rings), out)
+    return out.astype(bool)

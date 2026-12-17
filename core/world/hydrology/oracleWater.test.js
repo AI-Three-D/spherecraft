@@ -29,6 +29,16 @@ function data() {
 }
 
 describe('erosion oracle water records', () => {
+    it('ends a river into the sea at the sea level, not at its last point', () => {
+        const { rivers } = data();
+        const r0 = { ...rivers.rivers[0], dest: { kind: 'sea', id: -1 } };
+        const recs = oracleRiverRecords({ ...rivers, rivers: [r0] }, { radius: R, gridN: N, lakeLevels: [100], seaLevel: -50 });
+        expect(recs[0].mouths).toHaveLength(1);
+        expect(recs[0].mouths[0]).toMatchObject({ sign: 1, level: -50 });
+        // without a known sea level, the last point's
+        const old = oracleRiverRecords({ ...rivers, rivers: [r0] }, { radius: R, gridN: N, lakeLevels: [100] });
+        expect(old[0].mouths[0].level).toBeCloseTo(100);
+    });
     it('publishes the oracle lakes and rivers as structured water with the oracle levels and widths', () => {
         const { lakes, rivers } = data();
         const basins = oracleLakeBasins(lakes, R, N);

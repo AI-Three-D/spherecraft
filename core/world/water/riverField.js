@@ -88,10 +88,18 @@ export const RIVER_FIELD = Object.freeze({
     // fadePerHw x hw (m) from the mouth.
     fadeM: 30, fadePerHw: 3, fadeWiden: 0.6,
     mouthFadeDepth: [0.6, 1.2], mouthCarryM: 60, mouthCarryPerHw: 2, mouthTailM: 16,
+    // ... and over mouthLakeFadeM + mouthLakeFadePerHw x hw (m) past the shore however shallow the lake: in a
+    // pond shallower than the channel the depth never faded it, and the channel ran on through the pond as a dark
+    // track seen from above (owner 2026-12-16).
+    mouthLakeFadeM: 10, mouthLakeFadePerHw: 2,
+    // Through a pool (both edges of the channel under its level): faded over poolFadeDepth (channel depths of the
+    // higher edge under the level), averaged along the river over poolFadeSmoothM (m).
+    poolFadeDepth: [0.15, 0.6], poolFadeSmoothM: 24,
     // Gaussian blur of Δ (sigma, m), fully from the water's edge, none blurFromM inside it.
     blurM: 1.5, blurFromM: 3,
-    // Signed distance clamp (m).
-    sdfM: 16,
+    // Signed distance clamp (m): far enough for the micro detail's hold beside the water to fade out
+    // (riverCarve.wgsl.js MICRO_LEVEL_SLOPE: metres of detail over 0.25).
+    sdfM: 24,
     // Shores: each bank's line wanders by shoreAmp of the half-width on its
     // own, two octaves (m): even banks read as dug (owner 2026-11-04: shores
     // were too smooth in many places; ragged is good).
@@ -140,6 +148,9 @@ export const RIVER_FIELD = Object.freeze({
     // fringe at its waterline. Farther it ran on along lower ground as a sheet
     // or a thin second channel beside the river (o29c-accordion).
     spillM: 3,
+    // The narrowest channel drawn (texels a side): narrower, the texels' cut left a V whose water was a sliver
+    // a few centimetres deep, shown in pieces (owner 2026-12-16, a snow stream of puddles and bare bed).
+    minHalfWidthTexels: 1,
 });
 
 const clamp = (x, a, b) => Math.min(b, Math.max(a, x));
@@ -310,6 +321,8 @@ function riverStations(river, plane, groundAt, lakeWaterAt, o) {
         BL: new Float64Array(m), BR: new Float64Array(m), EL: new Float64Array(m), ER: new Float64Array(m), wide: new Float64Array(m).fill(1), fade: new Float64Array(m), mouth: new Float64Array(m), lake: new Uint8Array(m), hold: new Float64Array(m), holdLevel: new Float64Array(m) };
     const tauL = new Float64Array(m), tauR = new Float64Array(m), relax = new Float64Array(m), past = new Uint8Array(m);
     const mouths = rec.mouths ?? [];
+    const measured = rec.representation === 'erosion-oracle-reach-v1';
+    if (measured) S.q = new Float64Array(m);
     let k = 0;
     const wl = levels;
     for (let i = 0; i < m; i++) {
@@ -320,7 +333,8 @@ function riverStations(river, plane, groundAt, lakeWaterAt, o) {
         const lerp = (o2) => P[a + o2] + (P[b + o2] - P[a + o2]) * t;
         let tx = plane.x[k + 1] - plane.x[k], ty = plane.y[k + 1] - plane.y[k];
         const tl = Math.hypot(tx, ty) || 1; tx /= tl; ty /= tl;
-        const hw = lerp(4);
+        // at least minHalfWidthTexels a side: a channel narrower than two texels is drawn in pieces
+        const hw = Math.max(lerp(4), o.minHalfWidthTexels * o.texelM);
         const w = wl[k] + (wl[k + 1] - wl[k]) * t;
         const bed = lerp(3) - lerp(5);
         S.s[i] = s;
@@ -332,6 +346,9 @@ function riverStations(river, plane, groundAt, lakeWaterAt, o) {
         S.W[i] = w;
         S.lake[i] = lerp(9) < -0.5 ? 1 : 0;
         S.skew[i] = lerp(10);
+        // the discharge it carries (m3/s), where the record's is the simulation's own (oracle reaches): the flow
+        // design takes it instead of one designed from the channel (riverFlow.js)
+        if (measured) S.q[i] = lerp(7);
         const kappa = lerp(12);
         tauL[i] = riverBankType(s, rid, true, kappa);
         tauR[i] = riverBankType(s, rid, false, kappa);
@@ -479,13 +496,16 @@ function riverStations(river, plane, groundAt, lakeWaterAt, o) {
                 if (end.level === undefined) fade = Math.max(fade, smoothstep(0, o.fadeM + o.fadePerHw * S.hw[i], x));
                 else {
                     const [a, b] = o.mouthFadeDepth;
-                    fade = Math.max(fade, smoothstep(a * S.D[i], b * S.D[i], end.level - groundAt(S.x[i], S.y[i])), 1 - smoothstep(0, o.mouthTailM, end.sign > 0 ? S.s[m - 1] - S.s[i] : S.s[i]));
+                    fade = Math.max(fade, smoothstep(a * S.D[i], b * S.D[i], end.level - groundAt(S.x[i], S.y[i])), 1 - smoothstep(0, o.mouthTailM, end.sign > 0 ? S.s[m - 1] - S.s[i] : S.s[i]),
+                        smoothstep(0, o.mouthLakeFadeM + o.mouthLakeFadePerHw * S.hw[i], x));
                     const hold = smoothstep(0, o.mouthHoldM, x);
                     if (hold > S.hold[i]) { S.hold[i] = hold; S.holdLevel[i] = end.level; }
                 }
             }
             near = Math.max(near, 1 - smoothstep(0, o.mouthNearM, -x));
-            if (x <= 0) relaxW = Math.min(relaxW, smoothstep(o.mouthRelaxM[0], o.mouthRelaxM[1], -x));
+            // Only before a mouth (the river comes down to its lake's level there): below an outlet the
+            // lake's water ends at its sill and the river falls from it (meet, below).
+            if (x <= 0 && end.sign > 0) relaxW = Math.min(relaxW, smoothstep(o.mouthRelaxM[0], o.mouthRelaxM[1], -x));
         }
         S.fade[i] = fade; S.mouth[i] = near; relax[i] = relaxW;
     }
@@ -538,6 +558,15 @@ function riverStations(river, plane, groundAt, lakeWaterAt, o) {
     };
     meet(m - 1, -1, eDest, river.destLevel);
     meet(0, 1, eSrc, river.srcLevel);
+    // Below an outlet the eased level stays under the banks too: eased at the lake's level over ground
+    // beside the channel lower than it, the lake's surface stood over the banks of the river's first
+    // metres; flooded, the near simulation drained them again, a dry wedge cut in straight lines by its
+    // blocks beside a rapid (owner o1, 2026-12-16). The river falls from the lake's water where its
+    // banks are low: a lake's outlet over its sill.
+    if (eSrc >= 0) {
+        let fall = Infinity;
+        for (let i = eSrc + 1; i < m; i++) { fall = Math.min(fall, S.W[i], capW[i]); S.W[i] = Math.max(fall, lo); }
+    }
     // Bank widths per side from the bank type and the incision, smoothed along the river.
     const bankLerp = (arr, tau) => tau < 1 ? arr[0] + (arr[1] - arr[0]) * tau : arr[1] + (arr[2] - arr[1]) * (tau - 1);
     const raw2 = [new Float64Array(m), new Float64Array(m)];
@@ -576,6 +605,24 @@ function riverStations(river, plane, groundAt, lakeWaterAt, o) {
             const height = Number.isFinite(atEdge) ? Math.max(0, atEdge - S.W[i]) : 0;
             const width = Math.max((bankLerp(o.bankB0, tau) + need) * clamp(vary, o.bankVaryRange[0], o.bankVaryRange[1]), height / o.bankSteepMax);
             raw2[k2][i] = Math.min(o.reachM, Math.max(width, open));
+        }
+    }
+    // Through standing water: where the ground at both of the channel's edges lies under its level (a pool on the
+    // river's course, a flooded flat) the river is the pool's water, and its channel fades out as it does into a
+    // lake (poolFadeDepth: the higher edge's depth under the level, in channel depths). Cut on at its full depth it
+    // ran through the pool as a dark track, seen from above (owner 2026-12-16, r2 G and K). Not with built banks
+    // (bankPreview: the banks are raised to hold a river over lower ground).
+    if (!o.bankPreview) {
+        const drown = new Float64Array(m);
+        for (let i = 0; i < m; i++) {
+            const sub = S.W[i] - Math.max(S.EL[i], S.ER[i]);
+            drown[i] = smoothstep(o.poolFadeDepth[0] * S.D[i], o.poolFadeDepth[1] * S.D[i], sub);
+        }
+        const hp = Math.max(1, Math.round(o.poolFadeSmoothM / S.ds / 2));
+        for (let i = 0; i < m; i++) {
+            let acc = 0, cnt = 0;
+            for (let j = Math.max(0, i - hp); j <= Math.min(m - 1, i + hp); j++) { acc += drown[j]; cnt++; }
+            S.fade[i] = Math.max(S.fade[i], acc / cnt);
         }
     }
     const hb = Math.min(m, Math.max(1, Math.round(o.bankSmoothM / S.ds / 2)));
@@ -658,7 +705,7 @@ function riverGround(S, index, cellM, px, py, nat, o) {
     const hw = lerp(n >= 0 ? S.hwL : S.hwR) * (1 + o.fadeWiden * fade), W = lerp(S.W), D = lerp(S.D) * (1 - fade);
     const d = Math.abs(n), edge = d - hw;
     const B = n >= 0 ? lerp(S.BL) : lerp(S.BR);
-    if (edge >= B) return { h: nat, W, edge, st: i + tc, side, fade };
+    if (edge >= B) return { h: nat, W, edge, st: i + tc, side, fade, hw };
     // Channel: the thalweg toward the outer bank (skew), the bed at W - D.
     const sk = clamp(lerp(S.skew), -0.35, 0.35), u = n / hw;
     const de = u < sk ? (u - sk) / (1 + sk) : (u - sk) / (1 - sk);
@@ -677,7 +724,7 @@ function riverGround(S, index, cellM, px, py, nat, o) {
         target = Math.max((W + e * edge) * (1 - r) + nat * r, nat + (W + e * edge - foot) * (1 - r));
     }
     const cut = smin(nat, target, o.sminK), hold = lerp(S.hold);
-    return { h: hold > 0 ? cut + (nat - cut) * hold * smoothstep(0, o.mouthHoldRiseM, nat - S.holdLevel[i + (S.hold[i] > 0 ? 0 : 1)]) : cut, W, edge, st: i + tc, target, side, fade };
+    return { h: hold > 0 ? cut + (nat - cut) * hold * smoothstep(0, o.mouthHoldRiseM, nat - S.holdLevel[i + (S.hold[i] > 0 ? 0 : 1)]) : cut, W, edge, st: i + tc, target, side, fade, hw };
 }
 
 // Gaussian blur weights (sigma in texels), radius ceil(2.5 sigma).
@@ -699,6 +746,41 @@ function edt1(f, n, d, v, z) {
     k = 0;
     for (let q = 0; q < n; q++) { while (z[k + 1] < q) k++; d[q] = (q - v[k]) ** 2 + f[v[k]]; }
 }
+/**
+ * The field's connected water: texels under their level, reached from a channel's centre (owner >= 0,
+ * edgeOf < -0.5) or from lake water, river water no farther than spillM past its channel's edge. Water
+ * spreading from a texel stands at most at that texel's level: a texel's own level is its nearest
+ * station's, and at a rapid round a bend that was the river above it, so ground beside the river
+ * below took the upper reach's surface, a metre over the water next to it (it flooded, and the near
+ * simulation drained it again: a dry wedge cut in straight lines by its blocks, owner o1 2026-12-16).
+ * Each wet river texel takes the highest level reaching it this way (lowering level in place); lake
+ * texels keep their lake's. nbr(g, side): the neighbour texel on one of 4 sides, or -1. Returns wet.
+ */
+export function floodFieldWater({ count, nbr, ground, level, lakeLevel, owner, edgeOf, spillM }) {
+    const wet = new Uint8Array(count), queue = [], own = Float32Array.from(level);
+    for (let g = 0; g < count; g++) {
+        const lake = Number.isFinite(lakeLevel[g]);
+        const seed = (owner[g] >= 0 && edgeOf[g] < -0.5 && ground[g] < level[g] - 0.02) || (lake && ground[g] < lakeLevel[g] - 0.05);
+        if (seed) { wet[g] = 1; queue.push(g); }
+    }
+    for (let h = 0; h < queue.length; h++) {
+        const g = queue[h];
+        for (let side = 0; side < 4; side++) {
+            const q = nbr(g, side);
+            if (q < 0) continue;
+            const lake = Number.isFinite(lakeLevel[q]);
+            // River water reaches only so far beyond its channel: texels past every river's reach only
+            // inherit a level, and connected low ground filled up as a flooded bay (o05-mouth-lines).
+            if (!lake && (owner[q] < 0 || edgeOf[q] > spillM)) continue;
+            const at = lake ? own[q] : Math.min(own[q], level[g]);
+            if (!(ground[q] < at)) continue;
+            if (wet[q] && (lake || at <= level[q] + 1e-4)) continue;
+            wet[q] = 1; level[q] = at; queue.push(q);
+        }
+    }
+    return wet;
+}
+
 function edt2(grid, w, h) {
     const INF = 1e12, n = Math.max(w, h), f = new Float64Array(n), d = new Float64Array(n), v = new Int32Array(n), z = new Float64Array(n + 1);
     const out = new Float64Array(w * h);
@@ -774,6 +856,9 @@ export function riverFieldPageDirections(keys, L) {
 
 // Lake blocks farther than this (m) from the drawn edge are all in or all out.
 const EDGE_BLOCK_M = 12;
+// The field takes in the water of lakes up to this far (m) over the highest lake its rivers
+// meet; a page's lakes higher than that are not its (riverCarve.wgsl.js shore material).
+export const RIVER_FIELD_LAKE_REACH_M = 4;
 /**
  * Main thread, step 2 (the lake masks live there): per texel, the level of
  * a lake whose mask covers it where the natural ground is within reach of
@@ -788,7 +873,7 @@ export async function riverFieldLakeCandidates({ rivers, dirs4, nat, lakeAt, pag
       if (pause) await pause();
       for (let bj = 0; bj < page; bj += block) for (let bi = 0; bi < page; bi += block) {
         let low = false;
-        for (let j = bj; j < bj + block && !low; j++) for (let i = bi; i < bi + block; i++) if (nat[p * PP + j * page + i] < maxLake + 4) { low = true; break; }
+        for (let j = bj; j < bj + block && !low; j++) for (let i = bi; i < bi + block; i++) if (nat[p * PP + j * page + i] < maxLake + RIVER_FIELD_LAKE_REACH_M) { low = true; break; }
         if (!low) continue;
         const c = p * PP + (bj + (block >> 1)) * page + bi + (block >> 1);
         const l = lakeAt([dirs4[c * 4], dirs4[c * 4 + 1], dirs4[c * 4 + 2]]);
@@ -956,7 +1041,7 @@ export function finishRiverFieldBake({ rivers, L, keys, pageRivers: pageRiverLis
     }) : pageRiverList;
     // Per texel: ground, W, owner over the rivers listed for its page.
     const ground = new Float32Array(N * PP), W = new Float32Array(N * PP).fill(NaN), owner = new Int16Array(N * PP).fill(-1);
-    const edgeOf = new Float32Array(N * PP).fill(Infinity), ownerSt = new Float32Array(N * PP);
+    const edgeOf = new Float32Array(N * PP).fill(Infinity), ownerSt = new Float32Array(N * PP), hwOf = new Float32Array(N * PP);
     for (let p = 0; p < N; p++) {
         const list = pageCandidates[p];
         if (!list.length) {
@@ -973,7 +1058,7 @@ export function finishRiverFieldBake({ rivers, L, keys, pageRivers: pageRiverLis
                 const px = (dx * e1[0] + dy * e1[1] + dz * e1[2]) * kk, py = (dx * e2[0] + dy * e2[1] + dz * e2[2]) * kk;
                 const r = riverGround(S, index, cellM, px, py, nat[g], o);
                 if (!r) continue;
-                if (r.edge < edgeOf[g]) { edgeOf[g] = r.edge; W[g] = r.W; owner[g] = ri; ownerSt[g] = r.st; }
+                if (r.edge < edgeOf[g]) { edgeOf[g] = r.edge; W[g] = r.W; owner[g] = ri; ownerSt[g] = r.st; hwOf[g] = r.hw; }
                 h = Math.min(h, r.h);
                 if (r.edge < 0) channelCount++;
                 const preview = o.bankPreview;
@@ -1077,7 +1162,9 @@ export function finishRiverFieldBake({ rivers, L, keys, pageRivers: pageRiverLis
     // without it the texels' aliasing, a few centimetres, moved shorelines on
     // flat ground by metres (ragged banks, o03-corner-wing).
     for (let g = 0; g < N * PP; g++) {
-        const w = smoothstep(-o.blurFromM, 0, edgeOf[g]);
+        // (a narrow channel's middle too: blurFromM inside its edge it has none, and the blur lifted its bed
+        // toward the banks, to its water and over it)
+        const w = smoothstep(-Math.max(0.25, Math.min(o.blurFromM, 0.6 * hwOf[g])), 0, edgeOf[g]);
         delta[g] = (ground[g] - nat[g]) * (1 - w) + delta[g] * w;
         // Do not smear a raised preview bank into a lake's submerged ground.
         // Preserve the unblurred lake/channel result for those texels.
@@ -1097,26 +1184,13 @@ export function finishRiverFieldBake({ rivers, L, keys, pageRivers: pageRiverLis
     // Water level per texel: a lake's where it covers, else the owning river's.
     const level = new Float32Array(N * PP);
     for (let g = 0; g < N * PP; g++) level[g] = Number.isFinite(lakeLevel[g]) ? lakeLevel[g] : W[g];
-    // Wet: below the level, connected to a channel's centre or to lake water.
-    const wet = new Uint8Array(N * PP), queue = new Int32Array(N * PP);
-    let qh = 0, qt = 0;
-    for (let g = 0; g < N * PP; g++) {
-        const seed = (owner[g] >= 0 && edgeOf[g] < -0.5 && ground[g] < level[g] - 0.02) || (Number.isFinite(lakeLevel[g]) && ground[g] < lakeLevel[g] - 0.05);
-        if (seed) { wet[g] = 1; queue[qt++] = g; }
-    }
-    while (qh < qt) {
-        const g = queue[qh++], p = Math.floor(g / PP), t = g - p * PP, i = t % P, j = (t - i) / P;
-        for (let side = 0; side < 4; side++) {
-            const di = (side === 0) - (side === 1), dj = (side === 2) - (side === 3);
-            const q = texel(p, i + di, j + dj);
-            if (q < 0 || wet[q] || !(ground[q] < level[q])) continue;
-            // River water reaches only so far beyond its channel: texels past
-            // every river's reach only inherit a level, and connected low
-            // ground filled up as a flooded bay (o05-mouth-lines).
-            if (!Number.isFinite(lakeLevel[q]) && (owner[q] < 0 || edgeOf[q] > o.spillM)) continue;
-            wet[q] = 1; queue[qt++] = q;
-        }
-    }
+    // Wet: below the level, connected to a channel's centre or to lake water (floodFieldWater).
+    const nbr = (g, side) => {
+        const p = Math.floor(g / PP), t = g - p * PP, i = t % P, j = (t - i) / P;
+        return texel(p, i + (side === 0) - (side === 1), j + (side === 2) - (side === 3));
+    };
+    const wet = floodFieldWater({ count: N * PP, nbr, ground, level, lakeLevel, owner, edgeOf, spillM: o.spillM });
+    const queue = new Int32Array(N * PP);
     // River water beyond its channel's edge (texels): containment's leaks.
     let spilled = 0;
     for (let g = 0; g < N * PP; g++) if (wet[g] && !Number.isFinite(lakeLevel[g]) && edgeOf[g] > 1) spilled++;
@@ -1137,6 +1211,10 @@ export function finishRiverFieldBake({ rivers, L, keys, pageRivers: pageRiverLis
                 if (q < 0 || seen[q]) continue;
                 seen[q] = 1; fromLake[q] = fromLake[g];
                 if (fromLake[g]) level[q] = level[g];
+                // Ground under its station's level beside lower water (floodFieldWater lowered that
+                // water to its source's): the water it borders, not a level standing over it that
+                // the meshes and the near simulation would take for water.
+                else if (ground[q] < level[q] && level[g] < level[q]) level[q] = level[g];
                 queue[t2q++] = q;
             }
         }
@@ -1288,9 +1366,12 @@ function riverFieldFlow({ prepared, L, N, PP, P, pageInfo, slot, owner, ownerSt,
             const wx = e1[0] * tx + e2[0] * ty, wy = e1[1] * tx + e2[1] * ty, wz = e1[2] * tx + e2[2] * ty;
             flowA[g] = v * (wx * ax[0] + wy * ax[1] + wz * ax[2]);
             flowB[g] = v * (wx * ay[0] + wy * ay[1] + wz * ay[2]);
-            // Foam is the river's: where its level eases into a lake's the fall
-            // read as a rapid, a white wedge on the lake at every outlet.
-            foam[g] = Number.isFinite(lakeLevel[g]) ? 0 : lerp(S.foam);
+            // Foam is the river's, in a lake over the channel's width (side): the stations make none while the
+            // level stands at the source lake's (riverFlowDesign; where it eased into the lake the fall read as a
+            // rapid, a white wedge at every outlet), and what the river carries breaks up in the lake below.
+            // Zeroed in every lake texel, a rapid between two lakes stopped at both lakes' edges in straight
+            // lines across the water (owner o1, 2026-12-16).
+            foam[g] = lerp(S.foam) * side;
         }
     }
     // Rocks to directions, and foam streaming from those near the surface.

@@ -40,6 +40,15 @@ describe('fixed material family beds', () => {
         expect(none).toContain('const FIXED_MATERIAL_BED_CATEGORY: u32 = INVALID_CATEGORY_ID;');
     });
 
+    it('ground under the sea is the soil family\'s bed, with a MUD category only', () => {
+        const mud = splat(WITH_MUD);
+        expect(mud).toContain('const FIXED_MATERIAL_SEABED_CATEGORY: u32 = 0u;');
+        expect(mud).toContain('if (categoryId == 0u) { return 2u; }');
+        const none = splat(WITHOUT_MUD);
+        expect(none).toContain('const FIXED_MATERIAL_SEABED_CATEGORY: u32 = INVALID_CATEGORY_ID;');
+        expect(none).not.toContain('if (categoryId == 0u) { return 2u; }');
+    });
+
     it('resolved colour bake draws the bed share of the soil with the bed tile', () => {
         const families = createResolvedTerrainColorComputeShader({ fixedMaterialFamilies: true, tileCategories: WITH_MUD });
         expect(compile(families)).toBeNull();

@@ -93,17 +93,30 @@ function bedCategory(tileCategories) {
     return (Array.isArray(tileCategories) ? tileCategories : []).find(c => normalizeCategoryName(c?.name) === 'MUD') ?? null;
 }
 
+// Ground under the sea (its tiles WATER, advancedTerrainCompute.wgsl.js) is bed too, as the
+// deep seabed is (the fragment shader's drowned ground, the bed's mean). In no family it fell
+// to the first, grass: the coast's shallows drew grass under the sea, and a river's channel
+// cut below sea level at its mouth a grass strip between two mud ones (2026-12-16).
+function seabedCategory(tileCategories) {
+    if (!bedCategory(tileCategories)) return null;
+    return (Array.isArray(tileCategories) ? tileCategories : []).find(c => normalizeCategoryName(c?.name) === 'WATER') ?? null;
+}
+
 export function buildFixedMaterialFamilyComputeWGSL(tileCategories = []) {
     const { categoryToFamily } = resolveFixedMaterialFamilies(tileCategories);
-    const bed = bedCategory(tileCategories);
+    const bed = bedCategory(tileCategories), seabed = seabedCategory(tileCategories);
+    const families = new Map(categoryToFamily);
+    // The seabed is the soil family's (its bed share, splatCompute.wgsl.js fixedMaterialBedShare).
+    if (Number.isFinite(seabed?.id) && !families.has(Math.trunc(seabed.id))) families.set(Math.trunc(seabed.id), FAMILY_DEFS.findIndex(f => f.name === 'SOIL_ARID'));
     const mapperLines = ['fn fixedMaterialFamilyForCategory(categoryId: u32) -> u32 {'];
-    for (const [categoryId, familyId] of [...categoryToFamily.entries()].sort((a, b) => a[0] - b[0])) {
+    for (const [categoryId, familyId] of [...families.entries()].sort((a, b) => a[0] - b[0])) {
         mapperLines.push(`    if (categoryId == ${categoryId}u) { return ${familyId}u; }`);
     }
     mapperLines.push('    return INVALID_CATEGORY_ID;');
     mapperLines.push('}');
 
-    const bedLine = `const FIXED_MATERIAL_BED_CATEGORY: u32 = ${Number.isFinite(bed?.id) ? `${Math.trunc(bed.id)}u` : 'INVALID_CATEGORY_ID'};`;
+    const bedLine = `const FIXED_MATERIAL_BED_CATEGORY: u32 = ${Number.isFinite(bed?.id) ? `${Math.trunc(bed.id)}u` : 'INVALID_CATEGORY_ID'};
+const FIXED_MATERIAL_SEABED_CATEGORY: u32 = ${Number.isFinite(seabed?.id) ? `${Math.trunc(seabed.id)}u` : 'INVALID_CATEGORY_ID'};`;
     return `${mapperLines.join('\n')}\n\n${bedLine}`;
 }
 

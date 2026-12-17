@@ -360,7 +360,12 @@ fn momentum(@builtin(workgroup_id) wg: vec3u, @builtin(local_invocation_id) l: v
     let body = smoothstep(0.12, 0.5, h) * smoothstep(0.1, 0.5, length(baked.yz));
     let foamSrc = P.foamGen * (body * (max(0.0, Fr - 0.8) * 1.2 + max(0.0, -div) * 0.6
                                + max(0.0, slopeMag - slopeFloor) * 3.0) + rock * 0.8 * min(spd, 3.0) / 3.0);
-    foam = min(1.5, foam * exp(-P.foamDecay * dt) + dt * foamSrc);
+    // The reach's own foam (the bake's: its stream power, riverFlow.js) is made here too, at the rate it decays,
+    // so on even water the solver's foam settles at the baked value and is carried by the solved flow (eddies,
+    // past rocks, wakes). Without it the reach's foam only decayed in the solver and the drawn foam fell to the
+    // floor at the stepped blocks' edges: a straight line across a rapid (owner o1, 2026-12-16).
+    let reachSrc = bakedFoam(baked.w) * P.foamDecay;
+    foam = min(1.5, foam * exp(-P.foamDecay * dt) + dt * (foamSrc + reachSrc));
     let kSrc = P.kGen * (shear * 0.4 + max(0.0, Fr - 0.6) * 0.6 + rock * 0.8 + max(0.0, -div) * 0.5
                          + 0.12 * min(spd * spd / 16.0, 1.0));
     k = min(1.0, k * exp(-P.kDecay * dt) + dt * kSrc);

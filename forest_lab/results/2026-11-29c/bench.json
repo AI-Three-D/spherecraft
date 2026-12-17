@@ -1,0 +1,1754 @@
+{
+  "url": "http://127.0.0.1:8780/wizard_game/standalone.html?forest=1",
+  "cases": [
+    {
+      "pose": "descent-3000",
+      "settled": true,
+      "onMs": 7.73584,
+      "offMs": 6.074074,
+      "forestMs": 1.66,
+      "forestPasses": {
+        "Forest place": 0.301829,
+        "Forest pack": 0.064708,
+        "Forest shadows": 0.221913,
+        "Hi-Z build": 0.058624
+      },
+      "stats": {
+        "canopy": [
+          {
+            "level": 0,
+            "texel": 1,
+            "span": [
+              0,
+              825.376069466097
+            ],
+            "blocks": 14,
+            "triangles": 28672
+          },
+          {
+            "level": 1,
+            "texel": 2,
+            "span": [
+              825.376069466097,
+              1650.752138932194
+            ],
+            "blocks": 65,
+            "triangles": 133120
+          },
+          {
+            "level": 2,
+            "texel": 4,
+            "span": [
+              1650.752138932194,
+              3301.504277864388
+            ],
+            "blocks": 101,
+            "triangles": 206848
+          },
+          {
+            "level": 3,
+            "texel": 8,
+            "span": [
+              3301.504277864388,
+              6603.008555728776
+            ],
+            "blocks": 119,
+            "triangles": 243712
+          },
+          {
+            "level": 4,
+            "texel": 16,
+            "span": [
+              6603.008555728776,
+              13206.017111457551
+            ],
+            "blocks": 93,
+            "triangles": 190464
+          },
+          {
+            "level": 5,
+            "texel": 32,
+            "span": [
+              13206.017111457551,
+              26412.034222915103
+            ],
+            "blocks": 78,
+            "triangles": 159744
+          },
+          {
+            "level": 6,
+            "texel": 64,
+            "span": [
+              26412.034222915103,
+              52824.068445830206
+            ],
+            "blocks": 75,
+            "triangles": 153600
+          },
+          {
+            "level": 7,
+            "texel": 128,
+            "span": [
+              52824.068445830206,
+              48000
+            ],
+            "blocks": 47,
+            "triangles": 96256
+          }
+        ],
+        "trees": 0,
+        "overflow": 0,
+        "near": 0,
+        "camera": {
+          "lod0": {
+            "trees": 0,
+            "triangles": 0
+          },
+          "lod1": {
+            "trees": 0,
+            "triangles": 0
+          },
+          "lod2": {
+            "trees": 0,
+            "triangles": 0
+          },
+          "impostor": {
+            "trees": 0,
+            "triangles": 0
+          }
+        },
+        "nearCascade": {
+          "trees": 0,
+          "triangles": 0
+        },
+        "farCascade": {
+          "trees": 0,
+          "triangles": 0
+        },
+        "obstacles": {
+          "cells": 47,
+          "discs": 14218,
+          "kinds": {
+            "16": 14218
+          },
+          "sample": [
+            {
+              "id": 40419,
+              "u": 0.11349660486762798,
+              "v": 0.1091630426489662,
+              "radius": 0.428,
+              "kind": 16
+            },
+            {
+              "id": 16817632,
+              "u": 0.017792019531548027,
+              "v": 0.09106584267948424,
+              "radius": 0.421,
+              "kind": 16
+            }
+          ],
+          "overflow": 0
+        }
+      },
+      "scene": {
+        "height": 579.5316162109375,
+        "position": [
+          -130246.20854135981,
+          -14943.29064480761,
+          30719.02003477434
+        ],
+        "target": [
+          -130186.67795830738,
+          -14990.447526837725,
+          30619.735906341673
+        ],
+        "settled": true,
+        "resident": {
+          "hasVisibleReadback": true,
+          "visibleTiles": 53,
+          "residentVisibleTiles": 53,
+          "exactVisibleTiles": 53,
+          "ancestorVisibleTiles": 0,
+          "residentVisibleRatio": 1,
+          "exactVisibleRatio": 1,
+          "loadedTiles": 549,
+          "freeLayers": 1499,
+          "pendingGenerations": 0,
+          "activeGenerations": 0,
+          "pendingCopies": 0,
+          "dirtySlots": 0,
+          "visibleReadbackAgeMs": 27.300000071525574
+        }
+      },
+      "on": {
+        "frames": 16,
+        "wallMs": {
+          "median": 12.200000047683716,
+          "p90": 15.399999976158142
+        },
+        "gpuSpanMs": {
+          "median": 7.73584,
+          "runs": [
+            7.73584,
+            7.261055,
+            8.45258
+          ]
+        },
+        "passes": {
+          "median": 37,
+          "p90": 37
+        },
+        "passGpuMs": {
+          "QuadtreeTraversal": {
+            "median": 0.174539,
+            "p90": 0.30287
+          },
+          "QuadtreeInstanceBuilder": {
+            "median": 0.098165,
+            "p90": 0.216122
+          },
+          "terrain light sun": {
+            "median": 0.133081,
+            "p90": 0.254454
+          },
+          "Forest place": {
+            "median": 0.301829,
+            "p90": 0.434868
+          },
+          "Forest pack": {
+            "median": 0.064708,
+            "p90": 0.107083
+          },
+          "Forest shadows": {
+            "median": 0.221913,
+            "p90": 0.351579
+          },
+          "Grass scatter": {
+            "median": 0.071165,
+            "p90": 0.091624
+          },
+          "Terrain air": {
+            "median": 0.007999,
+            "p90": 0.009874
+          },
+          "Terrain draw list": {
+            "median": 0.065916,
+            "p90": 0.10779
+          },
+          "ActorResolver": {
+            "median": 0.02575,
+            "p90": 0.182914
+          },
+          "Hi-Z build": {
+            "median": 0.058624,
+            "p90": 0.068582
+          },
+          "clouds raymarch": {
+            "median": 0.053249,
+            "p90": 0.067124
+          },
+          "clouds ray pairs": {
+            "median": 0.109123,
+            "p90": 0.251454
+          },
+          "clouds raymarch rest": {
+            "median": 0.028291,
+            "p90": 0.032249
+          },
+          "clouds history": {
+            "median": 0.023167,
+            "p90": 0.0305
+          },
+          "clouds local mist": {
+            "median": 0.060499,
+            "p90": 0.074832
+          },
+          "clouds mountain fog": {
+            "median": 0.19583,
+            "p90": 0.345995
+          },
+          "clouds composite": {
+            "median": 2.98233,
+            "p90": 4.249186
+          }
+        }
+      },
+      "off": {
+        "frames": 16,
+        "wallMs": {
+          "median": 9.399999976158142,
+          "p90": 12
+        },
+        "gpuSpanMs": {
+          "median": 6.074074,
+          "runs": [
+            6.074074,
+            4.864759,
+            6.128407
+          ]
+        },
+        "passes": {
+          "median": 33,
+          "p90": 33
+        },
+        "passGpuMs": {
+          "QuadtreeTraversal": {
+            "median": 0.227746,
+            "p90": 0.379994
+          },
+          "QuadtreeInstanceBuilder": {
+            "median": 0.20858,
+            "p90": 0.674949
+          },
+          "terrain light sun": {
+            "median": 0.244872,
+            "p90": 0.380494
+          },
+          "Grass scatter": {
+            "median": 0.121998,
+            "p90": 0.237496
+          },
+          "Terrain air": {
+            "median": 0.014166,
+            "p90": 0.024332
+          },
+          "Terrain draw list": {
+            "median": 0.080291,
+            "p90": 0.155789
+          },
+          "ActorResolver": {
+            "median": 0.0255,
+            "p90": 0.047124
+          },
+          "clouds raymarch": {
+            "median": 0.095207,
+            "p90": 0.14554
+          },
+          "clouds ray pairs": {
+            "median": 0.208413,
+            "p90": 0.262996
+          },
+          "clouds raymarch rest": {
+            "median": 0.042667,
+            "p90": 0.053999
+          },
+          "clouds history": {
+            "median": 0.035749,
+            "p90": 0.045249
+          },
+          "clouds local mist": {
+            "median": 0.107999,
+            "p90": 0.138456
+          },
+          "clouds mountain fog": {
+            "median": 0.359454,
+            "p90": 0.506658
+          },
+          "clouds composite": {
+            "median": 3.854317,
+            "p90": 5.585457
+          }
+        }
+      }
+    },
+    {
+      "pose": "descent-450",
+      "settled": true,
+      "onMs": 8.929488,
+      "offMs": 4.517598,
+      "forestMs": 4.41,
+      "forestPasses": {
+        "Forest place": 0.245954,
+        "Forest pack": 0.058041,
+        "Forest shadows": 0.172913,
+        "Hi-Z build": 0.0495
+      },
+      "stats": {
+        "canopy": [
+          {
+            "level": 0,
+            "texel": 1,
+            "span": [
+              0,
+              825.376069466097
+            ],
+            "blocks": 197,
+            "triangles": 403456
+          },
+          {
+            "level": 1,
+            "texel": 2,
+            "span": [
+              825.376069466097,
+              1650.752138932194
+            ],
+            "blocks": 171,
+            "triangles": 350208
+          },
+          {
+            "level": 2,
+            "texel": 4,
+            "span": [
+              1650.752138932194,
+              3301.504277864388
+            ],
+            "blocks": 141,
+            "triangles": 288768
+          },
+          {
+            "level": 3,
+            "texel": 8,
+            "span": [
+              3301.504277864388,
+              6603.008555728776
+            ],
+            "blocks": 113,
+            "triangles": 231424
+          },
+          {
+            "level": 4,
+            "texel": 16,
+            "span": [
+              6603.008555728776,
+              13206.017111457551
+            ],
+            "blocks": 78,
+            "triangles": 159744
+          },
+          {
+            "level": 5,
+            "texel": 32,
+            "span": [
+              13206.017111457551,
+              26412.034222915103
+            ],
+            "blocks": 71,
+            "triangles": 145408
+          },
+          {
+            "level": 6,
+            "texel": 64,
+            "span": [
+              26412.034222915103,
+              52824.068445830206
+            ],
+            "blocks": 70,
+            "triangles": 143360
+          },
+          {
+            "level": 7,
+            "texel": 128,
+            "span": [
+              52824.068445830206,
+              48000
+            ],
+            "blocks": 46,
+            "triangles": 94208
+          }
+        ],
+        "trees": 446,
+        "overflow": 0,
+        "near": 0,
+        "camera": {
+          "lod0": {
+            "trees": 0,
+            "triangles": 0
+          },
+          "lod1": {
+            "trees": 0,
+            "triangles": 0
+          },
+          "lod2": {
+            "trees": 0,
+            "triangles": 0
+          },
+          "impostor": {
+            "trees": 446,
+            "triangles": 892
+          }
+        },
+        "nearCascade": {
+          "trees": 0,
+          "triangles": 0
+        },
+        "farCascade": {
+          "trees": 0,
+          "triangles": 0
+        },
+        "obstacles": {
+          "cells": 47,
+          "discs": 14218,
+          "kinds": {
+            "16": 14218
+          },
+          "sample": [
+            {
+              "id": 40419,
+              "u": 0.11349660486762798,
+              "v": 0.1091630426489662,
+              "radius": 0.428,
+              "kind": 16
+            },
+            {
+              "id": 16817632,
+              "u": 0.017792019531548027,
+              "v": 0.09106584267948424,
+              "radius": 0.421,
+              "kind": 16
+            }
+          ],
+          "overflow": 0
+        }
+      },
+      "scene": {
+        "height": 579.5316162109375,
+        "position": [
+          -127779.6355451676,
+          -14660.298014223437,
+          30137.270238478344
+        ],
+        "target": [
+          -127720.10496211518,
+          -14707.454896253552,
+          30037.986110045676
+        ],
+        "settled": true,
+        "resident": {
+          "hasVisibleReadback": true,
+          "visibleTiles": 68,
+          "residentVisibleTiles": 68,
+          "exactVisibleTiles": 68,
+          "ancestorVisibleTiles": 0,
+          "residentVisibleRatio": 1,
+          "exactVisibleRatio": 1,
+          "loadedTiles": 556,
+          "freeLayers": 1492,
+          "pendingGenerations": 0,
+          "activeGenerations": 0,
+          "pendingCopies": 0,
+          "dirtySlots": 0,
+          "visibleReadbackAgeMs": 21.100000023841858
+        }
+      },
+      "on": {
+        "frames": 16,
+        "wallMs": {
+          "median": 13,
+          "p90": 13.399999976158142
+        },
+        "gpuSpanMs": {
+          "median": 8.929488,
+          "runs": [
+            8.762783,
+            9.083904,
+            8.929488
+          ]
+        },
+        "passes": {
+          "median": 37,
+          "p90": 37
+        },
+        "passGpuMs": {
+          "QuadtreeTraversal": {
+            "median": 0.122998,
+            "p90": 0.13858
+          },
+          "QuadtreeInstanceBuilder": {
+            "median": 0.075374,
+            "p90": 0.147165
+          },
+          "terrain light sun": {
+            "median": 0.119539,
+            "p90": 0.138164
+          },
+          "Forest place": {
+            "median": 0.245954,
+            "p90": 0.254205
+          },
+          "Forest pack": {
+            "median": 0.058041,
+            "p90": 0.061582
+          },
+          "Forest shadows": {
+            "median": 0.172913,
+            "p90": 0.230372
+          },
+          "Grass scatter": {
+            "median": 0.054957,
+            "p90": 0.056874
+          },
+          "Terrain air": {
+            "median": 0.006625,
+            "p90": 0.006917
+          },
+          "Terrain draw list": {
+            "median": 0.048082,
+            "p90": 0.082956
+          },
+          "ActorResolver": {
+            "median": 0.012208,
+            "p90": 0.013166
+          },
+          "Hi-Z build": {
+            "median": 0.0495,
+            "p90": 0.175039
+          },
+          "clouds raymarch": {
+            "median": 0.040541,
+            "p90": 0.041667
+          },
+          "clouds ray pairs": {
+            "median": 0.087458,
+            "p90": 0.18233
+          },
+          "clouds raymarch rest": {
+            "median": 0.023625,
+            "p90": 0.054792
+          },
+          "clouds history": {
+            "median": 0.019083,
+            "p90": 0.029584
+          },
+          "clouds local mist": {
+            "median": 0.094374,
+            "p90": 0.100998
+          },
+          "clouds mountain fog": {
+            "median": 0.139831,
+            "p90": 0.210372
+          },
+          "clouds composite": {
+            "median": 4.100688,
+            "p90": 4.690346
+          }
+        }
+      },
+      "off": {
+        "frames": 16,
+        "wallMs": {
+          "median": 7.600000023841858,
+          "p90": 8.600000023841858
+        },
+        "gpuSpanMs": {
+          "median": 4.517598,
+          "runs": [
+            4.517598,
+            4.378225,
+            5.118422
+          ]
+        },
+        "passes": {
+          "median": 33,
+          "p90": 33
+        },
+        "passGpuMs": {
+          "QuadtreeTraversal": {
+            "median": 0.126582,
+            "p90": 0.19058
+          },
+          "QuadtreeInstanceBuilder": {
+            "median": 0.113748,
+            "p90": 0.18108
+          },
+          "terrain light sun": {
+            "median": 0.13129,
+            "p90": 0.18108
+          },
+          "Grass scatter": {
+            "median": 0.069916,
+            "p90": 0.083248
+          },
+          "Terrain air": {
+            "median": 0.007416,
+            "p90": 0.013167
+          },
+          "Terrain draw list": {
+            "median": 0.058499,
+            "p90": 0.063667
+          },
+          "ActorResolver": {
+            "median": 0.015541,
+            "p90": 0.208621
+          },
+          "clouds raymarch": {
+            "median": 0.053707,
+            "p90": 0.063749
+          },
+          "clouds ray pairs": {
+            "median": 0.112957,
+            "p90": 0.138206
+          },
+          "clouds raymarch rest": {
+            "median": 0.027375,
+            "p90": 0.031542
+          },
+          "clouds history": {
+            "median": 0.022542,
+            "p90": 0.024833
+          },
+          "clouds local mist": {
+            "median": 0.128373,
+            "p90": 0.174164
+          },
+          "clouds mountain fog": {
+            "median": 0.202122,
+            "p90": 2.423254
+          },
+          "clouds composite": {
+            "median": 3.207742,
+            "p90": 3.93269
+          }
+        }
+      }
+    },
+    {
+      "pose": "descent-120",
+      "settled": true,
+      "onMs": 27.006046,
+      "offMs": 4.196727,
+      "forestMs": 22.81,
+      "forestPasses": {
+        "Forest place": 0.291121,
+        "Forest pack": 0.062749,
+        "Forest shadows": 0.682281,
+        "Hi-Z build": 0.060124
+      },
+      "stats": {
+        "canopy": [
+          {
+            "level": 0,
+            "texel": 1,
+            "span": [
+              0,
+              825.376069466097
+            ],
+            "blocks": 219,
+            "triangles": 448512
+          },
+          {
+            "level": 1,
+            "texel": 2,
+            "span": [
+              825.376069466097,
+              1650.752138932194
+            ],
+            "blocks": 184,
+            "triangles": 376832
+          },
+          {
+            "level": 2,
+            "texel": 4,
+            "span": [
+              1650.752138932194,
+              3301.504277864388
+            ],
+            "blocks": 137,
+            "triangles": 280576
+          },
+          {
+            "level": 3,
+            "texel": 8,
+            "span": [
+              3301.504277864388,
+              6603.008555728776
+            ],
+            "blocks": 109,
+            "triangles": 223232
+          },
+          {
+            "level": 4,
+            "texel": 16,
+            "span": [
+              6603.008555728776,
+              13206.017111457551
+            ],
+            "blocks": 80,
+            "triangles": 163840
+          },
+          {
+            "level": 5,
+            "texel": 32,
+            "span": [
+              13206.017111457551,
+              26412.034222915103
+            ],
+            "blocks": 70,
+            "triangles": 143360
+          },
+          {
+            "level": 6,
+            "texel": 64,
+            "span": [
+              26412.034222915103,
+              52824.068445830206
+            ],
+            "blocks": 69,
+            "triangles": 141312
+          },
+          {
+            "level": 7,
+            "texel": 128,
+            "span": [
+              52824.068445830206,
+              48000
+            ],
+            "blocks": 46,
+            "triangles": 94208
+          }
+        ],
+        "trees": 7731,
+        "overflow": 0,
+        "near": 0,
+        "camera": {
+          "lod0": {
+            "trees": 0,
+            "triangles": 0
+          },
+          "lod1": {
+            "trees": 0,
+            "triangles": 0
+          },
+          "lod2": {
+            "trees": 406,
+            "triangles": 1289892
+          },
+          "impostor": {
+            "trees": 7489,
+            "triangles": 14978
+          }
+        },
+        "nearCascade": {
+          "trees": 86,
+          "triangles": 880798
+        },
+        "farCascade": {
+          "trees": 0,
+          "triangles": 0
+        },
+        "obstacles": {
+          "cells": 47,
+          "discs": 14218,
+          "kinds": {
+            "16": 14218
+          },
+          "sample": [
+            {
+              "id": 40419,
+              "u": 0.11349660486762798,
+              "v": 0.1091630426489662,
+              "radius": 0.428,
+              "kind": 16
+            },
+            {
+              "id": 16817632,
+              "u": 0.017792019531548027,
+              "v": 0.09106584267948424,
+              "radius": 0.421,
+              "kind": 16
+            }
+          ],
+          "overflow": 0
+        }
+      },
+      "scene": {
+        "height": 579.5316162109375,
+        "position": [
+          -127460.4319809545,
+          -14623.67543850078,
+          30061.98497072239
+        ],
+        "target": [
+          -127400.90139790207,
+          -14670.832320530895,
+          29962.700842289723
+        ],
+        "settled": true,
+        "resident": {
+          "hasVisibleReadback": true,
+          "visibleTiles": 74,
+          "residentVisibleTiles": 74,
+          "exactVisibleTiles": 74,
+          "ancestorVisibleTiles": 0,
+          "residentVisibleRatio": 1,
+          "exactVisibleRatio": 1,
+          "loadedTiles": 558,
+          "freeLayers": 1490,
+          "pendingGenerations": 0,
+          "activeGenerations": 0,
+          "pendingCopies": 0,
+          "dirtySlots": 0,
+          "visibleReadbackAgeMs": 114.89999997615814
+        }
+      },
+      "on": {
+        "frames": 16,
+        "wallMs": {
+          "median": 31.600000023841858,
+          "p90": 43.89999997615814
+        },
+        "gpuSpanMs": {
+          "median": 27.006046,
+          "runs": [
+            26.933131,
+            27.006046,
+            27.382124
+          ]
+        },
+        "passes": {
+          "median": 37,
+          "p90": 37
+        },
+        "passGpuMs": {
+          "QuadtreeTraversal": {
+            "median": 0.121623,
+            "p90": 0.134498
+          },
+          "QuadtreeInstanceBuilder": {
+            "median": 0.075249,
+            "p90": 0.123457
+          },
+          "terrain light sun": {
+            "median": 0.121164,
+            "p90": 0.139665
+          },
+          "Forest place": {
+            "median": 0.291121,
+            "p90": 0.305537
+          },
+          "Forest pack": {
+            "median": 0.062749,
+            "p90": 0.065583
+          },
+          "Forest shadows": {
+            "median": 0.682281,
+            "p90": 11.558656
+          },
+          "Grass scatter": {
+            "median": 0.15179,
+            "p90": 0.155373
+          },
+          "Terrain air": {
+            "median": 0.006625,
+            "p90": 0.034667
+          },
+          "Terrain draw list": {
+            "median": 0.050958,
+            "p90": 0.052124
+          },
+          "ActorResolver": {
+            "median": 0.013625,
+            "p90": 0.024666
+          },
+          "Hi-Z build": {
+            "median": 0.060124,
+            "p90": 0.139498
+          },
+          "clouds raymarch": {
+            "median": 0.041582,
+            "p90": 0.043791
+          },
+          "clouds ray pairs": {
+            "median": 0.089957,
+            "p90": 0.091706
+          },
+          "clouds raymarch rest": {
+            "median": 0.029208,
+            "p90": 0.029833
+          },
+          "clouds history": {
+            "median": 0.018958,
+            "p90": 0.019417
+          },
+          "clouds local mist": {
+            "median": 0.251663,
+            "p90": 0.275663
+          },
+          "clouds mountain fog": {
+            "median": 0.133498,
+            "p90": 0.138831
+          },
+          "clouds composite": {
+            "median": 19.695866,
+            "p90": 22.019164
+          }
+        }
+      },
+      "off": {
+        "frames": 16,
+        "wallMs": {
+          "median": 7.599999904632568,
+          "p90": 8.100000023841858
+        },
+        "gpuSpanMs": {
+          "median": 4.196727,
+          "runs": [
+            4.212895,
+            4.190603,
+            4.196727
+          ]
+        },
+        "passes": {
+          "median": 33,
+          "p90": 33
+        },
+        "passGpuMs": {
+          "QuadtreeTraversal": {
+            "median": 0.104999,
+            "p90": 0.13279
+          },
+          "QuadtreeInstanceBuilder": {
+            "median": 0.118081,
+            "p90": 0.145413
+          },
+          "terrain light sun": {
+            "median": 0.119623,
+            "p90": 0.145788
+          },
+          "Grass scatter": {
+            "median": 0.152289,
+            "p90": 0.166164
+          },
+          "Terrain air": {
+            "median": 0.011042,
+            "p90": 0.037041
+          },
+          "Terrain draw list": {
+            "median": 0.061999,
+            "p90": 0.09429
+          },
+          "ActorResolver": {
+            "median": 0.013667,
+            "p90": 0.014167
+          },
+          "clouds raymarch": {
+            "median": 0.040707,
+            "p90": 0.046707
+          },
+          "clouds ray pairs": {
+            "median": 0.087873,
+            "p90": 0.092332
+          },
+          "clouds raymarch rest": {
+            "median": 0.023458,
+            "p90": 0.026542
+          },
+          "clouds history": {
+            "median": 0.019209,
+            "p90": 0.022832
+          },
+          "clouds local mist": {
+            "median": 0.270329,
+            "p90": 0.406368
+          },
+          "clouds mountain fog": {
+            "median": 0.286913,
+            "p90": 1.984762
+          },
+          "clouds composite": {
+            "median": 2.783166,
+            "p90": 3.06662
+          }
+        }
+      }
+    },
+    {
+      "pose": "ascent-25000",
+      "settled": true,
+      "onMs": 7.789922,
+      "offMs": 6.501068,
+      "forestMs": 1.29,
+      "forestPasses": {},
+      "stats": {
+        "canopy": [
+          {
+            "level": 0,
+            "texel": 1,
+            "span": [
+              0,
+              825.376069466097
+            ],
+            "blocks": 0,
+            "triangles": 0
+          },
+          {
+            "level": 1,
+            "texel": 2,
+            "span": [
+              825.376069466097,
+              1650.752138932194
+            ],
+            "blocks": 0,
+            "triangles": 0
+          },
+          {
+            "level": 2,
+            "texel": 4,
+            "span": [
+              1650.752138932194,
+              3301.504277864388
+            ],
+            "blocks": 0,
+            "triangles": 0
+          },
+          {
+            "level": 3,
+            "texel": 8,
+            "span": [
+              3301.504277864388,
+              6603.008555728776
+            ],
+            "blocks": 40,
+            "triangles": 81920
+          },
+          {
+            "level": 4,
+            "texel": 16,
+            "span": [
+              6603.008555728776,
+              13206.017111457551
+            ],
+            "blocks": 87,
+            "triangles": 178176
+          },
+          {
+            "level": 5,
+            "texel": 32,
+            "span": [
+              13206.017111457551,
+              26412.034222915103
+            ],
+            "blocks": 116,
+            "triangles": 237568
+          },
+          {
+            "level": 6,
+            "texel": 64,
+            "span": [
+              26412.034222915103,
+              52824.068445830206
+            ],
+            "blocks": 127,
+            "triangles": 260096
+          },
+          {
+            "level": 7,
+            "texel": 128,
+            "span": [
+              52824.068445830206,
+              48000
+            ],
+            "blocks": 62,
+            "triangles": 126976
+          }
+        ],
+        "trees": 7731,
+        "overflow": 0,
+        "near": 0,
+        "camera": {
+          "lod0": {
+            "trees": 0,
+            "triangles": 0
+          },
+          "lod1": {
+            "trees": 0,
+            "triangles": 0
+          },
+          "lod2": {
+            "trees": 406,
+            "triangles": 1289892
+          },
+          "impostor": {
+            "trees": 7489,
+            "triangles": 14978
+          }
+        },
+        "nearCascade": {
+          "trees": 86,
+          "triangles": 880798
+        },
+        "farCascade": {
+          "trees": 0,
+          "triangles": 0
+        },
+        "obstacles": {
+          "cells": 47,
+          "discs": 14218,
+          "kinds": {
+            "16": 14218
+          },
+          "sample": [
+            {
+              "id": 40419,
+              "u": 0.11349660486762798,
+              "v": 0.1091630426489662,
+              "radius": 0.428,
+              "kind": 16
+            },
+            {
+              "id": 16817632,
+              "u": 0.017792019531548027,
+              "v": 0.09106584267948424,
+              "radius": 0.421,
+              "kind": 16
+            }
+          ],
+          "overflow": 0
+        }
+      },
+      "scene": {
+        "height": 579.5316162109375,
+        "position": [
+          -151526.44615556713,
+          -17384.795692984786,
+          35738.03788517117
+        ],
+        "target": [
+          -151442.73348431673,
+          -17429.178137460152,
+          35633.05032736305
+        ],
+        "settled": true,
+        "resident": {
+          "hasVisibleReadback": true,
+          "visibleTiles": 27,
+          "residentVisibleTiles": 27,
+          "exactVisibleTiles": 27,
+          "ancestorVisibleTiles": 0,
+          "residentVisibleRatio": 1,
+          "exactVisibleRatio": 1,
+          "loadedTiles": 558,
+          "freeLayers": 1490,
+          "pendingGenerations": 0,
+          "activeGenerations": 0,
+          "pendingCopies": 0,
+          "dirtySlots": 0,
+          "visibleReadbackAgeMs": 69.30000007152557
+        }
+      },
+      "on": {
+        "frames": 16,
+        "wallMs": {
+          "median": 10.600000023841858,
+          "p90": 11.800000071525574
+        },
+        "gpuSpanMs": {
+          "median": 7.789922,
+          "runs": [
+            7.224557,
+            8.110001,
+            7.789922
+          ]
+        },
+        "passes": {
+          "median": 31,
+          "p90": 31
+        },
+        "passGpuMs": {
+          "QuadtreeTraversal": {
+            "median": 0.157164,
+            "p90": 0.183706
+          },
+          "QuadtreeInstanceBuilder": {
+            "median": 0.367577,
+            "p90": 0.559908
+          },
+          "terrain light sun": {
+            "median": 0.232913,
+            "p90": 0.477785
+          },
+          "Terrain air": {
+            "median": 0.013583,
+            "p90": 0.043292
+          },
+          "Terrain draw list": {
+            "median": 0.075541,
+            "p90": 0.130415
+          },
+          "ActorResolver": {
+            "median": 0.160205,
+            "p90": 0.22433
+          },
+          "clouds raymarch": {
+            "median": 0.074623,
+            "p90": 0.108373
+          },
+          "clouds ray pairs": {
+            "median": 0.124331,
+            "p90": 0.147873
+          },
+          "clouds raymarch rest": {
+            "median": 0.032291,
+            "p90": 0.035667
+          },
+          "clouds history": {
+            "median": 0.024791,
+            "p90": 0.0285
+          },
+          "clouds composite": {
+            "median": 2.562752,
+            "p90": 2.961829
+          }
+        }
+      },
+      "off": {
+        "frames": 16,
+        "wallMs": {
+          "median": 9.100000023841858,
+          "p90": 10.700000047683716
+        },
+        "gpuSpanMs": {
+          "median": 6.501068,
+          "runs": [
+            6.501068,
+            5.496001,
+            7.014935
+          ]
+        },
+        "passes": {
+          "median": 31,
+          "p90": 31
+        },
+        "passGpuMs": {
+          "QuadtreeTraversal": {
+            "median": 0.267954,
+            "p90": 0.301536
+          },
+          "QuadtreeInstanceBuilder": {
+            "median": 0.743323,
+            "p90": 1.058026
+          },
+          "terrain light sun": {
+            "median": 0.41866,
+            "p90": 0.777071
+          },
+          "Terrain air": {
+            "median": 0.019416,
+            "p90": 0.060583
+          },
+          "Terrain draw list": {
+            "median": 0.106374,
+            "p90": 0.208663
+          },
+          "ActorResolver": {
+            "median": 0.299788,
+            "p90": 0.437118
+          },
+          "clouds raymarch": {
+            "median": 0.127915,
+            "p90": 0.308328
+          },
+          "clouds ray pairs": {
+            "median": 0.212037,
+            "p90": 0.275704
+          },
+          "clouds raymarch rest": {
+            "median": 0.049957,
+            "p90": 0.077166
+          },
+          "clouds history": {
+            "median": 0.043958,
+            "p90": 0.066624
+          },
+          "clouds composite": {
+            "median": 3.655194,
+            "p90": 4.515098
+          }
+        }
+      }
+    },
+    {
+      "pose": "user-stand",
+      "settled": true,
+      "onMs": 28.144154,
+      "offMs": 3.93319,
+      "forestMs": 24.21,
+      "forestPasses": {
+        "Forest place": 0.33512,
+        "Forest pack": 0.060374,
+        "Forest shadows": 2.059053,
+        "Hi-Z build": 0.285829,
+        "Forest air": 15.786134,
+        "Forest air composite": 15.805342
+      },
+      "stats": {
+        "canopy": [
+          {
+            "level": 0,
+            "texel": 1,
+            "span": [
+              0,
+              825.376069466097
+            ],
+            "blocks": 108,
+            "triangles": 221184
+          },
+          {
+            "level": 1,
+            "texel": 2,
+            "span": [
+              825.376069466097,
+              1650.752138932194
+            ],
+            "blocks": 122,
+            "triangles": 249856
+          },
+          {
+            "level": 2,
+            "texel": 4,
+            "span": [
+              1650.752138932194,
+              3301.504277864388
+            ],
+            "blocks": 108,
+            "triangles": 221184
+          },
+          {
+            "level": 3,
+            "texel": 8,
+            "span": [
+              3301.504277864388,
+              6603.008555728776
+            ],
+            "blocks": 97,
+            "triangles": 198656
+          },
+          {
+            "level": 4,
+            "texel": 16,
+            "span": [
+              6603.008555728776,
+              13206.017111457551
+            ],
+            "blocks": 77,
+            "triangles": 157696
+          },
+          {
+            "level": 5,
+            "texel": 32,
+            "span": [
+              13206.017111457551,
+              26412.034222915103
+            ],
+            "blocks": 72,
+            "triangles": 147456
+          },
+          {
+            "level": 6,
+            "texel": 64,
+            "span": [
+              26412.034222915103,
+              52824.068445830206
+            ],
+            "blocks": 72,
+            "triangles": 147456
+          },
+          {
+            "level": 7,
+            "texel": 128,
+            "span": [
+              52824.068445830206,
+              48000
+            ],
+            "blocks": 45,
+            "triangles": 92160
+          }
+        ],
+        "trees": 2310,
+        "overflow": 0,
+        "near": 68,
+        "camera": {
+          "lod0": {
+            "trees": 46,
+            "triangles": 1200844
+          },
+          "lod1": {
+            "trees": 165,
+            "triangles": 1679700
+          },
+          "lod2": {
+            "trees": 486,
+            "triangles": 1468762
+          },
+          "impostor": {
+            "trees": 1808,
+            "triangles": 3616
+          }
+        },
+        "nearCascade": {
+          "trees": 323,
+          "triangles": 3288500
+        },
+        "farCascade": {
+          "trees": 0,
+          "triangles": 0
+        },
+        "obstacles": {
+          "cells": 57,
+          "discs": 7144,
+          "kinds": {
+            "16": 7144
+          },
+          "sample": [
+            {
+              "id": 44288,
+              "u": 0.012207217517357137,
+              "v": 0.23778133821622033,
+              "radius": 0.38,
+              "kind": 16
+            },
+            {
+              "id": 44395,
+              "u": 0.3740901808194095,
+              "v": 0.07910276951247425,
+              "radius": 0.207,
+              "kind": 16
+            }
+          ],
+          "overflow": 0
+        }
+      },
+      "scene": {
+        "height": 635.485107421875,
+        "position": [
+          -122727.89865143603,
+          -20111.686771199147,
+          43366.95042865178
+        ],
+        "target": [
+          -122769.12489889156,
+          -20202.352074917228,
+          43253.79040509057
+        ],
+        "settled": true,
+        "resident": {
+          "hasVisibleReadback": true,
+          "visibleTiles": 78,
+          "residentVisibleTiles": 78,
+          "exactVisibleTiles": 78,
+          "ancestorVisibleTiles": 0,
+          "residentVisibleRatio": 1,
+          "exactVisibleRatio": 1,
+          "loadedTiles": 798,
+          "freeLayers": 1250,
+          "pendingGenerations": 0,
+          "activeGenerations": 0,
+          "pendingCopies": 0,
+          "dirtySlots": 0,
+          "visibleReadbackAgeMs": 156.29999995231628
+        }
+      },
+      "on": {
+        "frames": 16,
+        "wallMs": {
+          "median": 35.300000071525574,
+          "p90": 43.89999997615814
+        },
+        "gpuSpanMs": {
+          "median": 28.144154,
+          "runs": [
+            30.400286,
+            28.144154,
+            27.485747
+          ]
+        },
+        "passes": {
+          "median": 43,
+          "p90": 47
+        },
+        "passGpuMs": {
+          "QuadtreeTraversal": {
+            "median": 0.138372,
+            "p90": 0.156789
+          },
+          "QuadtreeInstanceBuilder": {
+            "median": 0.130539,
+            "p90": 0.156957
+          },
+          "terrain light sun": {
+            "median": 0.124415,
+            "p90": 0.138914
+          },
+          "Forest place": {
+            "median": 0.33512,
+            "p90": 0.350453
+          },
+          "Forest pack": {
+            "median": 0.060374,
+            "p90": 0.141957
+          },
+          "Forest shadows": {
+            "median": 2.059053,
+            "p90": 10.166428
+          },
+          "Grass scatter": {
+            "median": 0.257204,
+            "p90": 0.467535
+          },
+          "Terrain air": {
+            "median": 0.006709,
+            "p90": 0.00725
+          },
+          "Terrain draw list": {
+            "median": 0.049666,
+            "p90": 0.051166
+          },
+          "ActorResolver": {
+            "median": 0.014334,
+            "p90": 0.024208
+          },
+          "Hi-Z build": {
+            "median": 0.285829,
+            "p90": 0.521117
+          },
+          "Forest air": {
+            "median": 15.786134,
+            "p90": 19.612575
+          },
+          "Forest air composite": {
+            "median": 15.805342,
+            "p90": 19.686867
+          },
+          "clouds raymarch": {
+            "median": 0.042249,
+            "p90": 0.044624
+          },
+          "clouds ray pairs": {
+            "median": 0.091039,
+            "p90": 0.094373
+          },
+          "clouds raymarch rest": {
+            "median": 0.035083,
+            "p90": 0.036624
+          },
+          "clouds history": {
+            "median": 0.018833,
+            "p90": 0.02025
+          },
+          "clouds local mist": {
+            "median": 0.219747,
+            "p90": 0.239539
+          },
+          "clouds mountain fog": {
+            "median": 0.136581,
+            "p90": 0.139123
+          },
+          "clouds composite": {
+            "median": 16.697413,
+            "p90": 20.805933
+          },
+          "Whitewater-mean": {
+            "median": 0.035333,
+            "p90": 0.037041
+          },
+          "Whitewater-step": {
+            "median": 0.138498,
+            "p90": 0.145664
+          },
+          "Whitewater-spray": {
+            "median": 0.010417,
+            "p90": 0.011499
+          }
+        }
+      },
+      "off": {
+        "frames": 16,
+        "wallMs": {
+          "median": 7.399999976158142,
+          "p90": 8
+        },
+        "gpuSpanMs": {
+          "median": 3.93319,
+          "runs": [
+            3.93319,
+            3.897398,
+            3.95644
+          ]
+        },
+        "passes": {
+          "median": 33,
+          "p90": 37
+        },
+        "passGpuMs": {
+          "QuadtreeTraversal": {
+            "median": 0.129831,
+            "p90": 0.14629
+          },
+          "QuadtreeInstanceBuilder": {
+            "median": 0.158163,
+            "p90": 0.221289
+          },
+          "terrain light sun": {
+            "median": 0.120456,
+            "p90": 0.148663
+          },
+          "Grass scatter": {
+            "median": 0.262204,
+            "p90": 0.295912
+          },
+          "Terrain air": {
+            "median": 0.009916,
+            "p90": 0.034915
+          },
+          "Terrain draw list": {
+            "median": 0.052124,
+            "p90": 0.079291
+          },
+          "ActorResolver": {
+            "median": 0.015,
+            "p90": 0.032875
+          },
+          "clouds raymarch": {
+            "median": 0.044167,
+            "p90": 0.04929
+          },
+          "clouds ray pairs": {
+            "median": 0.075832,
+            "p90": 0.076749
+          },
+          "clouds raymarch rest": {
+            "median": 0.025875,
+            "p90": 0.027291
+          },
+          "clouds history": {
+            "median": 0.018792,
+            "p90": 0.01925
+          },
+          "clouds local mist": {
+            "median": 0.238871,
+            "p90": 0.259704
+          },
+          "clouds mountain fog": {
+            "median": 0.292621,
+            "p90": 0.320662
+          },
+          "clouds composite": {
+            "median": 1.446686,
+            "p90": 1.923263
+          },
+          "Whitewater-mean": {
+            "median": 0.038166,
+            "p90": 0.038707
+          },
+          "Whitewater-step": {
+            "median": 0.145998,
+            "p90": 0.427493
+          },
+          "Whitewater-spray": {
+            "median": 0.009958,
+            "p90": 0.010625
+          }
+        }
+      }
+    }
+  ],
+  "errors": [],
+  "setup": {
+    "forest": true,
+    "gpu": {
+      "vendor": "apple",
+      "architecture": "metal-3"
+    },
+    "timestamps": true
+  },
+  "gpuErrors": []
+}

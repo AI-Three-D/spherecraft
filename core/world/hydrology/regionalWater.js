@@ -59,7 +59,7 @@ export function lakeMaskCells(frame, mask, radius, N) {
 
 export function regionalWaterModel(regional, radius, N) {
     const riverRecs=new Map(regional.drainageConfig?.carve&&regional.basins.length?regional.drainagePlan.rivers.map(r=>[r.id,r]):[]);
-    const lakes=[], refined=new Map(), cells=[], starts=[0];
+    const lakes=[], refined=new Map(), cells=[], starts=[0], drained=new Set([...riverRecs.values()].map(r=>r.fromLake));
     for(const basin of regional.basins) {
         const spacing=basin.frame?.spacing??basin.radiusM/16,nx=basin.frame?.nx??32,ny=basin.frame?.ny??32;
         const frame=basin.frame??{c:basin.centre,...tangentBasis(basin.centre),x0:-basin.radiusM,y0:-basin.radiusM,spacing,nx,ny};
@@ -72,7 +72,7 @@ export function regionalWaterModel(regional, radius, N) {
         }
         // basin.maskCells: the caller's (lakeMaskCells at this N), kept per lake.
         const maskCells=basin.maskCells??lakeMaskCells(frame,mask,radius,N);
-        lakes.push({id:basin.id,level:basin.levelM,centreDir:basin.centre,frame,closed:![...riverRecs.values()].some(r=>r.fromLake===basin.id),regionalSourceKey:regional.sourceKey});
+        lakes.push({id:basin.id,level:basin.levelM,centreDir:basin.centre,frame,closed:!drained.has(basin.id),regionalSourceKey:regional.sourceKey});
         refined.set(basin.id,{level:basin.levelM,frame,mask,maskCells,merged:[],structured:true,
             surfaceDepthMask:basin.surfaceDepthMask,surfaceDepthRangeM:basin.surfaceDepthRangeM??0});
         cells.push(...maskCells);starts.push(cells.length);

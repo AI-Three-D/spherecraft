@@ -110,7 +110,10 @@ fn main(@builtin(vertex_index) vi: u32, @builtin(instance_index) ii: u32) -> Whi
     // carried foam pattern shears by this over its cycle (whitewaterLook.wgsl.js).
     let dU = vec4<f32>(sE.y - sW.y, sN.y - sS.y, sE.z - sW.z, sN.z - sS.z) / (4.0 * dx);
     let k = K[id];
-    let draw = drawnAt(i, j);
+    // Water the bake holds (inside its shoreline) that the solver has lost (a shallow stream drains in it):
+    // the baked surface, or the stream was drawn in pieces, bare bed between (owner 2026-12-16).
+    let lost = !wet && st.w > 0.0;
+    let draw = select(drawnAt(i, j), 0.0, lost);
 
     // Chop on the surface where the water is turbulent (Whitewater's vsWater).
     let camD = distance(xy, W.cameraXY);
@@ -167,8 +170,9 @@ fn main(in: WhiteVOut) -> @location(0) vec4<f32> {
     if (c.a <= 0.0) { return vec4<f32>(0.0); }
     // Thin water fades by its own depth, as Whitewater's does: the solver's bed
     // is not the rendered ground to the centimetre, and without this the surface
-    // ended on a hard, stepped line along the banks.
-    return c * mix(1.0, smoothstep(0.0, 0.14, in.wet.x), in.wet.z);
+    // ended on a hard, stepped line along the banks. Only there: inside the baked
+    // shoreline a shallow stream faded whole and was drawn in pieces.
+    return c * mix(1.0, smoothstep(0.0, 0.14, in.wet.x), in.wet.z * (1.0 - smoothstep(0.5, 1.5, in.wet.y)));
 }
 `;
 }

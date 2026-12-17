@@ -8,6 +8,12 @@ import { lakeMaskCells } from './regionalWater.js';
 import { segmentCells, RIVER_POINT_STRIDE } from './riverRefine.js';
 import { RIVER_CARVE_DEFAULTS, riverShapeMaxScale } from '../water/riverShapeNoise.js';
 
+// The most lakes an export may hold (tools/erosion-oracle/game/flowRivers.mjs MAX_LAKES) and the game's lake slots
+// for it (gameEngine.js): the ground's relief (groundRelief.js) holds tens of thousands of hollows, and with 4096 only
+// the lakes rivers run into were kept, none of the ponds among the knolls. 16384 masks of 64^2, 64 to an array layer:
+// 256 layers, WebGPU's least maxTextureArrayLayers.
+export const ORACLE_MAX_LAKES = 16384;
+
 const decode = (b64, Type) => {
     const bytes = Uint8Array.from(atob(b64), c => c.charCodeAt(0));
     return new Type(bytes.buffer);
@@ -77,7 +83,7 @@ export function oracleLakeBasins(data, radius, gridN) {
  * bends' curvature and the thalweg's skew from the path, foam where it is steep. lakes: the published lakes'
  * levels by id.
  */
-export function oracleRiverRecords(data, { radius: R, gridN, carve = {}, lakeLevels = [] }) {
+export function oracleRiverRecords(data, { radius: R, gridN, carve = {}, lakeLevels = [], seaLevel = null }) {
     if (data.format !== 'erosion-oracle-rivers-v1' || data.stride !== 8) throw new Error('erosion oracle rivers: unknown format');
     const C = { ...RIVER_CARVE_DEFAULTS, ...carve }, st = RIVER_POINT_STRIDE, freeboard = data.freeboard ?? 0.25;
     // the sub-cells' size: probes a third of it apart find every sub-cell a segment's reach touches
@@ -103,7 +109,10 @@ export function oracleRiverRecords(data, { radius: R, gridN, carve = {}, lakeLev
             const a = Math.max(0, k - 1), b = Math.min(n - 1, k + 1);
             return Math.max(0, (src[a * 8 + 3] - src[b * 8 + 3]) / Math.max(1, s[b] - s[a]));
         };
-        const endLevel = r.dest.kind === 'lake' ? lakeLevels[r.dest.id] : null;
+        // the water it ends in: its lake's level, or the sea's (the river's last point stands its flow depth over
+        // the ground there: as the mouth's level it held the whole river at least that high, up to a metre over a
+        // coastal flat beside it)
+        const endLevel = r.dest.kind === 'lake' ? lakeLevels[r.dest.id] : r.dest.kind === 'sea' && Number.isFinite(seaLevel) ? seaLevel : null;
         const points = new Float32Array(n * st);
         let maxHw = 0;
         for (let k = 0; k < n; k++) {

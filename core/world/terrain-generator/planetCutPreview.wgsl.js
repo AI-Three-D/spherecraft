@@ -3,6 +3,8 @@
 // terrain with the erosion oracle's (tools/erosion-oracle/game/exportAtlas.mjs).
 import { ORACLE_ATLAS_OFFSET_M, ORACLE_ATLAS_SCALE } from './planetCutPreview.js';
 import { oracleDetailWgsl } from './oracleDetail.wgsl.js';
+import { groundReliefWgsl } from './groundRelief.js';
+import { WET_PLACE } from './oracleWetness.js';
 
 const f = x => (Number.isInteger(x) ? `${x}.0` : String(x));
 
@@ -124,9 +126,8 @@ fn planetCutCubicGrad(t: f32) -> vec4<f32> {
 }
 `;
 
-// the wet ground's patches: the ranking noise's first wavelength (km); the share's stretch, so all or none of the ground
-// is wet at 1 and 0; and how far the share must outrun the ground's rank for the value to reach 1 (deep in wet ground)
-const WET_PATCH_KM = 0.3, WET_STRETCH = 0.12, WET_DEPTH = 0.4;
+// the wet ground's patches, stretch and depth: oracleWetness.js WET_PLACE (the export's JavaScript places it the same)
+const WET_PATCH_KM = WET_PLACE.patchKm, WET_STRETCH = WET_PLACE.stretch, WET_DEPTH = WET_PLACE.depth;
 
 /**
  * fn terrainWetness(dir) -> f32: how far into ground the drainage keeps wet through dir lies, 0..1: 0.5 at the wet
@@ -159,7 +160,7 @@ fn terrainWetness(dir: vec3<f32>) -> f32 {
     let d = textureLoad(oracleWetnessMap, node + vec2<i32>(1, 1), face.face, 0).r;
     let share = mix(mix(a, b, t.x), mix(c, d, t.x), t.y);
     // the ground's rank, about evenly 0..1 (wet first), against the share
-    let rank = smoothstep(-0.45, 0.45, fbmAuto_d(dir, ${WET_PATCH_KM.toFixed(2)}, 2, 7311, 2.0, 0.5).x);
+    let rank = smoothstep(-0.45, 0.45, fbmAuto_d(dir, ${WET_PATCH_KM.toFixed(2)}, 2, ${WET_PLACE.seed}, 2.0, 0.5).x);
     let lead = share * ${(1 + 2 * WET_STRETCH).toFixed(2)} - ${WET_STRETCH.toFixed(2)} - rank;
     return saturate(0.5 + 0.5 * lead / ${WET_DEPTH.toFixed(2)});
 }
@@ -167,10 +168,11 @@ fn terrainWetness(dir: vec3<f32>) -> f32 {
 }
 
 // erosion: the erosion filter's configuration when the filter is compiled in (mode 4 draws the oracle's meso
-// detail with it, oracleDetail.wgsl.js), else null; fields: the export's rock fields format (its oracle.json).
-export function planetCutPreviewWgsl(mode = 0, { lakeTable = null, erosion = null, fields = null } = {}) {
+// detail with it, oracleDetail.wgsl.js), else null; fields: the export's rock fields format (its oracle.json);
+// relief: the export's ground relief parameters (its oracle.json relief, groundRelief.js), null for none.
+export function planetCutPreviewWgsl(mode = 0, { lakeTable = null, erosion = null, fields = null, relief = null } = {}) {
     if (!mode) return '';
-    if (mode === 4) return shared + oracleDetailWgsl({ erosion, fields }) + /* wgsl */`
+    if (mode === 4) return shared + oracleDetailWgsl({ erosion, fields }) + groundReliefWgsl({ fields, relief }) + /* wgsl */`
 // The oracle's height reads neither the regional macro fields nor the lake table, yet pipelines with automatic
 // layouts (the hydrology sampler) bind both whole: these references keep them in those layouts. Never taken.
 fn oracleKeepBindings() -> f32 {
@@ -182,8 +184,13 @@ fn oracleTap(p: vec2<i32>, face: i32) -> f32 {
     return f32(textureLoad(planetCutAtlas, p, face, 0).x) / ${f(ORACLE_ATLAS_SCALE)} - ${f(ORACLE_ATLAS_OFFSET_M)};
 }
 ${atlasSampler('oracleSample_d', 'oracleTap')}
+// A window's node. Header row 0's second value 2 (exportAtlas.mjs / fine windows): its height carries a fraction
+// in the second channel, r + g / 65536 (fine ground needs better than the 0.25 m step); 1: the plain encoding.
 fn oracleWindowTap(p: vec2<i32>, layer: i32, last: vec2<i32>) -> f32 {
-    return oracleTap(clamp(p, vec2<i32>(0), last), layer);
+    let t = textureLoad(planetCutAtlas, clamp(p, vec2<i32>(0), last), layer, 0).xy;
+    let fine = textureLoad(planetCutAtlas, vec2<i32>(0, 0), 6, 0).y == 2u;
+    let r = f32(t.x) + select(0.0, f32(t.y) / 65536.0, fine);
+    return r / ${f(ORACLE_ATLAS_SCALE)} - ${f(ORACLE_ATLAS_OFFSET_M)};
 }
 
 // A site window (exportAtlas.mjs: layer 6 holds the table): its ground (m) and its weight, both with their
@@ -237,13 +244,15 @@ fn oracleWindow_d(dir: vec3<f32>, k: i32) -> OracleWindow {
     return out;
 }
 
-// The oracle's terrain in the game's height units, with its gradient: the planet level with its meso detail,
-// then the site windows in the order stored (coarse first), each blended in over its halo (a window holds its
+// The oracle's terrain in the game's height units, with its gradient: the planet level with its meso detail and
+// the low relief of its gentle ground (groundRelief.js: the export's water was computed with it), then the site windows in the order stored (coarse first), each blended in over its halo (a window holds its
 // own finer valleys: the detail fades under it).
 fn oracleHeight_d(dir: vec3<f32>) -> vec4<f32> {
     var h = oracleSample_d(dir);
     if (h.x < -1.0e30) { h.x += oracleKeepBindings(); }
+    let base = h;
     h = oracleDetail_d(h, dir);
+    h += groundRelief_d(dir, base);
     let windows = select(0, i32(textureLoad(planetCutAtlas, vec2<i32>(0, 0), 6, 0).x),
         textureNumLayers(planetCutAtlas) > 6u);
     for (var k = 0; k < windows; k++) {

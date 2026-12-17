@@ -600,8 +600,11 @@ fn fixedMaterialBedShare(
         let score = (*categoryScores)[categoryId];
         if (score > SCORE_EPSILON && fixedMaterialFamilyForCategory(categoryId) == 2u) { soil = soil + score; }
     }
-    if (soil <= SCORE_EPSILON) { return select(0.0, 1.0, centerCategory == FIXED_MATERIAL_BED_CATEGORY); }
-    let bed = (*categoryScores)[min(FIXED_MATERIAL_BED_CATEGORY, CATEGORY_SCORE_COUNT - 1u)];
+    let isBed = centerCategory == FIXED_MATERIAL_BED_CATEGORY || (validCategory(FIXED_MATERIAL_SEABED_CATEGORY) && centerCategory == FIXED_MATERIAL_SEABED_CATEGORY);
+    if (soil <= SCORE_EPSILON) { return select(0.0, 1.0, isBed); }
+    // The seabed is bed as the rivers' and lakes' mud is (materialFamilies.js seabedCategory).
+    var bed = (*categoryScores)[min(FIXED_MATERIAL_BED_CATEGORY, CATEGORY_SCORE_COUNT - 1u)];
+    if (validCategory(FIXED_MATERIAL_SEABED_CATEGORY)) { bed = bed + (*categoryScores)[min(FIXED_MATERIAL_SEABED_CATEGORY, CATEGORY_SCORE_COUNT - 1u)]; }
     return clamp(select(0.0, bed, bed > SCORE_EPSILON) / soil, 0.0, 1.0);
 }
 

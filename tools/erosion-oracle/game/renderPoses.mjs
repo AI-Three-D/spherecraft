@@ -18,7 +18,8 @@ import { openAtlas } from './levelGrid.mjs';
 const here = path.dirname(fileURLToPath(import.meta.url));
 const [outDir, query = 'planetCut=4&labNoClouds=1', ...names] = process.argv.slice(2);
 if (!outDir) { console.error('usage: renderPoses.mjs OUT_DIR [query] [name ...]'); process.exit(2); }
-const set = JSON.parse(await readFile(path.join(here, 'poses.json'), 'utf8'));
+// POSES=file: another pose set (game/slicePoses.mjs), default poses.json
+const set = JSON.parse(await readFile(process.env.POSES ?? path.join(here, 'poses.json'), 'utf8'));
 const R = Number(process.env.RADIUS ?? set.radius);
 const at = p => { const l = Math.hypot(...p), k = (l - set.radius + R) / l; return p.map(x => (x * k).toFixed(1)).join(','); };
 const poses = set.poses.filter(p => !names.length || names.includes(p.name));

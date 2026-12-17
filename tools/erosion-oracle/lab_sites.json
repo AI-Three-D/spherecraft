@@ -1,0 +1,386 @@
+{
+ "rule": "The lab's fixed validation set: L1 windows chosen by rule, never by eye.\n\n  python -m oracle.labsites GAME_INPUT.f32 OUT.json [--per-class 2]\n\nA site's class comes from fields that do not depend on any run: the game's climate (temperature and humidity at\nits ground) and the world-anchored provinces (oracle/tectonics.py). So the set stays the same whatever the\nsimulator does, and a change is judged on the same ground every time. Candidates are the points of a Fibonacci\nlattice, visited in a fixed scrambled order (golden-ratio sequence, so the picks spread over the planet instead of\nstarting at a pole); the classes pick in turn, rarest first (CLASS_ORDER), each taking the first candidates whose\nwindow means pass its test and that lie at least MIN_SEPARATION_M from every site already taken. Window means are over a 7 x 7 grid across the window's core.\n\nThresholds are set from the window means over a 1024-point lattice of land windows (2026-12-14): a window's mean\nbelt reaches 0.31 at the 95th percentile, its mean plateau 0.09 (a plateau is patchy: half the windows touch one),\nand only about 2 % of land windows are drier than humidity 0.3 (precipitation ~0.2 m/yr against a potential\nevaporation of ~1.4 m/yr at 20 C: arid).",
+ "radius": 131072.0,
+ "game": "../../../spherecraft-erosion-data/oracle/inputs/planet-512.f32",
+ "per_class": 2,
+ "lattice": 4096,
+ "missing": {},
+ "sites": [
+  {
+   "name": "black32",
+   "class": "owner",
+   "dir": [
+    -0.42285,
+    0.29944,
+    0.8553
+   ],
+   "means": {
+    "temp": 16.378421112572198,
+    "hum": 0.4200397370631004,
+    "land": 0.8367346938775511,
+    "h_game": 1013.4984847051655,
+    "plateau_max": 1.0,
+    "belt": 0.0,
+    "age": 0.7492988004720839,
+    "plateau": 0.07809370291668916,
+    "basin": 0.04938797889872919,
+    "ranges": 0.0673258859492167,
+    "dome": 0.09489034003884778,
+    "hills": 0.6147086422255736,
+    "swell": 0.4306401339303362,
+    "hard": 0.10085216705169894,
+    "lat": 17.42
+   }
+  },
+  {
+   "name": "purple31",
+   "class": "owner",
+   "dir": [
+    -0.36372,
+    0.49204,
+    0.79095
+   ],
+   "means": {
+    "temp": 3.0116427257481795,
+    "hum": 0.37213503463696623,
+    "land": 0.9387755102040817,
+    "h_game": 1287.5224189878058,
+    "plateau_max": 1.0,
+    "belt": 0.0,
+    "age": 0.5189931085335304,
+    "plateau": 0.07498772818943768,
+    "basin": 0.047116034716527644,
+    "ranges": 0.0,
+    "dome": 0.2329315714462425,
+    "hills": 0.547850304974352,
+    "swell": 0.42741474283024194,
+    "hard": 0.01298214390263802,
+    "lat": 29.47
+   }
+  },
+  {
+   "name": "dry_basins1",
+   "class": "dry_basins",
+   "dir": [
+    0.90492,
+    -0.41382,
+    -0.09941
+   ],
+   "lattice_index": 2895,
+   "means": {
+    "temp": 5.334758103559425,
+    "hum": 0.26114754740233154,
+    "land": 0.8775510204081632,
+    "h_game": 1409.70039155222,
+    "plateau_max": 0.0,
+    "belt": 0.23930722791857334,
+    "age": 0.15006143148324586,
+    "plateau": 0.0,
+    "basin": 0.03690611470357711,
+    "ranges": 0.1715926483391684,
+    "dome": 0.09416588733777828,
+    "hills": 0.6321552089655412,
+    "swell": 0.8440440525786669,
+    "hard": 0.11775222893752364,
+    "lat": -24.44
+   }
+  },
+  {
+   "name": "dry_basins2",
+   "class": "dry_basins",
+   "dir": [
+    0.40266,
+    -0.42896,
+    -0.80862
+   ],
+   "lattice_index": 2926,
+   "means": {
+    "temp": 9.87604684852747,
+    "hum": 0.28720253497824133,
+    "land": 0.8571428571428571,
+    "h_game": 1037.9000645768047,
+    "plateau_max": 1.0,
+    "belt": 0.15625754987760923,
+    "age": 0.7455591972732339,
+    "plateau": 0.07658685530148755,
+    "basin": 0.018110439328974756,
+    "ranges": 0.0,
+    "dome": 0.06359121737472818,
+    "hills": 0.5071111803492406,
+    "swell": 0.5233680814646338,
+    "hard": 0.2931885664717147,
+    "lat": -25.4
+   }
+  },
+  {
+   "name": "plateau_canyons1",
+   "class": "plateau_canyons",
+   "dir": [
+    0.90963,
+    0.15894,
+    -0.3838
+   ],
+   "lattice_index": 1722,
+   "means": {
+    "temp": 17.739990103842658,
+    "hum": 0.47539042027105755,
+    "land": 1.0,
+    "h_game": 1567.1093781160512,
+    "plateau_max": 1.0,
+    "belt": 0.0,
+    "age": 0.658557591577762,
+    "plateau": 0.08220598112920169,
+    "basin": 0.08979819782032804,
+    "ranges": 0.1000220811344199,
+    "dome": 0.05063355634665037,
+    "hills": 0.39277833614077085,
+    "swell": 0.8801164631853279,
+    "hard": -0.06355460001042265,
+    "lat": 9.15
+   }
+  },
+  {
+   "name": "plateau_canyons2",
+   "class": "plateau_canyons",
+   "dir": [
+    -0.0482,
+    -0.1604,
+    -0.98587
+   ],
+   "lattice_index": 2376,
+   "means": {
+    "temp": 20.643097778857076,
+    "hum": 0.4906958026314231,
+    "land": 0.9183673469387755,
+    "h_game": 1152.5390231947804,
+    "plateau_max": 1.0,
+    "belt": 0.1342996388145205,
+    "age": 0.3161032938902557,
+    "plateau": 0.09126688832939885,
+    "basin": 0.0560662868713387,
+    "ranges": 0.03914766685009481,
+    "dome": 0.14460712740577267,
+    "hills": 0.48284652850792886,
+    "swell": 0.1651998117729896,
+    "hard": 0.011159837644864909,
+    "lat": -9.23
+   }
+  },
+  {
+   "name": "alpine1",
+   "class": "alpine",
+   "dir": [
+    0.60635,
+    0.44409,
+    -0.65964
+   ],
+   "lattice_index": 1138,
+   "means": {
+    "temp": 10.569758558312154,
+    "hum": 0.3466755473933345,
+    "land": 0.7142857142857143,
+    "h_game": 1164.79849306687,
+    "plateau_max": 0.8035414816552371,
+    "belt": 0.3817568928825661,
+    "age": 0.42304597096728824,
+    "plateau": 0.0187792910000774,
+    "basin": 0.024011220943447296,
+    "ranges": 0.09188869372153215,
+    "dome": 0.016589119916309878,
+    "hills": 0.3223207292983509,
+    "swell": 0.8704527423368825,
+    "hard": 0.2888701680863057,
+    "lat": 26.37
+   }
+  },
+  {
+   "name": "alpine2",
+   "class": "alpine",
+   "dir": [
+    -0.78213,
+    0.42017,
+    -0.46015
+   ],
+   "lattice_index": 1187,
+   "means": {
+    "temp": 7.780088967445543,
+    "hum": 0.38746820775911,
+    "land": 1.0,
+    "h_game": 1411.6536408702475,
+    "plateau_max": 0.8891165186583738,
+    "belt": 0.30982227197981815,
+    "age": 0.35259658422501944,
+    "plateau": 0.03160899091881075,
+    "basin": 0.0659121832397963,
+    "ranges": 0.0,
+    "dome": 0.07770183364929495,
+    "hills": 0.5490250044783036,
+    "swell": 0.6694245558524154,
+    "hard": 0.06284848613338709,
+    "lat": 24.85
+   }
+  },
+  {
+   "name": "glacial_lowland1",
+   "class": "glacial_lowland",
+   "dir": [
+    0.3056,
+    0.58813,
+    0.7488
+   ],
+   "lattice_index": 843,
+   "means": {
+    "temp": -3.918356552117036,
+    "hum": 0.46495775140732354,
+    "land": 1.0,
+    "h_game": 1207.1837659991788,
+    "plateau_max": 0.0,
+    "belt": 0.0815513120716793,
+    "age": 0.0,
+    "plateau": 0.0,
+    "basin": 0.0773358834840351,
+    "ranges": 0.02490161093448276,
+    "dome": 0.17333696952508776,
+    "hills": 0.4448109220235509,
+    "swell": 0.7929242593736068,
+    "hard": -0.0393013730618307,
+    "lat": 36.02
+   }
+  },
+  {
+   "name": "glacial_lowland2",
+   "class": "glacial_lowland",
+   "dir": [
+    0.70775,
+    0.56909,
+    0.41859
+   ],
+   "lattice_index": 882,
+   "means": {
+    "temp": -1.6941256695479834,
+    "hum": 0.45801660482374784,
+    "land": 1.0,
+    "h_game": 1118.5086311608904,
+    "plateau_max": 0.4082844892640089,
+    "belt": 0.08515491358517925,
+    "age": 0.13895568126082342,
+    "plateau": 0.017208709403084697,
+    "basin": 0.006055572231352079,
+    "ranges": 0.04688566491319405,
+    "dome": 0.06975797200212491,
+    "hills": 0.5005566926817387,
+    "swell": 0.39086322788397176,
+    "hard": 0.01848476582005535,
+    "lat": 34.69
+   }
+  },
+  {
+   "name": "tundra_lowland1",
+   "class": "tundra_lowland",
+   "dir": [
+    0.01656,
+    -0.7395,
+    -0.67295
+   ],
+   "lattice_index": 3562,
+   "means": {
+    "temp": -12.179977031817115,
+    "hum": 0.642776745846587,
+    "land": 0.9387755102040817,
+    "h_game": 696.886424190938,
+    "plateau_max": 1.0,
+    "belt": 0.0,
+    "age": 0.7321026371387277,
+    "plateau": 0.02040816326530612,
+    "basin": 0.07148869074659613,
+    "ranges": 0.12770504631889446,
+    "dome": 0.22586756240352165,
+    "hills": 0.4108420214589761,
+    "swell": 0.6988378402586592,
+    "hard": 0.38253965935399087,
+    "lat": -47.69
+   }
+  },
+  {
+   "name": "tundra_lowland2",
+   "class": "tundra_lowland",
+   "dir": [
+    -0.0748,
+    0.64624,
+    -0.75946
+   ],
+   "lattice_index": 724,
+   "means": {
+    "temp": -6.862127074349873,
+    "hum": 0.4443707405729043,
+    "land": 0.7959183673469388,
+    "h_game": 1198.5585165295888,
+    "plateau_max": 1.0,
+    "belt": 0.09644706838851348,
+    "age": 0.7657899258392755,
+    "plateau": 0.02203299840380414,
+    "basin": 0.029556036200362207,
+    "ranges": 0.11267904520602616,
+    "dome": 0.055133643212843364,
+    "hills": 0.5821702484999238,
+    "swell": 0.8240470000857014,
+    "hard": 0.09408240815524459,
+    "lat": 40.26
+   }
+  },
+  {
+   "name": "temperate_hills1",
+   "class": "temperate_hills",
+   "dir": [
+    -0.39307,
+    0.21167,
+    -0.89481
+   ],
+   "lattice_index": 1614,
+   "means": {
+    "temp": 18.346007259475474,
+    "hum": 0.4568937214713764,
+    "land": 0.8775510204081632,
+    "h_game": 1184.3154593981396,
+    "plateau_max": 1.0,
+    "belt": 0.02569564531937196,
+    "age": 0.05209867338849493,
+    "plateau": 0.02040816326530612,
+    "basin": 0.020701086632522736,
+    "ranges": 0.07330912379816217,
+    "dome": 0.06375770801947848,
+    "hills": 0.44288656764748574,
+    "swell": 0.9736218813324872,
+    "hard": 0.19643242245423467,
+    "lat": 12.22
+   }
+  },
+  {
+   "name": "temperate_hills2",
+   "class": "temperate_hills",
+   "dir": [
+    -0.91262,
+    -0.16528,
+    -0.3739
+   ],
+   "lattice_index": 2386,
+   "means": {
+    "temp": 19.571473120919645,
+    "hum": 0.46043320634248813,
+    "land": 0.9591836734693877,
+    "h_game": 1223.7367537393918,
+    "plateau_max": 0.9536112146265455,
+    "belt": 0.10869510828727674,
+    "age": 0.09154104404287787,
+    "plateau": 0.021909454633939424,
+    "basin": 0.036321934750756214,
+    "ranges": 0.009555250235681767,
+    "dome": 0.19131177025359053,
+    "hills": 0.5282907893511868,
+    "swell": 0.1711743303295699,
+    "hard": -0.016915382540882568,
+    "lat": -9.51
+   }
+  }
+ ]
+}

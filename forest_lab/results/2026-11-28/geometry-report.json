@@ -1,0 +1,108 @@
+{
+  "viewport": [
+    1280,
+    760
+  ],
+  "results": [
+    {
+      "view": "ground",
+      "timing": [
+        {
+          "Forest geometry shadow": 2.748083,
+          "Forest geometry scene": 3.973298
+        },
+        {
+          "Forest geometry shadow": 5.29376,
+          "Forest geometry scene": 7.411422
+        },
+        {
+          "Forest geometry shadow": 2.685545,
+          "Forest geometry scene": 3.957591
+        },
+        {
+          "Forest geometry shadow": 2.70771,
+          "Forest geometry scene": 3.938217
+        },
+        {
+          "Forest geometry shadow": 2.874241,
+          "Forest geometry scene": 4.001506
+        },
+        {
+          "Forest geometry shadow": 2.737916,
+          "Forest geometry scene": 4.037796
+        },
+        {
+          "Forest geometry shadow": 2.774581,
+          "Forest geometry scene": 4.083167
+        }
+      ]
+    },
+    {
+      "view": "edge",
+      "timing": [
+        {
+          "Forest geometry shadow": 3.313024,
+          "Forest geometry scene": 4.761563
+        },
+        {
+          "Forest geometry shadow": 2.725541,
+          "Forest geometry scene": 3.591057
+        },
+        {
+          "Forest geometry shadow": 2.721875,
+          "Forest geometry scene": 3.832675
+        },
+        {
+          "Forest geometry shadow": 2.7395,
+          "Forest geometry scene": 3.57739
+        },
+        {
+          "Forest geometry shadow": 2.757916,
+          "Forest geometry scene": 3.648305
+        },
+        {
+          "Forest geometry shadow": 2.734125,
+          "Forest geometry scene": 3.972213
+        },
+        {
+          "Forest geometry shadow": 2.725376,
+          "Forest geometry scene": 3.605932
+        }
+      ]
+    },
+    {
+      "view": "aerial",
+      "timing": [
+        {
+          "Forest geometry shadow": 2.375428,
+          "Forest geometry scene": 6.648089
+        },
+        {
+          "Forest geometry shadow": 2.378427,
+          "Forest geometry scene": 6.606173
+        },
+        {
+          "Forest geometry shadow": 2.535714,
+          "Forest geometry scene": 6.288766
+        },
+        {
+          "Forest geometry shadow": 2.37251,
+          "Forest geometry scene": 6.48297
+        },
+        {
+          "Forest geometry shadow": 2.384552,
+          "Forest geometry scene": 6.454636
+        },
+        {
+          "Forest geometry shadow": 2.396052,
+          "Forest geometry scene": 6.786252
+        },
+        {
+          "Forest geometry shadow": 2.442634,
+          "Forest geometry scene": 6.749002
+        }
+      ]
+    }
+  ],
+  "errors": []
+}

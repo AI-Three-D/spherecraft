@@ -51,6 +51,8 @@ const DETAIL = Object.freeze({
     slopeFull: 0.35,      // ... all of them from this one
     softAmount: [0.6, 1.3],   // strength on the softest .. hardest rock
 });
+/** The slopes (m/m) over which the gullies come in, none to all: the ground relief (groundRelief.js) takes the rest. */
+export const ORACLE_GULLY_SLOPES = Object.freeze([DETAIL.slopeStart, DETAIL.slopeFull]);
 
 /**
  * fn oracleDetail_d(h, dir) -> h with the meso detail: h in metres, a dual (value, d/d dir).
