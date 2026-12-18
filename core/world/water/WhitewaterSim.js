@@ -64,8 +64,10 @@ export const WHITEWATER_DEFAULTS = Object.freeze({
     //     the 0.5 m grid.
     // With wall or drag the drawn foam keeps rockFoamFloor of the baked foam under
     // the solver's (the baked foam is otherwise a floor: rocks' foam did not show).
+    // 0 (2026-12-18): close by the foam is the solver's alone; a floor of the bake's
+    // even foam drew the pattern's two phases over every rapid (owner: ping-pong).
     // Owner 2026-11-10: wall (less foam) looks the most real; steer and drag stay to compare.
-    rockMode: 'wall', rockSteerRate: 0.6, rockDragRate: 30, rockFoamFloor: 0.35,
+    rockMode: 'wall', rockSteerRate: 0.6, rockDragRate: 30, rockFoamFloor: 0,
     // A block eases in over this (s) once it has stepped warmDelayS, stepping
     // youngSubsteps extra meanwhile.
     warmDelayS: 1.0, warmS: 1.5, youngSubsteps: 1,
@@ -126,13 +128,14 @@ export class WhitewaterSim {
         // Three states, as Whitewater: state a -> b per pass, three passes a substep,
         // ending back in the first, which is what is drawn.
         this.stateBufs = [0, 1, 2].map(k => buffer(`state${k}`, cells * 16, S | GPUBufferUsage.COPY_SRC));
-        this.kBufs = [0, 1, 2].map(k => buffer(`k${k}`, cells * 4, S));
+        this.kBufs = [0, 1, 2].map(k => buffer(`k${k}`, cells * 4, S | GPUBufferUsage.COPY_SRC));
         this.blocksBuf = buffer('blocks', G2 * 16, S | C);
         this.gridBuf = buffer('grid', G2 * 8, S | C);
         this.coverBuf = buffer('cover', G2 * 4, S | C);
-        // Per ring block: its mean level over the baked one (WHITE_MEAN_WGSL), cleared each frame.
-        this.devBuf = buffer('dev', G2 * 4, S | C);
-        this._devZero = new Float32Array(G2);
+        // Per ring block: its mean level over the baked one and the mean work friction does
+        // (WHITE_MEAN_WGSL: the foam's distribution), cleared each frame.
+        this.devBuf = buffer('dev', G2 * 8, S | C);
+        this._devZero = new Float32Array(G2 * 2);
         this.fill = WHITE_BLOCK * WHITE_BLOCK * this.config.fillPerFrame;
         this.batchBuf = buffer('batch', (this.config.fillPerFrame * BATCH_WORDS + ROCK_LIST_MAX) * 4, S | C);
         this.dirsBuf = buffer('dirs', this.fill * 16, S);
@@ -481,9 +484,9 @@ export class WhitewaterSim {
             this._stepOwed -= due * c.dt;
             const steps = this.debugOff?.solver ? 0 : due + (young ? c.youngSubsteps : 0);
             this._time += c.dt * steps;
-            // Each stepped block's mean level over the baked one, from the state the steps start on.
+            // Each stepped block's mean level over the baked one and mean work, from the state the steps start on.
             d.writeBuffer(this.devBuf, 0, this._devZero);
-            if (steps && c.levelHold > 0) {
+            if (steps) {
                 const pass = enc.beginComputePass({ label: 'Whitewater-mean' });
                 pass.setPipeline(this.meanPipe); pass.setBindGroup(0, this.meanGroup); pass.dispatchWorkgroups(count); pass.end();
             }

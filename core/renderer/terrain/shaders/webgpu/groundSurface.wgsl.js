@@ -266,7 +266,7 @@ ${biomeLandscape ? `
     let dryGrass = smoothstep(0.38, 0.73, a.w * 0.45 + b.w * 0.55 + 0.35 * slope + dryBias);
     let litter = mix(0.78, 1.0, smoothstep(0.3, 0.7, a.x * 0.5 + b.x * 0.5));
     let shortGrass = cover.grass + cover.forest * (1.0 - litter);
-    let peat = 0.75 * smoothstep(0.39, 0.69, 0.64 * a.y + 0.36 * b.x);
+    let peat = mirePeat(-1.0, 0.64 * a.y + 0.36 * b.x);
     let marshColor = mix(GROUND_MEAN[G_MARSH], GROUND_MEAN[G_MUD] * vec3<f32>(0.66, 0.62, 0.53), peat);
 ` : ''}
 

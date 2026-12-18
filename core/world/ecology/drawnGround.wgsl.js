@@ -57,21 +57,37 @@ fn groundHashKey(keyLo: u32, keyHi: u32) -> u32 {
 fn groundTileKey(face: u32, depth: u32, x: u32, y: u32) -> vec2<u32> {
     return vec2<u32>((x & 0xFFFFu) | ((y & 0xFFFFu) << 16u), (depth & 0xFFFFu) | ((face & 0xFFFFu) << 16u));
 }
-// A loaded tile's layer, with 4096 added when its material (the beds) is made; -1 when not loaded.
-fn groundLookupLayer(face: u32, depth: u32, x: u32, y: u32) -> i32 {
+// A loaded tile's entry in the loaded table (its first word's index), -1 when not loaded.
+fn groundLoadedEntry(face: u32, depth: u32, x: u32, y: u32) -> i32 {
     let key = groundTileKey(face, depth, x, y);
     var idx = groundHashKey(key.x, key.y);
     for (var i = 0u; i < min(ground.tables.w, 256u); i++) {
         let base = idx * 4u;
         let hi = groundLoaded[base + 1u];
         if (hi == 0xFFFFFFFFu) { return -1; }
-        if (hi == key.y && groundLoaded[base] == key.x) {
-            let made = groundLoaded[base + 3u] != 0xFFFFFFFFu && (groundLoaded[base + 3u] & 1u) != 0u;
-            return i32(groundLoaded[base + 2u] & 4095u) + select(0, 4096, made);
-        }
+        if (hi == key.y && groundLoaded[base] == key.x) { return i32(base); }
         idx = (idx + 1u) & ground.tables.z;
     }
     return -1;
+}
+// A loaded tile's layer, with 4096 added when its material (the beds) is made; -1 when not loaded.
+fn groundLookupLayer(face: u32, depth: u32, x: u32, y: u32) -> i32 {
+    let at = groundLoadedEntry(face, depth, x, y);
+    if (at < 0) { return -1; }
+    let base = u32(at);
+    let made = groundLoaded[base + 3u] != 0xFFFFFFFFu && (groundLoaded[base + 3u] & 1u) != 0u;
+    return i32(groundLoaded[base + 2u] & 4095u) + select(0, 4096, made);
+}
+// The content version of the tile groundDrawnOver or groundTileOver found for a patch (tile: x layer, y shift, z
+// levels up; its depth and place follow from them): TileStreamer counts the copies into a tile's layer (flags bits
+// 1-20), so what is made from a tile's textures and kept from frame to frame (the grass's tufts) is made again when
+// the tile is made again in place (the river carve: carved ground and its beds; the same layer, the same flags else).
+fn groundTileVersion(face: u32, p: vec2<u32>, tile: vec4<i32>) -> u32 {
+    let s = u32(tile.y + tile.z);
+    let at = groundLoadedEntry(face, ground.tables.y + GROUND_LEVELS - s, p.x >> s, p.y >> s);
+    if (at < 0) { return 0u; }
+    let flags = groundLoaded[u32(at) + 3u];
+    return select((flags >> 1u) & 0xFFFFFu, 0u, flags == 0xFFFFFFFFu);
 }
 // The finest loaded tile over a patch (up to 3 levels coarser): its layer (4096 more with beds), and patches per tile
 // edge as a shift. x -1: none.

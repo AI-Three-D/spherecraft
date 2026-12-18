@@ -27,6 +27,15 @@ fn floorFrom(word: u32, share: f32) -> f32 {
 }`;
 
 /**
+ * Whether a mire's pools (ground type "pool") are drawn: off (owner 2026-12-17: drawn as open water in the ground's
+ * material they stood pasted on the land; to be made again, better, as the terrain's own small basins). The terrain
+ * draws none (terrainPass.wgsl.js marshWater), and nothing may leave room for them either: the grass and the props
+ * still left the pools' ground bare, blotches of bare ground over every mire (owner 2026-12-18: "mires look like ugly
+ * patches").
+ */
+export const MIRE_POOLS = false;
+
+/**
  * Open water in a mire, a fen or a carr: the pools a stand's ground type "pool" asks for (its cover: the share of the
  * ground under water), from planet-fixed noise (23, 8 and 2.7 m), so the terrain draws them where the grass and the
  * props leave them free. noise: the value noise to use (the lattice's ecoNoise3, or its bit-identical copy fpNoise3).

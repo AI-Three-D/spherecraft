@@ -66,10 +66,13 @@ export const RIVER_SECTION = Object.freeze({
     // ...for blends up to this wide (the carve reaches reachM beyond the half-width).
     blendMaxM: 80,
     softM: 0.5, stepSoftM: 0.25, widthSoftM: 0.5,
-    // The visible edge stays grassy; broad noise varies the depth at which
-    // the submerged bed becomes mud. Slopes retain their biome rock.
+    // The bed's mud under all the water and onto the land (riverCarve.wgsl.js
+    // riverCarveShoreProfile): it gives way to the land's ground from landStartM
+    // (m from the waterline, by broad noise along the shore) over landWidthM
+    // (narrower where it starts farther in), its edge ragged by edgeM of fine
+    // noise. Slopes retain their biome rock.
     shore: Object.freeze({
-        mudStartDepthM: [0.0, 0.05], mudFullDepthM: [0.15, 0.45],
+        landStartM: [0.2, 1.6], landWidthM: [1.2, 4.0], edgeM: 0.6,
     }),
     // A whole river/lake transition: gradual widening on land, then a fan
     // whose floor returns to the natural lake bed over lakeM.

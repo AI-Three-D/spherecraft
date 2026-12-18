@@ -17,7 +17,7 @@
 // difference of two directions on the sphere is computed without subtracting large numbers (placeAbout).
 
 import { GROUND_LAYERS, GROUND_WIDE, GROUND_WIDE_LAYERS } from '../terrain/materials/groundMaterials.js';
-import { FLOOR_OPEN_WGSL, floorPoolWGSL } from '../terrain/materials/floorLayers.js';
+import { FLOOR_OPEN_WGSL, floorPoolWGSL, MIRE_POOLS } from '../terrain/materials/floorLayers.js';
 import { GRASS_CANOPY, GROUND_LIGHT_WGSL, lattices } from '../terrain/shaders/webgpu/terrainPass.wgsl.js';
 import { buildTerrainLightWGSL } from '../terrain/light/terrainLight.wgsl.js';
 import { biomeCoverWGSL, unpackBiomeIceWGSL } from '../../../templates/terrain-shaders/biomeLandscape.wgsl.js';
@@ -728,7 +728,7 @@ fn growthAt(layer: i32, local: vec2<f32>, q: vec2<f32>, elevation: f32) -> Growt
     let shortGrass = cover.grass + cover.forest * (1.0 - litter);
     let bare = 0.42 * step3(0.64, 0.85, 0.6 * a.y + 0.4 * b.y + slope);
     let gravel = step3(0.075, 0.25, slope) * step3(0.36, 0.72, 0.6 * a.z + 0.4 * b.y);
-    let peat = 0.75 * step3(0.39, 0.69, 0.64 * a.y + 0.36 * b.x);
+    let peat = mirePeat(groundWetOf(groundSample), 0.64 * a.y + 0.36 * b.x);
     let open = 1.0 - ice;
     let turf = shortGrass * (1.0 - bare) * (1.0 - gravel) * open;
     g.grass = turf * (1.0 - dryGrass);
@@ -863,7 +863,8 @@ fn patchesMain(@builtin(global_invocation_id) id: vec3<u32>) {
     let key0 = ((u32(P.x) & 0x1FFFFu) | (face << 17u) | (u32(span) << 20u)) + 1u;
     let key1 = u32(P.y);
     let stamp = (headY & ~15u) | (bucket << 24u);
-    let stamp1 = u32(tile.x);
+    // (and the tile's content: made again in place, its tufts are made again: groundTileVersion)
+    let stamp1 = u32(tile.x) ^ (groundTileVersion(face, p, tile) << 13u);
     let before = findPrevious(key0, key1);
     var was = NO_ENTRY;
     var alike = false;
@@ -1391,7 +1392,7 @@ fn generateMain(@builtin(workgroup_id) group: vec3<u32>, @builtin(local_invocati
                 mixed = mixed || any(tk.stand != vec4<u32>(texC.stand.x));
                 for (var m = 0; m < 4; m++) { floorMostHere = max(floorMostHere, floorMost(tk.stand[m])); }
             }
-            blockPools = select(0u, 1u, pools > 0.0 && blockEcoAt.x >= 0);
+            blockPools = ${MIRE_POOLS ? 'select(0u, 1u, pools > 0.0 && blockEcoAt.x >= 0)' : '0u'};   // (floorLayers.js MIRE_POOLS)
             blockMixed = select(0u, 1u, mixed && blockEcoAt.x >= 0 && e.status != ECO_UNKNOWN);
             blockOpen = floorOpenClass(blockStand);
             if (blockOpen == 0u && e.cover <= 0.0) { blockStand = 0u; }
@@ -1457,10 +1458,12 @@ fn generateMain(@builtin(workgroup_id) group: vec3<u32>, @builtin(local_invocati
         let n0 = between(corners[0].n0, corners[1].n0, corners[2].n0, corners[3].n0, fc);
         let n1 = between(corners[0].n1, corners[1].n1, corners[2].n1, corners[3].n1, fc);
         let n2 = between(corners[0].n2, corners[1].n2, corners[2].n2, corners[3].n2, fc);
-        // Nothing grows in the beds of rivers and lakes, as the terrain draws them (its 1 - bed).
+        // Nothing grows in the beds of rivers and lakes, as the terrain draws them (its 1 - bed): the landscape's kinds
+        // nor a stand's floor (the ecology field's texels are coarser than a river; its floor stood in the water).
+        var dryLand = 1.0;
         if (beds) {
             let bed = saturate(textureSampleLevel(tileBeds, clampSampler, texelUv(local), layer, 0.0).r);
-            let dryLand = 1.0 - bed;
+            dryLand = 1.0 - bed;
             grow.grass *= dryLand; grow.dry *= dryLand; grow.forest *= dryLand; grow.tundra *= dryLand; grow.marsh *= dryLand; grow.sparse *= dryLand;
         }
         var w = kindWeights(grow);
@@ -1482,7 +1485,7 @@ fn generateMain(@builtin(workgroup_id) group: vec3<u32>, @builtin(local_invocati
         // (An open community, a heath or a desert's scrub, as much as the landscape holds of its cover class, where it
         // lists any plants: an empty one leaves the landscape's own grass.)
         let floorHere = ${ecology ? `select(floorPresence(select(0.0, ecoHere.x, standT != 0u)),
-            floorFrom(openT, floorClassShare(grow, openT)) * select(0.0, 1.0, floorT > 0.0), openT != 0u)` : '0.0'};
+            floorFrom(openT, floorClassShare(grow, openT)) * select(0.0, 1.0, floorT > 0.0), openT != 0u) * dryLand` : '0.0'};
         let h3v = pcg(h2);
         // Which floor plant: by noise a few metres across, so each grows in patches as clonal plants do (a carpet of
         // anemones, a stand of bracken), mixed a little at their edges.

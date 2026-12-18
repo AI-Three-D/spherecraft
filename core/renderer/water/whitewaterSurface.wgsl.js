@@ -27,6 +27,7 @@ struct WhiteVOut {
     @location(3) flow: vec4<f32>,   // velocity, foam, turbulence
     @location(4) wet: vec3<f32>,    // depth (m), signed distance (m), simulated share
     @location(5) shear: f32,        // the velocity's gradient (1/s), drawn share
+    @location(6) foamBaked: f32,    // the middle tier's foam (its pattern), toward which the drawn share fades
 };
 @group(2) @binding(0) var<uniform> W: WhiteU;
 @group(2) @binding(1) var<storage, read> BLOCKS: array<vec4<i32>>;
@@ -61,10 +62,33 @@ fn whiteChop(xy: vec2<f32>, t: f32) -> vec3<f32> {
 }
 fn wrapC(a: i32) -> i32 { let n = i32(W.N); return select(select(a, a - n, a >= n), a + n, a < 0); }
 fn ci(i: i32, j: i32) -> u32 { return u32(wrapC(j)) * W.N + u32(wrapC(i)); }
-fn etaOr(i: i32, j: i32, fallback: f32) -> f32 {
+// How much a cell's water is a surface of its own, 0..1, by its depth: none at the solver's hmin, all from a few
+// centimetres. The surface is drawn as a continuous function of the solved state. A wet/dry switch at hmin moved a
+// waterline vertex 10-40 cm in one frame (to the next cells' level, or under the bed) wherever the thin water at a
+// shore crossed hmin, which it does every few frames: a flicker along the waterline (owner n2-n6, 2026-12-18;
+// tools/perf/whitewater/burst.mjs SIMREAD: ~100 such jumps a frame within 1.5 m of the baked shore).
+const OWN_WATER_M: f32 = 0.06;
+fn ownShare(h: f32) -> f32 { return smoothstep(W.hmin, OWN_WATER_M, h); }
+// The water's level about a cell: its 3 x 3 cells' levels, each by its own share; with none of them water, out of
+// sight (hidden: under the bed and the baked water both), reached continuously as the last share goes. x the level,
+// y the largest share there.
+fn levelAbout(i: i32, j: i32, hidden: f32) -> vec2<f32> {
+    var sum = 0.0; var weight = 0.0; var most = 0.0;
+    for (var v = -1; v <= 1; v++) { for (var u = -1; u <= 1; u++) {
+        let q = ci(i + u, j + v);
+        let h = S[q].x;
+        let w = ownShare(h);
+        sum += w * (ST[q * 2u].x + h); weight += w; most = max(most, w);
+    } }
+    let none = 0.05;
+    return vec2<f32>((sum + none * hidden) / (weight + none), most);
+}
+// A neighbour's level for the slope: its own water's, mixed toward this cell's level (eta) as its share goes (two reads,
+// continuous in the state as the levels are).
+fn etaBeside(i: i32, j: i32, eta: f32) -> f32 {
     let id = ci(i, j);
     let h = S[id].x;
-    return select(fallback, ST[id * 2u].x + h, h > W.hmin);
+    return mix(eta, ST[id * 2u].x + h, ownShare(h));
 }
 // Drawn weight of a cell: the blocks' weights, bilinear between block centres.
 fn drawnAt(i: i32, j: i32) -> f32 {
@@ -89,20 +113,17 @@ fn main(@builtin(vertex_index) vi: u32, @builtin(instance_index) ii: u32) -> Whi
     let s = S[id];
     let st = ST[id * 2u]; let baked = ST[id * 2u + 1u];
     let bed = st.x; let h = s.x; let dx = W.dx;
-    let wet = h > W.hmin;
 
-    // A dry cell takes the height of the water next to it, or stays out of sight.
-    var eta = bed + h;
-    if (!wet) {
-        var sum = 0.0; var cnt = 0.0;
-        for (var v = -1; v <= 1; v++) { for (var u = -1; u <= 1; u++) {
-            let q = ci(i + u, j + v);
-            if (S[q].x > W.hmin) { sum += ST[q * 2u].x + S[q].x; cnt += 1.0; }
-        } }
-        eta = select(bed - 0.4, sum / max(cnt, 1.0), cnt > 0.0);
-    }
-    let eL = etaOr(i - 1, j, eta); let eR = etaOr(i + 1, j, eta);
-    let eD = etaOr(i, j - 1, eta); let eU = etaOr(i, j + 1, eta);
+    // A cell without water of its own takes the level of the water about it (the terrain's depth then draws the
+    // shoreline where that level meets the ground), or stays out of sight: continuously (levelAbout).
+    // Out of sight is under the bed and the water: a rock standing in the current is the solver's bed there, and 0.4 m
+    // under its top a dry cell's vertex stood over the water, a facet of the surface sticking out of the stone, seen
+    // from below, black (owner 2026-12-18).
+    let about = levelAbout(i, j, min(bed, baked.x) - 0.4);
+    let own = ownShare(h);
+    let eta = mix(about.x, bed + h, own);
+    let eL = etaBeside(i - 1, j, eta); let eR = etaBeside(i + 1, j, eta);
+    let eD = etaBeside(i, j - 1, eta); let eU = etaBeside(i, j + 1, eta);
     // The pattern's velocity, averaged over a few cells for the same reason.
     let sE = S[ci(i + 2, j)]; let sW = S[ci(i - 2, j)]; let sN = S[ci(i, j + 2)]; let sS = S[ci(i, j - 2)];
     let uc = 0.2 * (s.y + sE.y + sW.y + sN.y + sS.y); let vc = 0.2 * (s.z + sE.z + sW.z + sN.z + sS.z);
@@ -111,9 +132,11 @@ fn main(@builtin(vertex_index) vi: u32, @builtin(instance_index) ii: u32) -> Whi
     let dU = vec4<f32>(sE.y - sW.y, sN.y - sS.y, sE.z - sW.z, sN.z - sS.z) / (4.0 * dx);
     let k = K[id];
     // Water the bake holds (inside its shoreline) that the solver has lost (a shallow stream drains in it):
-    // the baked surface, or the stream was drawn in pieces, bare bed between (owner 2026-12-16).
-    let lost = !wet && st.w > 0.0;
-    let draw = select(drawnAt(i, j), 0.0, lost);
+    // the baked surface, or the stream was drawn in pieces, bare bed between (owner 2026-12-16). As far as no
+    // water is about the cell, and as far inside the baked shoreline as it is, continuously (a switch on the
+    // cell's wet state jumped its vertex between the solver's level and the baked one, 0.15-0.3 m apart on rapids).
+    let lost = (1.0 - about.y) * smoothstep(0.0, 0.5, st.w);
+    let draw = drawnAt(i, j) * (1.0 - lost);
 
     // Chop on the surface where the water is turbulent (Whitewater's vsWater).
     let camD = distance(xy, W.cameraXY);
@@ -142,9 +165,10 @@ fn main(@builtin(vertex_index) vi: u32, @builtin(instance_index) ii: u32) -> Whi
     // staircase; dry cells still fade by depth and stay beneath the terrain.
     // The free solver may flood beyond the baked shoreline; keep its own
     // wet/dry boundary in that mode.
-    let shore = select(mix(st.w, select(-16.0, 16.0, wet), draw), st.w, (W.flags & ${WHITE_FLAG_WALLS}u) != 0u);
+    let shore = select(mix(st.w, mix(-16.0, 16.0, own), draw), st.w, (W.flags & ${WHITE_FLAG_WALLS}u) != 0u);
     o.wet = vec3<f32>(h, shore, draw);
     o.shear = length(dU) * draw;
+    o.foamBaked = foamBaked;
     return o;
 }
 `;
@@ -152,6 +176,22 @@ fn main(@builtin(vertex_index) vi: u32, @builtin(instance_index) ii: u32) -> Whi
 
 export function buildWhitewaterFragmentShader() {
     return commonWgsl() + VOUT + shadeWgsl() + whitewaterLookWgsl() + /* wgsl */`
+@group(2) @binding(4) var<storage, read> S: array<vec4<f32>>;
+fn whiteCellAt(i: i32, j: i32) -> u32 {
+    let n = i32(W.N);
+    return u32(((j % n) + n) % n) * W.N + u32(((i % n) + n) % n);
+}
+// The solver's foam at a point of the frame (m), bilinear between its cells at the pixel. Through the mesh it came per
+// vertex, one a cell (0.5 m), and linear over each triangle: blurred, its edges stepped in diamonds (owner 2026-12-18:
+// "pixellated"). (Catmull-Rom here, as the solver carries it, cost 0.8 ms over 475k pixels; bilinear a quarter of
+// the reads.)
+fn whiteFoamAt(xy: vec2<f32>) -> f32 {
+    let g = xy / W.dx - 0.5;
+    let x0 = floor(g.x); let y0 = floor(g.y); let f = g - vec2<f32>(x0, y0);
+    let i0 = i32(x0); let j0 = i32(y0);
+    return mix(mix(S[whiteCellAt(i0, j0)].w, S[whiteCellAt(i0 + 1, j0)].w, f.x),
+               mix(S[whiteCellAt(i0, j0 + 1)].w, S[whiteCellAt(i0 + 1, j0 + 1)].w, f.x), f.y);
+}
 @fragment
 fn main(in: WhiteVOut) -> @location(0) vec4<f32> {
     if (nearWaterBehind(in.wp, in.pos.xy) <= 0.0) { return vec4<f32>(0.0); }
@@ -163,8 +203,13 @@ fn main(in: WhiteVOut) -> @location(0) vec4<f32> {
     }
     let dir = normalize(in.wp - U.origin);
     let N = normalize(in.normal);
-    // Shallow water at the edges carries little foam.
-    let foam = in.flow.z * smoothstep(0.03, 0.4, in.wet.x);
+    // The solver's foam at the pixel where it draws, the middle tier's toward its edge; shallow water at the edges
+    // carries little foam.
+    let draw = saturate(in.wet.z);
+    var foamHere = in.flow.z;
+    if (draw > 0.001) { foamHere = mix(in.foamBaked, whiteFoamAt(in.xy), draw); }
+    nearWaterFoamResolved = draw;
+    let foam = foamHere * smoothstep(0.03, 0.4, in.wet.x);
     nearWaterShear = in.shear;
     let c = nearWaterCompose(in.wp, dir, whiteSurface(in.wp, N, in.xy, in.flow.xy, foam, in.flow.w, in.pos.xy), in.pos.xy, N);
     if (c.a <= 0.0) { return vec4<f32>(0.0); }

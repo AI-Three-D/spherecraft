@@ -596,6 +596,14 @@ class TileArrayPool {
 // Per-tile flag bits in the 4th word of a hash entry (GPU: LoadedEntry._pad).
 // Must match LOADED_FLAG_MATERIAL_COMPLETE in instanceBufferBuilder.wgsl.js.
 const TILE_FLAG_MATERIAL_COMPLETE = 1;
+// Bits 1-20: the tile's content version, counted up by each copy into its layer
+// (_bumpContentVersions): a tile made again in place (regenerateTiles: the
+// river carve) keeps its layer and flags, and what other passes make from its
+// textures and keep from frame to frame (the grass's tufts: drawnGround.wgsl.js
+// groundTileVersion) would stay as made from its old content. 20 bits: the
+// word never reaches the empty sentinel (0xFFFFFFFF).
+const TILE_FLAG_VERSION_SHIFT = 1;
+const TILE_FLAG_VERSION_MASK = 0xFFFFF;
 
 // Refinement outputs that only the detail tiers (live splat / prebaked
 // color) read. Tiles of the flat solid-color tier skip them.
@@ -604,7 +612,7 @@ const DETAIL_MATERIAL_TYPES = new Set(['splatData', 'splatIndex', 'splatValid', 
 // ─── TileHashTable ────────────────────────────────────────────────────────────
 // Unchanged from original.
 
-class TileHashTable {
+export class TileHashTable {
     constructor(capacity) {
         this.capacity = nextPow2(capacity);
         this.mask = this.capacity - 1;
@@ -1457,6 +1465,7 @@ this._freshnessSkipCount = 0;
         this._copyOperationsWindowCount += copyCount;
         this._markGeometryCopiesSubmitted(flushedCopies, copyCount);
         this._markMaterialCompleteForFlushedCopies(flushedCopies, copyCount);
+        this._bumpContentVersions(flushedCopies, copyCount);
         let copyFencePromise = null;
         if (copyCount > 0) {
             const batchId = ++this._debugCopyBatchId;
@@ -1540,6 +1549,27 @@ this._freshnessSkipCount = 0;
             const flags = this.hashTable.getFlags(slot);
             if ((flags & TILE_FLAG_MATERIAL_COMPLETE) !== 0) continue;
             this.hashTable.setFlags(slot, flags | TILE_FLAG_MATERIAL_COMPLETE);
+            this._dirtySlots.add(slot);
+        }
+    }
+
+    // Count up the content version (flags bits 1-20) of the tiles whose copies
+    // were just submitted, as the material flag above: in the same frame as the
+    // data, before the dirty slots are uploaded.
+    _bumpContentVersions(flushedCopies, copyCount) {
+        const count = Math.min(copyCount, flushedCopies.length), seen = new Set();
+        for (let i = 0; i < count; i++) {
+            const entry = flushedCopies[i];
+            if (!entry || seen.has(entry.layer)) continue;
+            seen.add(entry.layer);
+            const key = this._layerToKey.get(entry.layer);
+            const info = key ? this._tileInfo.get(key) : null;
+            if (!info || info.layer !== entry.layer) continue;
+            const slot = this.hashTable.findSlot(info.keyLo, info.keyHi);
+            if (slot < 0) continue;
+            const flags = this.hashTable.getFlags(slot);
+            const version = (((flags >>> TILE_FLAG_VERSION_SHIFT) & TILE_FLAG_VERSION_MASK) + 1) & TILE_FLAG_VERSION_MASK;
+            this.hashTable.setFlags(slot, (flags & TILE_FLAG_MATERIAL_COMPLETE) | (version << TILE_FLAG_VERSION_SHIFT));
             this._dirtySlots.add(slot);
         }
     }

@@ -564,7 +564,7 @@ fn main(in: In) -> @location(0) vec4<f32> {
         ${grassLook ? 'grassTint = mix(grassHue(h(climate.r), h(climate.g)), h3(1.0), 0.7 * dryGrass);' : ''}
         let litter = mix(h(0.78), 1.0, step3(0.3, 0.7, a.x * 0.5 + b.x * 0.5));
         let shortGrass = cover.grass + cover.forest * (1.0 - litter);
-        let peat = 0.75 * step3(0.39, 0.69, 0.64 * a.y + 0.36 * b.x);
+        let peat = mirePeat(h(groundWetOf(tileNormalSample)), 0.64 * a.y + 0.36 * b.x);
         let marshColor = mix(${mean('marsh')}, ${mean('mud')} * h3(0.66, 0.62, 0.53), peat);
         ${forestFloor ? `
         // A stand's own floor in place of the open ground's soft cover, by its layers' shares (floorSurfaceOf). Under trees
@@ -623,10 +623,11 @@ fn main(in: In) -> @location(0) vec4<f32> {
         let woods = b.x * 0.5 + a.x * 0.25 + 0.25 * (1.0 - a.w);`}
         let toneBase = (1.0 + 0.34 * (b.x - 0.5) + 0.40 * (a.x - 0.5) + 0.22 * (b.w - 0.5)) * h3(1.0 + 0.16 * (b.w - 0.5), 1.0, 1.0 - 0.18 * (b.w - 0.5));
         ${forestFloor ? `// A bog's mosaic over tens of metres (its sphagnum, an open community's): wetter green hollows, ochre lawns,
-        // rust-red fields of hummocks.
+        // rust-red fields of hummocks, each fading into the next over most of the noise's range: with edges a sixth of
+        // it wide they stood as hard-edged patches (owner 2026-12-18: "mires look like ugly patches").
         let bogShare = openGround * floorShare * h(saturate(fk[4]));
         let bogU = 0.55 * a.z + 0.45 * b.z;
-        let bogTone = mix(mix(h3(0.8, 0.94, 0.8), h3(1.1, 1.0, 0.8), step3(0.32, 0.48, bogU)), h3(1.15, 0.86, 0.76), step3(0.56, 0.72, bogU));
+        let bogTone = mix(mix(h3(0.86, 0.95, 0.84), h3(1.08, 1.0, 0.84), step3(0.2, 0.6, bogU)), h3(1.1, 0.9, 0.8), step3(0.45, 0.9, bogU));
         let tone = toneBase * mix(h3(1.0), bogTone, bogShare);` : 'let tone = toneBase;'}
         // As the blades average far off: their straw and bleached tips make a field a little greyer than its green.
         canopyAlbedo = mix(${mean('grass')}, ${mean('dryGrass')} * h3(1.09, 0.97, 0.69), ${biome ? 'dryGrass' : 'dry'}) * grassTint * tone * h3(1.0, 0.96, 1.07);

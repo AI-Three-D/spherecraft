@@ -7,7 +7,7 @@
 // shaders bind their own copy (group, bindings as arguments), those that need
 // the flow (riverFlow.js) with b.flow.
 
-import { RIVER_FLOW } from './riverFlow.js';
+import { FLOW_LAKE_LEVELS, RIVER_FLOW } from './riverFlow.js';
 
 export const RIVER_FIELD_BINDINGS = Object.freeze({ table: 4, texels: 5, params: 6 });
 // Encoded range of the flow word's velocity and Manning's n: riverFlow.js.
@@ -275,7 +275,9 @@ function riverFlowWgsl(group, binding, ST) {
 fn riverFlowUnpack(q: u32) -> vec4<f32> {
     let a = unpack4x8snorm(q);
     let n = f32(q >> 24u);
-    return vec4<f32>(a.xy * ${SPEED_RANGE}, f32((q >> 16u) & 255u) / 255.0, select(${MANNING_MIN} * exp((n - 1.0) / 254.0 * ${MANNING_LOG}), -1.0, n < 0.5));
+    // n: 0 lake water (-1), 1..FLOW_LAKE_LEVELS minus a share of lake water, above Manning's n (riverFlow.js packFlowTexel)
+    let lakeShare = select(1.0 - (n - 1.0) / ${FLOW_LAKE_LEVELS - 1}.0, 1.0, n < 0.5);
+    return vec4<f32>(a.xy * ${SPEED_RANGE}, f32((q >> 16u) & 255u) / 255.0, select(${MANNING_MIN} * exp((n - ${FLOW_LAKE_LEVELS + 1}.0) / ${254 - FLOW_LAKE_LEVELS}.0 * ${MANNING_LOG}), -lakeShare, n < ${FLOW_LAKE_LEVELS}.5));
 }
 // Bilinear inside a page, at a stencil corner li, lj (apron coordinates).
 fn riverFlowBilinear(slot: i32, li: i32, lj: i32, fx: f32, fy: f32) -> vec4<f32> {

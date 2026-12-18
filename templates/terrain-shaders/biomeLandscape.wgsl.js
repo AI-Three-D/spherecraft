@@ -59,6 +59,17 @@ fn biomeCover(temperature: f32, humidity: f32, slope: f32, elevationM: f32, deta
     return BiomeCover(max(upland - tundra - forest, 0.0), forest, marsh, tundra, snow, sand, rock);
 }
 
+// The share of a mire's ground that is bare wet peat (the open mud of its wettest hollows), 0..0.45. Where the drainage
+// is known (wet >= 0: tileNormalBand.js groundWetOf, the erosion oracle's export) it follows the drainage: the most
+// toward the heart of the wet ground (wet 1), none toward its edge, the mosaic (0.64 a + 0.36 b, 0..1) only breaking
+// up where it begins. Without it (wet < 0) a little, in a soft mosaic. By the mosaic alone, up to 0.75 with an edge a
+// few hundredths of the noise wide, the mires were dark stains tens of metres across, hard-edged, over the land (owner
+// 2026-12-18: "mires look like ugly patches"): an intact mire is a carpet of sedge and moss, bare only where wettest.
+fn mirePeat(wet: f32, mosaic: f32) -> f32 {
+    if (wet >= 0.0) { return 0.45 * smoothstep(0.62, 1.0, wet + 0.2 * (mosaic - 0.5)); }
+    return 0.3 * smoothstep(0.35, 0.9, mosaic);
+}
+
 // A continuous bedrock province coordinate, with granite between basalt
 // and the sedimentary end. Weights travel together through material LODs.
 fn biomeLithology(province: f32) -> vec3<f32> {

@@ -440,3 +440,69 @@ export async function wwContain({ map = false } = {}) {
         lake: { n: lakeOver.length, p1: q(lakeOver, 0.01), p50: q(lakeOver, 0.5), p99: q(lakeOver, 0.99) },
         along, life, spillAt: top(spillGroups, 10, (a, b) => b.h - a.h), pitAt: top(pitGroups, 10, (a, b) => a.e - b.e), map: png };
 }
+
+// Frame to frame: the near surface's vertex heights as whitewaterSurface.wgsl.js places them, over every stepped block,
+// against the last call's. rule 'own' (default): as the shader does now, each cell's own water by its share (ownShare)
+// mixed toward the share-weighted level of the 3 x 3 about it, the baked level W where no water is about a cell
+// inside the baked shoreline. rule 'switch': as before 2026-12-18 (a dry cell beside water at that water's mean
+// level, a dry cell inside the baked shoreline at W, a dry cell with no water about under its bed).
+// Counts cells whose vertex moved more than 2, 5 and 10 cm, and cells that changed wet/dry (h over hmin), split by
+// the baked signed distance to the shore (sdf: m inside the water, negative on land).
+export async function wwVertexJumps({ rule = 'own', ownM = 0.06 } = {}) {
+    const g = window.gameEngine, w = g.whitewater, d = w.device, n = w.activeCount, B = 32, N = w.N, hmin = w.config.hmin;
+    if (!n) return { blocks: 0 };
+    const cells = N * N, st = d.createBuffer({ size: cells * 16, usage: GPUBufferUsage.COPY_DST | GPUBufferUsage.MAP_READ }), bk = d.createBuffer({ size: cells * 32, usage: GPUBufferUsage.COPY_DST | GPUBufferUsage.MAP_READ });
+    const enc = d.createCommandEncoder();
+    enc.copyBufferToBuffer(w.stateBufs[0], 0, st, 0, cells * 16); enc.copyBufferToBuffer(w.staticBuf, 0, bk, 0, cells * 32);
+    d.queue.submit([enc.finish()]);
+    await Promise.all([st.mapAsync(GPUMapMode.READ), bk.mapAsync(GPUMapMode.READ)]);
+    const S = new Float32Array(st.getMappedRange()).slice(), T = new Float32Array(bk.getMappedRange()).slice();
+    st.unmap(); bk.unmap(); st.destroy(); bk.destroy();
+    const wrap = a => ((a % N) + N) % N, ci = (i, j) => wrap(j) * N + wrap(i), G = w.G, grid = w._gridData;
+    const drawnAt = (i, j) => {
+        const gx = (i + 0.5) / B - 0.5, gy = (j + 0.5) / B - 0.5, x0 = Math.floor(gx), y0 = Math.floor(gy), fx = gx - x0, fy = gy - y0;
+        const a = ((x0 % G) + G) % G, a1 = (a + 1) % G, b = ((y0 % G) + G) % G, b1 = (b + 1) % G;
+        const at = (x, y) => grid[(y * G + x) * 2 + 1];
+        return (at(a, b) * (1 - fx) + at(a1, b) * fx) * (1 - fy) + (at(a, b1) * (1 - fx) + at(a1, b1) * fx) * fy;
+    };
+    const ss = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
+    const share = h => ss(hmin, ownM, h);
+    const cur = new Map();
+    for (let b = 0; b < n; b++) {
+        const gx = w._blockData[b * 4], gy = w._blockData[b * 4 + 1], rx = w._blockData[b * 4 + 2], ry = w._blockData[b * 4 + 3];
+        for (let j = 0; j < B; j++) for (let i = 0; i < B; i++) {
+            const I = rx * B + i, J = ry * B + j, id = ci(I, J), h = S[id * 4], bed = T[id * 8], sdf = T[id * 8 + 3], W = T[id * 8 + 4];
+            const wet = h > hmin;
+            let height;
+            if (rule === 'switch') {
+                let eta = bed + h;
+                if (!wet) {
+                    let sum = 0, cnt = 0;
+                    for (let v = -1; v <= 1; v++) for (let u = -1; u <= 1; u++) { const q = ci(I + u, J + v); if (S[q * 4] > hmin) { sum += T[q * 8] + S[q * 4]; cnt++; } }
+                    eta = cnt ? sum / cnt : bed - 0.4;
+                }
+                const draw = !wet && sdf > 0 ? 0 : drawnAt(I, J);
+                height = W * (1 - draw) + eta * draw;
+            } else {
+                let sum = 0, weight = 0, most = 0;
+                for (let v = -1; v <= 1; v++) for (let u = -1; u <= 1; u++) { const q = ci(I + u, J + v), hq = S[q * 4], wq = share(hq); sum += wq * (T[q * 8] + hq); weight += wq; most = Math.max(most, wq); }
+                const about = (sum + 0.05 * (Math.min(bed, W) - 0.4)) / (weight + 0.05), own = share(h), eta = about + (bed + h - about) * own;
+                const draw = drawnAt(I, J) * (1 - (1 - most) * ss(0, 0.5, sdf));
+                height = W * (1 - draw) + eta * draw;
+            }
+            cur.set((gx * B + i) * 1e6 + gy * B + j, { height, wet, sdf });
+        }
+    }
+    const prev = window.__wwPrev, out = { blocks: n, cells: cur.size, byShore: {} };
+    window.__wwPrev = cur;
+    if (!prev) return out;
+    const band = s => s < -1.5 ? 'land<-1.5' : s < 0 ? 'land0..-1.5' : s < 1.5 ? 'water0..1.5' : s < 4 ? 'water1.5..4' : 'water>4';
+    for (const [k, c] of cur) {
+        const p = prev.get(k);
+        if (!p) continue;
+        const o = out.byShore[band(c.sdf)] ??= { cells: 0, j2: 0, j5: 0, j10: 0, wetFlip: 0 };
+        const dz = Math.abs(c.height - p.height);
+        o.cells++; o.j2 += dz > 0.02; o.j5 += dz > 0.05; o.j10 += dz > 0.1; o.wetFlip += c.wet !== p.wet;
+    }
+    return out;
+}

@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { TileStreamer } from './tileStreamer.js';
+import { TileStreamer, TileHashTable } from './tileStreamer.js';
 import { TileAddress } from './tileAddress.js';
 
 // In-place regeneration of resident tiles (TileStreamer.regenerateTiles),
@@ -95,4 +95,27 @@ describe('TileStreamer.regenerateTiles', () => {
             vi.useRealTimers();
         }
     });
+
+    // The grass keeps a patch's tufts while its tile's entry stays alike (grassWgsl.js patchesMain): made again in its
+    // own layer, the tile's flags word counts the copy (bits 1-20), the material bit kept.
+    it('counts each copy into a tile\'s layer in its flags, keeping the material bit', () => {
+        const ts = makeStreamer();
+        const a = new TileAddress(4, 10, 512, 512);
+        const key = makeResident(ts, a, 5);
+        const info = ts._tileInfo.get(key);
+        ts.hashTable = new TileHashTable(64);
+        info.keyLo = ts.hashTable.makeKeyLo(a.x, a.y); info.keyHi = ts.hashTable.makeKeyHi(a.face, a.depth);
+        ts._layerToKey.set(5, key);
+        const slot = ts.hashTable.insert(info.keyLo, info.keyHi, 5, 1);
+        ts._bumpContentVersions([{ layer: 5 }, { layer: 5 }], 2);
+        expect(ts.hashTable.getFlags(slot)).toBe(1 | (1 << 1));
+        ts._bumpContentVersions([{ layer: 5 }], 1);
+        expect(ts.hashTable.getFlags(slot)).toBe(1 | (2 << 1));
+        expect(ts._dirtySlots.has(slot)).toBe(true);
+        // it wraps in its 20 bits: the word never becomes the empty sentinel
+        ts.hashTable.setFlags(slot, 1 | (0xFFFFF << 1));
+        ts._bumpContentVersions([{ layer: 5 }], 1);
+        expect(ts.hashTable.getFlags(slot)).toBe(1);
+    });
 });
+

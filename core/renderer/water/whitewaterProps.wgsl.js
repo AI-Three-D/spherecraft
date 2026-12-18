@@ -93,22 +93,27 @@ fn rockShape(d: vec3<f32>, seed: f32) -> RockShape {
     let lumps = 0.9 + 0.12 * pNoise(d * 1.4 + s) + 0.05 * pNoise(d * 3.6 + s + 5.0) + 0.02 * pNoise(d * 9.0 + s + 11.0);
     var r = 1.25;
     var n = d;
-    // Soft minimum over the faces: the worn edges (width by the stone's wear).
+    // Soft minimum over the faces: the worn edges (width by the stone's wear). Taken from the nearest face (the
+    // log-sum-exp held to its largest term, the same shape): summed from a fixed 0.6, a direction only grazing faces
+    // reach (radius 13 at a wear of 0.03) had every weight under 1e-38, the summed normal's length 0, and its
+    // normalize a NaN: whole triangles of a stone drawn black (owner 2026-12-18, "black outline of a rock").
     let wear = 0.03 + 0.12 * pHash(vec3<f32>(seed * 11.0, 3.0, 7.0));
+    for (var k = 0u; k < ROCK_FACES; k++) {
+        let f = rockFace(seed, k);
+        let c = dot(d, f.xyz);
+        if (c > 0.05) { r = min(r, f.w / c); }
+    }
     var acc = 0.0; var nAcc = vec3<f32>(0.0);
     for (var k = 0u; k < ROCK_FACES; k++) {
         let f = rockFace(seed, k);
         let c = dot(d, f.xyz);
         if (c <= 0.05) { continue; }
-        let rk = f.w / c;
-        let w = exp(-(rk - 0.6) / wear);
+        let w = exp(-(f.w / c - r) / wear);
         acc += w; nAcc += f.xyz * w;
-        r = min(r, rk);
     }
     if (acc > 0.0) {
-        let soft = clamp(-wear * log(acc) + 0.6, 0.45, r);
         n = normalize(mix(normalize(nAcc), d, 0.25));
-        r = soft;
+        r = clamp(r - wear * log(acc), 0.45, r);
     }
     return RockShape(r * lumps, n);
 }
@@ -122,7 +127,11 @@ fn main(@builtin(vertex_index) vi: u32, @builtin(instance_index) ii: u32) -> Roc
     // From the top down to a little under the base, where it is in the bed.
     let az = ring * 6.2831853 + b.y * 6.2831853;
     let pol = lat * 1.85;
-    var d = vec3<f32>(sin(pol) * cos(az), cos(pol), sin(pol) * sin(az));
+    // Under its widest outline the stone goes straight down into the ground (a dome curling in under itself stood
+    // out where the ground falls away, on a bank or a channel's edge: its underside, facing down, a black sliver
+    // with a sharp edge seen as if drawn over the water; owner 2026-12-18).
+    let below = max(pol - 1.5707963, 0.0) / (1.85 - 1.5707963);
+    let d = select(vec3<f32>(sin(pol) * cos(az), cos(pol), sin(pol) * sin(az)), vec3<f32>(cos(az), 0.0, sin(az)), below > 0.0);
     let shape = rockShape(d, b.y);
     let s = shape.r;
     let cam = distance(a.xy, W.cameraXY);
@@ -131,7 +140,7 @@ fn main(@builtin(vertex_index) vi: u32, @builtin(instance_index) ii: u32) -> Roc
     let h = max(a.w - b.x, 0.3);
     let xy = a.xy + vec2<f32>(d.x, d.z) * (a.z * s * 1.12);
     let dir = whiteFrameDir(xy);
-    let z = b.x + d.y * s * h * 1.08 - (1.0 - sink) * (h + 1.0);
+    let z = b.x + d.y * s * h * 1.08 - below * (0.6 + 0.5 * h) - (1.0 - sink) * (h + 1.0);
     let wp = U.origin + dir * (U.R + z);
     var o: RockVOut;
     o.pos = U.projectionMatrix * (U.viewMatrix * vec4<f32>(wp, 1.0));
@@ -216,9 +225,16 @@ fn spray(@builtin(global_invocation_id) gid: vec3u) {
         let lx = i32(rnd(i, 13.0) * ${block}.0); let ly = i32(rnd(i, 14.0) * ${block}.0);
         let id = ci(blk.z * ${block} + lx, blk.w * ${block} + ly);
         let s = S[id];
-        if (s.x > 0.08 && s.w > 0.45) {
+        // As much as it foams, from foam 0.45 on; the mist only where it is thickest (foam 0.8 on). With mist from any
+        // foam over 0.45, a run's foam (the bake's, from its stream power) on calm water stood as a cloud on it where
+        // the stepped blocks began (owner o06 2026-12-18: "broken water").
+        // And where the water breaks: spray is thrown where the flow is supercritical (a jump, a chute, the face of a
+        // rock), not off foam lying on it. With the reach's foam made in the solver (dense over a whole rapid) the
+        // mist by foam alone stood as a white haze over all of it (owner 2026-12-18, r304).
+        let breaking = smoothstep(0.8, 1.4, length(s.yz) / sqrt(9.81 * max(s.x, 0.05)));
+        if (s.x > 0.08 && rnd(i, 21.0) < smoothstep(0.45, 0.9, s.w) * breaking) {
             let x = (f32(blk.x * ${block} + lx) + 0.5) * P.dx; let y = (f32(blk.y * ${block} + ly) + 0.5) * P.dx;
-            let mist = rnd(i, 19.0) < 0.22;
+            let mist = rnd(i, 19.0) < 0.22 * smoothstep(0.8, 1.2, s.w) * breaking;
             let burst = 0.6 + 2.4 * min(s.w, 1.3) * rnd(i, 15.0);
             p.pos = vec3f(x, y, ST[id * 2u].x + s.x + 0.05);
             p.vel = vec3f(s.y * 0.8 + (rnd(i, 16.0) - 0.5) * 1.4, s.z * 0.8 + (rnd(i, 17.0) - 0.5) * 1.4, burst);
@@ -262,7 +278,10 @@ fn main(@builtin(vertex_index) vi: u32, @builtin(instance_index) ii: u32) -> Spr
     o.pos = U.projectionMatrix * view;
     o.uv = c; o.wp = wp;
     o.mist = select(0.0, 1.0, p.size > 0.25);
-    o.a = clamp(p.life * 2.5, 0.0, 1.0) * (1.0 - smoothstep(W.nearFadeM.x, W.nearFadeM.y, distance(p.pos.xy, W.cameraXY)));
+    // Faded close to the eye, by its own size: a puff of mist half a metre across a few metres away covers a fifth of
+    // the view, and over a rapid they stood as a white haze over the whole near water (owner 2026-12-18, r304).
+    let eye = smoothstep(1.0 + 4.0 * p.size, 3.0 + 12.0 * p.size, distance(U.cameraPos, centre));
+    o.a = clamp(p.life * 2.5, 0.0, 1.0) * eye * (1.0 - smoothstep(W.nearFadeM.x, W.nearFadeM.y, distance(p.pos.xy, W.cameraXY)));
     return o;
 }
 `;

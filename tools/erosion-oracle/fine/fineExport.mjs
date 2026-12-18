@@ -31,7 +31,7 @@ import { riverWidthFactor } from '../../../core/world/water/riverSection.js';
 
 const [baseDir, outDir, ...winDirs] = process.argv.slice(2);
 if (!winDirs.length) { console.error('usage: fineExport.mjs BASE_EXPORT_DIR OUT_DIR WINDOW_DIR ...'); process.exit(2); }
-const HALO = Number(process.env.HALO ?? 128), MIN_AREA = Number(process.env.MIN_AREA_M2 ?? 100), MAX_MASK = 128;
+const HALO = Number(process.env.HALO ?? 128), MIN_AREA = Number(process.env.MIN_AREA_M2 ?? 25000), MAX_MASK = 128;
 const base = JSON.parse(await readFile(join(baseDir, 'oracle.json'), 'utf8'));
 if (base.windows?.length) throw new Error('the base export already has windows');
 const raw = gunzipSync(await readFile(join(baseDir, 'oracle.bin.gz')));
@@ -62,7 +62,9 @@ const BANKFULL_K = Number(process.env.BANKFULL_K ?? 6), WIDTH_SIGMA = Number(pro
 const MEANDER = process.env.MEANDER !== '0', WIDTH_VARY = process.env.WIDTH_VARY !== '0';
 const POOL_K = Number(process.env.POOL_K ?? 2), POOL_MIN_M = Number(process.env.POOL_MIN_M ?? 0.3);
 const NECKS = process.env.NECKS !== '0', NECK_DEPTH_M = Number(process.env.NECK_DEPTH_M ?? 0.15);
-const LAKE_MIN_DEPTH = Number(process.env.LAKE_MIN_DEPTH_M ?? 1), CAPTURE = process.env.CAPTURE !== '0', CAPTURE_DROP_M = Number(process.env.CAPTURE_DROP_M ?? 0.5);
+const LAKE_MIN_DEPTH = Number(process.env.LAKE_MIN_DEPTH_M ?? 2.5), LAKE_MIN_MEAN_DEPTH = Number(process.env.LAKE_MIN_MEAN_DEPTH_M ?? 1.0);
+const LAKE_MIN_WET_SHARE = Number(process.env.LAKE_MIN_WET_SHARE ?? 0.75), LAKE_MIN_INTERIOR_M2 = Number(process.env.LAKE_MIN_INTERIOR_M2 ?? 2500);
+const CAPTURE = process.env.CAPTURE !== '0', CAPTURE_DROP_M = Number(process.env.CAPTURE_DROP_M ?? 0.5);
 let minH = base.minHeightM, maxH = base.maxHeightM;
 for (const [k, wd] of winDirs.entries()) {
     const W = JSON.parse(await readFile(join(wd, 'window.json'), 'utf8')), n = W.nx + 1, layer = 7 + k;
@@ -152,14 +154,48 @@ for (const [k, wd] of winDirs.entries()) {
     const isSea = seaFile ? (c => seaFile[c] === 1) : (c => ground[c] < SEA);
     const q = new Float32Array((await readFile(join(wd, 'q.f32'))).buffer.slice(0));
     const rcv = new Int32Array((await readFile(join(wd, 'rcv.i32'))).buffer.slice(0));
-    // a body is a lake where the ground the game draws holds it: LAKE_MIN_DEPTH_M deep somewhere and MIN_AREA_M2 of
-    // that ground under its level. The solve's ground (the lowest of 4x4 samples) holds thousands of sheets a few
-    // decimetres deep; on the drawn ground, with its relief, such a sheet was a scatter of specks, prominent from the
-    // air and next to invisible on the ground (owner 2026-12-16: puddles are not the lake mechanism's).
-    for (const s of bodies.values()) {
-        let deep = 0, wet = 0;
-        for (const c of s.cells) { const d = s.level - drawn[c]; if (d > 0) wet++; deep = Math.max(deep, d); }
-        s.holds = deep >= LAKE_MIN_DEPTH && wet * cellM * cellM >= MIN_AREA;
+    // A body is a lake only where the ground the game draws holds contiguous, substantial basins:
+    // each 4-connected drawn-wet component must clear MIN_AREA, LAKE_MIN_INTERIOR_M2 (rejecting thin slivers),
+    // LAKE_MIN_DEPTH_M (max depth) and LAKE_MIN_MEAN_DEPTH_M (mean depth), and the kept components must cover at
+    // least LAKE_MIN_WET_SHARE of the solve body. Detached satellite puddles are dropped from validLake so they
+    // never show as shotgun specks around a lake; rejected bodies on rivers pass through as smooth river pools.
+    const cellArea = cellM * cellM;
+    const wetStamp = new Int32Array(n * n), visited = new Int32Array(n * n), validLake = new Int32Array(n * n);
+    const bfsQ = [];
+    for (const [b, s] of bodies) {
+        for (const c of s.cells) if (drawn[c] < s.level) wetStamp[c] = b;
+        const keptCells = [];
+        for (const start of s.cells) {
+            if (wetStamp[start] !== b || visited[start] === b) continue;
+            visited[start] = b;
+            bfsQ.length = 0;
+            bfsQ.push(start);
+            let head = 0, maxD = 0, sumD = 0, interior = 0;
+            while (head < bfsQ.length) {
+                const c = bfsQ[head++], x = c % n, y = (c - x) / n;
+                const d = s.level - drawn[c];
+                if (d > maxD) maxD = d;
+                sumD += d;
+                let nbrWet = 0;
+                const tryNbr = nc => {
+                    if (wetStamp[nc] !== b) return;
+                    nbrWet++;
+                    if (visited[nc] !== b) { visited[nc] = b; bfsQ.push(nc); }
+                };
+                if (x > 0) tryNbr(c - 1);
+                if (x + 1 < n) tryNbr(c + 1);
+                if (y > 0) tryNbr(c - n);
+                if (y + 1 < n) tryNbr(c + n);
+                if (nbrWet === 4) interior++;
+            }
+            const area = bfsQ.length * cellArea, meanD = sumD / bfsQ.length;
+            if (area >= MIN_AREA && interior * cellArea >= LAKE_MIN_INTERIOR_M2 && maxD >= LAKE_MIN_DEPTH && meanD >= LAKE_MIN_MEAN_DEPTH) {
+                for (let i = 0; i < bfsQ.length; i++) keptCells.push(bfsQ[i]);
+            }
+        }
+        s.validCells = keptCells;
+        s.holds = keptCells.length > 0 && (keptCells.length / s.cells.length) >= LAKE_MIN_WET_SHARE;
+        if (s.holds) for (const c of keptCells) validLake[c] = b;
     }
     const inner = c => { const x = c % n, y = Math.floor(c / n); return Math.min(x, y, n - 1 - x, n - 1 - y) >= HALO / 2; };
     let onRiver, pools, lk, poolLevel, publishedSet;
@@ -290,16 +326,17 @@ for (const [k, wd] of winDirs.entries()) {
     // shore that lie under its level behind a rim, and the game would flood them at it)
     const TILE = MAX_MASK - 8, parts = [];
     for (const [b, s] of bodies) {
-        const areaM2 = s.cells.length * cellM * cellM;
+        const useCells = s.validCells;
+        const areaM2 = useCells.length * cellM * cellM;
         // under the sea's level: the game's sea is drawn over all ground under it, joined to the ocean or not, so a
         // body there lay under the sea's surface; drawn by the river field, which the sea gives way to, it showed
         // through the sea as a lower sheet (and a river's channel through it as a track)
         if (!publishedSet.has(b)) { skipped++; continue; }
         let x0 = Infinity, x1 = -Infinity, y0 = Infinity, y1 = -Infinity;
-        for (const c of s.cells) { const x = c % n, y = (c - x) / n; x0 = Math.min(x0, x); x1 = Math.max(x1, x); y0 = Math.min(y0, y); y1 = Math.max(y1, y); }
-        if (x1 - x0 < TILE && y1 - y0 < TILE) { parts.push([b, s, s.cells, areaM2, 0]); continue; }
+        for (const c of useCells) { const x = c % n, y = (c - x) / n; x0 = Math.min(x0, x); x1 = Math.max(x1, x); y0 = Math.min(y0, y); y1 = Math.max(y1, y); }
+        if (x1 - x0 < TILE && y1 - y0 < TILE) { parts.push([b, s, useCells, areaM2, 0]); continue; }
         const tiles = new Map();
-        for (const c of s.cells) {
+        for (const c of useCells) {
             const x = c % n, y = (c - x) / n, key = Math.floor((x - x0) / TILE) * 65536 + Math.floor((y - y0) / TILE);
             if (!tiles.has(key)) tiles.set(key, []);
             tiles.get(key).push(c);
@@ -618,9 +655,9 @@ for (const [k, wd] of winDirs.entries()) {
                 // a river's cell that runs past this body at its own higher level (rivers met below), and this
                 // body's cells beside it: the channel is not this body's water
                 if (offLine(c, b)) foreign[j * nx + i] = 1;
-                else if (label[c] === b) own[j * nx + i] = 1;
+                else if (validLake[c] === b) own[j * nx + i] = 1;
                 // another water's ground under this level
-                else if (ground[c] < s.level) foreign[j * nx + i] = 1;
+                else if (label[c] !== b && ground[c] < s.level) foreign[j * nx + i] = 1;
             }
         }
         // the body's texels, and two rings round them where no other water's ground lies under the level
@@ -638,10 +675,15 @@ for (const [k, wd] of winDirs.entries()) {
                 if (near) mask[t] = 1;
             }
         }
-        const bits = new Uint8Array(Math.ceil(nx * nx / 8));
+        const bits = new Uint8Array(Math.ceil(nx * nx / 8)), bodyBits = new Uint8Array(bits.length);
         for (let t = 0; t < nx * nx; t++) if (mask[t]) bits[t >> 3] |= 1 << (t & 7);
+        // body: the texels over the body's own cells (the drawn ground under its level), the rest of the mask its
+        // rings. The game's water is the body's: what the ground connects to it under the level. Past an outlet's
+        // sill the rings go on down the valley, under the level, and filled as the lake's they stood over the
+        // river there as a step (owner 2026-12-17, o15).
+        for (let t = 0; t < nx * nx; t++) if (own[t]) bodyBits[t >> 3] |= 1 << (t & 7);
         lakes.push({ source: `fine/${W.pose}`, window: k, label: b, part, cells: partCells.length, areaKm2: areaM2 / 1e6, drawnKm2: areaM2 / 1e6,
-            centre: frame.c, levelM: s.level, frame, mask: Buffer.from(bits).toString('base64') });
+            centre: frame.c, levelM: s.level, frame, mask: Buffer.from(bits).toString('base64'), body: Buffer.from(bodyBits).toString('base64') });
         kept++;
     }
     console.log(`window ${wd}: ${bodies.size} bodies, ${kept} published, ${skipped} skipped (small or in the blend)`);

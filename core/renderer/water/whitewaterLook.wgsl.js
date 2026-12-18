@@ -45,6 +45,9 @@ export function whitewaterLookWgsl() {
 // The velocity's gradient (1/s) where the solver draws (whitewaterSurface.wgsl.js);
 // the baked tiers' flow is smooth.
 var<private> nearWaterShear: f32 = 0.0;
+// How far the foam here is the near simulation's own field, sampled at the pixel (whitewaterSurface.wgsl.js), 0..1:
+// there its contours draw the foam (whiteSurface).
+var<private> nearWaterFoamResolved: f32 = 0.0;
 // Ridged noise. Ridges of one lattice follow it: from above the foam was a maze of
 // rounded squares. Two lattices at unrelated angles do not line up. 1.4 keeps the
 // mean and spread of a single ridge, 0.65 and 0.24.
@@ -168,7 +171,13 @@ fn whiteSurface(wp: vec3<f32>, N0: vec3<f32>, xy: vec2<f32>, vel: vec2<f32>, foa
     // slow edge of a plume, moving but carrying no foam, was a smooth patch.
     let near = waterCloseShare(dist);
     let calm = near * (1.0 - smoothstep(0.0, 0.3, foam));
-    let still = 1.0 - smoothstep(0.05, 0.6, length(vel));
+    // Still is slow for its depth (the Froude number), not slow: toward a bank a river's water slows with its depth
+    // (Manning: v ~ h^(2/3), Fr ~ h^(1/6), nearly the same across the channel), and by speed alone its margin took
+    // the still water's look, a flat band without ripples or glints along every bank, as wide as the shallows
+    // (owner o03, 2026-12-18: "strip"). Speed alone still moves a deep river; still water stays still at any depth.
+    let speed = length(vel);
+    let under = nearWaterBehind(wp, pixel) * max(abs(dot(V, level)), 0.05);
+    let still = 1.0 - max(smoothstep(0.05, 0.6, speed), smoothstep(0.016, 0.19, speed / sqrt(9.81 * max(under, 0.02))));
     let close = still * near;
     let far = still - close;
     var gust = 0.5;
@@ -180,7 +189,10 @@ fn whiteSurface(wp: vec3<f32>, N0: vec3<f32>, xy: vec2<f32>, vel: vec2<f32>, foa
     // How long the pattern travels before it fades into its other phase. Longer is
     // calmer; too long and shear between vertices draws it into zigzags.
     let T = 1.2;
-    let t = W.time;
+    // Each place on its own phase (slow noise, tens of metres): with one clock for all the water, every patch of the
+    // pattern turned into its other phase at once, twice a cycle, and the foam stood in two states taking turns
+    // (owner 2026-12-18: "ping-pongs between 2-3 states"). The fade is the same; it no longer beats in step.
+    let t = W.time + T * 2.0 * waterNoise(xy * 0.035 + 11.3);
     let ph0 = fract(t / T);
     let ph1 = fract(t / T + 0.5);
     let blend = abs(2.0 * ph0 - 1.0);
@@ -189,8 +201,12 @@ fn whiteSurface(wp: vec3<f32>, N0: vec3<f32>, xy: vec2<f32>, vel: vec2<f32>, foa
     // (flicker.mjs: beat at exactly T / 2, gone with the pattern held still).
     // Scaling back up holds the variance through the fade.
     let contrast = inverseSqrt(blend * blend + (1.0 - blend) * (1.0 - blend));
-    let uvA = xy - vel * (ph0 * T);
-    let uvB = xy - vel * (ph1 * T) + vec2<f32>(37.0, 11.0);
+    // A phase starts each cycle on a new stretch of the pattern (golden-ratio steps, never repeating), as it comes
+    // back unseen (weight 0 at its restart): taken up where it started, a steady flow showed the same pattern again
+    // every T at every place, the foam ping-ponging between the same states (owner 2026-12-18).
+    let cA = floor(t / T); let cB = floor(t / T + 0.5);
+    let uvA = xy - vel * (ph0 * T) + fract(vec2<f32>(cA * 0.618034, cA * 0.754878)) * 211.0;
+    let uvB = xy - vel * (ph1 * T) + vec2<f32>(37.0, 11.0) + fract(vec2<f32>(cB * 0.618034 + 0.3, cB * 0.754878 + 0.6)) * 211.0;
 
     // Ripples: two octaves, faded before they reach pixel size: under a sharp sun
     // highlight, a sub-pixel ripple is a glint that blinks.
@@ -275,7 +291,18 @@ fn whiteSurface(wp: vec3<f32>, N0: vec3<f32>, xy: vec2<f32>, vel: vec2<f32>, foa
     }
     pat += walls;
     // Never quite closed: even a cascade shows dark water between its foam.
-    let cut = 1.0 - 0.52 * fa;
+    var cut = 1.0 - 0.52 * fa;
+    // Where the simulation's foam field is sampled at the pixel, its contours draw the foam: coverage rises steeply
+    // from the reach's even share to the plumes off rocks and jumps, and the pattern only rags the edges (0.6 of its
+    // contrast). Thresholded at full contrast against a cut that moved little with the foam, the pattern's own
+    // blotches stood everywhere alike, a plume behind a rock only whiter, the field's shapes lost (owner 2026-12-18:
+    // foam passes through the rocks; a blurred, pixellated pattern).
+    // The cut stays over 0.47 as before: a dense field still shows dark water between its foam.
+    if (nearWaterFoamResolved > 0.0) {
+        let dense = smoothstep(0.15, 1.0, fa);
+        cut = mix(cut, 1.02 - 0.55 * dense, nearWaterFoamResolved);
+        pat = mix(pat, 0.62 + 0.8 * (pat - 0.62), nearWaterFoamResolved);
+    }
     // Antialiased: the pattern changes by about 2 per metre (more where the walls
     // are), so a hard edge seen from above is a coin toss per pixel, and shimmers as
     // it moves; up close the edge is crisp.
@@ -290,7 +317,14 @@ fn whiteSurface(wp: vec3<f32>, N0: vec3<f32>, xy: vec2<f32>, vel: vec2<f32>, foa
     // thick foam is bright, and the sun models it by the surface's own slope.
     let lit = sky * 0.85 + sun * (0.1 + 0.9 * max(dot(N, L), 0.0));
     // Far away the pattern is gone and only its average brightness is left.
-    let thick = mix(0.82, smoothstep(cut, cut + 0.2, pat), c1);
+    var thick = mix(0.82, smoothstep(cut, cut + 0.2, pat), c1);
+    // Thick foam is lumpy: brighter heaps and greyer hollows a metre or two across, carried in the pattern's two
+    // phases (a flat white sheet where the field is dense, owner 2026-12-18).
+    // (Only where there is foam to shade: on every water pixel the lumps' noise cost 0.3 ms over a rapid.)
+    if (nearWaterFoamResolved > 0.0 && c0 > 0.0 && mask > 0.01) {
+        let lumps = mix(waterNoise(uvA * 1.3 + 4.1), waterNoise(uvB * 1.3 + 4.1), blend) - 0.5;
+        thick *= 1.0 + nearWaterFoamResolved * c0 * (0.6 * lumps * contrast - 0.12);
+    }
     let foamCol = vec3<f32>(0.90, 0.94, 0.97) * lit * mix(0.13, 0.36, thick * thin);
     nearWaterHardShore = mask;
     return vec4<f32>(mix(reflected, foamCol, mask), mix(fres, 1.0, mask));

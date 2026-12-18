@@ -124,7 +124,7 @@ export class NearWaterRenderer {
                 { binding: 1, visibility: 'vertex', name: 'whiteBlocks', buffer: ro },
                 { binding: 2, visibility: 'vertex|fragment', name: 'whiteGrid', buffer: ro },
                 { binding: 3, visibility: 'vertex', name: 'whiteStatic', buffer: ro },
-                { binding: 4, visibility: 'vertex', name: 'whiteState', buffer: ro },
+                { binding: 4, visibility: 'vertex|fragment', name: 'whiteState', buffer: ro },
                 { binding: 5, visibility: 'vertex', name: 'whiteK', buffer: ro },
             ],
         }], false);

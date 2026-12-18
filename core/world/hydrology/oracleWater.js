@@ -72,7 +72,14 @@ export function oracleLakeBasins(data, radius, gridN) {
         const bits = decode(l.mask, Uint8Array);
         const mask = new Uint8Array(l.frame.nx * l.frame.ny);
         for (let t = 0; t < mask.length; t++) if (bits[t >> 3] & (1 << (t & 7))) mask[t] = 2;
-        return { id, centre: l.centre, levelM: l.levelM, radiusM: -l.frame.x0, frame: l.frame, mask,
+        // body (optional): the mask's texels over the lake's own cells; the rest are its rings (fineExport.mjs)
+        let body = null;
+        if (l.body) {
+            const b = decode(l.body, Uint8Array);
+            body = new Uint8Array(mask.length);
+            for (let t = 0; t < mask.length; t++) if (b[t >> 3] & (1 << (t & 7))) body[t] = 1;
+        }
+        return { id, centre: l.centre, levelM: l.levelM, radiusM: -l.frame.x0, frame: l.frame, mask, body,
             maskCells: lakeMaskCells(l.frame, mask, radius, gridN) };
     });
 }
@@ -113,10 +120,13 @@ export function oracleRiverRecords(data, { radius: R, gridN, carve = {}, lakeLev
         // the ground there: as the mouth's level it held the whole river at least that high, up to a metre over a
         // coastal flat beside it)
         const endLevel = r.dest.kind === 'lake' ? lakeLevels[r.dest.id] : r.dest.kind === 'sea' && Number.isFinite(seaLevel) ? seaLevel : null;
+        // no higher than the lake it leaves: its level is the lake's (refineLakes.mjs lowers a lake to what the drawn
+        // ground holds; the river's levels came from the solve, and its first metres stood over the lake as a step)
+        const srcLake = r.fromLake >= 0 ? lakeLevels[r.fromLake] : undefined, top = Number.isFinite(srcLake) ? srcLake : Infinity;
         const points = new Float32Array(n * st);
         let maxHw = 0;
         for (let k = 0; k < n; k++) {
-            const o = k * 8, level = src[o + 3], hw = src[o + 4], depth = src[o + 5], q = src[o + 6], wet = src[o + 7] > 0;
+            const o = k * 8, level = Math.min(src[o + 3], top), hw = src[o + 4], depth = src[o + 5], q = src[o + 6], wet = src[o + 7] > 0;
             const slope = slopeAt(k), skew = Math.max(-0.35, Math.min(0.35, -0.7 * kappa[k] * hw));
             const speed = Math.max(0.3, Math.min(3.5, Math.pow(0.75 * depth, 2 / 3) * Math.sqrt(Math.max(slope, 1e-5)) / 0.035));
             const guard = wet ? level : -1e20;
@@ -147,7 +157,7 @@ export function oracleRiverRecords(data, { radius: R, gridN, carve = {}, lakeLev
         // exporter found no drawn water at (startDry / endDry: the river ends on land there)
         const mouths = [];
         const landM = hw => Math.min(Math.max(hw * 8, 64), 144);
-        if (r.fromLake >= 0 && !r.startDry && n > 2) mouths.push({ s: 0.5 * (s[0] + s[1]), level: src[3], hw: src[4], sign: -1, landM: landM(src[4]) });
+        if (r.fromLake >= 0 && !r.startDry && n > 2) mouths.push({ s: 0.5 * (s[0] + s[1]), level: Math.min(src[3], top), hw: src[4], sign: -1, landM: landM(src[4]) });
         if ((r.dest.kind === 'lake' || r.dest.kind === 'sea') && !r.endDry && n > 2) {
             const k = n - 1;
             mouths.push({ s: 0.5 * (s[k - 1] + s[k]), level: endLevel ?? src[k * 8 + 3], hw: src[k * 8 + 4], sign: 1, landM: landM(src[k * 8 + 4]) });

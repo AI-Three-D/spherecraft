@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { bakeRiverField, prepareRiverFieldBake, finishRiverFieldBake, extendRiverEnds, riverWidthFactor, fieldCoords, fieldDir, pageKey, pageOf, riverFieldLayout, riverFieldPageDirections, riverFieldTexelSdf, sampleRiverField, toHalf, RIVER_FIELD } from './riverField.js';
+import { bakeRiverField, prepareRiverFieldBake, finishRiverFieldBake, extendRiverEnds, clipCarriedEnds, riverWidthFactor, fieldCoords, fieldDir, pageKey, pageOf, riverFieldLayout, riverFieldPageDirections, riverFieldTexelSdf, sampleRiverField, toHalf, RIVER_FIELD } from './riverField.js';
 import { buildRiverFieldTable, riverFieldHash } from './riverField.wgsl.js';
 
 const R = 131000;
@@ -567,6 +567,22 @@ describe('river ends in lakes', () => {
         expect(e.arc[1]).toBeCloseTo(76);
         expect(e.rec.mouths[0].s).toBeCloseTo(276);
         expect(e.levels[0]).toBe(51);
+    });
+    it('carries an end only as far as its lake\'s water, over no land past it, and none without water', () => {
+        // a lake 30 m across past the mouth (x 200..230 m), land over its level beyond; no water at the source
+        const xOf = (d) => d[0] / d[2] * R;
+        const water = (d) => (xOf(d) >= 200 && xOf(d) <= 230 ? 47 : NaN), ground = (d) => (xOf(d) > 230 ? 60 : xOf(d) > 200 ? 45 : 52);
+        const e = clipCarriedEnds(extendRiverEnds(river({ srcLevel: 51, destLevel: 47 }), R), ground, water);
+        const n = e.rec.points.length / st;
+        expect(n).toBe(4);
+        expect(e.arc[0]).toBe(0);
+        expect(Math.abs(e.arc[n - 1] - 230)).toBeLessThanOrEqual(1.5);
+        expect(Math.abs(e.rec.points[(n - 1) * st] * R - 230)).toBeLessThanOrEqual(1.5);
+        expect(e.levels[n - 1]).toBe(47);
+        expect(e.rec.mouths[0].s).toBeCloseTo(200);
+        // all in water: kept whole
+        const f = extendRiverEnds(river({ destLevel: 47 }), R);
+        expect(clipCarriedEnds(f, () => 0, () => 47)).toBe(f);
     });
 });
 

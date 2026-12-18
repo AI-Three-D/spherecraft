@@ -571,7 +571,15 @@ export class WaterGpuData {
             // distance alone the choice flipped texel by texel between their
             // levels. The higher water is the surface seen there.
             const rank = Math.min(inside, LAKE_EDGE_RANK_M);
-            if (rank > bestRank || (rank === bestRank && rec.level > best.level)) { best = { id, level: rec.level, inside }; bestRank = rank; }
+            if (rank > bestRank || (rank === bestRank && rec.level > best.level)) {
+                // body: over the lake's own cells (not its rings), where the export says (null: it does not)
+                let body = null;
+                if (rec.body) {
+                    const i = Math.floor((x - fr.x0) / fr.spacing), j = Math.floor((y - fr.y0) / fr.spacing);
+                    body = i >= 0 && j >= 0 && i < fr.nx && j < fr.ny && rec.body[j * fr.nx + i] === 1;
+                }
+                best = { id, level: rec.level, inside, body }; bestRank = rank;
+            }
         }
         return best;
     }

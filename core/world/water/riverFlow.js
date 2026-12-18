@@ -330,17 +330,23 @@ export function riverRocks(S, rid, o = RIVER_FLOW) {
 
 // Flow texel (one word): velocity along the raster's two axes (snorm8 of
 // speedRangeM, as dot products with the axes' unit tangents), foam (unorm8),
-// Manning's n (unorm8: 0 lake water, n = 0 here; else log scale from 1).
-// WGSL: riverField.wgsl.js riverFlowUnpack.
-const MANNING_LOG = Math.log(RIVER_FLOW.manning[1] / RIVER_FLOW.manning[0]);
+// Manning's n or the lake's share (unorm8): 0 lake water (n = 0 here); 1 to
+// FLOW_LAKE_LEVELS a share of lake water fading out toward a river's water (n
+// minus the share here: the near simulation holds it to its level by that
+// share); above, n on a log scale. WGSL: riverField.wgsl.js riverFlowUnpack.
+export const FLOW_LAKE_LEVELS = 32;
+const MANNING_LOG = Math.log(RIVER_FLOW.manning[1] / RIVER_FLOW.manning[0]), MANNING_STEPS = 254 - FLOW_LAKE_LEVELS;
 export function packFlowTexel(a, b, foam, n, o = RIVER_FLOW) {
     const s8 = (v) => Math.round(clamp(v / o.speedRangeM, -1, 1) * 127) & 0xff;
     const u8 = (v) => Math.round(clamp(v, 0, 1) * 255);
-    const nq = n > 0 ? 1 + Math.round(Math.log(clamp(n, o.manning[0], o.manning[1]) / o.manning[0]) / MANNING_LOG * 254) : 0;
+    const nq = n > 0 ? 1 + FLOW_LAKE_LEVELS + Math.round(Math.log(clamp(n, o.manning[0], o.manning[1]) / o.manning[0]) / MANNING_LOG * MANNING_STEPS)
+        : n < 0 && n > -1 ? 1 + Math.round((1 + n) * (FLOW_LAKE_LEVELS - 1)) : 0;
     return (s8(a) | (s8(b) << 8) | (u8(foam) << 16) | (nq << 24)) >>> 0;
 }
 export function unpackFlowTexel(w, o = RIVER_FLOW) {
     const s8 = (v) => { const x = (v & 0xff) << 24 >> 24; return Math.max(x / 127, -1) * o.speedRangeM; };
     const nq = (w >>> 24) & 0xff;
-    return { a: s8(w), b: s8(w >>> 8), foam: ((w >>> 16) & 0xff) / 255, n: nq ? o.manning[0] * Math.exp((nq - 1) / 254 * MANNING_LOG) : 0 };
+    const n = nq > FLOW_LAKE_LEVELS ? o.manning[0] * Math.exp((nq - 1 - FLOW_LAKE_LEVELS) / MANNING_STEPS * MANNING_LOG)
+        : nq ? -(1 - (nq - 1) / (FLOW_LAKE_LEVELS - 1)) : 0;
+    return { a: s8(w), b: s8(w >>> 8), foam: ((w >>> 16) & 0xff) / 255, n };
 }

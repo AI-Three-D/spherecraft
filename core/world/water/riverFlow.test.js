@@ -256,6 +256,15 @@ it('tells lake water in a flow texel from any river', () => {
     expect(unpackFlowTexel(packFlowTexel(1, 0, 0, RIVER_FLOW.manning[0])).n).toBeCloseTo(RIVER_FLOW.manning[0], 5);
 });
 
+it('packs a share of lake water fading out toward a river', () => {
+    for (const share of [0.02, 0.25, 0.5, 0.9, 0.99]) {
+        const n = unpackFlowTexel(packFlowTexel(0, 0, 0, -share)).n;
+        expect(n).toBeLessThan(0);
+        expect(-n).toBeCloseTo(share, 1);
+    }
+    expect(unpackFlowTexel(packFlowTexel(0, 0, 0, 0.8)).n).toBeCloseTo(0.8, 2);
+});
+
 it('packs a flow texel', () => {
     for (const [a, b, foam, n] of [[3.2, -1.5, 0.7, 0.12], [-7.9, 7.9, 0, 0.02], [0, 0, 1, 0.8]]) {
         const q = unpackFlowTexel(packFlowTexel(a, b, foam, n));

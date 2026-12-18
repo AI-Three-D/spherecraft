@@ -59,6 +59,11 @@ fn whiteFriction(encoded: f32) -> f32 { return encoded - 2.0 * floor(encoded * 0
 fn whiteRockSteer(encoded: f32) -> f32 { return floor(encoded * 0.5) / 255.0; }
 fn wrapC(a: i32) -> i32 { return select(select(a, a - P.N, a >= P.N), a + P.N, a < 0); }
 fn ci(i: i32, j: i32) -> u32 { return u32(wrapC(j)) * u32(P.N) + u32(wrapC(i)); }
+// How hard the water spends its fall: the cube root of the work friction does on it per unit mass, g n^2 |u|^3 /
+// h^(4/3), without g (only its ratios are used), n^(2/3) |u| / h^(4/9). The work itself, cubed, put a block's mean in
+// its few fastest cells, and the rest of the block made a third of its foam. Depth no less than 0.15 m: a film at a
+// shore is not a rapid.
+fn flowWork(n2: f32, spd: f32, h: f32) -> f32 { return pow(n2, 0.3333) * spd / pow(max(h, 0.15), 0.4444); }
 `;
 
 const NOISE = /* wgsl */`
@@ -101,9 +106,9 @@ export const WHITE_SIM_WGSL = SIM_PARAMS + NOISE + /* wgsl */`
 @group(0) @binding(6) var<storage, read> BLOCKS: array<vec4i>;
 // Per ring block: x how fully simulated (1) or held to the baked state (0), y as drawn.
 @group(0) @binding(7) var<storage, read> GRID: array<vec2f>;
-// Per ring block: the mean of the level over the baked level in its baked water, this
-// frame (WHITE_MEAN_WGSL); 0 where a block does not step.
-@group(0) @binding(8) var<storage, read> DEV: array<f32>;
+// Per ring block, this frame (WHITE_MEAN_WGSL; 0 where a block does not step): x the mean of the level over the
+// baked level in its baked water, y the mean work friction does there (flowWork).
+@group(0) @binding(8) var<storage, read> DEV: array<vec2f>;
 
 struct Cell { i: i32, j: i32, x: f32, y: f32 };
 fn cellOf(wg: u32, l: vec2u) -> Cell {
@@ -130,6 +135,26 @@ fn bilinF(gx: f32, gy: f32) -> f32 {
   let x0 = floor(gx); let y0 = floor(gy); let fx = gx - x0; let fy = gy - y0;
   let i0 = i32(x0); let j0 = i32(y0);
   return mix(mix(SI[ci(i0,j0)].w, SI[ci(i0+1,j0)].w, fx), mix(SI[ci(i0,j0+1)].w, SI[ci(i0+1,j0+1)].w, fx), fy);
+}
+// Foam carried by the flow keeps its shape: Catmull-Rom over 4 x 4 cells, held within the 2 x 2 about the point (no
+// new extremes). Bilinear, its patches spread by about u dx / 2 (0.4 m2/s at 1.5 m/s): a metre-wide patch was a smear
+// within a second, and with foam made all over a reach the field was even, the only structure the drawn pattern's.
+fn crW(t: f32) -> vec4f {
+  let t2 = t * t; let t3 = t2 * t;
+  return vec4f(-0.5 * t3 + t2 - 0.5 * t, 1.5 * t3 - 2.5 * t2 + 1.0, -1.5 * t3 + 2.0 * t2 + 0.5 * t, 0.5 * t3 - 0.5 * t2);
+}
+fn cubicF(gx: f32, gy: f32) -> f32 {
+  let x0 = floor(gx); let y0 = floor(gy); let fx = gx - x0; let fy = gy - y0;
+  let i0 = i32(x0); let j0 = i32(y0);
+  let wx = crW(fx); let wy = crW(fy);
+  var r = 0.0; var lo = 1.0e9; var hi = -1.0e9;
+  for (var b = 0; b < 4; b++) {
+    let j = j0 - 1 + b;
+    let f = vec4f(SI[ci(i0 - 1, j)].w, SI[ci(i0, j)].w, SI[ci(i0 + 1, j)].w, SI[ci(i0 + 2, j)].w);
+    r += wy[b] * dot(wx, f);
+    if (b == 1 || b == 2) { lo = min(lo, min(f.y, f.z)); hi = max(hi, max(f.y, f.z)); }
+  }
+  return clamp(r, lo, hi);
 }
 fn bilinK(gx: f32, gy: f32) -> f32 {
   let x0 = floor(gx); let y0 = floor(gy); let fx = gx - x0; let fy = gy - y0;
@@ -190,7 +215,7 @@ fn advect(@builtin(workgroup_id) wg: vec3u, @builtin(local_invocation_id) l: vec
   let pcb = pc - cfl * velAt(pc);
   // Closed faces stay closed through the height pass that follows.
   u = select(u, 0.0, closedU(i, j)); v = select(v, 0.0, closedV(i, j));
-  SO[id] = vec4f(s.x, u, v, bilinF(pcb.x - 0.5, pcb.y - 0.5));
+  SO[id] = vec4f(s.x, u, v, cubicF(pcb.x - 0.5, pcb.y - 0.5));
   KO[id] = bilinK(pcb.x - 0.5, pcb.y - 0.5);
 }
 
@@ -259,7 +284,20 @@ fn devAt(i: i32, j: i32) -> f32 {
   let a = i32(x0); let b = i32(y0);
   let ax = select(select(a, a - G, a >= G), a + G, a < 0); let ax1 = select(ax + 1, 0, ax + 1 >= G);
   let by = select(select(b, b - G, b >= G), b + G, b < 0); let by1 = select(by + 1, 0, by + 1 >= G);
-  return mix(mix(DEV[by * G + ax], DEV[by * G + ax1], fx), mix(DEV[by1 * G + ax], DEV[by1 * G + ax1], fx), fy);
+  return mix(mix(DEV[by * G + ax].x, DEV[by * G + ax1].x, fx), mix(DEV[by1 * G + ax].x, DEV[by1 * G + ax1].x, fx), fy);
+}
+// The blocks' mean work, bilinear between the centres of the blocks that step (others read 0 and are left out).
+fn workAt(i: i32, j: i32) -> f32 {
+  let B = f32(${WHITE_BLOCK});
+  let gx = (f32(i) + 0.5) / B - 0.5; let gy = (f32(j) + 0.5) / B - 0.5;
+  let x0 = floor(gx); let y0 = floor(gy); let fx = gx - x0; let fy = gy - y0;
+  let G = P.G;
+  let a = i32(x0); let b = i32(y0);
+  let ax = select(select(a, a - G, a >= G), a + G, a < 0); let ax1 = select(ax + 1, 0, ax + 1 >= G);
+  let by = select(select(b, b - G, b >= G), b + G, b < 0); let by1 = select(by + 1, 0, by + 1 >= G);
+  let m = vec4f(DEV[by * G + ax].y, DEV[by * G + ax1].y, DEV[by1 * G + ax].y, DEV[by1 * G + ax1].y);
+  let w = vec4f((1.0 - fx) * (1.0 - fy), fx * (1.0 - fy), (1.0 - fx) * fy, fx * fy) * select(vec4f(0.0), vec4f(1.0), m > vec4f(0.0));
+  return dot(w, m) / max(dot(w, vec4f(1.0)), 1.0e-6);
 }
 
 @compute @workgroup_size(8, 8)
@@ -351,21 +389,27 @@ fn momentum(@builtin(workgroup_id) wg: vec3u, @builtin(local_invocation_id) l: v
     let eR = select(eta, bR + sR.x, sR.x > P.hmin); let eL2 = select(eta, bL + hL, hL > P.hmin);
     let eT = select(eta, bT + sT.x, sT.x > P.hmin); let eB2 = select(eta, bB + hB, hB > P.hmin);
     let slopeMag = length(vec2f(eR - eL2, eT - eB2)) / (2.0 * dx);
-    // Whitewater's foam sources. Its rivers fall 3 %; here the mean fall reaches
-    // 50 %, so only the fall beyond the reach's own (baked foam stands for it) counts.
-    let slopeFloor = 0.15 + 0.5 * bakedFoam(baked.w);
+    // Whitewater's foam sources: where the solved flow breaks (supercritical, converging, its surface steep), where
+    // it meets a rock's face, and where it spends the reach's fall (reach, below). Made over the whole reach at the
+    // bake's rate, as it was 2026-12-16..18, the foam was even, the bake's, everywhere the solver ran, with no more
+    // shape than the drawn pattern's two phases (owner 2026-12-18: foam ping-pongs between 2-3 states, flows through
+    // rocks); with the breaking terms alone a 12 % rapid carrying 38 m3/s ran nearly clear.
     // Foam needs depth and a current. Thin water reads as supercritical at any
     // speed, and on a lake's beach that drew a standing line of foam along the shore,
     // half a metre out of the water (wwFoamSources: Froude term, median depth 0.16 m).
     let body = smoothstep(0.12, 0.5, h) * smoothstep(0.1, 0.5, length(baked.yz));
+    // The reach's own whitewater, as the solved flow spends its fall: friction's work per unit mass, g n^2 |u|^3 /
+    // h^(4/3), against the baked flow's at this cell, times the bake's foam (its stream power) at the rate foam
+    // decays. On even water that is the bake's foam (the far tier's, so the stepped blocks' edges match it); where
+    // the solved water runs faster or shallower (over the roughened bed's bumps, through a chute, round a rock)
+    // more, in an eddy or a rock's wake less, and the turbulence's gusts come and go in it.
+    // (flowWork: its cube root.) Taken against its block's mean (WHITE_MEAN_WGSL), not the baked flow's: the solver spends part of
+    // the fall on its rough bed and rocks (form drag), and against the baked flow's work the channel made a fifth of
+    // the bake's foam, and a held block (the bake's) stood in it as a white rectangle.
+    let reach = bakedFoam(baked.w) * P.foamDecay * min(flowWork(whiteFriction(st0.y), spd, h) / max(workAt(i, j), 1.0e-6), 3.0);
     let foamSrc = P.foamGen * (body * (max(0.0, Fr - 0.8) * 1.2 + max(0.0, -div) * 0.6
-                               + max(0.0, slopeMag - slopeFloor) * 3.0) + rock * 0.8 * min(spd, 3.0) / 3.0);
-    // The reach's own foam (the bake's: its stream power, riverFlow.js) is made here too, at the rate it decays,
-    // so on even water the solver's foam settles at the baked value and is carried by the solved flow (eddies,
-    // past rocks, wakes). Without it the reach's foam only decayed in the solver and the drawn foam fell to the
-    // floor at the stepped blocks' edges: a straight line across a rapid (owner o1, 2026-12-16).
-    let reachSrc = bakedFoam(baked.w) * P.foamDecay;
-    foam = min(1.5, foam * exp(-P.foamDecay * dt) + dt * (foamSrc + reachSrc));
+                               + max(0.0, slopeMag - 0.15) * 3.0) + rock * 0.8 * min(spd, 3.0) / 3.0) + reach;
+    foam = min(1.5, foam * exp(-P.foamDecay * dt) + dt * foamSrc);
     let kSrc = P.kGen * (shear * 0.4 + max(0.0, Fr - 0.6) * 0.6 + rock * 0.8 + max(0.0, -div) * 0.5
                          + 0.12 * min(spd * spd / 16.0, 1.0));
     k = min(1.0, k * exp(-P.kDecay * dt) + dt * kSrc);
@@ -413,25 +457,29 @@ fn momentum(@builtin(workgroup_id) wg: vec3u, @builtin(local_invocation_id) l: v
 `;
 
 // Per stepped block, once a frame: the mean of the level over the baked level W in its
-// baked water (h0 > 0, wet now), into DEV at its ring slot (WhitewaterSim.js clears DEV
-// first, so blocks that do not step read 0).
+// baked water (h0 > 0, wet now), and of the work friction does there (flowWork), into DEV at its
+// ring slot (WhitewaterSim.js clears DEV first, so blocks that do not step read 0).
 export const WHITE_MEAN_WGSL = SIM_PARAMS + /* wgsl */`
 @group(0) @binding(1) var<storage, read> ST: array<vec4f>;
 @group(0) @binding(2) var<storage, read> S: array<vec4f>;
 @group(0) @binding(3) var<storage, read> BLOCKS: array<vec4i>;
-@group(0) @binding(4) var<storage, read_write> DEV: array<f32>;
-var<workgroup> acc: array<vec2f, 256>;
+@group(0) @binding(4) var<storage, read_write> DEV: array<vec2f>;
+var<workgroup> acc: array<vec3f, 256>;
 @compute @workgroup_size(256)
 fn blockMean(@builtin(workgroup_id) wg: vec3u, @builtin(local_invocation_index) li: u32) {
   let b = BLOCKS[wg.x];
-  var s = vec2f(0.0);
+  var s = vec3f(0.0);
   for (var k = 0u; k < ${WHITE_BLOCK * WHITE_BLOCK / 256}u; k++) {
     let t = li * ${WHITE_BLOCK * WHITE_BLOCK / 256}u + k;
-    let id = ci(b.z * ${WHITE_BLOCK} + i32(t % ${WHITE_BLOCK}u), b.w * ${WHITE_BLOCK} + i32(t / ${WHITE_BLOCK}u));
-    let h = S[id].x; let st0 = ST[id * 2u];
+    let i = b.z * ${WHITE_BLOCK} + i32(t % ${WHITE_BLOCK}u); let j = b.w * ${WHITE_BLOCK} + i32(t / ${WHITE_BLOCK}u);
+    let id = ci(i, j);
+    let st = S[id]; let h = st.x; let st0 = ST[id * 2u];
     // Each cell counts at most 0.5 m either way: a few odd cells (a sliver of baked water over a
     // hollow, filled from the river) cannot move a block's mean, and drain the river with it.
-    if (h > P.hmin && st0.z > 0.0) { s += vec2f(clamp(st0.x + h - ST[id * 2u + 1u].x, -0.5, 0.5), 1.0); }
+    if (h > P.hmin && st0.z > 0.0) {
+      let spd = length(vec2f(0.5 * (st.y + S[ci(i + 1, j)].y), 0.5 * (st.z + S[ci(i, j + 1)].z)));
+      s += vec3f(clamp(st0.x + h - ST[id * 2u + 1u].x, -0.5, 0.5), 1.0, flowWork(whiteFriction(st0.y), spd, h));
+    }
   }
   acc[li] = s;
   workgroupBarrier();
@@ -439,7 +487,7 @@ fn blockMean(@builtin(workgroup_id) wg: vec3u, @builtin(local_invocation_index) 
     if (li < w) { acc[li] += acc[li + w]; }
     workgroupBarrier();
   }
-  if (li == 0u) { DEV[u32(b.w) * u32(P.G) + u32(b.z)] = select(0.0, acc[0].x / max(acc[0].y, 1.0), acc[0].y > 0.0); }
+  if (li == 0u) { DEV[u32(b.w) * u32(P.G) + u32(b.z)] = select(vec2f(0.0), vec2f(acc[0].x, acc[0].z) / max(acc[0].y, 1.0), acc[0].y > 0.0); }
 }
 `;
 
@@ -501,7 +549,9 @@ fn init(@builtin(global_invocation_id) gid: vec3u) {
     let fu = riverFieldFace(dir);
     let world = riverFlowWorld(u32(fu.face), spot.tx + 0.5, spot.ty + 0.5, fl.x, fl.y);
     vel = vec2f(dot(world, W.e1), dot(world, W.e2));
-    foam = fl.z; manning = max(fl.w, 0.02); lake = clamp(-fl.w, 0.0, 1.0);
+    // fl.w: Manning's n, or minus the share of lake water (riverFlow.js packFlowTexel; bilinear between texels):
+    // where a lake's hold fades out toward its river the water takes the river's usual roughness
+    foam = fl.z; lake = clamp(-fl.w, 0.0, 1.0); manning = select(max(fl.w, 0.02), mix(0.035, 0.02, lake), fl.w < 0.0);
   }
   // The solver's own bed: the tiles' ground, roughened where the water falls
   // (submerged, so the tiles need not show it), and the rocks.

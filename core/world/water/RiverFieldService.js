@@ -119,7 +119,7 @@ export class RiverFieldService {
             const { pages, stats, flow, rocks } = finishRiverFieldBake(msg);
             return { pages, stats, flow, rocks, facts: riverFieldPageFacts([...pages.keys()], pages, this.layout) };
         }
-        const reply = await this._call(msg, [msg.dirs4.buffer, msg.nat.buffer, msg.lakeCand.buffer]);
+        const reply = await this._call(msg, [msg.dirs4.buffer, msg.nat.buffer, msg.lakeCand.buffer, ...(msg.lakeSeeds ? [msg.lakeSeeds.buffer] : [])]);
         const pages = new Map();
         reply.keys.forEach((k, i) => pages.set(k, reply.data.subarray(i * reply.size, (i + 1) * reply.size)));
         // The pages in key order, one array: uploaded as is (no 100 MB copy).
@@ -213,7 +213,7 @@ export class RiverFieldService {
             const preview = RIVER_BANK_PREVIEWS[bankPreview];
             const o = preview ? { ...RIVER_FIELD, reachM: preview.reachM, bankPreview: preview } : RIVER_FIELD;
             const plain = rivers.map(r => ({ rec: { points: r.rec.points, stride: r.rec.stride, mouths: r.rec.mouths ?? [] },
-                arc: r.arc, rid: r.rid, levels: r.levels, srcLevel: r.srcLevel, destLevel: r.destLevel }));
+                arc: r.arc, rid: r.rid, levels: r.levels, srcLevel: r.srcLevel, destLevel: r.destLevel, carried: r.carried }));
             this.stage = 'prepare';
             const prep = await this._prepare(plain, o);
             this.stage = `sample ${prep.keys.length} pages`;
@@ -237,12 +237,13 @@ export class RiverFieldService {
                 await new Promise(r => setTimeout(r, 0));
                 slice = performance.now();
             };
-            const lakeCand = await riverFieldLakeCandidates({ rivers, dirs4: prep.dirs4, nat, lakeAt: d => this.water.lakeEdgeAt(d), pause });
+            const lakeSeeds = new Uint8Array(nat.length);
+            const lakeCand = await riverFieldLakeCandidates({ rivers, dirs4: prep.dirs4, nat, lakeAt: d => this.water.lakeEdgeAt(d), pause, seeds: lakeSeeds });
             const lastSlice = performance.now() - slice;
             busy += lastSlice; longest = Math.max(longest, lastSlice);
             this.stage = 'worker';
             const t3 = performance.now();
-            const result = await this._finish({ rivers: plain, L, keys: prep.keys, pageRivers: prep.pageRivers, dirs4: prep.dirs4, nat, lakeCand, o });
+            const result = await this._finish({ rivers: plain, L, keys: prep.keys, pageRivers: prep.pageRivers, dirs4: prep.dirs4, nat, lakeCand, lakeSeeds, o });
             if (this.disposed) return;
             this.stage = 'publish';
             const t4 = performance.now();

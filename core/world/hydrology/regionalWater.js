@@ -73,7 +73,7 @@ export function regionalWaterModel(regional, radius, N) {
         // basin.maskCells: the caller's (lakeMaskCells at this N), kept per lake.
         const maskCells=basin.maskCells??lakeMaskCells(frame,mask,radius,N);
         lakes.push({id:basin.id,level:basin.levelM,centreDir:basin.centre,frame,closed:!drained.has(basin.id),regionalSourceKey:regional.sourceKey});
-        refined.set(basin.id,{level:basin.levelM,frame,mask,maskCells,merged:[],structured:true,
+        refined.set(basin.id,{level:basin.levelM,frame,mask,body:basin.body??null,maskCells,merged:[],structured:true,
             surfaceDepthMask:basin.surfaceDepthMask,surfaceDepthRangeM:basin.surfaceDepthRangeM??0});
         cells.push(...maskCells);starts.push(cells.length);
     }

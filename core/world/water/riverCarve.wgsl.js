@@ -47,7 +47,15 @@ const MICRO_WET_ROOM = 0.5;
 // bake is the height function without it, 2.5-4.8 m on grass and forest): over centimetre-deep lakes it stood through
 // as specks and islands, and its dips around the shore filled as a shotgun of puddles. A lake's mask is where its
 // water may show (lakeMaskSdf.js), not its shore: as the shore it carved whole rectangles.
-export const LAKE_BED = Object.freeze({ steep: 6, depthPerSize: 0.05, depthRangeM: [3, 20], shoreSlope: 0.05 });
+// fieldLevelFadeM: in the river field's pages, water standing this far (m) under the lake's level is not its basin
+// (riverCarveLakeBed_d).
+// beachSlope: off a shore flatter than a beach the bed still falls as a beach does (m/m), by its distance from the
+// shore (owner o02, 2026-12-18: by the ground's depth alone, depth steep x w, a lake over flat ground was centimetres
+// deep for tens of metres: the neck between its basins, its through-flow, a film over grass the distant ground's
+// triangles stood through, two ponds where one lake ran on). The distance is w over the ground's slope, and where that
+// vanishes (a basin's floor, a saddle, a valley's axis) over a bowl's of curvature flatCurvature (1/m): by the slope
+// alone the bed fell to depthM at every such point, pits and slots in the lake's floor.
+export const LAKE_BED = Object.freeze({ steep: 6, beachSlope: 0.08, flatCurvature: 3e-4, depthPerSize: 0.05, depthRangeM: [3, 20], shoreSlope: 0.05, fieldLevelFadeM: [0.03, 0.3] });
 
 /**
  * @param {object} [o]
@@ -73,8 +81,10 @@ ${createRiverFieldWgsl({ group: RIVER_CARVE_GROUP })}
 
 fn riverCarveTerrain_d(hd: vec4<f32>, unitDir: vec3<f32>) -> vec4<f32> {
     if (!terrainFeatureOn(TF_WATER_CARVE)) { return hd; }
-    let h = hd + riverFieldDelta_d(unitDir) / maxTerrainHeightM();
-    return riverCarveLakeBed_d(h, unitDir);
+    let f = riverFieldAt(unitDir);
+    var h = hd;
+    if (f.found) { h += vec4<f32>(f.value.x, f.grad) / maxTerrainHeightM(); }
+    return riverCarveLakeBed_d(h, hd, f, unitDir);
 }
 
 fn riverMicroSmin(a: f32, b: f32, k: f32) -> f32 {
@@ -89,11 +99,18 @@ fn riverMicroSmin(a: f32, b: f32, k: f32) -> f32 {
 // several metres, straight along the pages' edges (owner o4, 2026-12-16).
 fn riverCarveMicroAt(unitDir: vec3<f32>, heightM: f32, microM: f32) -> f32 {
     var f = riverFieldAt(unitDir);
+    // Away from a river's water a dip may go under its level (the held bank slopes away from it): the field draws
+    // only water connected to the river's, and such a hollow stays dry. A lake's sheet draws its level wherever the
+    // ground is under it within its mask (nearWaterSurface.wgsl.js), connected or not: there the dips that went under
+    // it filled, round sheets of water over the meadow beside the lake (owner n1, 2026-12-18). Within a lake's mask
+    // dry ground keeps over its level, however far from its shore.
+    var slopeAway = ${MICRO_LEVEL_SLOPE.toFixed(2)};
     if (!f.found) {
         let lake = riverCarveLakeAt(unitDir);
         if (!lake.found) { return microM; }
         // The shore is the ground's own contour at the level (LAKE_BED): its distance, height over shoreSlope.
         f.found = true; f.value = vec4<f32>(0.0, lake.level, (lake.level - heightM) / ${LAKE_BED.shoreSlope.toFixed(3)}, 0.0);
+        slopeAway = 0.0;
     }
     let d = heightM - f.value.y;
     let out = max(-f.value.z, 0.0);
@@ -102,7 +119,7 @@ fn riverCarveMicroAt(unitDir: vec3<f32>, heightM: f32, microM: f32) -> f32 {
     var held: f32;
     if (f.value.z < 0.0) {
         // Dry: a dip stops short of the water's level (a bump is the land's own).
-        let room = max(d + ${MICRO_LEVEL_SLOPE.toFixed(2)} * out - ${MICRO_LEVEL_MARGIN_M.toFixed(2)}, 0.0);
+        let room = max(d + slopeAway * out - ${MICRO_LEVEL_MARGIN_M.toFixed(2)}, 0.0);
         held = -riverMicroSmin(-microM, room, ${MICRO_LEVEL_SOFT_M.toFixed(2)});
     } else {
         // Wet: a bump stays well under it, rounded (no flat top); a dip is deeper water.
@@ -118,28 +135,37 @@ fn riverCarveMicroAt(unitDir: vec3<f32>, heightM: f32, microM: f32) -> f32 {
 
 ${bankDetail ? lakeBedWgsl() : `struct RiverCarveLake { level: f32, F: f32, depthM: f32, found: bool, }
 fn riverCarveLakeAt(dir: vec3<f32>) -> RiverCarveLake { return RiverCarveLake(0.0, 0.0, 0.0, false); }
-fn riverCarveLakeBed_d(hd: vec4<f32>, dir: vec3<f32>) -> vec4<f32> { return hd; }`}
+fn riverCarveLakeBed_d(hd: vec4<f32>, nat: vec4<f32>, f: RiverFieldSample, dir: vec3<f32>) -> vec4<f32> { return hd; }`}
 ${bankDetail ? `${createWaterLookupWgsl(RIVER_CARVE_GROUP, RIVER_CARVE_BINDINGS)}
 @group(${RIVER_CARVE_GROUP}) @binding(${RIVER_CARVE_BINDINGS.sampler}) var riverCarveLakeSampler: sampler;
 
 fn riverCarveShoreEnabled() -> bool { return waterParams.bank.w > 0.0 && waterParams.enabled != 0u; }
 
-// Mud belongs below the water: the visible waterline stays grassy, then
-// the bed turns to the shared mud over submerged depth (owner 2026-10-25,
-// 10-29); nothing on dry ground.
-fn riverCarveShoreProfile(inlandM: f32, depthM: f32, variation: f32) -> vec3<f32> {
+// The bed (the shared mud) under all the water the field or a lake holds, and on past the waterline onto the land,
+// where it gives way to the ground about it over a band whose start and width vary along the shore (broad noise,
+// variation) and whose edge is ragged (fine noise, edge). inlandM: metres from the waterline onto the land (negative
+// in the water). Before (owner 2026-10-25, 10-29: "the visible waterline stays grassy") the bed began 0.05-0.45 m
+// under the water, so every shallow margin kept the land's cover under its water: grass standing in the river and
+// the river read as spilled over the meadow (owner n3, n6), a mire's ground mottling its bed, its shallows (n4),
+// a lake's rim a sheet of water over grass (n1). Owner 2026-12-18: the bed under the water, carried onto the land
+// and blended into the terrain over a noise-varied width.
+fn riverCarveShoreProfile(inlandM: f32, depthM: f32, variation: f32, edge: f32) -> vec3<f32> {
     let v = clamp(0.5 + 0.5 * variation, 0.0, 1.0);
-    let start = mix(${RIVER_SECTION.shore.mudStartDepthM[0].toFixed(2)}, ${RIVER_SECTION.shore.mudStartDepthM[1].toFixed(2)}, v);
-    let full = mix(${RIVER_SECTION.shore.mudFullDepthM[0].toFixed(2)}, ${RIVER_SECTION.shore.mudFullDepthM[1].toFixed(2)}, v);
-    let mud = smoothstep(start, full, depthM) * (1.0 - smoothstep(0.0, 0.25, inlandM));
-    return vec3<f32>(mud, 0.0, 0.0);
+    let start = mix(${RIVER_SECTION.shore.landStartM[0].toFixed(2)}, ${RIVER_SECTION.shore.landStartM[1].toFixed(2)}, v) + ${RIVER_SECTION.shore.edgeM.toFixed(2)} * edge;
+    let width = mix(${RIVER_SECTION.shore.landWidthM[0].toFixed(2)}, ${RIVER_SECTION.shore.landWidthM[1].toFixed(2)}, 1.0 - v);
+    return vec3<f32>(1.0 - smoothstep(start, start + width, inlandM), 0.0, 0.0);
 }
-// Broad noise varies the depth of the submerged transition.
+// Broad noise varies the band along a shore (tens of metres).
 fn riverCarveShoreVariation(dir: vec3<f32>) -> f32 {
     let R = waterParams.planetRadius;
     let nReach = waterBankNoise((dir.x + dir.z * 0.31) * R * 0.08, (dir.y + dir.z * 0.73) * R * 0.08, 101.0).x;
     let nBlend = waterBankNoise((dir.y + dir.x * 0.47) * R * 0.1, (dir.z + dir.x * 0.29) * R * 0.1, 113.0).x;
     return 0.65 * nReach + 0.35 * nBlend;
+}
+// Fine noise rags its edge (a few metres).
+fn riverCarveShoreEdge(dir: vec3<f32>) -> f32 {
+    let R = waterParams.planetRadius;
+    return waterBankNoise((dir.x + dir.y * 0.43) * R * 0.9, (dir.z + dir.x * 0.61) * R * 0.9, 127.0).x;
 }
 // Broad noise of the regional lakes' shore material (surfaceCommon.wgsl.js).
 fn riverCarveShoreNoise(dir: vec3<f32>) -> f32 {
@@ -159,7 +185,9 @@ fn riverCarveShoreWeights(dir: vec3<f32>, heightM: f32, slope: f32) -> vec3<f32>
     // had its bed end at the field's shoreline, a bright ring across the lake (r2 pond, 2026-12-16).
     let field = riverFieldAt(dir);
     var w = vec3<f32>(0.0);
-    if (field.found) { w = riverCarveShoreProfile(-field.value.z, field.value.y - heightM, riverCarveShoreVariation(dir)); }
+    let variation = riverCarveShoreVariation(dir);
+    let edge = riverCarveShoreEdge(dir);
+    if (field.found) { w = riverCarveShoreProfile(-field.value.z, field.value.y - heightM, variation, edge); }
     let lake = waterLakeHitView(dir, heightM - 3.0, riverCarveLakeSampler, true);
     if (lake.level <= WATER_NO_LAKE) { return w; }
     // In the field's pages the field holds the lakes' water up to its own level, connected water
@@ -171,7 +199,7 @@ fn riverCarveShoreWeights(dir: vec3<f32>, heightM: f32, slope: f32) -> vec3<f32>
     if (field.found && lake.level <= field.value.y + ${RIVER_FIELD_LAKE_REACH_M.toFixed(1)}) { return w; }
     let s = clamp(slope, 0.0, 0.99);
     let fromShore = (lake.level - heightM) / max(s / sqrt(1.0 - s * s), 0.02);
-    return max(w, riverCarveShoreProfile(-fromShore, lake.level - heightM, riverCarveShoreVariation(dir)) * lake.cover);
+    return max(w, riverCarveShoreProfile(-fromShore, lake.level - heightM, variation, edge) * lake.cover);
 }` : `fn riverCarveShoreEnabled() -> bool { return false; }
 fn riverCarveShoreNoise(dir: vec3<f32>) -> f32 { return 0.0; }
 fn riverCarveShoreWeights(dir: vec3<f32>, heightM: f32, slope: f32) -> vec3<f32> { return vec3<f32>(0.0); }`}
@@ -213,15 +241,36 @@ fn riverCarveLakeAt(dir: vec3<f32>) -> RiverCarveLake {
     }
     return best;
 }
-// The bed under the level: the ground's depth w there made depthM (1 - exp(-steep w / depthM)); the shore unmoved.
-fn riverCarveLakeBed_d(hd: vec4<f32>, dir: vec3<f32>) -> vec4<f32> {
+// The bed under the level: the natural ground's depth w there made depthM (1 - exp(-X / depthM)), X steep w or a
+// beach's fall from the shore (beachSlope); the shore unmoved. hd: the ground with the rivers' cuts (f: the river
+// field there), nat: before them.
+// The basin is the natural ground's: taken on the cut ground, every channel under a lake's level came out steep times
+// as deep, a moat running out into the lake (owner o01, 2026-12-17) and a trench through an outlet past the lake's
+// water, where the near simulation drained the river's water down to the trench's own sill, a step across the outlet
+// (o15). In the field's pages the lake deepens only the water the field holds at its level: an outlet's river, a
+// hollow left dry behind a crest, ground beside a river lower than the lake keep their ground (the field's water and
+// shores were solved on it). A river's cut deeper than the basin stays.
+fn riverCarveLakeBed_d(hd: vec4<f32>, nat: vec4<f32>, f: RiverFieldSample, dir: vec3<f32>) -> vec4<f32> {
     let lake = riverCarveLakeAt(dir);
     if (!lake.found) { return hd; }
     let H = maxTerrainHeightM();
-    let w = lake.level - hd.x * H;
+    let w = lake.level - nat.x * H;
     if (w <= 0.0) { return hd; }
-    let e = exp(-${P.steep.toFixed(2)} * w / lake.depthM);
-    // d bed / d h = steep e (w falls as h rises).
-    return vec4<f32>(lake.level - lake.depthM * (1.0 - e), hd.yzw * H * ${P.steep.toFixed(2)} * e) / H;
+    var share = 1.0;
+    if (f.found) {
+        share = smoothstep(-1.0, 0.0, f.value.z) * smoothstep(lake.level - ${LAKE_BED.fieldLevelFadeM[1].toFixed(2)}, lake.level - ${LAKE_BED.fieldLevelFadeM[0].toFixed(2)}, f.value.y);
+        if (share <= 0.0) { return hd; }
+    }
+    // The depth's measure X: steep w, or a beach's slope times the distance from the shore (w over the ground's slope
+    // in m/m, the tangential gradient per radian over the radius; a bowl's where that vanishes).
+    let g = nat.yzw - dir * dot(nat.yzw, dir);
+    let slope = length(g) * H / waterParams.planetRadius;
+    let dist = w / sqrt(slope * slope + 2.0 * w * ${P.flatCurvature.toExponential(2)});
+    let X = max(${P.steep.toFixed(2)} * w, ${P.beachSlope.toFixed(3)} * dist);
+    let e = exp(-X / lake.depthM);
+    // d bed / d h ~ (X / w) e (w falls as h rises; the slope's own change over the ground left out).
+    let bed = vec4<f32>(lake.level - lake.depthM * (1.0 - e), nat.yzw * H * (X / max(w, 1.0e-6)) * e) / H;
+    let low = select(hd, bed, bed.x < hd.x);
+    return mix(hd, low, share);
 }`;
 }

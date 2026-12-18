@@ -55,6 +55,11 @@ try {
     const carveSeconds = (Date.now() - tCarve) / 1000;
     await new Promise(r => setTimeout(r, Number(process.env.WAIT_MS ?? 15000)));
     await (await page.$('#gameCanvas')).screenshot({ path: out, type: 'jpeg', quality: 90 });
+    // SHOTS=n: n more shots SHOT_GAP_MS apart (OUT-1.png ...), lossless, for what changes frame to frame (flicker)
+    for (let k = 1; k <= Number(process.env.SHOTS ?? 0); k++) {
+        await new Promise(r => setTimeout(r, Number(process.env.SHOT_GAP_MS ?? 120)));
+        await (await page.$('#gameCanvas')).screenshot({ path: out.replace(/\.jpg$/, `-${k}.png`), type: 'png' });
+    }
     const state = await page.evaluate(() => {
         const s = window.gameEngine.waterService, f = window.gameEngine.riverFieldService;
         const gen = window.gameEngine.renderer?.quadtreeTileManager?.tileStreamer;
@@ -80,4 +85,8 @@ try {
     const res = { out, pos, look, seconds: (Date.now() - t0) / 1000, fieldIdle, carved, carveSeconds, ...state, errors: errors.slice(0, 20) };
     await writeFile(out.replace(/\.jpg$/, '.json'), JSON.stringify(res, null, 1));
     console.log(JSON.stringify(res, null, 1).slice(0, 3000));
-} finally { await browser.close(); }
+} finally {
+    // Chrome sometimes never answers the close: the shot and its JSON are written by then, and a batch waited on it.
+    await Promise.race([browser.close().catch(() => {}), new Promise(r => setTimeout(r, 10000))]);
+}
+process.exit(0);

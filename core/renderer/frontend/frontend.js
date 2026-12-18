@@ -975,7 +975,16 @@ updateLighting(starSystem) {
             this.rendererCore.abortFrame();
             throw error;
         } finally {
-            if (doValidationScope) await this.backend.device.popErrorScope();
+            // Not awaited: a scope resolves only once the GPU has finished all the work queued before it. Awaited here,
+            // every validationScopeInterval frames the frame waited for the whole queue, 66-78 ms when the GPU is the
+            // bottleneck (2-3 frames queued; a 3456x2234 canvas at ~40 FPS): a hitch every few seconds
+            // (tools/perf/whitewater/stutter.mjs, 2026-12-18). The error is still reported when it arrives.
+            if (doValidationScope) {
+                const frame = this.frameCount;
+                this.backend.device.popErrorScope().then(
+                    (error) => { if (error) console.error(`[Frontend] validation error in frame ${frame}: ${error.message}`); },
+                    () => {});
+            }
         }
     }
 

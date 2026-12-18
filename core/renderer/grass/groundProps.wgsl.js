@@ -11,6 +11,7 @@
 // Drawn: opaque, the meshes from shared buffers, lit as the grass is (sun and sky at its patch, under the canopy).
 
 import { CACTUS_RIBS, LOG_AXIS, PROP_LODS, PROP_MESHES, PROP_SURFACE } from './propMeshes.js';
+import { MIRE_POOLS } from '../terrain/materials/floorLayers.js';
 
 /** Instances each mesh can draw at each level of detail. */
 export const PROP_CAP = 4096;
@@ -68,8 +69,15 @@ fn propMineral(rocks: vec3<f32>, h: u32) -> u32 {
     return 3u;
 }
 // A point of the drawn ground in a block (f in patches from its corner), from the camera.
+// Whether the ground propGround last placed a prop on is a river's or lake's bed as the terrain draws it (its mud,
+// past the waterline: tileBeds, as the grass reads it): nothing lies in the water, as nothing grows there (propEmit
+// drops it). propBedsOn: the patch's tile has beds (its head's flag, as the grass's).
+var<private> propBedsOn: bool = false;
+var<private> propInBed: bool = false;
 fn propGround(F: GroundFace, d: vec2<i32>, P: vec2<u32>, shift: u32, ancestor: u32, part: vec2<f32>, layer: i32, lod: u32, f: vec2<f32>) -> vec3<f32> {
-    let h = groundDrawnHeight(layer, ancestor, part, lod, groundInTile(P, shift, f));
+    let t = groundInTile(P, shift, f);
+    propInBed = propBedsOn && textureSampleLevel(tileBeds, clampSampler, texelUv(part + t / f32(1u << ancestor)), layer, 0.0).r > 0.5;
+    let h = groundDrawnHeight(layer, ancestor, part, lod, t);
     return groundPlace(F, vec2<f32>(d) + f, h).rel;
 }
 
@@ -89,6 +97,7 @@ struct Prop {
 // lies in a mire's pools.
 var<private> propPoolShare: f32 = 0.0;
 fn propEmit(p: Prop, patchLight: vec2<f32>, canopy: vec4<f32>) {
+    if (propInBed) { return; }
     // (Pools only on flat ground: terrainPass.wgsl.js poolFlat, by the sine of the slope.)
     let poolFlat = 1.0 - smoothstep(0.03, 0.1, length(p.level));
     if (propPoolShare > 0.0 && floorPool(normalize(frame.camera.xyz + p.rel) * frame.up.w, propPoolShare * poolFlat, 0.05).x > 0.15) { return; }
@@ -132,6 +141,7 @@ fn propsMain(@builtin(global_invocation_id) id: vec3<u32>) {
     let lod = (head.y >> 12u) & 15u;
     let span = (head.y >> 16u) & 7u;
     let layer = i32(head.z & 4095u);
+    propBedsOn = head.z >= 4096u;
     let F = ground.faces[slot];
     let face = u32(F.anchor.z);
     let P = vec2<u32>(F.anchor.xy + d);
@@ -163,7 +173,7 @@ fn propsMain(@builtin(global_invocation_id) id: vec3<u32>) {
             let stand = ecologyStandChoice(tex, worldN, 0.0);
             if (stand == 0u) { continue; }
             let dens = propDensity(stand);
-            propPoolShare = tex.pool;
+            propPoolShare = ${MIRE_POOLS ? 'tex.pool' : '0.0'};   // (floorLayers.js MIRE_POOLS)
             let presence = select(floorPresence(e.cover), 1.0, dens.kinds.w != 0u);
             if (presence <= 0.0 || dot(dens.a.yzw, vec3<f32>(1.0)) + dot(dens.b, vec4<f32>(1.0)) <= 0.0) { continue; }
             let h0 = ecoCellHash(face, q.x, q.y, 3u, 0u);
