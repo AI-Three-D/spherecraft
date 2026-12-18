@@ -146,8 +146,11 @@ export const RIVER_FIELD = Object.freeze({
     // across the river, o03-thalweg). On the stations, so the bed follows: per
     // texel it left the bed above the water, a land bridge (o04-mouth-yellow).
     // Between its lakes it falls no faster than levelSlopeK times its own fall
-    // over levelTrendM (m), and levelSlopeMin at least (riverLevelProfile).
-    levelSlopeMin: 0.03, levelSlopeK: 1.5, levelTrendM: 80,
+    // over levelTrendM (m), and levelSlopeMin at least (riverLevelProfile). 24 m: a rapid of the export's
+    // (riverSteps.mjs: a step of 1-2 m over 6-18 m) keeps its fall; over 80 m it was held to a twentieth and its fall
+    // spread back up into the pool above, a gentle ramp (owner 2026-12-19: "barely whitewater"). A fall within one
+    // station still begins upstream, a rapid ten metres and more long, not a wall.
+    levelSlopeMin: 0.03, levelSlopeK: 1.5, levelTrendM: 24,
     // River water reaches at most this far (m) beyond the channel's edge: the
     // fringe at its waterline. Farther it ran on along lower ground as a sheet
     // or a thin second channel beside the river (o29c-accordion).

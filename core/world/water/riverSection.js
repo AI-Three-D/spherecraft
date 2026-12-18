@@ -70,9 +70,11 @@ export const RIVER_SECTION = Object.freeze({
     // riverCarveShoreProfile): it gives way to the land's ground from landStartM
     // (m from the waterline, by broad noise along the shore) over landWidthM
     // (narrower where it starts farther in), its edge ragged by edgeM of fine
-    // noise. Slopes retain their biome rock.
+    // noise, and in lobes further (lobeScale). Slopes retain their biome rock.
     shore: Object.freeze({
         landStartM: [0.2, 1.6], landWidthM: [1.2, 4.0], edgeM: 0.6,
+        // ...and where a mid-scale noise is high, up to lobeScale times as far (bars of the bed running up the land).
+        lobeScale: 3,
     }),
     // A whole river/lake transition: gradual widening on land, then a fan
     // whose floor returns to the natural lake bed over lakeM.

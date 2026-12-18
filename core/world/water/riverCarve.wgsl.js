@@ -149,10 +149,14 @@ fn riverCarveShoreEnabled() -> bool { return waterParams.bank.w > 0.0 && waterPa
 // the river read as spilled over the meadow (owner n3, n6), a mire's ground mottling its bed, its shallows (n4),
 // a lake's rim a sheet of water over grass (n1). Owner 2026-12-18: the bed under the water, carried onto the land
 // and blended into the terrain over a noise-varied width.
-fn riverCarveShoreProfile(inlandM: f32, depthM: f32, variation: f32, edge: f32) -> vec3<f32> {
+// lobe (0..1, mid-scale noise along the shore): where it is high the band reaches out up to lobeScale times as far
+// (a bar of the bed's mud and gravel running up the land, owner 2026-12-19: "more organic and varying, 2-3x further
+// in some spots"); its edge rags at two scales.
+fn riverCarveShoreProfile(inlandM: f32, depthM: f32, variation: f32, edge: f32, lobe: f32) -> vec3<f32> {
     let v = clamp(0.5 + 0.5 * variation, 0.0, 1.0);
-    let start = mix(${RIVER_SECTION.shore.landStartM[0].toFixed(2)}, ${RIVER_SECTION.shore.landStartM[1].toFixed(2)}, v) + ${RIVER_SECTION.shore.edgeM.toFixed(2)} * edge;
-    let width = mix(${RIVER_SECTION.shore.landWidthM[0].toFixed(2)}, ${RIVER_SECTION.shore.landWidthM[1].toFixed(2)}, 1.0 - v);
+    let reach = 1.0 + (${RIVER_SECTION.shore.lobeScale.toFixed(2)} - 1.0) * smoothstep(0.55, 0.9, lobe);
+    let start = (mix(${RIVER_SECTION.shore.landStartM[0].toFixed(2)}, ${RIVER_SECTION.shore.landStartM[1].toFixed(2)}, v) + ${RIVER_SECTION.shore.edgeM.toFixed(2)} * edge) * reach;
+    let width = mix(${RIVER_SECTION.shore.landWidthM[0].toFixed(2)}, ${RIVER_SECTION.shore.landWidthM[1].toFixed(2)}, 1.0 - v) * reach;
     return vec3<f32>(1.0 - smoothstep(start, start + width, inlandM), 0.0, 0.0);
 }
 // Broad noise varies the band along a shore (tens of metres).
@@ -162,10 +166,16 @@ fn riverCarveShoreVariation(dir: vec3<f32>) -> f32 {
     let nBlend = waterBankNoise((dir.y + dir.x * 0.47) * R * 0.1, (dir.z + dir.x * 0.29) * R * 0.1, 113.0).x;
     return 0.65 * nReach + 0.35 * nBlend;
 }
-// Fine noise rags its edge (a few metres).
+// Fine noise rags its edge (a few metres, and under a metre).
 fn riverCarveShoreEdge(dir: vec3<f32>) -> f32 {
     let R = waterParams.planetRadius;
-    return waterBankNoise((dir.x + dir.y * 0.43) * R * 0.9, (dir.z + dir.x * 0.61) * R * 0.9, 127.0).x;
+    return 0.75 * waterBankNoise((dir.x + dir.y * 0.43) * R * 0.9, (dir.z + dir.x * 0.61) * R * 0.9, 127.0).x
+        + 0.4 * waterBankNoise((dir.y + dir.z * 0.37) * R * 3.1, (dir.x + dir.y * 0.53) * R * 3.1, 131.0).x;
+}
+// Mid-scale noise (lobes some 15-30 m along the shore), 0..1.
+fn riverCarveShoreLobe(dir: vec3<f32>) -> f32 {
+    let R = waterParams.planetRadius;
+    return 0.5 + 0.5 * waterBankNoise((dir.z + dir.x * 0.29) * R * 0.17, (dir.y + dir.z * 0.41) * R * 0.17, 137.0).x;
 }
 // Broad noise of the regional lakes' shore material (surfaceCommon.wgsl.js).
 fn riverCarveShoreNoise(dir: vec3<f32>) -> f32 {
@@ -187,7 +197,8 @@ fn riverCarveShoreWeights(dir: vec3<f32>, heightM: f32, slope: f32) -> vec3<f32>
     var w = vec3<f32>(0.0);
     let variation = riverCarveShoreVariation(dir);
     let edge = riverCarveShoreEdge(dir);
-    if (field.found) { w = riverCarveShoreProfile(-field.value.z, field.value.y - heightM, variation, edge); }
+    let lobe = riverCarveShoreLobe(dir);
+    if (field.found) { w = riverCarveShoreProfile(-field.value.z, field.value.y - heightM, variation, edge, lobe); }
     let lake = waterLakeHitView(dir, heightM - 3.0, riverCarveLakeSampler, true);
     if (lake.level <= WATER_NO_LAKE) { return w; }
     // In the field's pages the field holds the lakes' water up to its own level, connected water
@@ -199,7 +210,7 @@ fn riverCarveShoreWeights(dir: vec3<f32>, heightM: f32, slope: f32) -> vec3<f32>
     if (field.found && lake.level <= field.value.y + ${RIVER_FIELD_LAKE_REACH_M.toFixed(1)}) { return w; }
     let s = clamp(slope, 0.0, 0.99);
     let fromShore = (lake.level - heightM) / max(s / sqrt(1.0 - s * s), 0.02);
-    return max(w, riverCarveShoreProfile(-fromShore, lake.level - heightM, variation, edge) * lake.cover);
+    return max(w, riverCarveShoreProfile(-fromShore, lake.level - heightM, variation, edge, lobe) * lake.cover);
 }` : `fn riverCarveShoreEnabled() -> bool { return false; }
 fn riverCarveShoreNoise(dir: vec3<f32>) -> f32 { return 0.0; }
 fn riverCarveShoreWeights(dir: vec3<f32>, heightM: f32, slope: f32) -> vec3<f32> { return vec3<f32>(0.0); }`}

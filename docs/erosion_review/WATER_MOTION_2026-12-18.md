@@ -226,3 +226,40 @@ The lake's level, or its body mask, disagrees with the ground it was re-solved o
 t18kcu8r carries 355 rivers, only inside its exported windows, each about 100 km across. River points lie up to 118 km from their common centre, and outside the windows the export has none. The game keeps every exported river and lake on the CPU and streams lake slots to the GPU, so nothing is purged.
 
 A planet-wide river network needs the export pipeline run over the whole planet (the open item "per-region lake/river files").
+
+## Third round (2026-12-19): lake basins, whitewater, shore lobes, creeks
+
+Checkpoint commit 01d0a2a precedes this round. This round is uncommitted. To see the stepped rivers, use `?oracle=t18kcu9s`.
+
+### Lake 407 and multi-basin lakes (investigated; fix designed, not yet run)
+
+[refineLakeLevel](../../tools/erosion-oracle/fine/lakeSpill.mjs#L79) sets a lake's level from its main basin's sill. It then keeps every separate basin that held the solve's water at that same level, with no check that the flow can pass between them.
+
+Lake 407's inflow (river 324, 4.15 m³/s) ends in its far basin, and its outlet (river 323) leaves the near basin about 2.7 km away. The saddle between them is only about 6 cm above the level, so the drawn water stops at a grass strip.
+
+Across the export, 93 of 1,678 lakes have several basins (42 % of lake water). In 10 of them water passes through, from an inflow to an outlet.
+
+The fix, in refineLakes: where the inflow's basin is not the outlet's, the inflow basin stands at its own sill, and a stream carrying the inflow crosses the lowest saddle (`waterPaths`) to the outlet basin. That replaces the "necks" refineLakes drops today. It needs a refineLakes run (about 15 minutes).
+
+### More whitewater: rapids and pools (new export t18kcu9s)
+
+- **New tool:** [riverSteps.mjs](../../tools/erosion-oracle/fine/riverSteps.mjs) (tests in [riverSteps.test.mjs](../../tools/erosion-oracle/fine/riverSteps.test.mjs)) rewrites the export's levels. It covers 60 % of rivers (chosen per river) and only reaches steeper than 0.4 % and not already steeper than 8 %.
+  - Each segment falls 1.2–2.2 m, and 60–85 % of that falls in a 6–18 m rapid at its head; the rest of the segment is a calmer pool.
+  - Levels are never raised, and segment ends keep their levels. Banks, lakes and junctions are untouched, and the channel is cut at most 1.99 m deeper at a pool's head.
+  - Result: 185 rivers, 2,501 rapids, rapid slopes of 3.5 / 7.4 / 17 % (10th / 50th / 90th percentile).
+- **The river field had been undoing the steps:** it limits a level's fall to 1.5× the river's own fall over 80 m, which averaged each rapid into a gentle ramp. Now 24 m ([riverField.js](../../core/world/water/riverField.js#L153)). A one-station drop in the data still becomes a ramp of 10 m or more, not a wall.
+- **Foam lives about 5.5 s** (decay 0.18/s, was 0.35/s), so rapids and rocks trail foam for tens of metres. The reach's even share is unchanged.
+- Compare: [river 273 from above](water-motion-2026-12-18/rapid-273-above-before-after.png), [looking up into the rapid](water-motion-2026-12-18/rapid-273-upstream-before-after.png), and the [12-view survey on t18kcu9s](water-motion-2026-12-18/survey-stepped-t18kcu9s.png), where nothing broke.
+- **Still short of a real cascade:** a 2.7 m step over 12 m shows rocks out of the water, a white band and foam downstream, but not yet a visibly tumbling fall. The solver's surface needs to follow the steeper level through the step, its foam terms need to answer to the steepness, and spray needs to come off the lip.
+
+### Shore band: lobes
+
+A mid-scale noise (lobes of about 15–30 m) pushes the bed's band up to 3× further onto the land in places. Its edge is roughened at a second, finer scale ([riverCarveShoreProfile](../../core/world/water/riverCarve.wgsl.js#L155)): [n3 before/after](water-motion-2026-12-18/shore-lobes-n3-before-after.png).
+
+### Procedural creeks (investigated, not built)
+
+The river field bakes 2 m texels, and its narrowest drawn channel is 4 m. The nearest terrain vertices are about 1 m apart. So:
+- creeks 4 m and wider can go in as extra river records: offline, routed up the ground from a river bank, with a spring pool at the head and their discharge added downstream (a wider river);
+- the 1–3 m creeks you describe need their own analytic carve evaluated in the height function. Neither the 2 m field nor the mid-range mesh can draw them, and the near simulation inits from the field.
+
+A first version as 4 m streams 10–60 m long is the practical next step.

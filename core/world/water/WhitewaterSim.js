@@ -42,7 +42,10 @@ export const WHITEWATER_DEFAULTS = Object.freeze({
     // costs half. Steps follow real time, at most maxSteps a frame: the game idles at
     // 30 FPS, and a step a frame ran the water at half speed under a real-time pattern.
     dt: 1 / 60, maxSteps: 3, g: 9.81, hmin: 0.02, umax: 12, macCormack: 1, turbA: 0.6, turbL: 3, turbT: 0.8,
-    foamDecay: 0.35, kDecay: 0.8, kGen: 1, foamGen: 1, maxRise: 3, maxFall: 3,
+    // foamDecay (1/s): foam's life on the water. 0.35 (3 s) left a rapid's foam within metres of it; foam lines run on
+    // for tens of metres below a rapid (owner 2026-12-19: rapids "barely constitute as whitewater"). The reach's own
+    // foam is made at this rate times the bake's (whitewaterSim.wgsl.js reach), so its even share is the same.
+    foamDecay: 0.18, kDecay: 0.8, kGen: 1, foamGen: 1, maxRise: 3, maxFall: 3,
     // Sponge toward the baked state (1/s at weight 0). Lake water holds its level at
     // lakeHold and loses a river's momentum at lakeDrag (1/s).
     sponge: 8, lakeHold: 3, lakeDrag: 0.8,
