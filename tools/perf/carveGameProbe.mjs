@@ -18,10 +18,13 @@ await p.waitForFunction(() => window.gameEngine?.getLoadingStatus?.()?.complete 
 await p.evaluate(async (dir, up, back, sunUp) => {
     const ge = window.gameEngine, R = ge.planetConfig.radius, o = ge.planetConfig.origin ?? { x: 0, y: 0, z: 0 };
     const s = await (await import('/core/world/hydrology/HydrologyGrid.js')).createHydrologySampler({ device: ge.waterService.device, terrainGenerator: ge.waterService.terrainGenerator, eagerCarved: false });
-    const g = (await s.sampleDirsNatural(new Float32Array([...dir, 0])))[0];
     let t = [-dir[1], dir[0], 0]; const tl = Math.hypot(...t) || 1; t = t.map(x => x / tl);
-    const r = R + g + up;
-    const pos = { x: o.x + dir[0] * r - t[0] * back, y: o.y + dir[1] * r - t[1] * back, z: o.z + dir[2] * r - t[2] * back };
+    // Above the ground at the site and under the camera, whichever is higher.
+    const camDir = (() => { const c = dir.map((x, k) => x - t[k] * back / R), l = Math.hypot(...c); return c.map(x => x / l); })();
+    const hs = await s.sampleDirsNatural(new Float32Array([...dir, 0, ...camDir, 0]));
+    const [g, gc] = hs.heights ?? hs;
+    const r = R + Math.max(g, gc) + up;
+    const pos = { x: o.x + camDir[0] * r, y: o.y + camDir[1] * r, z: o.z + camDir[2] * r };
     // the planet turned so the sun stands at the asked height over the site (daylight by default, as pose.mjs)
     ge.setDayNightFrozen(true);
     const stars = ge.starSystem, body = stars.currentBody;

@@ -20,6 +20,7 @@
 
 import { ROCK_SECTION, ROCK_UNIFORMS, ROCK_WGSL, packRock } from './rock.js';
 import { STATIONS, toPatch, toGorge, gorgeRect } from './gorge.js';
+import { noise3 } from './noise.js';
 
 /** Floats per formation in the table: foot (metres above the anchor), height of its riser (0: none). */
 const FORMATION_FLOATS = 2;
@@ -36,7 +37,10 @@ const riserHeight = (height, fade) => (height > EMERGE ? Math.max(0, height * fa
 const clamp = (x, lo, hi) => Math.min(Math.max(x, lo), hi);
 const smoothstep = (a, b, x) => { const t = clamp((x - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); };
 /** How much of the steps stand at a place: by the slope's steepness, and within `taper` metres of the centre if set. */
-const stepShare = (v, slope, x, y) => smoothstep(v.minSlope, v.fullSlope, slope) * (v.taper > 0 ? 1 - smoothstep(0.55 * v.taper, v.taper, Math.hypot(x, y)) : 1);
+const stepShare = (v, slope, x, y) => smoothstep(v.minSlope, v.fullSlope, slope) * (v.taper > 0 ? 1 - smoothstep(0.55 * v.taper, v.taper, Math.hypot(x, y) * taperWarp(v, x, y)) : 1);
+/** How far from the centre a place counts as, against the taper: the outcrop's end ragged, not a clean lens; only ever
+ * nearer its end (the steps stay inside the patch, whose edge is plain ground). CPU twin of the shader's. */
+const taperWarp = (v, x, y) => Math.max(1, 1 / (0.78 + 0.3 * noise3(x / 37, y / 37, v.seed * 13.7 + 41)));
 
 /** A small deterministic generator, as rockShapes.js's: 0..1 from integers. */
 function hash01(a, b, c) {
@@ -48,7 +52,7 @@ function hash01(a, b, c) {
 
 /**
  * The formations over absolute heights lo..hi: { first, list: [{ foot, height }] } (absolute metres; height 0: no
- * riser). Seeded, but a bed given in `v.beds` ({ foot, height }: a landform record's outcrop) takes its formation's
+ * riser). Seeded (heights from minHeight to maxHeight, most of them low by `skew`, 2 unless set), but a bed given in `v.beds` ({ foot, height }: a landform record's outcrop) takes its formation's
  * place, and the one above if it reaches into it.
  */
 export function formations(v, lo, hi) {
@@ -56,7 +60,7 @@ export function formations(v, lo, hi) {
     for (let i = first; i <= last; i++) {
         const present = hash01(i, v.seed, 1) < v.presence;
         const r = hash01(i, v.seed, 2);
-        const height = present ? v.minHeight + (Math.min(v.maxHeight, 0.85 * P) - v.minHeight) * r * r : 0;
+        const height = present ? v.minHeight + (Math.min(v.maxHeight, 0.85 * P) - v.minHeight) * r ** (v.skew ?? 2) : 0;
         const foot = i * P + (P - height) * hash01(i, v.seed, 3);
         list.push({ foot, height });
     }
@@ -270,7 +274,10 @@ fn featureSolid(p: FeaturePoint) -> f32 {
     let slope = length(vec2<f32>(gx, gy));
     // As stepShare: by the slope, and towards the patch's edge where the steps taper out (an outcrop's cliff).
     var fade = smoothstep(feature.minSlope, feature.fullSlope, slope);
-    if (feature.taper > 0.0) { fade *= 1.0 - smoothstep(0.55 * feature.taper, feature.taper, length(p.pos.xy)); }
+    if (feature.taper > 0.0) {
+        let warp = max(1.0, 1.0 / (0.78 + 0.3 * noise3(vec3<f32>(p.pos.xy / 37.0, feature.seed + 41.0))));
+        fade *= 1.0 - smoothstep(0.55 * feature.taper, feature.taper, length(p.pos.xy) * warp);
+    }
     if (fade <= 0.0) { return p.above; }
     let ground = p.ground;
     // Along the contour, for the face's detail.

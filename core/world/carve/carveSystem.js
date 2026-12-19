@@ -41,6 +41,7 @@ import { createHydrologySampler } from '../hydrology/HydrologyGrid.js';
 import { TileShaper } from './tileShaper.js';
 import { loadLandmarks, landmarkDistance, densifyPath, surveyDirs, readSurvey, chooseReach, gorgeSpec, cliffSurveyDirs, readCliffSurvey, cliffSpec } from './landmarks.js';
 import { oracleExportUrl } from '../terrain-generator/planetCutPreview.js';
+import { candidatesNear, outcropSurveyDirs, readOutcrops, OUTCROP_DEPTH } from './outcrops.js';
 import { CUT_SLOTS, PIN_SLOTS, TILE_KIND } from '../../renderer/terrain/draw/terrainDrawList.wgsl.js';
 
 const PIECES_PER_BUILD = 48, PIECES_KEPT = 600, PIECES_PER_FRAME = 10;
@@ -50,6 +51,8 @@ const ROOT_DEPTH = 6;
 const HOLD_REACH = 0.7;
 /** A landmark is placed within this distance of the camera and dropped beyond the second, metres. */
 const LANDMARK_NEAR_M = 8000, LANDMARK_FAR_M = 12000;
+/** Outcrops (outcrops.js) are placed within this distance of the camera and dropped beyond the second, metres; at most so many candidates surveyed at a time. */
+const OUTCROP_NEAR_M = 1800, OUTCROP_FAR_M = 2600, OUTCROP_SURVEY_BATCH = 64;
 
 const len = a => Math.hypot(a[0], a[1], a[2]);
 const norm = a => { const l = len(a) || 1; return [a[0] / l, a[1] / l, a[2] / l]; };
@@ -63,6 +66,11 @@ export function carveSpecsFromSearch(search = globalThis.location?.search ?? '')
     return [{ generator: id, face: at[0], u: at[1], v: at[2], read: key => q.get(key) }];
 }
 
+/** Whether the URL asks for the common tier of small cliffs (?outcrops=1, outcrops.js). */
+export function outcropsFromSearch(search = globalThis.location?.search ?? '') {
+    return new URLSearchParams(search).get('outcrops') === '1';
+}
+
 /** The export's landmarks file when the URL asks for landmarks (?landmarks=1 with ?oracle=NAME), else null. */
 export function landmarkUrlFromSearch(search = globalThis.location?.search ?? '') {
     const q = new URLSearchParams(search);
@@ -71,8 +79,8 @@ export function landmarkUrlFromSearch(search = globalThis.location?.search ?? ''
 }
 
 export class CarveSystem {
-    constructor({ device, planetConfig, terrainGenerator, tileManager, renderer, engineConfig, specs = carveSpecsFromSearch(), landmarkUrl = landmarkUrlFromSearch() }) {
-        Object.assign(this, { device, planetConfig, terrainGenerator, tileManager, renderer, engineConfig, specs, landmarkUrl });
+    constructor({ device, planetConfig, terrainGenerator, tileManager, renderer, engineConfig, specs = carveSpecsFromSearch(), landmarkUrl = landmarkUrlFromSearch(), outcrops = outcropsFromSearch() }) {
+        Object.assign(this, { device, planetConfig, terrainGenerator, tileManager, renderer, engineConfig, specs, landmarkUrl, outcrops });
         this.radius = planetConfig.radius;
         this.heightScale = planetConfig.heightScale;
         this.features = [];             // { spec, tree, feature, preparing }
@@ -86,9 +94,11 @@ export class CarveSystem {
         this.landmarks = [];
         this._landmarkState = new Map(); // landmark key -> 'planning' | 'placed' | 'none' (no gorge there) | 'failed'
         this._landmarkCheck = -Infinity;
+        this._outcropState = new Map();  // candidate key -> 'surveying' | 'none' | 'placed'
+        this._outcropCheck = -Infinity;
     }
 
-    get enabled() { return this.specs.length > 0 || !!this.landmarkUrl; }
+    get enabled() { return this.specs.length > 0 || !!this.landmarkUrl || this.outcrops; }
 
     async initialize() {
         if (!this.enabled) return;
@@ -128,7 +138,7 @@ export class CarveSystem {
         const read = key => spec.read?.(key) ?? (key === 'trim' ? '1' : undefined);
         const params = spec.params ?? defaultParams(generator, read);
         const feature = new CarvedFeature({ generator, params, centre: spec.centre ?? { x: spec.u * fineGrid, y: spec.v * fineGrid },
-            latticeMeters: Number(spec.read?.('lattice')) || 8, tree, world: { radius: this.radius, heightScale: this.heightScale } });
+            latticeMeters: spec.latticeM ?? (Number(spec.read?.('lattice')) || 8), tree, world: { radius: this.radius, heightScale: this.heightScale } });
         return { spec, tree, feature, preparing: null };
     }
 
@@ -156,6 +166,38 @@ export class CarveSystem {
                 this._landmarkState.delete(l.key);
             }
         }
+    }
+
+    /** Outcrops near the camera surveyed and placed, far ones dropped; checked about every second and a half. */
+    _updateOutcrops(cam) {
+        const now = performance.now();
+        if (!this.outcrops || this._outcropBusy || now - this._outcropCheck < 1500) return;
+        this._outcropCheck = now;
+        const dir = norm(cam), world = { fineGrid: this.fineGrid, radius: this.radius, maxDepth: this.maxDepth };
+        const near = candidatesNear(dir, OUTCROP_NEAR_M, world), keyOf = c => `${c.face}/${c.x}/${c.y}`;
+        const wanted = new Set(near.map(keyOf));
+        for (const entry of this.features.filter(e => e.outcrop && !wanted.has(e.outcrop))) {
+            const [face, x, y] = entry.outcrop.split('/').map(Number), n = 2 ** OUTCROP_DEPTH;
+            const c = norm(cubePoint(face, (x + 0.5) / n, (y + 0.5) / n));
+            if (Math.acos(Math.min(1, c[0] * dir[0] + c[1] * dir[1] + c[2] * dir[2])) * this.radius > OUTCROP_FAR_M) { this._drop(entry); this._outcropState.delete(entry.outcrop); }
+        }
+        for (const [key, state] of this._outcropState) if (state === 'none' && !wanted.has(key)) this._outcropState.delete(key);
+        const todo = near.filter(c => !this._outcropState.has(keyOf(c))).slice(0, OUTCROP_SURVEY_BATCH);
+        if (!todo.length) return;
+        for (const c of todo) this._outcropState.set(keyOf(c), 'surveying');
+        this._outcropBusy = true;
+        this._sampler.sampleDirsNatural(outcropSurveyDirs(todo)).then(h => {
+            const specs = readOutcrops(todo, h.heights ?? h, world);
+            todo.forEach((c, k) => {
+                const key = keyOf(c);
+                if (this._outcropState.get(key) !== 'surveying') return;
+                if (!specs[k]) { this._outcropState.set(key, 'none'); return; }
+                const entry = this._place(specs[k]);
+                entry.outcrop = key;
+                this.features.push(entry);
+                this._outcropState.set(key, 'placed');
+            });
+        }).catch(error => this._fail(error)).finally(() => { this._outcropBusy = false; });
     }
 
     /** A gorge landmark's valley surveyed on the game's ground, and its feature's spec (landmarks.js), or null. */
@@ -190,7 +232,7 @@ export class CarveSystem {
         f.clear(this.segmentPool);
         entry.holes?.destroy();
         entry.uniforms?.destroy();
-        if (!f.cut) return;
+        if (!f.cut || entry.empty) return;
         const streamer = this.tileManager.tileStreamer, shaped = (face, depth, x, y) => face === tree.face && TileShaper.shapes(f, tree.tile(depth, x, y));
         streamer.terrainGenerator?.markTerrainInputChanged?.();
         streamer.markTerrainRegionsChanged(shaped);
@@ -211,6 +253,8 @@ export class CarveSystem {
         const at = new Map(points.map(([x, y], k) => [`${x},${y}`, heights[k]]));
         f.prepare((x, y) => at.get(`${x},${y}`) ?? null);
         if (!f.cut) throw new Error('carve: the feature does not fit its patch');
+        // Measured, nothing to carve here (stepped slopes where no slope is steep enough): no cut, no tiles made again.
+        if (!f.hole.mask.some(Boolean)) { entry.empty = true; return; }
         // Tiles from now on are shaped (shapeTile); the ones resident or in flight are made again.
         const streamer = this.tileManager.tileStreamer, shaped = (face, depth, x, y) => face === tree.face && TileShaper.shapes(f, tree.tile(depth, x, y));
         streamer.terrainGenerator?.markTerrainInputChanged?.();
@@ -220,8 +264,8 @@ export class CarveSystem {
 
     /** A tile just generated (TileGenerator.tileShapers): the features it is coarser than, on it. */
     shapeTile(addr, textures) {
-        for (const { feature: f, tree } of this.features) {
-            if (f.error || !f.cut || addr.face !== tree.face) continue;
+        for (const { feature: f, tree, empty } of this.features) {
+            if (f.error || !f.cut || empty || addr.face !== tree.face) continue;
             const t = tree.tile(addr.depth, addr.x, addr.y);
             if (!TileShaper.shapes(f, t)) continue;
             this.shaper.shapeGenerated(f, tree, this.mesher, t, textures, this.heightScale);
@@ -238,11 +282,12 @@ export class CarveSystem {
         const origin = this.planetConfig.origin ?? { x: 0, y: 0, z: 0 };
         const cam = [camera.x - origin.x, camera.y - origin.y, camera.z - origin.z];
         this._updateLandmarks(cam);
+        this._updateOutcrops(cam);
         const drawn = [];
         const wantTiles = [], held = [];
         for (const entry of this.features) {
             const f = entry.feature;
-            if (f.error) continue;
+            if (f.error || entry.empty) continue;
             if (!f.ground) {
                 entry.preparing ??= this._prepare(entry).catch(error => { f.error = error; this._fail(error); });
                 continue;

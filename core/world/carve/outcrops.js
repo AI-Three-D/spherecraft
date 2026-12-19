@@ -1,0 +1,126 @@
+// core/world/carve/outcrops.js
+//
+// The common tier of carved features (docs/erosion_review/COMPLEX_TERRAIN_CATALOGUE.md): small cliffs and overhangs
+// where steep slopes break at their hard beds, many and different, near the camera. Each is stepped slopes
+// (features/steppedSlopes.js) on a small patch, its risers tapering out towards the patch's edge: an outcrop's cliff
+// that comes and goes along the contour.
+//
+// Where: one candidate per tile of OUTCROP_DEPTH (512 m on the 131 km planet: the carve depth of a 4 m lattice), at
+// the steepest place of its middle, if steep enough and if its region's density lets it be. A feature inside its own
+// carve-depth tile never shares a tile with its neighbours', so all of them can be drawn together; its patch is the
+// tile above, so that it is cut only where the camera wants that depth.
+//
+// Variety: a region of REGION_TILES x REGION_TILES candidates has one style (beds' spacing and share, heights,
+// undercuts, alcoves, density), hashed from the region, so neighbouring regions differ and a place is always the same.
+
+import { faceUV, cubePoint } from './patchFrame.js';
+import { featureById, defaultParams } from './features/index.js';
+
+/** Depth of the candidates' tiles: one outcrop at most in each. */
+export const OUTCROP_DEPTH = 9;
+/** An outcrop's lattice, metres: its carve depth is OUTCROP_DEPTH on the 131 km planet. */
+export const OUTCROP_LATTICE_M = 4;
+/** The patch's side, metres, and how far in from its tile's edge its centre stays. */
+const PATCH_M = 200;
+/** The survey of a candidate: points across its tile, and their spacing. */
+const SURVEY_N = 9;
+/** Regions: this many candidate tiles a side share a style. */
+const REGION_TILES = 12;
+/** Steep enough for an outcrop: the slope (rise over run) at its place. */
+const MIN_SLOPE = 0.5;
+
+const norm = a => { const l = Math.hypot(a[0], a[1], a[2]) || 1; return [a[0] / l, a[1] / l, a[2] / l]; };
+
+function hash01(a, b, c) {
+    let h = Math.imul(a | 0, 0x8da6b343) ^ Math.imul(b | 0, 0xd8163841) ^ Math.imul(c | 0, 0xcb1ab31f);
+    h ^= h >>> 15; h = Math.imul(h, 0x2c1b3c6d);
+    h ^= h >>> 12; h = Math.imul(h, 0x297a2d39);
+    return ((h ^ (h >>> 15)) >>> 0) / 4294967296;
+}
+
+/** A region's style: the stepped slopes' values and how many of its steep candidates are outcrops. */
+export function regionStyle(face, rx, ry) {
+    const r = (k) => hash01(rx + 7919 * face, ry, 100 + k);
+    // A few distinct cliff bands to an outcrop, of differing heights, not a ladder of ledges.
+    const maxHeight = 12 + 18 * r(1);
+    return {
+        density: 0.25 + 0.7 * r(2),
+        period: Math.round(Math.max(maxHeight / 0.8, 24 + 30 * r(3))),
+        presence: 0.25 + 0.35 * r(4),
+        minHeight: 6,
+        maxHeight,
+        skew: 1,
+        share: 0.3 + 0.2 * r(5),
+        undercut: 1 + 4 * r(6),
+        alcoves: r(7) < 0.4 ? 0 : 2 + 6 * r(8),
+        buttresses: 1 + 5 * r(9),
+        clefts: 0.2 + 0.7 * r(10),
+        seed: 1 + Math.floor(97 * r(11)),
+    };
+}
+
+/** Candidate tiles within reach of a unit direction: [{ face, x, y }] at OUTCROP_DEPTH. */
+export function candidatesNear(dir, reachM, { fineGrid, radius, maxDepth }) {
+    const out = [], n = 2 ** OUTCROP_DEPTH, tileM = 2 * radius / n;
+    const d = norm(dir), ax = Math.abs(d[0]), ay = Math.abs(d[1]), az = Math.abs(d[2]);
+    const face = ax >= ay && ax >= az ? (d[0] > 0 ? 0 : 1) : ay >= az ? (d[1] > 0 ? 2 : 3) : (d[2] > 0 ? 4 : 5);
+    const [u, v] = faceUV(face, d), r = Math.ceil(reachM / tileM) + 1;
+    const cx = Math.floor(u * n), cy = Math.floor(v * n);
+    for (let y = cy - r; y <= cy + r; y++) for (let x = cx - r; x <= cx + r; x++) {
+        if (x < 0 || y < 0 || x >= n || y >= n) continue;
+        const c = norm(cubePoint(face, (x + 0.5) / n, (y + 0.5) / n));
+        if (Math.acos(Math.min(1, c[0] * d[0] + c[1] * d[1] + c[2] * d[2])) * radius < reachM) out.push({ face, x, y });
+    }
+    void fineGrid; void maxDepth;
+    return out;
+}
+
+/** The survey of candidates: SURVEY_N x SURVEY_N points across each one's tile's middle, x, y, z, 0 each. */
+export function outcropSurveyDirs(candidates) {
+    const n = 2 ** OUTCROP_DEPTH, out = new Float32Array(candidates.length * SURVEY_N * SURVEY_N * 4);
+    candidates.forEach((c, k) => {
+        for (let j = 0; j < SURVEY_N; j++) for (let i = 0; i < SURVEY_N; i++) {
+            const u = (c.x + 0.25 + 0.5 * i / (SURVEY_N - 1)) / n, v = (c.y + 0.25 + 0.5 * j / (SURVEY_N - 1)) / n;
+            out.set([...norm(cubePoint(c.face, u, v)), 0], ((k * SURVEY_N + j) * SURVEY_N + i) * 4);
+        }
+    });
+    return out;
+}
+
+/**
+ * The outcrops among surveyed candidates: for each, its steepest place (the survey's inner points), and whether it
+ * is one (steep enough, and its region's density). Returns per candidate a spec for its feature (as landmarks.js's)
+ * or null.
+ */
+export function readOutcrops(candidates, heights, { fineGrid, radius }) {
+    const n = 2 ** OUTCROP_DEPTH, tileFine = fineGrid / n, fm = 2 * radius / fineGrid, step = 0.5 * tileFine * fm / (SURVEY_N - 1);
+    const generator = featureById('steps');
+    return candidates.map((c, k) => {
+        const h = (i, j) => heights[(k * SURVEY_N + j) * SURVEY_N + i];
+        let best = null;
+        for (let j = 1; j < SURVEY_N - 1; j++) for (let i = 1; i < SURVEY_N - 1; i++) {
+            const slope = Math.hypot(h(i + 1, j) - h(i - 1, j), h(i, j + 1) - h(i, j - 1)) / (2 * step);
+            if (!best || slope > best.slope) best = { i, j, slope };
+        }
+        if (!best || best.slope < MIN_SLOPE) return null;
+        const style = regionStyle(c.face, Math.floor(c.x / REGION_TILES), Math.floor(c.y / REGION_TILES));
+        if (hash01(c.x, c.y, 7 + c.face) > style.density) return null;
+        // The patch around the steepest place, on the lattice, its hole inside the candidate's tile.
+        const lattF = OUTCROP_LATTICE_M / fm, side = Math.round(PATCH_M / OUTCROP_LATTICE_M) * OUTCROP_LATTICE_M;
+        const values = generator.resolve({ ...defaultParams(generator, () => undefined), ...style, patchLength: side, patchWidth: side, taper: 0.48 * side }, { latticeMeters: OUTCROP_LATTICE_M }).values;
+        const { width, height } = generator.footprint(values, { latticeMeters: OUTCROP_LATTICE_M });
+        const x0 = c.x * tileFine, y0 = c.y * tileFine;
+        const want = [x0 + (0.25 + 0.5 * best.i / (SURVEY_N - 1)) * tileFine, y0 + (0.25 + 0.5 * best.j / (SURVEY_N - 1)) * tileFine];
+        const half = [width * lattF / 2, height * lattF / 2];
+        const centre = [0, 1].map(a => {
+            const lo = (a ? y0 : x0) + half[a] + lattF, hi = (a ? y0 : x0) + tileFine - half[a] - lattF;
+            const at = Math.min(hi, Math.max(lo, want[a]));
+            return (Math.round(at / lattF - (a ? height : width) / 2) + (a ? height : width) / 2) * lattF;
+        });
+        return {
+            generator: 'steps', face: c.face, centre: { x: centre[0], y: centre[1] }, latticeM: OUTCROP_LATTICE_M,
+            rootDepth: OUTCROP_DEPTH - 1, rootX: c.x >> 1, rootY: c.y >> 1,
+            params: { ...defaultParams(generator, () => undefined), ...style, patchLength: side, patchWidth: side, taper: 0.48 * side, minSlope: 0.35, fullSlope: 0.6 },
+        };
+    });
+}

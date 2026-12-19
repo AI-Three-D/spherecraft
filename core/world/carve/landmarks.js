@@ -20,11 +20,11 @@ import { STATIONS } from './features/gorge.js';
 /** Spacing of the survey's points, along the path and across it, metres. */
 export const SURVEY_STEP_M = 10;
 /** The survey reaches this far to either side of the record's path, metres. */
-export const SURVEY_HALF_M = 150;
+export const SURVEY_HALF_M = 250;
 /** The longest reach a gorge landmark carves, metres (the limits log, L1). */
 export const GORGE_MAX_M = 1200;
 /** A gorge landmark's band of steps each side of its line, metres. */
-const BAND_M = 140;
+const BAND_M = 220;
 /**
  * Patch root depths tried, finest first: the patch is the smallest tile with terrain all around the hole. A hole across
  * a tile boundary needs the coarser tile that holds both sides; none does across the face's centre lines or its edges
