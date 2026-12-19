@@ -31,8 +31,14 @@ const SLOPE_STEP = 4;
 /** A riser emerges only once its share of the slope's steepness would make it this tall, metres: no kerbs of a metre or
  * two running along a contour where the slope hovers at the threshold. */
 const EMERGE = 4;
+/** Below this share of the steps a riser is none at all, whatever its height: a tall bed's riser on gentle ground stood as
+ * a wall of some metres in the grass (a riser emerges only where the ground is steep). */
+const RISE_FROM = 0.35;
 /** The riser's height on a slope: its full height where steep, tapering to none (not to a kerb). */
-const riserHeight = (height, fade) => (height > EMERGE ? Math.max(0, height * fade - EMERGE) * height / (height - EMERGE) : 0);
+const riserHeight = (height, fade) => {
+    const share = clamp((fade - RISE_FROM) / (1 - RISE_FROM), 0, 1);
+    return height > EMERGE ? Math.max(0, height * share - EMERGE) * height / (height - EMERGE) : 0;
+};
 
 const clamp = (x, lo, hi) => Math.min(Math.max(x, lo), hi);
 const smoothstep = (a, b, x) => { const t = clamp((x - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); };
@@ -291,7 +297,8 @@ fn featureSolid(p: FeaturePoint) -> f32 {
     for (var k = 0; k <= reachUp; k++) {
         let f = formation(i0 + k);
         // Its full height where steep, tapering to none where the slope eases (riserHeight).
-        let high = select(0.0, max(f.y * fade - ${EMERGE}.0, 0.0) * f.y / (f.y - ${EMERGE}.0), f.y > ${EMERGE}.0);
+        let share = clamp((fade - ${RISE_FROM}) / ${1 - RISE_FROM}, 0.0, 1.0);
+        let high = select(0.0, max(f.y * share - ${EMERGE}.0, 0.0) * f.y / (f.y - ${EMERGE}.0), f.y > ${EMERGE}.0);
         if (high < 0.5) { continue; }
         let top = f.x + high;
         let foot = f.x;

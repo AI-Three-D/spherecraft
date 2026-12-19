@@ -281,6 +281,8 @@ export class CarveSystem {
         if (!pass || !camera) return;
         const origin = this.planetConfig.origin ?? { x: 0, y: 0, z: 0 };
         const cam = [camera.x - origin.x, camera.y - origin.y, camera.z - origin.z];
+        // Suspended (benches: the same view with and without its carving): nothing pinned, cut or drawn.
+        if (this.suspended) { this._publish([], encoder, cam, []); return; }
         this._updateLandmarks(cam);
         this._updateOutcrops(cam);
         const drawn = [];

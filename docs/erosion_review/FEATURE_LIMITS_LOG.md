@@ -156,6 +156,27 @@ half the gorge records carry less) and has water only in its fine windows (355 r
   show it (its hole's narrower side two of their texels): fewer tiles made again as features come and go near the
   camera, which the common tier needs.
 
+### L14. Most gorge landmarks' valleys are too gentle in the game for steps (2026-12-20)
+
+- Random survey of gorge landmarks (seeded: 215, 236, 291; and 7), each with the same poses without landmarks and
+  the difference (`tools/perf/landmarkProbe.mjs`, BASELINE=1): only landmark 7 (a narrow V between rock sides) gets
+  stepped sides; at the others the steps add nearly nothing, because the valley sides within 250 m of the channel
+  rise 0.3-0.5 m a metre: the record's relief (126-579 m within two L1 cells, 400 m) is spread over a wider valley
+  than its 200 m cells suggest. What did appear were faults: a rock ribbon at a valley's foot (a tall bed's riser at a
+  small share of the steps) and a thin raised line along a floor. Fixed: a riser stands only where the steps' share
+  passes 0.35 (steep ground), then grows to full height.
+- So a gorge landmark needs a gorge in the ground first: the canyon's cross-section in the terrain (the heightfield
+  canyon of the Ideas, offline or in the tile generator), its steps and overhangs carved in that. Stepped slopes alone
+  only dress valleys that are steep already.
+
+### L15. Rock steps on ice-covered ground read as pencil lines (2026-12-20)
+
+- Cliff landmark 69 on a snow dome: risers of a few metres, rock against the terrain's ice cover, look like dark
+  strokes. Partly the gentle-ground fault above (fixed); and the insert's faces are bare rock where the terrain draws
+  glacier ice. Needed: the land's cover on an insert's benches (snow, ice: the terrain's cover from the tile's
+  climate, as the rock already is), and no landmarks or outcrops where the oracle has the ground under ice
+  (placement.py's ice flux).
+
 ## Ideas
 
 - A composite feature per patch: the union of several generators' solids in one hole and one cut (code generation of

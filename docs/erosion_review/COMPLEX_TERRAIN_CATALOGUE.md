@@ -29,6 +29,15 @@ Most features are a mix: a mesa is a heightfield plateau with a carved caprock r
 - Curiosities (one or more per area of some 3-5 km): a small feature of note at the best-scoring spot of its area, so
   that every area has something to find (see Identity).
 
+## Built so far (2026-12-20)
+
+- Stepped slopes (`core/world/carve/features/steppedSlopes.js`): steep ground broken at hard beds into cliffs with
+  undercuts, alcoves, buttresses and benches; beds at absolute heights per region. The base of the mountains' and
+  valleys' common tier and of cliff and gorge landmarks.
+- Outcrops (`core/world/carve/outcrops.js`, `?outcrops=1`): the common tier's first form, small cliff bands of 6-30 m
+  on steep ground near the camera, one per 512 m tile, styles per region (12 tiles).
+- Landmarks (`?landmarks=1`): gorge (stepped valley sides) and cliff (a tall riser at the record's outcrop).
+
 ## By setting
 
 What each setting suggests, with the tool and the oracle's data that place it. Hard and soft beds, caprock and bedding

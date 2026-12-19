@@ -99,6 +99,12 @@ in the game. The merge is `6c169ca` (see its message). This file tracks what is 
   form must change to walls rising from the floor. Survey tool for any kind of record: `tools/perf/featureSurvey.mjs`.
   Limits and needed changes: [FEATURE_LIMITS_LOG.md](FEATURE_LIMITS_LOG.md); ideas by setting and the identity of
   areas: [COMPLEX_TERRAIN_CATALOGUE.md](COMPLEX_TERRAIN_CATALOGUE.md).
+  Since (2026-12-20 night): gorge landmarks are stepped valley sides (`features/steppedSlopes.js`: cliffs and
+  benches at hard beds at absolute heights, no line needed, fading where gentle), cliff landmarks a tall riser at the
+  record's outcrop; several features drawn at once; the common tier `?outcrops=1` (`core/world/carve/outcrops.js`:
+  one per 512 m tile on steep ground, regional styles). Random survey: landmark 7 and cliff 182 good; most gorge
+  landmarks' valleys too gentle for steps (L14); rock lines on ice (L15). Fixed on the way: holes from culled tiles'
+  rim vertices, the draw list's cut buckets (one tile each), kerbs and ribbons on gentle ground.
 
 ## Order
 
