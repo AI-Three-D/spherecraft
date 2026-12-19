@@ -49,6 +49,17 @@ in the game. The merge is `6c169ca` (see its message). This file tracks what is 
 - The planet-cut setup is shared (`planet/oracleTerrainConfig.js`): the carve lab draws the oracle's ground
   (`carve_lab/index.html?planetCut=4&oracle=NAME&face=F&u=U&v=V&search=0`) and cuts its gorge into it.
 
+- B2, first pass (2026-12-20): `tools/erosion-oracle/features/placement.py` on L1 planet-wide, from the oracle's own
+  rock model (a formation's hard base over the softer rock below, a plateau's caprock; Rock.hardness at rock-frame
+  elevation): 4 612 cliff bands (2 897 over 1 km, 7 450 km; plateaus 27 % of their cells, domes, alpine; hills and
+  coasts rare, gentle ground none), 252 gorge reaches (682 km, depth p50 224 m; plateaus first), 104 waterfalls on hard
+  beds (drops 12 / 31 / 73 m). Records in `spherecraft-erosion-data/oracle/features-2026-12-20/features.json`
+  (directions, lengths, contrast, outcrop height, score). [Planet map](features-2026-12-20/planet-features.png),
+  [cliffs](features-2026-12-20/sheet-cliff.png), [gorges](features-2026-12-20/sheet-gorge.png),
+  [waterfalls](features-2026-12-20/sheet-waterfall.png). Open: the oracle makes no hanging valleys (tributary junction
+  drops p99 5 m: the trunk glacier does not over-deepen; simulator backlog); mountain blocks give speckled bands (the
+  game instantiates by score near the camera); refine on the stored L2 (50 m) once the planet run is done.
+
 ## Order
 
 A1 runs in the background from the start. A2-A4 next (they make the stored level usable and testable in the game),
