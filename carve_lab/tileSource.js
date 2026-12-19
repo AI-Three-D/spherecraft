@@ -13,6 +13,7 @@ import { WebGPUTerrainGenerator } from '../core/world/webgpuTerrainGenerator.js'
 import { TileGenerator } from '../core/world/quadtree/tileGenerator.js';
 import { TileAddress } from '../core/world/quadtree/tileAddress.js';
 import { OUTPUT_PRESETS } from '../core/world/quadtree/terrainOutputs.js';
+import { applyPlanetCut } from '../planet/oracleTerrainConfig.js';
 
 /**
  * Per tile: what is drawn (height, normal, tile), and the ground without the
@@ -26,6 +27,10 @@ const COPIES = [['height', 'ground'], ['normal', 'groundNormal'], ['tile', 'tile
 export async function createWorld(device, { worldDir = '../planet/world' } = {}) {
     Logger.setLevel?.(2);
     const { engineConfig, gameDataConfig } = await new WorldConfigLoader(worldDir).load();
+    // ?planetCut=4&oracle=NAME: the erosion oracle's ground (and its stored level, if the export has one), as the game
+    // draws it (planet/oracleTerrainConfig.js); the lab has no water service, so no rivers' carve and no lakes
+    const planetCut = Number(new URLSearchParams(location.search).get('planetCut')) || 0;
+    applyPlanetCut(gameDataConfig, planetCut, { water: false });
     const planet = gameDataConfig.planets.find(p => p.enabled);
     const planetConfig = new PlanetConfig({
         ...gameDataConfig.buildPlanetOptions({ surfaceChunkSize: engineConfig.chunkSizeMeters }, planet.id),

@@ -122,15 +122,17 @@ describe('terrain generation compute shader', () => {
         const config = new TerrainGenerationConfig({ ...worldTerrain, biomeLandscape: { preset: 'arid' } });
         const oracle = { ...base, ...config, baseGenerator: 'lakeLand', regionalTerrain: true, planetCutMode: 4, lakeTable: 'read',
             waterCarve: true, oracleFields: 'hard5-strata3-pos8' };
-        const stored = { format: 'oracle-stored-detail-v1', N: 4096, P: 64, apron: 2, perRow: 120 };
+        const stored = { N: 4096, P: 64, apron: 2, perRow: 120, weightTexelM: [12.6, 50.3], faceM: Math.PI / 2 * 131072 };
         for (const variant of [...Object.values(variants), { preparedLakeTile: true }]) {
             const src = createAdvancedTerrainComputeShader({ ...oracle, ...variant, oracleStored: stored });
             expect(src).toContain('@group(2) @binding(8) var storedDetailAtlas');
-            expect(src).toContain('if (stored.ok) { h += stored.h; } else { h = oracleDetail_d(h, dir); }');
+            expect(src).toContain('h += storedDetail_d(dir).h * storedDetailWeight();');
+            expect(src).not.toContain('h = oracleDetail_d(h, dir);');
             expect(compile(src)).toBeNull();
         }
         const none = createAdvancedTerrainComputeShader(oracle);
         expect(none).not.toContain('storedDetailAtlas');
+        expect(none).toContain('h = oracleDetail_d(h, dir);');
         expect(compile(none)).toBeNull();
         // under the oracle's ground the procedural land bands are not evaluated (their result was discarded)
         expect(none).not.toMatch(/fn calculateTerrainHeightBaseD[^}]*= landBands_d\(/);

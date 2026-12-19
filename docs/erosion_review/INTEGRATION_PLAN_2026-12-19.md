@@ -1,0 +1,55 @@
+# Terrain integration: the stored level and complex terrain in the game (branch terrain-integration)
+
+Owner 2026-12-19: commit the codec work, merge erosion-rework with complex-terrain into a new branch, and implement both
+in the game. The merge is `0d7aee4` (see its message). This file tracks what is done and what is next.
+
+## A. The stored level (L2 tied to L1) in the game
+
+1. **Planet-wide tied L2** (running since 2026-12-19 evening): 698 windows, 12 x 12 a face, cores reaching the face
+   edges, neighbours overlapping about 140 cells (`codec/plan_windows.py ... full`, `run_tied.sh`; about 25 h at 4 in
+   parallel, about 24 GB). Output `spherecraft-erosion-data/oracle/codec-2026-12-19/planet/`.
+2. **Planet pages**: the windows' res cross-faded where they overlap (each window weighted by its distance from its
+   own edge, zero over its halo), faces included (windows cross face edges by their halo); coded with the page codec
+   (2 m step) into `detail.bin` + a page directory. Check: no seam in the detail's gradient across window and face
+   edges (region-wide: gradient-power ratio in overlap bands vs elsewhere).
+3. **Runtime page cache**: the compressed planet (about 19 MB) loaded once; pages decoded in a worker around the
+   camera and on demand by the tile generator, into an atlas of slots with a page table (LRU). A tile waits for its
+   pages. Coarse tiles (texel over about 50 m) draw no stored detail and the detail fades in over two depths, as the
+   per-tile micro detail does, so the coarse levels need no pages. The meso gullies are off in a stored export.
+4. **Hydrology sampler and bakes** read the same function: pages for the sampled region resident first.
+5. **Water**: the export's water solved again on the stored level (flowWater / fine export), then
+   `waterAcceptance.mjs` planet-wide, `checkWater.mjs`, and a random survey of river and lake views.
+6. Tile bench and frame timing against today (`tools/perf/tileStageBench.mjs`).
+
+## B. Complex terrain (carve lab) in the game
+
+1. **Plumbing into production** (independent of heights): cut-tile index lists and their draw bucket in
+   `TerrainPass.js`; one depth across a rim and one-depth steps in `quadtreeTraversal.wgsl.js`; batches around holes in
+   `tileStreamer.js`; the insert meshing and segment pool; `@invariant` on the terrain's vertex outputs.
+2. **Where features go, from the oracle** (an export of landform-feature records: kind, line or point, frame,
+   parameters):
+   - gorges: rivers whose stream power is high where they cut through hard rock or a plateau's caprock;
+   - cliff bands: steep ground where the surface crosses a hard layer (the layer position exported: `uplift_total`
+     and the bedding's tilt and thickness, smooth fields);
+   - waterfalls: knickpoints, where a river's bed steps over a hard layer or a hanging valley joins a trough.
+   The stored L2 is the reference ground the features are measured from.
+3. **Better features**: walls with hollows, alcoves and real overhangs (the 3-D `featureSolid`), not a plain cut.
+4. **Waterfalls in the water**: the river's level steps at the fall; a falling sheet (its own mesh), plunge pool,
+   foam and mist; the water solve knows the step.
+
+## Done
+
+- A3, A4: the stored level streams (`storedDetailCache.js`: coded pages in an export's `detail.bin`, decoded in workers
+  into an atlas with a page table, least recently used out; tiles and the hydrology sampler hold the pages they read;
+  coarse tiles none, by the texel-size weight in `storedDetail_d`; the meso gullies compiled out in a stored export).
+  Checked: a bake with the stored level less one without equals the quantised res at every land cell of a window
+  (max 0.002 m); tile bench (35 sites, 4 LODs, both arms twice): full tile 0.83 -> 0.53 ms GPU at top clock, wall
+  4.6 -> 3.7 ms, page waits included. Tests: `storedDetailCache.test.js`, `storedDetailCodec.test.js`.
+- A2 tooling: `build_stored.py` cross-fades overlapping windows and writes the v2 export (`buildStoredDetail.mjs`).
+- The planet-cut setup is shared (`planet/oracleTerrainConfig.js`): the carve lab draws the oracle's ground
+  (`carve_lab/index.html?planetCut=4&oracle=NAME&face=F&u=U&v=V&search=0`) and cuts its gorge into it.
+
+## Order
+
+A1 runs in the background from the start. A2-A4 next (they make the stored level usable and testable in the game),
+then B1 (plumbing), B2 (placement), A5 (water on the stored level, once A1 is complete), B3-B4.

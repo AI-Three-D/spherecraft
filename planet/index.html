@@ -597,7 +597,8 @@
         import { CLOUD_DETAIL_TIERS } from '../core/renderer/volumetricClouds/cloudDetailTiers.js';
         import { GRASS_THICKNESS_TIERS, grassThicknessIndex, setGrassThickness } from '../core/renderer/grass/GrassPass.js';
         import { TERRAIN_FIX_PROTOTYPES, applyTerrainFixToConfig, applyTerrainFixLive, terrainFixIndexOf } from './terrainFixPrototypes.js';
-        import { PLANET_CUT_MODES, oracleExportUrl } from '../core/world/terrain-generator/planetCutPreview.js';
+        import { PLANET_CUT_MODES } from '../core/world/terrain-generator/planetCutPreview.js';
+        import { applyPlanetCut } from './oracleTerrainConfig.js';
         import { WATER_FIX_PROTOTYPES, applyWaterFixLive, waterFixIndexOf } from './waterFixPrototypes.js';
         import { ScreenRaycaster } from './actors/nav/ScreenRaycaster.js';
         import { TerrainRaycaster } from './actors/nav/TerrainRaycaster.js';
@@ -4387,28 +4388,8 @@
                     if (proto) console.info(`[TerrainFix] start with ${terrainFixQuery}: ${proto.name}`);
                     else console.warn(`[TerrainFix] no prototype ${terrainFixQuery} (0-${TERRAIN_FIX_PROTOTYPES.length - 1})`);
                 }
-                if (planetCutMode) {
-                    for (const planet of gameDataConfig.planets) if (planet.enabled) {
-                        planet.terrain.regionalTerrain = { enabled: true, cells: 128, seamCells: 4, planetCutMode };
-                        planet.terrain.waterGraph = { ...planet.terrain.waterGraph,
-                            rivers: { ...planet.terrain.waterGraph?.rivers, enabled: false } };
-                        // The erosion oracle owns the terrain and the water: none of the game's own lakes,
-                        // pits or channels; the water service publishes the oracle's lakes and rivers (the
-                        // game carves the rivers' channels into the oracle's terrain) and draws the sea.
-                        // ?oracleRivers=0: the oracle's terrain and lakes alone.
-                        if (planetCutMode === 4) {
-                            // ?oracle=NAME: the export tools/erosion-oracle/game-data/NAME (default current)
-                            const oracleData = oracleExportUrl();
-                            const rivers = new URLSearchParams(location.search).get('oracleRivers') !== '0';
-                            planet.terrain.features = { ...planet.terrain.features,
-                                lakeBasins: false, erosionSeeds: false, riverCarve: false, waterCarve: rivers };
-                            planet.terrain.waterGraph = { ...planet.terrain.waterGraph, enabled: true,
-                                oracleLakes: { lakes: new URL('lakes.json', oracleData).href,
-                                    rivers: rivers ? new URL('rivers.json', oracleData).href : null },
-                                carve: { ...planet.terrain.waterGraph?.carve, enabled: rivers } };
-                        }
-                    }
-                }
+                // the planet-cut mode (?planetCut=N; 4: the erosion oracle's terrain and water): planet/oracleTerrainConfig.js
+                applyPlanetCut(gameDataConfig, planetCutMode);
                 gameEngine = new GameEngine('gameCanvas', engineConfig, gameDataConfig);
                 window.gameEngine = gameEngine;
                 installQuadtreeDiagnostics(gameEngine);

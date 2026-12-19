@@ -50,11 +50,14 @@ def sample_l1(field, face, I, J, order=1):
     return ndimage.map_coordinates(field[face], [y, x], order=order, mode="nearest")
 
 
-def load_window(d, landform=None):
+def load_window(d, landform=None, full=False):
+    """full: the whole window, halo included (for cross-fading neighbours), else its core."""
     meta = json.load(open(f"{d}/meta.json"))
     r = meta["region"]
     n, hal = r["nx"], r["halo"]
     ld = lambda k: np.load(f"{d}/{k}.npy").reshape(n, n)
+    if full:
+        hal = 0
     c = slice(hal, n - hal)
     h, base = ld("h")[c, c].astype(np.float32), ld("target")[c, c].astype(np.float32)
     land = ld("ocean")[c, c] == 0

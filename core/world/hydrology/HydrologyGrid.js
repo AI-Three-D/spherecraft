@@ -245,8 +245,32 @@ export async function createHydrologySampler({ device, terrainGenerator, samples
      * Heights (metres) on a tangent-plane patch, frame from lakeRefine.js:
      * { c, e1, e2, x0, y0, spacing, nx, ny }. Row-major Float32Array.
      */
+    // The export's stored level below L1 (storedDetailCache.js): the pages under what is sampled are made resident first
+    // and held until the work is submitted (the sampler's grid is fine: it draws all of the stored detail).
+    const holdStored = dirs => terrainGenerator.regionalTerrain?.storedDetail?.ensureDirs(dirs) ?? (() => {});
+    const patchDirs = (frame, R) => {
+        const out = [], K = 16;
+        for (let b = 0; b <= K; b++) {
+            for (let a = 0; a <= K; a++) {
+                const x = frame.x0 + (a / K) * frame.nx * frame.spacing, y = frame.y0 + (b / K) * frame.ny * frame.spacing;
+                const d = [frame.c[0] + (x * frame.e1[0] + y * frame.e2[0]) / R, frame.c[1] + (x * frame.e1[1] + y * frame.e2[1]) / R,
+                    frame.c[2] + (x * frame.e1[2] + y * frame.e2[2]) / R];
+                const l = Math.hypot(d[0], d[1], d[2]);
+                out.push([d[0] / l, d[1] / l, d[2] / l]);
+            }
+        }
+        return out;
+    };
+
     async function samplePatch(frame, R, { carved = false } = {}) {
         assertRegionalCurrent();
+        const releaseStored = await holdStored(patchDirs(frame, R));
+        try {
+            return await samplePatchHeld(frame, R, { carved });
+        } finally { releaseStored(); }
+    }
+
+    async function samplePatchHeld(frame, R, { carved = false } = {}) {
         const { nx, ny } = frame;
         if (carved) await ensureCarveGroups();
         const carve = carved && carvedPipeline && carveGroup;
@@ -353,6 +377,7 @@ export async function createHydrologySampler({ device, terrainGenerator, samples
                 compute: { module, entryPoint: 'hydroDirsMain' } });
         }
         const pipeline = carved ? carvedDirsPipeline : await naturalDirsPipeline;
+        const releaseStored = await holdStored(dirs4);
         const count = dirs4.length / 4;
         const inBuf = device.createBuffer({ label: 'HydroDirs-In', size: Math.max(16, dirs4.byteLength), usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST });
         const out = device.createBuffer({ label: 'HydroDirs-Out', size: Math.max(16, count * 4), usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_SRC });
@@ -384,6 +409,7 @@ export async function createHydrologySampler({ device, terrainGenerator, samples
         pass.end();
         enc.copyBufferToBuffer(out, 0, readback, 0, count * 4);
         device.queue.submit([enc.finish()]);
+        releaseStored();
         await readback.mapAsync(GPUMapMode.READ);
         const heights = new Float32Array(readback.getMappedRange().slice(0, count * 4));
         readback.unmap();

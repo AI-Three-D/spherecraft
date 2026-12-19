@@ -257,8 +257,10 @@ export async function createRegionalTerrainData({ device, terrainGenerator: gen,
             oracleRelief: planetCut?.metadata?.relief ?? null,
             // and its ground wetness for mires (planetCutPreview.js loadOracleWetness), false if it has none
             oracleWetness: !!planetCut?.wetness,
-            // and its stored level below L1 (planetCutPreview.js loadStoredDetail), null if it has none
-            oracleStored: planetCut?.stored?.metadata ?? null,
+            // and its stored level below L1 (storedDetailCache.js), null if it has none
+            oracleStored: planetCut?.stored?.shaderParams ?? null,
+            // the cache itself: tiles and samplers make their pages resident (storedDetailCache.js)
+            storedDetail: planetCut?.stored ?? null,
             basinsConfig,basins:basinsConfig?.carve===false||valleyFeature?.wet===false?[]:basinPlan.basins,basinPlan,drainageConfig,drainagePlan,placementConfig,placementData,valleyConfig,valleyFeature,shapeConfig,shapeData,worldConfig,
             boundStage: 'natural-final-with-micro-before-intentional-water-excavation',
             regions: Array.from({ length: 6 }, (_, face) => new TileAddress(face, 0, 0, 0)),
@@ -278,7 +280,7 @@ export async function createRegionalTerrainData({ device, terrainGenerator: gen,
                     try {await device.queue.onSubmittedWorkDone();}
                     finally {
                         inputParams.destroy();basinBuffer.destroy();placementData?.buffer.destroy();
-                        valleyBuffer?.destroy();shapeData?.destroy();planetCut?.texture.destroy();planetCut?.wetness?.destroy();planetCut?.stored?.atlas.destroy();planetCut?.stored?.table.destroy();await foundation.release();
+                        valleyBuffer?.destroy();shapeData?.destroy();planetCut?.texture.destroy();planetCut?.wetness?.destroy();planetCut?.stored?.destroy();await foundation.release();
                     }
                 })();
                 return destroying;
@@ -288,7 +290,7 @@ export async function createRegionalTerrainData({ device, terrainGenerator: gen,
         try {await device.queue.onSubmittedWorkDone();}
         finally {
             inputParams?.destroy();basinBuffer?.destroy();placementData?.buffer.destroy();
-            valleyBuffer?.destroy();shapeData?.destroy();planetCut?.texture.destroy();planetCut?.wetness?.destroy();planetCut?.stored?.atlas.destroy();planetCut?.stored?.table.destroy();await foundation.release();
+            valleyBuffer?.destroy();shapeData?.destroy();planetCut?.texture.destroy();planetCut?.wetness?.destroy();planetCut?.stored?.destroy();await foundation.release();
         }
         throw error;
     }

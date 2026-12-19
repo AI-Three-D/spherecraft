@@ -2,7 +2,7 @@
 //   node pageRate.mjs DUMP_DIR OUT.json [P=64] [steps=0.5,1,2,4]
 // Sea cells are zeroed before quantisation. Pages that are all sea cost a byte-free flag (not stored).
 import { readFileSync, writeFileSync } from 'node:fs';
-import { encodePage, decodePage } from './pageCodec.js';
+import { encodePage, decodePage } from '../../../core/world/terrain-generator/storedDetailCodec.js';
 const [dir, out, Parg = '64', stepsArg = '0.5,1,2,4'] = process.argv.slice(2);
 const P = Number(Parg), steps = stepsArg.split(',').map(Number);
 const idx = JSON.parse(readFileSync(`${dir}/index.json`, 'utf8'));

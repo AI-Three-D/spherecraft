@@ -173,7 +173,8 @@ fn terrainWetness(dir: vec3<f32>) -> f32 {
 // stored: the export's stored level below L1 (tools/erosion-oracle/codec: detail.json), null for none.
 export function planetCutPreviewWgsl(mode = 0, { lakeTable = null, erosion = null, fields = null, relief = null, stored = null } = {}) {
     if (!mode) return '';
-    if (mode === 4) return shared + oracleDetailWgsl({ erosion, fields }) + groundReliefWgsl({ fields, relief }) + storedDetailWgsl(stored) + /* wgsl */`
+    if (mode === 4) return shared + oracleDetailWgsl({ erosion: stored ? null : erosion, fields }) + groundReliefWgsl({ fields, relief })
+        + storedDetailWgsl(stored) + /* wgsl */`
 // The oracle's height reads neither the regional macro fields nor the lake table, yet pipelines with automatic
 // layouts (the hydrology sampler) bind both whole: these references keep them in those layouts. Never taken.
 fn oracleKeepBindings() -> f32 {
@@ -252,9 +253,9 @@ fn oracleHeight_d(dir: vec3<f32>) -> vec4<f32> {
     var h = oracleSample_d(dir);
     if (h.x < -1.0e30) { h.x += oracleKeepBindings(); }
     let base = h;
-    // the stored level's ground below L1 where the export has it (it holds the valleys the meso gullies stand in for)
-    let stored = storedDetail_d(dir);
-    if (stored.ok) { h += stored.h; } else { h = oracleDetail_d(h, dir); }
+    ${stored ? `// the stored level's ground below L1 (it holds the valleys the meso gullies stood in for), faded in by the tile's
+    // texel size (storedDetailWeight): coarse tiles are the same whatever pages are resident
+    h += storedDetail_d(dir).h * storedDetailWeight();` : 'h = oracleDetail_d(h, dir);'}
     h += groundRelief_d(dir, base);
     let windows = select(0, i32(textureLoad(planetCutAtlas, vec2<i32>(0, 0), 6, 0).x),
         textureNumLayers(planetCutAtlas) > 6u);
@@ -289,21 +290,24 @@ fn planetCutApply_d(height: vec4<f32>, dir: vec3<f32>) -> vec4<f32> {
  * The stored level below L1 (tools/erosion-oracle/codec, an export's detail.json / detail.bin.gz): the oracle's finer
  * level's ground less L1's (metres) at the cells of the face grid N (L2: 4096, 50 m), in pages of P x P cells with an
  * apron of 2 cells a side, packed in a page atlas (group 2 binding 8, r32float); the page table (binding 9, r32uint,
- * a layer per face) holds a page's slot + 1, 0 where none is resident. Interpolating cubic (Catmull-Rom) through the
+ * a layer per face) holds a page's slot + 1, 0 where none is resident (storedDetailCache.js streams them). Interpolating cubic (Catmull-Rom) through the
  * cells' centres, so the drawn ground passes through the stored level's heights.
  * fn storedDetail_d(dir) -> StoredDetail { h: value and d/d dir in metres, ok: a page was there }.
  */
 export function storedDetailWgsl(stored = null) {
-    if (!stored) return /* wgsl */`
-struct StoredDetail { h: vec4<f32>, ok: bool, }
-fn storedDetail_d(dir: vec3<f32>) -> StoredDetail { return StoredDetail(vec4<f32>(0.0), false); }
-`;
-    const { N, P, apron = 2, perRow } = stored;
+    if (!stored) return '';
+    const { N, P, apron = 2, perRow, weightTexelM = [12.6, 50.3], faceM } = stored;
     const S = P + 2 * apron;
     return /* wgsl */`
 @group(2) @binding(8) var storedDetailAtlas: texture_2d<f32>;
 @group(2) @binding(9) var storedDetailTable: texture_2d_array<u32>;
 struct StoredDetail { h: vec4<f32>, ok: bool, }
+// How much of the stored detail a tile draws: all from texels of ${weightTexelM[0]} m, none from ${weightTexelM[1]} m (the
+// hydrology sampler's grid is fine: all of it). storedDetailCache.js STORED_DETAIL_WEIGHT_TEXEL_M.
+fn storedDetailWeight() -> f32 {
+    let texelM = ${faceM.toFixed(3)} / (f32(max(uniforms.chunkGridSize, 1)) * f32(max(uniforms.chunkSize, 1)));
+    return clamp((${weightTexelM[1].toFixed(3)} - texelM) / ${(weightTexelM[1] - weightTexelM[0]).toFixed(3)}, 0.0, 1.0);
+}
 fn storedCatmull(t: f32) -> vec4<f32> {
     let t2 = t * t; let t3 = t2 * t;
     return vec4<f32>(-0.5 * t3 + t2 - 0.5 * t, 1.5 * t3 - 2.5 * t2 + 1.0, -1.5 * t3 + 2.0 * t2 + 0.5 * t, 0.5 * t3 - 0.5 * t2);

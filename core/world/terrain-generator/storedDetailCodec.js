@@ -1,3 +1,6 @@
+// core/world/terrain-generator/storedDetailCodec.js
+//
+// The stored level's page codec (tools/erosion-oracle/codec, docs/erosion_review/CODEC_2026-12-19.md).
 // Lossless coding of one page of quantised detail (integers, P x P, row-major): MED (LOCO-I) prediction from the
 // west / north / north-west neighbours inside the page, the prediction error coded by an adaptive range coder with
 // 16 contexts of the local activity (|W - NW| + |N - NW| + |W - N|). Pages are independent: any page decodes alone,

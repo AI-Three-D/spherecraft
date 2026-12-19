@@ -29,8 +29,8 @@ const ARMS = {
     norelief: { query: '', noRelief: true },
     bare: { query: '&oracleDetail=0', noRelief: true },
     // a stored level below L1 in place of the meso gullies (STORED_ORACLE: an export with detail.json, codec/)
-    stored: { query: '', oracle: process.env.STORED_ORACLE ?? 'cdx-benchfill' },
-    storedbare: { query: '', oracle: process.env.STORED_ORACLE ?? 'cdx-benchfill', noRelief: true },
+    stored: { query: '', oracle: process.env.STORED_ORACLE ?? 'cdx2-benchfill' },
+    storedbare: { query: '', oracle: process.env.STORED_ORACLE ?? 'cdx2-benchfill', noRelief: true },
 };
 const order = armArgs.length ? armArgs : ['full', 'nomeso', 'norelief', 'bare', 'full'];
 

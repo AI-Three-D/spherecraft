@@ -24,7 +24,7 @@ windows (the default) drift 50-210 m from L1.
   gradient, Laplacian, hardness, relief position, local relief).
 - `classical.py`: quantise + MED + 16-context entropy (rate), 100 m storage, 8 x 8 DCT; `SAVE_PRED=` keeps the
   decodings, `PRED_SUB=` codes what a predictor leaves.
-- `pageCodec.js`, `pageRate.mjs`: the real coder (range coder, 64 x 64 pages decodable alone) and its size and
+- `../../../core/world/terrain-generator/storedDetailCodec.js`, `pageRate.mjs`: the real coder (range coder, 64 x 64 pages decodable alone) and its size and
   decode time; `dump_windows.py` feeds it.
 - `evaluate.py`: error (m, slope) and terrain statistics (`../hierarchy/terrain_stats.py`) of decodings against the
   oracle, per landform, with today's runtime ground (bakes) beside them.

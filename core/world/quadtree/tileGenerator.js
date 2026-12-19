@@ -263,8 +263,9 @@ this._maxGpuFencesObserved = 0;
         const existing = this._inProgress.get(key);
         if (existing) return existing;
 
-        const promise = this._generateTileInternal(tileAddr, { telemetry, requiredTypes: outputTypes, geometrySource, retainSplatBase })
-            .finally(() => this._inProgress.delete(key));
+        const options = { telemetry, requiredTypes: outputTypes, geometrySource, retainSplatBase };
+        const promise = this._generateTileInternal(tileAddr, options)
+            .finally(() => { options.releaseStored?.(); this._inProgress.delete(key); });
 
         this._inProgress.set(key, promise);
         return promise;
@@ -380,6 +381,10 @@ this._maxGpuFencesObserved = 0;
             || (this.terrainGen.regionalTerrainActive && this.terrainGen._regionalTerrainDirty)) {
             await this.terrainGen.prepareRegionalTerrain();
         }
+        // The export's stored level below L1 (storedDetailCache.js): the pages under this tile resident, and held until
+        // its passes are submitted (the shader reads them; a coarse tile needs none).
+        const storedDetail = this.terrainGen.regionalTerrain?.storedDetail;
+        if (storedDetail) options.releaseStored = await storedDetail.ensureTile(tileAddr, this.textureSize);
         const includeBaseHeight = options?.includeBaseHeight === true;
         const trackStats = options?.trackStats !== false;
         const telemetry = options?.telemetry ?? null;
@@ -692,6 +697,7 @@ if (this.enableSplat && requiredTypes.includes('splatData')) {
             terrainPasses,
             splatPass
         });
+        options.releaseStored?.();
 
         // Baked flat-tier color from the tile ids just generated (queue order
         // puts this after the tile pass). The pool builds its mip chain on

@@ -1,7 +1,10 @@
 """Planet-wide L2 window plan: 11 x 11 windows a face (core 384 cells of N 4096, halo 64, the whole window inside the
 face), those with land in their core, with their dominant landform (landforms.py).
 
-  python plan_windows.py LANDFORM_DIR OUT.txt [MIN_LAND]
+  python plan_windows.py LANDFORM_DIR OUT.txt [MIN_LAND] [full]
+
+full: the production grid, 12 x 12 windows a face whose cores reach the face's edges (windows cross them by their
+halo; neighbours overlap by about 140 cells, where their detail is cross-faded), land counted over the whole window.
 
 OUT lines as run_tied.sh reads them: NAME dir:x,y,z cls=CLASS land=SHARE face=F ci=I cj=J"""
 import json, sys
@@ -12,13 +15,15 @@ from oracle import sphere
 c = np.load(f"{sys.argv[1]}/landform.npy")
 names = json.load(open(f"{sys.argv[1]}/landform.json"))["names"]
 min_land = float(sys.argv[3]) if len(sys.argv) > 3 else 0.05
+full = len(sys.argv) > 4 and sys.argv[4] == "full"
 N, core = 4096, 384
-centres = np.round(np.linspace(256, N - 256, 11)).astype(int)
+centres = np.round(np.linspace(192, N - 192, 12) if full else np.linspace(256, N - 256, 11)).astype(int)
+span = 512 if full else core
 out = []
 for f in range(6):
     for cj in centres:
         for ci in centres:
-            a = c[f, (cj - core // 2) // 4:(cj + core // 2) // 4, (ci - core // 2) // 4:(ci + core // 2) // 4]
+            a = c[f, max(0, (cj - span // 2) // 4):(cj + span // 2) // 4, max(0, (ci - span // 2) // 4):(ci + span // 2) // 4]
             land = float((a > 0).mean())
             if land < min_land:
                 continue
