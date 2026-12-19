@@ -47,6 +47,7 @@ describe('carve lab shaders', () => {
         valid(INSERT_CONTROL_WGSL);
         valid(buildLandformDeltaWGSL());
         valid(buildApplyDeltaWGSL());
+        valid(buildApplyDeltaWGSL(128, 'rgba8unorm', { groundSine: true }));
         for (const g of FEATURES) if (g.wgsl) valid(buildFeatureDeltaWGSL(g));
         for (const g of FEATURES) if (g.wgsl) valid(buildInsertMeshWGSL(g));
         for (const g of FEATURES) if (g.uniforms?.includes('stored')) valid(buildRockBakeWGSL(g));

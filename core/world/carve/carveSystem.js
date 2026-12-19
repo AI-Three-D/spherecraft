@@ -15,6 +15,12 @@
 //     the terrain pass (insertDraw.wgsl.js), their rims through the terrain's own vertices.
 // Pins, cuts and inserts are written before the traversal is encoded, so all three are of the same frame.
 //
+// Farther away, where the traversal stops short of the carve depth, the tiles show the feature's uppermost surface:
+// tiles coarser than the carve depth on the feature are shaped as they are generated (TileGenerator.tileShapers,
+// tileShaper.js shapeGenerated), and the resident ones are made again once the feature is measured. The finer tiles
+// stay the plain ground the mesher reads. The hole is cut while its nearest point wants the carve depth (the lab's
+// rule); until its cut is drawn, the tiles at the hole are held one depth coarser (pinned), where they are shaped.
+//
 // Placement: for now one feature from the URL, ?carve=gorge&carveAt=FACE,U,V (face UV of its centre), with the
 // generator's controls by key as the lab takes them (features/index.js readParams); later the oracle's
 // landform-feature records (tools/erosion-oracle/features/placement.py).
@@ -30,13 +36,14 @@ import { InsertMesher } from './insert/insertMesher.js';
 import { buildInsertVertexWGSL, buildInsertFragmentWGSL, INSERT_DRAW_BYTES } from './insertDraw.wgsl.js';
 import { packFrame } from './patchFrame.js';
 import { createHydrologySampler } from '../hydrology/HydrologyGrid.js';
+import { TileShaper } from './tileShaper.js';
 import { PIN_SLOTS, TILE_KIND } from '../../renderer/terrain/draw/terrainDrawList.wgsl.js';
 
 const PIECES_PER_BUILD = 48, PIECES_KEPT = 600, PIECES_PER_FRAME = 10;
 /** Patch root depth: the patch a feature's cut works in (3.2 km on the 131 km planet). */
 const ROOT_DEPTH = 6;
-/** Metres from a feature's box within which its hole is cut (beyond: the plain terrain). */
-const ACTIVE_M = 2500;
+/** Until a feature's cut is drawn, its hole's tiles are held one depth coarser than the carve depth from where that depth is wanted at this share of the distance. */
+const HOLD_REACH = 0.7;
 
 const len = a => Math.hypot(a[0], a[1], a[2]);
 const norm = a => { const l = len(a) || 1; return [a[0] / l, a[1] / l, a[2] / l]; };
@@ -63,11 +70,12 @@ export class CarveSystem {
         this.heightScale = planetConfig.heightScale;
         this.features = [];             // { spec, tree, feature, preparing }
         this.segments = 128;
-        this.stats = { pins: 0, cuts: 0, segments: 0, built: 0, errors: 0 };
+        this.stats = { pins: 0, cuts: 0, segments: 0, built: 0, errors: 0, shaped: 0, held: 0 };
         this.lastError = null;
         this._sampler = null;
         this._ready = false;
         this._drawn = null;             // { feature, pins } of the last frame
+        this._held = [];                // tiles pinned while no cut is drawn
     }
 
     get enabled() { return this.specs.length > 0; }
@@ -85,6 +93,9 @@ export class CarveSystem {
             views: new Map([['ground', streamer.arrayPool.textures.get('height').createView({ dimension: '2d-array' })]]),
         };
         this.mesher = new InsertMesher(device, { pool: this.pool, segmentPool: this.segmentPool, segments: this.segments });
+        const generator = streamer.tileGenerator;
+        this.shaper = new TileShaper(device, { pool: { formats: { normal: generator.textureFormats?.normal ?? 'rgba8unorm' } }, size: generator.textureSize, groundSine: true });
+        generator.tileShapers.add(this);
         this.insertUniforms = device.createBuffer({ label: 'carve insert uniforms', size: INSERT_DRAW_BYTES, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST });
         this.insertPins = device.createBuffer({ label: 'carve insert pins', size: PIN_SLOTS * 16, usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST });
         this._sampler = await createHydrologySampler({ device, terrainGenerator: this.terrainGenerator, eagerCarved: false });
@@ -120,6 +131,22 @@ export class CarveSystem {
         const at = new Map(points.map(([x, y], k) => [`${x},${y}`, heights[k]]));
         f.prepare((x, y) => at.get(`${x},${y}`) ?? null);
         if (!f.cut) throw new Error('carve: the feature does not fit its patch');
+        // Tiles from now on are shaped (shapeTile); the ones resident or in flight are made again.
+        const streamer = this.tileManager.tileStreamer, shaped = (face, depth, x, y) => face === tree.face && TileShaper.shapes(f, tree.tile(depth, x, y));
+        streamer.terrainGenerator?.markTerrainInputChanged?.();
+        streamer.markTerrainRegionsChanged(shaped);
+        streamer.regenerateTiles(shaped);
+    }
+
+    /** A tile just generated (TileGenerator.tileShapers): the features it is coarser than, on it. */
+    shapeTile(addr, textures) {
+        for (const { feature: f, tree } of this.features) {
+            if (f.error || !f.cut || addr.face !== tree.face) continue;
+            const t = tree.tile(addr.depth, addr.x, addr.y);
+            if (!TileShaper.shapes(f, t)) continue;
+            this.shaper.shapeGenerated(f, tree, this.mesher, t, textures, this.heightScale);
+            this.stats.shaped++;
+        }
     }
 
     /** Before the terrain's traversal (TerrainModule.compute). */
@@ -131,7 +158,7 @@ export class CarveSystem {
         const origin = this.planetConfig.origin ?? { x: 0, y: 0, z: 0 };
         const cam = [camera.x - origin.x, camera.y - origin.y, camera.z - origin.z];
         let drawn = null;
-        const wantTiles = [];
+        const wantTiles = [], held = [];
         for (const entry of this.features) {
             const f = entry.feature;
             if (f.error) continue;
@@ -146,11 +173,14 @@ export class CarveSystem {
             if (f.cut.drawn) {
                 for (const t of f.cut.terrainTiles(f.cut.drawn).values()) wantTiles.push({ face: entry.tree.face, depth: t.depth, x: t.x, y: t.y });
                 drawn ??= entry;
+            } else if (step.hold) {
+                for (const t of step.hold) held.push({ face: entry.tree.face, depth: t.depth, x: t.x, y: t.y });
             }
         }
+        wantTiles.push(...held);
         this.tileManager.tileStreamer.setCarveTiles(wantTiles);
         this.mesher.pump(encoder, PIECES_PER_FRAME);
-        this._publish(drawn, encoder, cam);
+        this._publish(drawn, encoder, cam, drawn ? [] : held);
     }
 
     _step(entry, cam, frame) {
@@ -166,11 +196,17 @@ export class CarveSystem {
             return Math.hypot(out(x, b.x0, b.x1), out(y, b.y0, b.y1), out(z, b.z0, b.z1));
         }) : () => Infinity;
         f.distanceM = distance(f.cut.whole);
-        const active = f.distanceM < ACTIVE_M;
+        // The hole is cut while its nearest point wants the carve depth or finer (the lab's rule).
+        const carve = f.cut.carveDepth;
+        const active = carve === tree.rootDepth || tree.wantsSplit(carve - 1, f.distanceM * (f.cut.drawn ? 0.92 : 1), lod);
         const step = f.cut.update({
             wants: (n, split) => tree.wantsSplit(n.depth, distance(n.box) * (split ? 0.88 : 1), lod),
             distance, active, resident: key => this.pool.layerOf(key) >= 0, pieces: f.pieces, budget: 24,
         });
+        // Not drawn yet where the traversal may want the carve depth: the tiles at the hole stay at the shaped depth.
+        if (!f.cut.drawn && carve > tree.rootDepth && tree.wantsSplit(carve - 1, f.distanceM * HOLD_REACH, lod)) {
+            step.hold = tree.touchingAt(f.hole, carve - 1).filter(t => rectOverlapsHole(f.hole, t.x0, t.y0, t.x1, t.y1));
+        }
         if (step.changed) {
             for (const p of f.cut.drawn ? f.cut.drawnPieces : []) f.pieces.get(p.key).used = performance.now();
             f.drawnSegments = f.cut.drawn ? f.cut.drawnPieces.map(p => f.pieces.get(p.key).segment).filter(Boolean) : null;
@@ -206,14 +242,20 @@ export class CarveSystem {
     }
 
     /** Pins, cut tiles and the insert of the drawn feature (one at a time for now), or nothing. */
-    _publish(entry, encoder, cam) {
+    _publish(entry, encoder, cam, held = []) {
         const quadtree = this.tileManager.quadtreeGPU, pass = this.renderer.pass;
         if (!entry) {
-            if (this._drawn) { quadtree.setCarvePins([]); pass.setCarveCuts(null); this.holeBuilder.setHole(null); }
+            if (this._drawn) { pass.setCarveCuts(null); this.holeBuilder.setHole(null); }
+            const key = held.map(t => `${t.face}/${t.depth}/${t.x}/${t.y}`).join();
+            if (this._drawn || key !== this._heldKey) quadtree.setCarvePins(held);
+            this._heldKey = key;
             this._drawn = null;
             this.stats.pins = this.stats.cuts = this.stats.segments = 0;
+            this.stats.held = held.length;
             return;
         }
+        this._heldKey = null;
+        this.stats.held = 0;
         const { feature: f, tree } = entry, hole = f.hole;
         const split = t => t.depth < f.cut.carveDepth || f.cut.drawn.tiles.has(t.key);
         const pinned = [...f.cut.terrainTiles(f.cut.drawn).values()]
@@ -308,6 +350,7 @@ export class CarveSystem {
     }
 
     destroy() {
+        this.tileManager.tileStreamer?.tileGenerator?.tileShapers?.delete(this);
         this.segmentPool?.destroy?.();
         this.holeBuilder?.destroy();
         this.insertUniforms?.destroy();

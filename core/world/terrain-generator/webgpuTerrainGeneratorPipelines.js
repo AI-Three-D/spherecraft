@@ -1231,6 +1231,14 @@ export function installWebGPUTerrainGeneratorPipelineMethods(WebGPUTerrainGenera
          * counter for diagnostics; changed-cell predicates scope regeneration.
          */
         markWaterCarveChanged() {
+                this.markTerrainInputChanged();
+            },
+
+        /**
+         * Anything that tiles are made from changed (the river carve, a carved feature's shape: carveSystem.js). The
+         * counter is the terrain-input version TileStreamer scopes regeneration by (markTerrainRegionsChanged).
+         */
+        markTerrainInputChanged() {
                 this.waterCarveVersion = (this.waterCarveVersion ?? 0) + 1;
             },
 

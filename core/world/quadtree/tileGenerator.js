@@ -174,6 +174,9 @@ this._maxGpuFencesObserved = 0;
         // gpuFenceComplete timestamp to its per-request telemetry record
         // without TileGenerator knowing anything about request tracking.
         this.onGenerationTelemetry = options.onGenerationTelemetry ?? null;
+        // Change a tile's height and normals after its passes, before anything copies them (carved features:
+        // core/world/carve/carveSystem.js shapeTile). Each: shapeTile(tileAddr, { height, normal }) submits its own work.
+        this.tileShapers = new Set();
 
         this.terrainGen   = terrainGenerator;
         this.textureSize  = options.textureSize     ?? 1024;
@@ -698,6 +701,11 @@ if (this.enableSplat && requiredTypes.includes('splatData')) {
             splatPass
         });
         options.releaseStored?.();
+        // The ground's shape changed after the fact (only with the outputs that show it: the splat, scatter and climate
+        // passes above read the plain heights).
+        if (gpuHeight && gpuNormal && requiredTypes.includes('height')) {
+            for (const shaper of this.tileShapers) shaper.shapeTile(tileAddr, { height: gpuHeight, normal: gpuNormal });
+        }
 
         // Baked flat-tier color from the tile ids just generated (queue order
         // puts this after the tile pass). The pool builds its mip chain on

@@ -70,9 +70,19 @@ in the game. The merge is `6c169ca` (see its message). This file tracks what is 
   `tools/perf/carveGameProbe.mjs`. Checked: gorge with its bridge cut and drawn, no gap at the rim at 12-90 m; the
   terrain's render unchanged without a feature (against 917713c served apart). Fixed on the way: the carve table had
   taken the draw list over the 10 storage buffers a stage may bind (the pass had fallen back to the materials).
-  Open: the insert's still-original ground is shaded darker than the near terrain beside it (tile colour under a
-  simplified light; the near terrain's materials differ); coarse tiles not yet lowered to the feature (it appears at
-  2.5 km); one feature at a time; placement records not yet read; no moonlight on inserts.
+  Since: the insert's ground shaded by the terrain's own fragment (`terrainShade`), indistinguishable beside it.
+  Coarse tiles lowered to the feature (2026-12-20): tiles coarser than the carve depth on the feature are shaped as
+  they are generated (`TileGenerator.tileShapers`, `TileShaper.shapeGenerated`: the feature's uppermost surface into
+  height and normals, the ground's slope in the normal's alpha made again), and the resident ones made again once
+  the feature is measured (the terrain-input version, `markTerrainInputChanged`, so tiles in flight are redone
+  too); the finer tiles the mesher reads stay plain. The hole is cut from where its nearest point wants the carve
+  depth (the lab's rule, in place of a fixed 2.5 km); until the cut is drawn the tiles at the hole are pinned one
+  depth coarser, where they are shaped. Checked: a 512 m gorge reads as a trench at 4 km before any cut, at the same
+  place and shape the cut then draws; about 0.17 ms per shaped tile, 8 tiles per feature.
+  Open: the trench changes colour where the cut takes over (the insert's walls in the lab's rock shading, the shaped
+  tiles in the terrain's cover: glacier ice at the test site); to be one look, the insert's walls should go through the
+  terrain's rock material with their own normal (which would also give them moonlight). One feature at a time;
+  placement records not yet read.
 
 ## Order
 

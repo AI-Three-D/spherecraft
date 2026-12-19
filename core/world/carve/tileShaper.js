@@ -8,6 +8,9 @@
 // is drawn. The second step is redone when the feature changes, without
 // generating anything. It only concerns tiles no finer than the carve depth:
 // finer ones are drawn with the hole cut, and the mesh has the real shape.
+//
+// In the game (carveSystem.js) there is no separate ground layer: tiles coarser than the carve depth are shaped as
+// they are generated (shapeGenerated), and the finer ones the mesher reads are never shaped.
 
 import { CUBE_POINT_WGSL } from '../../renderer/terrain/shaders/webgpu/terrainChunkVertexShaderBuilder.js';
 import { buildFeatureWGSL, ORIGINAL_GROUND_WGSL } from './insert/insertMesh.wgsl.js';
@@ -103,8 +106,12 @@ fn main(@builtin(global_invocation_id) id: vec3<u32>) {
 `;
 }
 
-/** Adds the change to heights and turns the normals with it. */
-export function buildApplyDeltaWGSL(size = 128, normalFormat = 'rgba8unorm') {
+/**
+ * Adds the change to heights and turns the normals with it.
+ * groundSine: the normal texture's alpha holds the ground's own slope (production: tileNormalBand.js), which the
+ * terrain's materials read; it is made again from the turned normal where the change slopes.
+ */
+export function buildApplyDeltaWGSL(size = 128, normalFormat = 'rgba8unorm', { groundSine = false } = {}) {
     return /* wgsl */`
 ${SHAPE_WGSL}
 @group(0) @binding(1) var heightIn: texture_2d<f32>;
@@ -149,19 +156,26 @@ fn main(@builtin(global_invocation_id) id: vec3<u32>) {
     let g = (tu * (d.x * ww - d.y * uw) + tv * (d.y * uu - d.x * uw)) / (uu * ww - uw * uw);
     let m = normalize(n / dot(n, up) - g);
     let t = vec3<f32>(dot(m, tangent), dot(m, bitangent), dot(m, up));
-    textureStore(normalOut, id.xy, vec4<f32>(t.xy / (abs(t.x) + abs(t.y) + abs(t.z)) * 0.5 + 0.5, stored.ba));
+    ${groundSine ? `let mu = clamp(dot(m, up), -1.0, 1.0);
+    let sine = select(stored.a, sqrt(sqrt(max(1.0 - mu * mu, 0.0))), any(d != vec2<f32>(0.0)));
+    textureStore(normalOut, id.xy, vec4<f32>(t.xy / (abs(t.x) + abs(t.y) + abs(t.z)) * 0.5 + 0.5, stored.b, sine));` : `textureStore(normalOut, id.xy, vec4<f32>(t.xy / (abs(t.x) + abs(t.y) + abs(t.z)) * 0.5 + 0.5, stored.ba));`}
 }
 `;
 }
 
 export class TileShaper {
-    constructor(device, { pool, size = 128 }) {
+    /**
+     * @param {object} o
+     * @param {object} o.pool        the lab's tile pool; in the game only { formats: { normal } }
+     * @param {number} [o.size]      texels per tile side
+     * @param {boolean} [o.groundSine] the normal's alpha is the ground's slope (production)
+     */
+    constructor(device, { pool, size = 128, groundSine = false }) {
         Object.assign(this, { device, pool, size });
         const U = GPUBufferUsage;
         this.delta = device.createBuffer({ label: 'lab shape change', size: EDGE(size) ** 2 * 4, usage: U.STORAGE });
         const pipeline = (label, code) => device.createComputePipeline({ label: `lab ${label}`, layout: 'auto', compute: { module: device.createShaderModule({ label: `lab ${label}`, code }), entryPoint: 'main' } });
-        this.landformPipeline = pipeline('landform', buildLandformDeltaWGSL(size));
-        this.applyPipeline = pipeline('apply shape', buildApplyDeltaWGSL(size, pool.formats.normal));
+        this.applyPipeline = pipeline('apply shape', buildApplyDeltaWGSL(size, pool.formats.normal, { groundSine }));
         this.featurePipelines = new Map();      // generator id -> pipeline
         this.createPipeline = pipeline;
         this.landform = null;
@@ -178,6 +192,7 @@ export class TileShaper {
             this.device.queue.writeBuffer(buffer, 0, data);
             return buffer;
         };
+        this.landformPipeline ??= this.createPipeline('landform', buildLandformDeltaWGSL(this.size));
         this.landform = { tree, data: upload('landform data', packLandform(landform), U.STORAGE), info: upload('landform info', packLandformInfo(landform), U.UNIFORM) };
     }
 
@@ -240,6 +255,55 @@ export class TileShaper {
         return out.sort((a, c) => a.depth - c.depth);
     }
 
+    _featurePipeline(generator) {
+        let pipeline = this.featurePipelines.get(generator.id);
+        if (!pipeline) this.featurePipelines.set(generator.id, (pipeline = this.createPipeline(`feature in heightfield (${generator.id})`, buildFeatureDeltaWGSL(generator, this.size))));
+        return pipeline;
+    }
+
+    _featureUniforms(feature, tree, t, heightScale) {
+        const { hole, ground, extent, packed, frame } = feature, m = tree.fineMeters;
+        return this._uniforms(tree, t, heightScale, feature.centre, (f, i) => {
+            // At the carve depth one sample: its mesh takes over from here, and the rim must stay plain.
+            const texel = f[6], samples = t.depth === feature.cut.carveDepth ? 1 : Math.min(4, Math.max(1, Math.round(texel / 8)));
+            i.set([packed.table.length, ground.width, ground.height], 8);
+            f.set([ground.step, ground.x, ground.y, extent.below + feature.groundSlackM, extent.above, hole.width * hole.latticeFine * m / 2, hole.height * hole.latticeFine * m / 2, frame.heightM], 11);
+            i[19] = samples;
+        });
+    }
+
+    /** Does the feature change tile t's heights when it is shaped (shapeGenerated)? Tiles coarser than its carve depth on its hole's box. */
+    static shapes(feature, t) {
+        if (!feature?.hasMesh || !feature.cut || feature.generator.land || t.depth >= feature.cut.carveDepth) return false;
+        const b = feature.hole.bounds;
+        return t.x0 < b.x1 && t.x1 > b.x0 && t.y0 < b.y1 && t.y1 > b.y0;
+    }
+
+    /**
+     * The game: a tile just generated (TileGenerator.tileShapers), coarser than the feature's carve depth. Its own
+     * height is the ground; the feature's uppermost surface is written into its height and normal textures.
+     * Encodes and submits its own work, after the generator's.
+     */
+    shapeGenerated(feature, tree, mesher, t, { height, normal }, heightScale) {
+        const { device, size } = this;
+        if (!this.heightIn || this.heightIn.format !== height.format || this.normalIn.format !== normal.format) {
+            for (const tex of [this.heightIn, this.normalIn]) tex?.destroy();
+            const usage = GPUTextureUsage.TEXTURE_BINDING | GPUTextureUsage.COPY_DST;
+            this.heightIn = device.createTexture({ label: 'carve shape height in', size: [size, size], format: height.format, usage });
+            this.normalIn = device.createTexture({ label: 'carve shape normal in', size: [size, size], format: normal.format, usage });
+        }
+        const uniforms = this._featureUniforms(feature, tree, t, heightScale), gpu = mesher.featureBuffers(feature);
+        const encoder = device.createCommandEncoder({ label: 'carve shape tile' });
+        encoder.copyTextureToTexture({ texture: height }, { texture: this.heightIn }, [size, size]);
+        encoder.copyTextureToTexture({ texture: normal }, { texture: this.normalIn }, [size, size]);
+        const pass = encoder.beginComputePass({ label: 'carve feature in heightfield' });
+        this._run(pass, this._featurePipeline(feature.generator), { 0: uniforms, 1: gpu.uniforms, 2: gpu.data, 3: this.heightIn.createView(), 4: this.delta }, EDGE(size));
+        this._run(pass, this.applyPipeline, { 0: uniforms, 1: this.heightIn.createView(), 2: this.normalIn.createView(), 3: this.delta, 4: height.createView(), 5: normal.createView() }, size);
+        pass.end();
+        device.queue.submit([encoder.finish()]);
+        device.queue.onSubmittedWorkDone().then(() => uniforms.destroy(), () => uniforms.destroy());
+    }
+
     /**
      * Bring drawn heights in line with the feature, a few tiles per call.
      * @returns {number} tiles still to do
@@ -257,19 +321,11 @@ export class TileShaper {
         }
         const todo = wanted.filter(t => this.shaped.get(t.key)?.feature !== feature);
         if (!todo.length) return 0;
-        const { generator, hole, ground, frame, extent, packed } = feature, gpu = mesher.featureBuffers(feature), { pool } = this, m = tree.fineMeters;
-        let pipeline = this.featurePipelines.get(generator.id);
-        if (!pipeline) this.featurePipelines.set(generator.id, (pipeline = this.createPipeline(`feature in heightfield (${generator.id})`, buildFeatureDeltaWGSL(generator, this.size))));
+        const gpu = mesher.featureBuffers(feature), { pool } = this, pipeline = this._featurePipeline(feature.generator);
         const pass = encoder.beginComputePass({ label: 'lab feature in heightfield' });
         this.retired = (this.retired ?? []).filter(b => { b.destroy(); return false; });
         for (const t of todo.slice(0, budget)) {
-            const uniforms = this._uniforms(tree, t, heightScale, feature.centre, (f, i) => {
-                // At the carve depth one sample: its mesh takes over from here, and the rim must stay plain.
-                const texel = f[6], samples = t.depth === feature.cut.carveDepth ? 1 : Math.min(4, Math.max(1, Math.round(texel / 8)));
-                i.set([packed.table.length, ground.width, ground.height], 8);
-                f.set([ground.step, ground.x, ground.y, extent.below + feature.groundSlackM, extent.above, hole.width * hole.latticeFine * m / 2, hole.height * hole.latticeFine * m / 2, frame.heightM], 11);
-                i[19] = samples;
-            });
+            const uniforms = this._featureUniforms(feature, tree, t, heightScale);
             this.retired.push(uniforms);
             this._run(pass, pipeline, { 0: uniforms, 1: gpu.uniforms, 2: gpu.data, 3: pool.layerView('ground', t.layer), 4: this.delta }, EDGE(this.size));
             this._run(pass, this.applyPipeline, { 0: uniforms, 1: pool.layerView('ground', t.layer), 2: pool.layerView('groundNormal', t.layer), 3: this.delta, 4: pool.layerView('height', t.layer), 5: pool.layerView('normal', t.layer) }, this.size);
