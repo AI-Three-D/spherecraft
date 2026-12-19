@@ -1,5 +1,5 @@
 // A carved feature in the game: places the camera at it, waits, screenshots, prints the carve system's state.
-//   node tools/perf/carveGameProbe.mjs OUT.jpg FACE,U,V [GENERATOR=gorge] [EXTRA_QUERY] (env: ORACLE, UP_M, BACK_M, WAIT_MS)
+//   node tools/perf/carveGameProbe.mjs OUT.jpg FACE,U,V [GENERATOR=gorge] [EXTRA_QUERY] (env: ORACLE, UP_M, BACK_M, WAIT_MS, SUN_UP: the sun's height, the sine of its elevation, default 0.62; below 0 night)
 /* global process */
 import puppeteer from 'puppeteer-core';
 import { labUrl } from '../neural-terrain/browser.mjs';
@@ -15,14 +15,14 @@ p.on('pageerror', e => console.log('PAGEERROR', e.message.slice(0, 400)));
 p.on('console', m => { if (m.type() === 'error' && !m.text().includes('404')) console.log('CONSOLE', m.text().slice(0, 400)); });
 await p.goto(new URL(`../planet/index.html?detail=high&planetCut=4&labNoClouds=1&oracle=${process.env.ORACLE ?? 't18kcu9s'}&carve=${gen}&carveAt=${at}${extra}`, labUrl), { waitUntil: 'domcontentloaded' });
 await p.waitForFunction(() => window.gameEngine?.getLoadingStatus?.()?.complete && window.qtDiag?.regional?.camera?.(), { timeout: 300000, polling: 1000 });
-await p.evaluate(async (dir, up, back) => {
+await p.evaluate(async (dir, up, back, sunUp) => {
     const ge = window.gameEngine, R = ge.planetConfig.radius, o = ge.planetConfig.origin ?? { x: 0, y: 0, z: 0 };
     const s = await (await import('/core/world/hydrology/HydrologyGrid.js')).createHydrologySampler({ device: ge.waterService.device, terrainGenerator: ge.waterService.terrainGenerator, eagerCarved: false });
     const g = (await s.sampleDirsNatural(new Float32Array([...dir, 0])))[0];
     let t = [-dir[1], dir[0], 0]; const tl = Math.hypot(...t) || 1; t = t.map(x => x / tl);
     const r = R + g + up;
     const pos = { x: o.x + dir[0] * r - t[0] * back, y: o.y + dir[1] * r - t[1] * back, z: o.z + dir[2] * r - t[2] * back };
-    // daylight: the planet turned so the sun stands well up over the site (as pose.mjs)
+    // the planet turned so the sun stands at the asked height over the site (daylight by default, as pose.mjs)
     ge.setDayNightFrozen(true);
     const stars = ge.starSystem, body = stars.currentBody;
     stars.paused = true; stars.useGameTimeRotation = false;
@@ -30,13 +30,13 @@ await p.evaluate(async (dir, up, back) => {
     for (let i = 0; i < 360; i++) {
         body.currentRotation = i * Math.PI / 180;
         const sd = body.getStarDirection(stars.primaryStar).direction;
-        const err = Math.abs(sd.x * dir[0] + sd.y * dir[1] + sd.z * dir[2] - 0.62);
+        const err = Math.abs(sd.x * dir[0] + sd.y * dir[1] + sd.z * dir[2] - sunUp);
         if (err < best) { best = err; rotation = body.currentRotation; }
     }
     body.currentRotation = rotation;
     window.qtDiag.regional.useCamera({ position: pos, target: { x: o.x + dir[0] * (R + g), y: o.y + dir[1] * (R + g), z: o.z + dir[2] * (R + g) },
         up: { x: dir[0], y: dir[1], z: dir[2] }, fov: 60 });
-}, dir, Number(process.env.UP_M ?? 120), Number(process.env.BACK_M ?? 220));
+}, dir, Number(process.env.UP_M ?? 120), Number(process.env.BACK_M ?? 220), Number(process.env.SUN_UP ?? 0.62));
 await new Promise(r => setTimeout(r, Number(process.env.WAIT_MS ?? 40000)));
 const state = await p.evaluate(() => {
     const ge = window.gameEngine;

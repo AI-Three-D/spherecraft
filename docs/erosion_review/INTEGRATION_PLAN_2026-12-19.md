@@ -83,6 +83,11 @@ in the game. The merge is `6c169ca` (see its message). This file tracks what is 
   tiles in the terrain's cover: glacier ice at the test site); to be one look, the insert's walls should go through the
   terrain's rock material with their own normal (which would also give them moonlight). One feature at a time;
   placement records not yet read.
+  Lighting and occlusion of the features: later (owner, 2026-12-20). Found: at night the insert's rock is black (the
+  terrain's `lightAt` has a night floor of 0.30 the insert lacks); lit with `lightAt` it matches the terrain at night,
+  but by day its shaded walls lose their depth (the terrain has no occlusion at a gorge's scale). The way: sky
+  visibility per mesher vertex, rays through the feature's own solid (a fourth vertex word: the 96 bits are full),
+  as `lightAt`'s `open`. Probe at night: `SUN_UP=-0.5 node tools/perf/carveGameProbe.mjs ...`.
 
 ## Order
 
