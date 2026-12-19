@@ -8,9 +8,9 @@
 // rim vertices go through terrainVertex(), the terrain's own path, so both
 // sides of the rim get the same positions.
 
-import { INSERT_VERTEX_WGSL } from './insert/insertMesh.wgsl.js';
-import { FRAME_WGSL, FRAME_BYTES } from './patchFrame.js';
-import { FEATURE_NOISE_WGSL } from './features/noise.wgsl.js';
+import { INSERT_VERTEX_WGSL } from '../core/world/carve/insert/insertMesh.wgsl.js';
+import { FRAME_WGSL, FRAME_BYTES } from '../core/world/carve/patchFrame.js';
+import { FEATURE_NOISE_WGSL } from '../core/world/carve/features/noise.wgsl.js';
 import { CUBE_POINT_WGSL, SAMPLE_HEIGHT_WGSL, buildEdgeStitchWGSL } from '../core/renderer/terrain/shaders/webgpu/terrainChunkVertexShaderBuilder.js';
 
 /** Byte size of the uniform block below. */

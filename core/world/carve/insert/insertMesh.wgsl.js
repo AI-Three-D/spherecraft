@@ -34,7 +34,7 @@
 //
 // The surface itself is a generator's (features/index.js).
 
-import { SAMPLE_HEIGHT_WGSL } from '../../core/renderer/terrain/shaders/webgpu/terrainChunkVertexShaderBuilder.js';
+import { SAMPLE_HEIGHT_WGSL } from '../../../renderer/terrain/shaders/webgpu/terrainChunkVertexShaderBuilder.js';
 import { FEATURE_NOISE_WGSL } from '../features/noise.wgsl.js';
 import { ROCK_BAKE_WGSL } from '../features/rockPieces.js';
 import { FRAME_WGSL } from '../patchFrame.js';

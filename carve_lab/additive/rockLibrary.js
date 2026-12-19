@@ -1,8 +1,8 @@
 // The library of rocks: every piece at every level of detail, in one vertex
 // and one index buffer. Built once, a mesh at a time; what is there is drawn.
 
-import { checkEdges } from '../insert/insertCheck.js';
-import { VERTEX_BYTES } from '../insert/insertMesh.wgsl.js';
+import { checkEdges } from '../../core/world/carve/insert/insertCheck.js';
+import { VERTEX_BYTES } from '../../core/world/carve/insert/insertMesh.wgsl.js';
 import { LODS, RockMesher, rockGrid } from './rockMesher.js';
 import { KINDS, makeRock, ROCKS } from './rockShapes.js';
 

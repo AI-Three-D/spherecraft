@@ -4,8 +4,8 @@
 // fills the hole, and a sky behind.
 
 import { buildLabTerrainWGSL, UNIFORM_BYTES, INSERT_UNIFORM_BYTES, MAX_INSERT_TILES, TILE_BYTES } from './labTerrain.wgsl.js';
-import { holeIndicesCPU } from './holeIndex.js';
-import { packFrame } from './patchFrame.js';
+import { holeIndicesCPU } from '../core/world/carve/holeIndex.js';
+import { packFrame } from '../core/world/carve/patchFrame.js';
 
 export class LabTerrainRenderer {
     constructor(device, format, { pool, segmentPool, holeBuilder, segments = 128, maxTiles = 4096, extraWGSL = '' }) {
@@ -167,7 +167,7 @@ export class LabTerrainRenderer {
     /**
      * Upload what the insert needs this frame: its place relative to the
      * camera and which drawn instance covers each bit of ground around it.
-     * @param {import('./carvedFeature.js').CarvedFeature} feature
+     * @param {import('../core/world/carve/carvedFeature.js').CarvedFeature} feature
      * @param {number[]} camera       planet-centred metres, float64
      * @param {object[]} ordered      drawn tiles in instance order
      */

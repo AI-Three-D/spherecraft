@@ -6,8 +6,8 @@
 // teeth. Occlusion is measured in the field and stored with the vertex. The
 // mesh is open at the bottom of the grid, deep in the ground.
 
-import { FEATURE_NOISE_WGSL } from '../features/noise.wgsl.js';
-import { INSERT_VERTEX_WGSL, VERTEX_BYTES } from '../insert/insertMesh.wgsl.js';
+import { FEATURE_NOISE_WGSL } from '../../core/world/carve/features/noise.wgsl.js';
+import { INSERT_VERTEX_WGSL, VERTEX_BYTES } from '../../core/world/carve/insert/insertMesh.wgsl.js';
 import { packBlocks } from './rockShapes.js';
 import { packRockBuild, ROCK_BUILD_BYTES, ROCK_BUILD_WGSL, ROCK_FIELD_WGSL } from './rockField.wgsl.js';
 

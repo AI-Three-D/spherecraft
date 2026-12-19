@@ -4,7 +4,7 @@
 // they map to the face). `land(x, y)` is the ground's height there, or null
 // where it isn't known yet.
 
-import { noise3 } from '../features/noise.js';
+import { noise3 } from '../../core/world/carve/features/noise.js';
 import { random } from './rockShapes.js';
 
 /** Side of a scatter cell, metres. */

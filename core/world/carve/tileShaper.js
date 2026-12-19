@@ -9,7 +9,7 @@
 // generating anything. It only concerns tiles no finer than the carve depth:
 // finer ones are drawn with the hole cut, and the mesh has the real shape.
 
-import { CUBE_POINT_WGSL } from '../core/renderer/terrain/shaders/webgpu/terrainChunkVertexShaderBuilder.js';
+import { CUBE_POINT_WGSL } from '../../renderer/terrain/shaders/webgpu/terrainChunkVertexShaderBuilder.js';
 import { buildFeatureWGSL, ORIGINAL_GROUND_WGSL } from './insert/insertMesh.wgsl.js';
 import { LANDFORM_WGSL, packLandform, packLandformInfo } from './landform.js';
 
