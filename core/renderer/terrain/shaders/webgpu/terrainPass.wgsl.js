@@ -57,7 +57,7 @@ export const GRASS_CANOPY = Object.freeze({
     back: 0.55, toward: 0.45, tint: [1.1, 1.2, 0.8], glow: 0.6,
 });
 
-const FRAME_WGSL = /* wgsl */`
+export const FRAME_WGSL = /* wgsl */`
 struct Frame {
     view: mat4x4<f32>,
     projection: mat4x4<f32>,

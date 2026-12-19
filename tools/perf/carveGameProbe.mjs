@@ -22,6 +22,18 @@ await p.evaluate(async (dir, up, back) => {
     let t = [-dir[1], dir[0], 0]; const tl = Math.hypot(...t) || 1; t = t.map(x => x / tl);
     const r = R + g + up;
     const pos = { x: o.x + dir[0] * r - t[0] * back, y: o.y + dir[1] * r - t[1] * back, z: o.z + dir[2] * r - t[2] * back };
+    // daylight: the planet turned so the sun stands well up over the site (as pose.mjs)
+    ge.setDayNightFrozen(true);
+    const stars = ge.starSystem, body = stars.currentBody;
+    stars.paused = true; stars.useGameTimeRotation = false;
+    let rotation = body.currentRotation, best = Infinity;
+    for (let i = 0; i < 360; i++) {
+        body.currentRotation = i * Math.PI / 180;
+        const sd = body.getStarDirection(stars.primaryStar).direction;
+        const err = Math.abs(sd.x * dir[0] + sd.y * dir[1] + sd.z * dir[2] - 0.62);
+        if (err < best) { best = err; rotation = body.currentRotation; }
+    }
+    body.currentRotation = rotation;
     window.qtDiag.regional.useCamera({ position: pos, target: { x: o.x + dir[0] * (R + g), y: o.y + dir[1] * (R + g), z: o.z + dir[2] * (R + g) },
         up: { x: dir[0], y: dir[1], z: dir[2] }, fov: 60 });
 }, dir, Number(process.env.UP_M ?? 120), Number(process.env.BACK_M ?? 220));
@@ -35,6 +47,7 @@ const state = await p.evaluate(() => {
         distance: e.feature.distanceM, drawn: !!e.feature.cut?.drawn, pieces: e.feature.pieces.size, segments: e.feature.segments.length })) } : { carve: null };
 });
 console.log(JSON.stringify(state));
+await p.addStyleTag({ content: '#loading-screen, #debug-panel, #game-ui, .settings-panel, #settings { display: none !important; }' });
 await (await p.$('#gameCanvas')).screenshot({ path: out, type: 'jpeg', quality: 88 });
 await Promise.race([b.close(), new Promise(r => setTimeout(r, 8000))]);
 process.exit(0);

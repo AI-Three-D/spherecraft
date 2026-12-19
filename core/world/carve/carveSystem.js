@@ -27,7 +27,7 @@ import { cubePoint } from './patchFrame.js';
 import { HoleIndexBuilder } from './holeIndex.js';
 import { SegmentPool } from './insert/segmentPool.js';
 import { InsertMesher } from './insert/insertMesher.js';
-import { buildInsertDrawWGSL, INSERT_DRAW_BYTES } from './insertDraw.wgsl.js';
+import { buildInsertVertexWGSL, buildInsertFragmentWGSL, INSERT_DRAW_BYTES } from './insertDraw.wgsl.js';
 import { packFrame } from './patchFrame.js';
 import { createHydrologySampler } from '../hydrology/HydrologyGrid.js';
 import { PIN_SLOTS } from '../../renderer/terrain/draw/terrainDrawList.wgsl.js';
@@ -98,7 +98,9 @@ export class CarveSystem {
         const tree = new PatchTree({ face: spec.face, rootDepth: ROOT_DEPTH, rootX: Math.min(n - 1, Math.floor(spec.u * n)),
             rootY: Math.min(n - 1, Math.floor(spec.v * n)), maxDepth: this.maxDepth, faceSizeM: 2 * this.radius, segments: this.segments });
         const generator = featureById(spec.generator);
-        const params = defaultParams(generator, spec.read ?? (() => undefined));
+        // a feature cuts only the cells it needs unless asked otherwise (the lab's 'trim', off there by default)
+        const read = key => spec.read?.(key) ?? (key === 'trim' ? '1' : undefined);
+        const params = defaultParams(generator, read);
         const feature = new CarvedFeature({ generator, params, centre: { x: spec.u * fineGrid, y: spec.v * fineGrid },
             latticeMeters: Number(spec.read?.('lattice')) || 8, tree, world: { radius: this.radius, heightScale: this.heightScale } });
         return { spec, tree, feature, preparing: null };
@@ -281,13 +283,14 @@ export class CarveSystem {
             { binding: 1, visibility: V, ...stored }, { binding: 2, visibility: V, ...stored },
             { binding: 3, visibility: V, ...stored }, { binding: 4, visibility: V, ...stored },
         ] });
-        const module = device.createShaderModule({ label: 'carve insert', code: buildInsertDrawWGSL({ segments: this.segments, maxDepth: this.maxDepth }) });
+        const vertexModule = device.createShaderModule({ label: 'carve insert vertex', code: buildInsertVertexWGSL({ segments: this.segments, maxDepth: this.maxDepth }) });
+        const fragmentModule = device.createShaderModule({ label: 'carve insert fragment', code: buildInsertFragmentWGSL() });
         const backend = this.renderer.backend;
         this._pipelinePending = device.createRenderPipelineAsync({
             label: 'carve insert',
             layout: device.createPipelineLayout({ bindGroupLayouts: [layouts.frame, layouts.ground, this._insertLayout, layouts.tiles] }),
-            vertex: { module, entryPoint: 'vsInsert' },
-            fragment: { module, entryPoint: 'fsInsert', targets: [{ format: backend.sceneFormat || backend.format }] },
+            vertex: { module: vertexModule, entryPoint: 'vsInsert' },
+            fragment: { module: fragmentModule, entryPoint: 'fsInsert', targets: [{ format: backend.sceneFormat || backend.format }] },
             primitive: { topology: 'triangle-list', cullMode: 'none', frontFace: 'ccw' },
             depthStencil: { format: 'depth24plus', depthWriteEnabled: true, depthCompare: 'less' },
         }).then(p => { this._pipelineReady = p; }).catch(error => this._fail(error));
