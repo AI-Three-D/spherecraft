@@ -1,7 +1,7 @@
 # Terrain integration: the stored level and complex terrain in the game (branch terrain-integration)
 
 Owner 2026-12-19: commit the codec work, merge erosion-rework with complex-terrain into a new branch, and implement both
-in the game. The merge is `0d7aee4` (see its message). This file tracks what is done and what is next.
+in the game. The merge is `6c169ca` (see its message). This file tracks what is done and what is next.
 
 ## A. The stored level (L2 tied to L1) in the game
 
