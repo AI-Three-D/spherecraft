@@ -170,9 +170,10 @@ fn terrainWetness(dir: vec3<f32>) -> f32 {
 // erosion: the erosion filter's configuration when the filter is compiled in (mode 4 draws the oracle's meso
 // detail with it, oracleDetail.wgsl.js), else null; fields: the export's rock fields format (its oracle.json);
 // relief: the export's ground relief parameters (its oracle.json relief, groundRelief.js), null for none.
-export function planetCutPreviewWgsl(mode = 0, { lakeTable = null, erosion = null, fields = null, relief = null } = {}) {
+// stored: the export's stored level below L1 (tools/erosion-oracle/codec: detail.json), null for none.
+export function planetCutPreviewWgsl(mode = 0, { lakeTable = null, erosion = null, fields = null, relief = null, stored = null } = {}) {
     if (!mode) return '';
-    if (mode === 4) return shared + oracleDetailWgsl({ erosion, fields }) + groundReliefWgsl({ fields, relief }) + /* wgsl */`
+    if (mode === 4) return shared + oracleDetailWgsl({ erosion, fields }) + groundReliefWgsl({ fields, relief }) + storedDetailWgsl(stored) + /* wgsl */`
 // The oracle's height reads neither the regional macro fields nor the lake table, yet pipelines with automatic
 // layouts (the hydrology sampler) bind both whole: these references keep them in those layouts. Never taken.
 fn oracleKeepBindings() -> f32 {
@@ -251,7 +252,9 @@ fn oracleHeight_d(dir: vec3<f32>) -> vec4<f32> {
     var h = oracleSample_d(dir);
     if (h.x < -1.0e30) { h.x += oracleKeepBindings(); }
     let base = h;
-    h = oracleDetail_d(h, dir);
+    // the stored level's ground below L1 where the export has it (it holds the valleys the meso gullies stand in for)
+    let stored = storedDetail_d(dir);
+    if (stored.ok) { h += stored.h; } else { h = oracleDetail_d(h, dir); }
     h += groundRelief_d(dir, base);
     let windows = select(0, i32(textureLoad(planetCutAtlas, vec2<i32>(0, 0), 6, 0).x),
         textureNumLayers(planetCutAtlas) > 6u);
@@ -278,6 +281,71 @@ fn planetCutApply_d(height: vec4<f32>, dir: vec3<f32>) -> vec4<f32> {
     let cut = planetCutSample_d(dir) / maxH;
     let guard = dQuintic(dClamp((height - dConst(waterFloor + 38.0 / maxH)) * (maxH / 105.0), 0.0, 1.0));
     return height - dMul(cut, guard);
+}
+`;
+}
+
+/**
+ * The stored level below L1 (tools/erosion-oracle/codec, an export's detail.json / detail.bin.gz): the oracle's finer
+ * level's ground less L1's (metres) at the cells of the face grid N (L2: 4096, 50 m), in pages of P x P cells with an
+ * apron of 2 cells a side, packed in a page atlas (group 2 binding 8, r32float); the page table (binding 9, r32uint,
+ * a layer per face) holds a page's slot + 1, 0 where none is resident. Interpolating cubic (Catmull-Rom) through the
+ * cells' centres, so the drawn ground passes through the stored level's heights.
+ * fn storedDetail_d(dir) -> StoredDetail { h: value and d/d dir in metres, ok: a page was there }.
+ */
+export function storedDetailWgsl(stored = null) {
+    if (!stored) return /* wgsl */`
+struct StoredDetail { h: vec4<f32>, ok: bool, }
+fn storedDetail_d(dir: vec3<f32>) -> StoredDetail { return StoredDetail(vec4<f32>(0.0), false); }
+`;
+    const { N, P, apron = 2, perRow } = stored;
+    const S = P + 2 * apron;
+    return /* wgsl */`
+@group(2) @binding(8) var storedDetailAtlas: texture_2d<f32>;
+@group(2) @binding(9) var storedDetailTable: texture_2d_array<u32>;
+struct StoredDetail { h: vec4<f32>, ok: bool, }
+fn storedCatmull(t: f32) -> vec4<f32> {
+    let t2 = t * t; let t3 = t2 * t;
+    return vec4<f32>(-0.5 * t3 + t2 - 0.5 * t, 1.5 * t3 - 2.5 * t2 + 1.0, -1.5 * t3 + 2.0 * t2 + 0.5 * t, 0.5 * t3 - 0.5 * t2);
+}
+fn storedCatmullGrad(t: f32) -> vec4<f32> {
+    let t2 = t * t;
+    return vec4<f32>(-1.5 * t2 + 2.0 * t - 0.5, 4.5 * t2 - 5.0 * t, -4.5 * t2 + 4.0 * t + 0.5, 1.5 * t2 - t);
+}
+fn storedDetail_d(dir: vec3<f32>) -> StoredDetail {
+    var out = StoredDetail(vec4<f32>(0.0), false);
+    let own = mtnFacePos(dir);
+    let n = mtnCubePoint(own.face, 0.0, 0.0);
+    let u = mtnCubePoint(own.face, 1.0, 0.0) - n;
+    let v = mtnCubePoint(own.face, 0.0, 1.0) - n;
+    let dn = dot(dir, n);
+    let f = vec2<f32>(dot(dir, u), dot(dir, v)) / dn;
+    // cell centres at integers
+    let p = (f * 0.5 + 0.5) * ${N}.0 - 0.5;
+    let cell = floor(p);
+    // the page whose cells and apron hold the whole 4 x 4 stencil (cell - 1 .. cell + 2); the same page on both sides
+    // of a page's edge, where p falls a rounding below or above an integer
+    let page = vec2<i32>(floor((cell + 1.0) / ${P}.0));
+    if (any(page < vec2<i32>(0)) || any(page >= vec2<i32>(${N / P}))) { return out; }
+    let slot = i32(textureLoad(storedDetailTable, page, own.face, 0).x) - 1;
+    if (slot < 0) { return out; }
+    let origin = vec2<i32>(slot % ${perRow}, slot / ${perRow}) * ${S} + vec2<i32>(${apron}) - page * ${P};
+    let c = vec2<i32>(cell);
+    let s = p - cell;
+    let wx = storedCatmull(s.x); let wy = storedCatmull(s.y);
+    let dx = storedCatmullGrad(s.x); let dy = storedCatmullGrad(s.y);
+    var acc = vec3<f32>(0.0);
+    for (var j = 0; j < 4; j++) {
+        var row = vec4<f32>(0.0);
+        for (var i = 0; i < 4; i++) { row[i] = textureLoad(storedDetailAtlas, origin + c + vec2<i32>(i - 1, j - 1), 0).x; }
+        acc += vec3<f32>(dot(row, wx) * wy[j], dot(row, dx) * wy[j], dot(row, wx) * dy[j]);
+    }
+    let w = ${N}.0 / (2.0 * dn);
+    let gx = (u - f.x * n) * w;
+    let gy = (v - f.y * n) * w;
+    out.h = vec4<f32>(acc.x, gx * acc.y + gy * acc.z);   // metres (oracleHeight_d scales at its end)
+    out.ok = true;
+    return out;
 }
 `;
 }

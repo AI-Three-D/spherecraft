@@ -206,13 +206,16 @@ fn landBands_d(seed: i32, unitDir: vec3<f32>) -> LandBands {
 
 // The terrain before the river carve: land bands, the lake cells, the ocean.
 fn calculateTerrainHeightBaseD(seed: i32, unitDir: vec3<f32>) -> vec4<f32> {
-    let B = landBands_d(seed, unitDir);
-    ${options.planetCutMode === 4 ? `// The erosion oracle owns the land, the sea floor and the lakes' beds.
-    ${biomeLandscape?.enabled ? `gLandscapeSeaClimate = B.seaClimate;
-    gLandscapeSeaClimateValid = B.landBlend.x > 0.0;` : ''}
+    ${options.planetCutMode === 4 ? `// The erosion oracle owns the land, the sea floor and the lakes' beds: the procedural land bands
+    // (landBands_d: macro, mountains, their erosion) are not evaluated; their result was discarded, and evaluating it
+    // was 40 % of a tile's base-height pass (tools/perf/tileStageBench.mjs, 2026-12-19). The biome's sea-level
+    // climate is the same function they cached.
+    ${biomeLandscape?.enabled ? `gLandscapeSeaClimate = biomeSeaClimate_d(unitDir, seed);
+    gLandscapeSeaClimateValid = true;` : ''}
     return oracleHeight_d(unitDir);
 }
-` : `    var land = B.b0 + B.b1 + B.b2 + B.b3;
+` : `    let B = landBands_d(seed, unitDir);
+    var land = B.b0 + B.b1 + B.b2 + B.b3;
     ${options.planetCutMode ? 'var cutKeep = dConst(1.0);' : ''}
     if (B.landBlend.x > 0.0 && terrainFeatureOn(TF_LAKE_BASINS)) {
         let lake = lakeFind(seed, unitDir, B);

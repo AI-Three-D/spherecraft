@@ -664,7 +664,11 @@ def tectonic_forcing(g, dx, P, temp, hum, h_game, parent, d, target, ocean, rim=
            "runoff_fn": climate.relief_climate(temp, hum, h_game)}
     meta = json.load(open(os.path.join(parent.dir, "meta.json")))
     t_snap = meta.get("snapshot_t_frac")
-    if t_snap is None:
+    # ORACLE_TIE_TO_PARENT=1: the level keeps the provinces' rock and climate but not its own uplift history: it
+    # starts from the parent upsampled and is held to the parent's low-pass (sigma) every step, as a parent without a
+    # snapshot leaves it, so its ground below the parent's scale is its own and above it the parent's (water stays
+    # where the parent put it). For a stored finer level (tools/erosion-oracle/codec).
+    if t_snap is None or os.environ.get("ORACLE_TIE_TO_PARENT") == "1":
         out["uplift0"] = parent.sample("uplift_total", d, cubic=False)
         return out, {"init_target": target, "t_frac0": None}
     p0 = meta.get("t_frac0", 0.0)
@@ -787,7 +791,7 @@ def run_region(parent_dir, region: Region, spec: LevelSpec, game: GameInput, out
     np.save(os.path.join(out_dir, "receiver_erosion.npy"), st.routing.srcv)
     hydro.save(hy, out_dir)
     meta = {"level": spec.level, "N": region.N, "region": region.to_dict(), "radius": R_PLANET, "sea_level": SEA,
-            "tectonic": tect,
+            "tectonic": tect, "tied_to_parent": os.environ.get("ORACLE_TIE_TO_PARENT") == "1",
             "parent": os.path.abspath(parent_dir), "params": P.to_dict(), "coupling": spec.coupling,
             "noise": {"amp": spec.noise_amp, "top": spec.noise_top}, "history": st.history,
             "seconds": time.time() - t0, "hydro": hy["summary"], "inflow_crossings": ncross,

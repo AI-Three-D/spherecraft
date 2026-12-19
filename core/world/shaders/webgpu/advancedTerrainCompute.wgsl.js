@@ -737,7 +737,7 @@ fn computeNormalSlopeFromHeightMapFlat(coordC: vec2<i32>) -> NormalSlope {
     options.regionalShape===true?createRegionalShapeWgsl():'',
     planetCutPreviewWgsl(options.regionalTerrain && options.planetCutMode, { lakeTable: options.lakeTable,
       erosion: options.proceduralErosion !== false ? options.erosionFilter : null, fields: options.oracleFields ?? null,
-      relief: options.oracleRelief ?? null }),
+      relief: options.oracleRelief ?? null, stored: options.oracleStored ?? null }),
     terrainWetnessWgsl(options.regionalTerrain && options.planetCutMode, { wetness: options.oracleWetness === true }),
     base.base({ ...options, biomeLandscape: landscape, planetCutMode: options.regionalTerrain && options.planetCutMode }),
     `

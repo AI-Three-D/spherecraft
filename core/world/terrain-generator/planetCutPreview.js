@@ -60,8 +60,12 @@ async function loadOracleAtlas(device, generator) {
         atlas.texture.destroy();
         throw error;
     });
-    return { ...atlas, byteLength: atlas.byteLength + (wetness?.byteLength ?? 0), wetness: wetness?.texture ?? null,
-        wetnessMetadata: wetness?.metadata ?? null, metadata };
+    const stored = await loadStoredDetail(device, path, { radius }).catch(error => {
+        atlas.texture.destroy(); wetness?.texture.destroy();
+        throw error;
+    });
+    return { ...atlas, byteLength: atlas.byteLength + (wetness?.byteLength ?? 0) + (stored?.byteLength ?? 0), wetness: wetness?.texture ?? null,
+        wetnessMetadata: wetness?.metadata ?? null, metadata, stored };
 }
 
 /**
@@ -86,6 +90,39 @@ async function loadOracleWetness(device, path, { radius, span }) {
     });
     device.queue.writeTexture({ texture }, data, { bytesPerRow: span, rowsPerImage: span }, [span, span, 6]);
     return { texture, byteLength: 6 * span * span, metadata };
+}
+
+/**
+ * The export's stored level below L1, if it has one (tools/erosion-oracle/codec/buildStoredDetail.mjs: detail.json,
+ * detail.bin.gz): pages of P x P cells of the face grid N with an apron of 2 a side, already decoded, (P + 4)^2 float32
+ * each in page order, and the page table (6 x (N / P)^2 uint32, slot + 1, 0 = none). ?storedDetail=0 leaves it out.
+ */
+async function loadStoredDetail(device, path, { radius }) {
+    if (new URLSearchParams(globalThis.location?.search ?? '').get('storedDetail') === '0') return null;
+    const metaResponse = await fetch(new URL('detail.json', path));
+    if (!metaResponse.ok) return null;
+    const metadata = await metaResponse.json();
+    const { N, P, apron = 2, pages } = metadata;
+    if (metadata.format !== 'oracle-stored-detail-v1' || metadata.radius !== radius || N % P !== 0) {
+        throw new Error('The stored detail belongs to a different export or format.');
+    }
+    const response = await fetch(new URL('detail.bin.gz', path));
+    if (!response.ok || !response.body) throw new Error('The stored detail is unavailable.');
+    const data = await new Response(response.body.pipeThrough(new DecompressionStream('gzip'))).arrayBuffer();
+    const T = N / P, S = P + 2 * apron, tableBytes = 6 * T * T * 4;
+    if (data.byteLength !== tableBytes + pages * S * S * 4) throw new Error('Invalid stored detail extent.');
+    const perRow = Math.max(1, Math.floor(Math.min(device.limits.maxTextureDimension2D, 8192) / S));
+    const rows = Math.max(1, Math.ceil(pages / perRow));
+    const table = device.createTexture({ label: 'stored detail table', size: [T, T, 6], format: 'r32uint',
+        usage: GPUTextureUsage.TEXTURE_BINDING | GPUTextureUsage.COPY_DST });
+    device.queue.writeTexture({ texture: table }, data, { offset: 0, bytesPerRow: T * 4, rowsPerImage: T }, [T, T, 6]);
+    const atlas = device.createTexture({ label: 'stored detail pages', size: [perRow * S, rows * S], format: 'r32float',
+        usage: GPUTextureUsage.TEXTURE_BINDING | GPUTextureUsage.COPY_DST });
+    for (let k = 0; k < pages; k++) {
+        device.queue.writeTexture({ texture: atlas, origin: [(k % perRow) * S, Math.floor(k / perRow) * S] }, data,
+            { offset: tableBytes + k * S * S * 4, bytesPerRow: S * 4, rowsPerImage: S }, [S, S]);
+    }
+    return { atlas, table, byteLength: data.byteLength, metadata: { ...metadata, apron, perRow } };
 }
 
 export async function loadPlanetCutPreview(device, generator, mode = 1) {

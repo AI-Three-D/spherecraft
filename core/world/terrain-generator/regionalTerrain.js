@@ -151,6 +151,9 @@ export async function createRegionalTerrainData({ device, terrainGenerator: gen,
             // the oracle export's ground wetness (planetCutPreview.wgsl.js terrainWetness), when it has one
             ...(planetCut?.wetness ? [{ binding: 7, visibility: GPUShaderStage.COMPUTE,
                 texture: { sampleType: 'float', viewDimension: '2d-array' } }] : []),
+            // the export's stored level below L1 (planetCutPreview.wgsl.js storedDetail_d): page atlas, page table
+            ...(planetCut?.stored ? [{ binding: 8, visibility: GPUShaderStage.COMPUTE, texture: { sampleType: 'unfilterable-float', viewDimension: '2d' } },
+                { binding: 9, visibility: GPUShaderStage.COMPUTE, texture: { sampleType: 'uint', viewDimension: '2d-array' } }] : []),
         ] });
         const bindGroupEntries = [
             ...fields.map((texture, binding) => ({ binding, resource: texture.createView({ dimension: '2d-array' }) })),
@@ -159,6 +162,8 @@ export async function createRegionalTerrainData({ device, terrainGenerator: gen,
             ...(valleyBuffer?[{binding:4,resource:{buffer:valleyBuffer}}]:[]),
             ...(shapeData?[{binding:4,resource:{buffer:shapeData.params}},{binding:5,resource:shapeData.texture.createView()}]:[]),
             ...(planetCut ? [{ binding: 6, resource: planetCut.texture.createView({ dimension: '2d-array' }) }] : []),
+            ...(planetCut?.stored ? [{ binding: 8, resource: planetCut.stored.atlas.createView() },
+                { binding: 9, resource: planetCut.stored.table.createView({ dimension: '2d-array' }) }] : []),
         ];
         // The ground wetness is the shading's input, and the heights' only where the export's relief gives way to peat
         // (groundRelief.js peat: groundRelief_d reads terrainWetness). Otherwise it stays out of bindGroupEntries, the
@@ -252,6 +257,8 @@ export async function createRegionalTerrainData({ device, terrainGenerator: gen,
             oracleRelief: planetCut?.metadata?.relief ?? null,
             // and its ground wetness for mires (planetCutPreview.js loadOracleWetness), false if it has none
             oracleWetness: !!planetCut?.wetness,
+            // and its stored level below L1 (planetCutPreview.js loadStoredDetail), null if it has none
+            oracleStored: planetCut?.stored?.metadata ?? null,
             basinsConfig,basins:basinsConfig?.carve===false||valleyFeature?.wet===false?[]:basinPlan.basins,basinPlan,drainageConfig,drainagePlan,placementConfig,placementData,valleyConfig,valleyFeature,shapeConfig,shapeData,worldConfig,
             boundStage: 'natural-final-with-micro-before-intentional-water-excavation',
             regions: Array.from({ length: 6 }, (_, face) => new TileAddress(face, 0, 0, 0)),
@@ -271,7 +278,7 @@ export async function createRegionalTerrainData({ device, terrainGenerator: gen,
                     try {await device.queue.onSubmittedWorkDone();}
                     finally {
                         inputParams.destroy();basinBuffer.destroy();placementData?.buffer.destroy();
-                        valleyBuffer?.destroy();shapeData?.destroy();planetCut?.texture.destroy();planetCut?.wetness?.destroy();await foundation.release();
+                        valleyBuffer?.destroy();shapeData?.destroy();planetCut?.texture.destroy();planetCut?.wetness?.destroy();planetCut?.stored?.atlas.destroy();planetCut?.stored?.table.destroy();await foundation.release();
                     }
                 })();
                 return destroying;
@@ -281,7 +288,7 @@ export async function createRegionalTerrainData({ device, terrainGenerator: gen,
         try {await device.queue.onSubmittedWorkDone();}
         finally {
             inputParams?.destroy();basinBuffer?.destroy();placementData?.buffer.destroy();
-            valleyBuffer?.destroy();shapeData?.destroy();planetCut?.texture.destroy();planetCut?.wetness?.destroy();await foundation.release();
+            valleyBuffer?.destroy();shapeData?.destroy();planetCut?.texture.destroy();planetCut?.wetness?.destroy();planetCut?.stored?.atlas.destroy();planetCut?.stored?.table.destroy();await foundation.release();
         }
         throw error;
     }
