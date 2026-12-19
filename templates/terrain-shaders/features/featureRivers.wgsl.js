@@ -27,7 +27,7 @@
 //
 // Walking-skeleton scope: ONE straight, fixed channel (anchor + direction +
 // half-width + depth + length, all uniform-driven, see
-// wizard_game/runtimeConfigs.js's TerrainGenerationConfig `river` option).
+// planet/runtimeConfigs.js's TerrainGenerationConfig `river` option).
 // No meander, no multiple rivers, no authoring format yet — that's a later
 // increment (see "Longer-term plan" in RIVER_WALKING_SKELETON_LOG.md).
 

@@ -29,11 +29,11 @@ const meta = await page.evaluate(async (N, S) => {
     const { WebGPUTerrainGenerator } = await import('/core/world/webgpuTerrainGenerator.js');
     const { createAdvancedTerrainComputeShader } = await import('/core/world/shaders/webgpu/advancedTerrainCompute.wgsl.js');
     const { PlanetConfig } = await import('/templates/configs/planetConfig.js');
-    const { WorldConfigLoader } = await import('/wizard_game/WorldConfigLoader.js');
-    const { TERRAIN_THEME } = await import('/wizard_game/TerrainTheme.js');
-    const { createTerrainThemeForPlanet } = await import('/wizard_game/TerrainThemeFactory.js');
+    const { WorldConfigLoader } = await import('/planet/WorldConfigLoader.js');
+    const { TERRAIN_THEME } = await import('/planet/terrainShaderBundle.js');
+    const { createTerrainThemeForPlanet } = await import('/planet/TerrainThemeFactory.js');
     const { device } = await createLabDevice();
-    const world = new WorldConfigLoader('/wizard_game/world');
+    const world = new WorldConfigLoader('/planet/world');
     const { engineConfig: engine, gameDataConfig: game } = await world.load();
     const active = game.planets.find(p => p.enabled);
     active.terrain.baseGenerator = 'lakeLand';

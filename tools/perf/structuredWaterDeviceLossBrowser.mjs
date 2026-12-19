@@ -56,7 +56,7 @@ await page.evaluateOnNewDocument(()=>{
     };
 });
 try {
-    await page.goto('http://localhost:8181/wizard_game/standalone.html',{waitUntil:'domcontentloaded',timeout:180000});
+    await page.goto('http://localhost:8181/planet/index.html',{waitUntil:'domcontentloaded',timeout:180000});
     await page.waitForFunction(()=>window.gameEngine?.waterGpuData?._ready,{timeout:180000});
     report.waterReadyMs=await page.evaluate(()=>performance.now());
     if(early) {

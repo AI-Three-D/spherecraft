@@ -86,12 +86,12 @@ python3 tools/perf/terrainRework/preview_server.py --compare --port 8775
 ```
 
 Open
-`http://127.0.0.1:8775/wizard_game/standalone.html?lakeCells=1&terrainPreviewSite=14&terrainRework=mountains,foothills,valleys,rolling,coast,coves`
+`http://127.0.0.1:8775/planet/index.html?lakeCells=1&terrainPreviewSite=14&terrainRework=mountains,foothills,valleys,rolling,coast,coves`
 for the coast, or use `terrainPreviewSite=15&terrainRework=canyon` for the
 unfinished canyon. The feature checkboxes preserve the camera on reload.
 
 For the new caldera, open
-`http://127.0.0.1:8775/wizard_game/standalone.html?lakeCells=1&terrainPreviewSite=16&terrainRework=&calderas=1`.
+`http://127.0.0.1:8775/planet/index.html?lakeCells=1&terrainPreviewSite=16&terrainRework=&calderas=1`.
 Site 18 looks into the bowl and site 17 is snowy. Its independent checkbox
 reloads the same view with the caldera off/on. Root images are
 `caldera-before.png`, `caldera-after.png` and `caldera-rim.png`.

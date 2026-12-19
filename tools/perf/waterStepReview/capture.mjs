@@ -65,7 +65,7 @@ try {
         if (/\[Water\].*(ready|precompute|mountain)/i.test(text)) console.log(text.slice(0, 240));
     });
     await page.evaluateOnNewDocument(fs.readFileSync(path.join(root, 'tools/perf/lakeRecovery/pageInstrument.js'), 'utf8'));
-    report.url = 'http://127.0.0.1:8199/wizard_game/standalone.html?regionalTerrain=0&regionalBanks=organic&riverSim=off&waterPrecompute=1';
+    report.url = 'http://127.0.0.1:8199/planet/index.html?regionalTerrain=0&regionalBanks=organic&riverSim=off&waterPrecompute=1';
     await page.goto(report.url, { waitUntil: 'domcontentloaded', timeout: 180000 });
     await page.waitForFunction(() => window.gameEngine?.waterService?.precomputed === true &&
         window.gameEngine?.getLoadingStatus?.()?.complete, { timeout: 600000 });

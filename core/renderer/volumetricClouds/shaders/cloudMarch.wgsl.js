@@ -193,27 +193,36 @@ fn mainDensity(p: vec3f, t: f32, rd: vec3f, footprint: f32, weather: Weather) ->
         // Only unresolved background rays fade to the density average. The sample interval
         // no longer feeds this filter, so a shell entry or eye-height change cannot turn on a sheet.
         let filtered = farAverageWeight(p, rd, footprint) * smoothstep(28.0, 58.0, t);
-        if (filtered < 0.999) {
-            let base = cloudBaseWithWeather(p, h, weather, footprint);
-            // Clear samples and distant banks need no fine erosion lookup.
-            if (base.density > 0.0) {
-                local = cloudDetail(p, base, max(footprint, t * u.march2.y * u.look3.y));
-                // Thin the sample to the average of the full-detail cloud it
-                // stands for. It may only thin: where the filtered cloud is empty, a trace of average
-                // density drew ghost patches in clear sky. Near samples resolve the detail already.
-                // An even sheet has no detail to lose.
-                let near = smoothstep(0.8, 3.0, t) * (1.0 - base.stratiform * u.deckStyle.z);
-                if (near > 0.0 && local > 0.0) {
-                    local = mix(local, min(local, densityClosure(local, base.density, log2(footprint / 0.06),
-                        base.localH, base.h, base.stratiform)), near);
-                }
+        let base = cloudBaseWithWeather(p, h, weather, footprint);
+        // Clear samples and distant banks need no fine erosion lookup.
+        if (base.density > 0.0) {
+            local = cloudDetail(p, base, max(footprint, t * u.march2.y * u.look3.y));
+            // Thin the sample to the average of the full-detail cloud it
+            // stands for. It may only thin: where the filtered cloud is empty, a trace of average
+            // density drew ghost patches in clear sky. Near samples resolve the detail already.
+            // An even sheet has no detail to lose.
+            let near = smoothstep(0.8, 3.0, t) * (1.0 - base.stratiform * u.deckStyle.z);
+            if (near > 0.0 && local > 0.0) {
+                local = mix(local, min(local, densityClosure(local, base.density, log2(footprint / 0.06),
+                    base.localH, base.h, base.stratiform)), near);
             }
         }
-        if (filtered > 0.001) { local = mix(local, meanCloudDensity(weather, h), filtered); }
+        // A constant mean added cloud where the actual field was empty. Along grazing rays it
+        // accumulated into an opaque lens across the horizon. Filtering may thin existing cloud,
+        // but must preserve gaps in the density field.
+        if (filtered > 0.001) { local = mix(local, min(local, meanCloudDensity(weather, h)), filtered); }
     }
     var bank = 0.0;
     if (bankWeight > 0.001) { bank = distantBankDensity(p, h, weather, footprint); }
-    return mix(local, bank, bankWeight) + altoDensity(p, r, weather, footprint);
+    // At orbital distances the thin alto layer can cover less than a cloud pixel. Attenuate its
+    // unresolved contribution so individual samples do not turn into dashed rings at the limb.
+    let orbital = smoothstep(12.0, 40.0, length(u.camPos.xyz) - u.planet.z);
+    let unresolvedAlto = smoothstep(0.2, 0.8, t * u.march2.y);
+    let alto = altoDensity(p, r, weather, footprint) * (1.0 - orbital * unresolvedAlto);
+    // The remaining clouds also become sub-pixel when the ray grazes the layer.
+    let graze = abs(dot(rd, normalize(p)));
+    let unresolvedEdge = orbital * unresolvedAlto * (1.0 - smoothstep(0.03, 0.25, graze));
+    return (mix(local, bank, bankWeight) + alto) * (1.0 - unresolvedEdge);
 }
 
 fn shellSegments(ro: vec3f, rd: vec3f, bottom: f32, top: f32, limit: f32) -> mat2x2f {
@@ -424,6 +433,9 @@ fn marchStable(ro: vec3f, rd: vec3f, scene: f32, ground: f32, pixel: vec2u) -> M
     let axisRate = max(abs(rd[axis]), 0.40);
     let anchor = ro[axis] * sign(rd[axis]) / axisRate;
     let orbitScale = 64.0 / max(u.budget.y, 16.0);
+    // From high above, the distant-band spacing can skip thin cloud layers and reveal the
+    // world-aligned sample planes as stripes. Refine the march before the orbital handoff.
+    let orbitalSampling = smoothstep(5.0, 20.0, length(ro) - u.planet.z);
     var groupOpacity = Sum3(0.0);
     var groupDepth = Sum3(0.0);
     var groupLit = Sum3(0.0);
@@ -449,7 +461,10 @@ fn marchStable(ro: vec3f, rd: vec3f, scene: f32, ground: f32, pixel: vec2u) -> M
             // Linear density also tolerates wider steps near the camera; a deck shows stripes from about 1.2.
             let nearPitch = mix(1.2, 1.15, smoothstep(0.3, 0.55, u.weatherStyle.y));
             let tierPitch = select(mix(PITCH_SCALE, DECK_PITCH_SCALE, smoothstep(0.3, 0.55, u.weatherStyle.y)), FAR_PITCH_SCALE, band >= 3u);
-            let width = max(bandPitch(band) * tierPitch * mix(nearPitch, 1.6, broken) * orbitScale / axisRate, farLimit);
+            let normalWidth = max(bandPitch(band) * tierPitch * mix(nearPitch, 1.6, broken) * orbitScale / axisRate, farLimit);
+            // Leave room to cover the entire band within the bounded loop, even at the limb.
+            let orbitalWidth = max(0.3 / axisRate, (hi - a) / 83.0);
+            let width = mix(normalWidth, min(normalWidth, orbitalWidth), orbitalSampling);
             let flow = (motion / max(1.0, a) + turn) / u.march2.y;
             let phase = 0.5 + phaseOffset * (1.0 - smoothstep(0.28, 0.78, flow));
             var edge = a + width * (1.0 - fract((a + anchor) / width));

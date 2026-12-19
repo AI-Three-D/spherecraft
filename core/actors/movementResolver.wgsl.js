@@ -1,7 +1,7 @@
 // core/actors/movementResolver.wgsl.js
 //
 // Spherical-planet actor movement resolver — the core GPU physics step
-// used by every game in this engine. Moved from wizard_game/actors/
+// used by every game in this engine. Moved from planet/actors/
 // so it can be reused by platform_game and future games.
 //
 // Per-actor inputs (INTENT_STRIDE = 16 f32):

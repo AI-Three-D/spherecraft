@@ -9,7 +9,7 @@ export const wait = ms => new Promise(r => setTimeout(r, ms));
 export const frames = n => new Promise(r => { let k = 0; const f = () => ++k > n ? r() : requestAnimationFrame(f); requestAnimationFrame(f); });
 
 export async function boot() {
-    const base = location.pathname.replace('wizard_game/standalone.html', '');
+    const base = location.pathname.replace('planet/index.html', '');
     const L = (await import(base + 'shared/Logger.js')).Logger;
     for (const k of ['log', 'info', 'debug', 'warn']) L[k] = () => {};
     for (const k of ['log', 'info', 'debug']) console[k] = () => {};

@@ -41,7 +41,7 @@ try{
    for(const f of ['lakeRecovery/pageInstrument.js','terrainDetail/gpuTimer.js'])
     await page.evaluateOnNewDocument(fs.readFileSync(path.join(root,'tools/perf',f),'utf8'));
    if(arm.preload)await page.evaluateOnNewDocument(arm.preload);
-   await page.goto('http://127.0.0.1:8232/wizard_game/standalone.html'+(arm.query??'?regionalTerrain=0&regionalBanks=organic&riverSim=off&waterPrecompute=1&lodHeight=ground'+(arm.urlExtra??config.urlExtra??'')),{waitUntil:'domcontentloaded',timeout:180000});
+   await page.goto('http://127.0.0.1:8232/planet/index.html'+(arm.query??'?regionalTerrain=0&regionalBanks=organic&riverSim=off&waterPrecompute=1&lodHeight=ground'+(arm.urlExtra??config.urlExtra??'')),{waitUntil:'domcontentloaded',timeout:180000});
    // arm.query: another world (the default one is not precomputed).
    await page.waitForFunction(pre=>(!pre||window.gameEngine?.waterService?.precomputed===true)&&window.gameEngine?.getLoadingStatus?.()?.complete,{timeout:900000,polling:500},arm.query==null);
    await page.evaluate(()=>{const g=window.gameEngine,w=g.renderer.weatherController;w._pickNewWeatherTarget=()=>{};w.setWeather('clear',true);

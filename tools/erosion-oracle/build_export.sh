@@ -14,7 +14,7 @@
 # A step whose output is already there is kept (delete it to rebuild it); the water and the checks always run.
 # The planet's radius comes from ORACLE_RADIUS_M (default 131072; levels.R_PLANET) and must match the game samples
 # DATA/inputs/planet-512.f32 and planet-1024.f32 (tools/planet-solve/sample.mjs) and the game (?planetRadius=).
-# Logs: DATA/logs/NAME-*.log. The game opens it at wizard_game/standalone.html?planetCut=4&oracle=NAME.
+# Logs: DATA/logs/NAME-*.log. The game opens it at planet/index.html?planetCut=4&oracle=NAME.
 set -e
 NAME="$1"
 [ -n "$NAME" ] || { echo "usage: build_export.sh NAME [DATA_DIR]" >&2; exit 2; }
@@ -54,5 +54,5 @@ if ! {
 } > "$L/$NAME-checks.log" 2>&1; then
     step "a check failed: $L/$NAME-checks.log"; exit 1
 fi
-step "done: wizard_game/standalone.html?planetCut=4&oracle=$NAME"
+step "done: planet/index.html?planetCut=4&oracle=$NAME"
 step "then render the validation poses: node tools/erosion-oracle/game/renderPoses.mjs OUT_DIR 'planetCut=4&labNoClouds=1&oracle=$NAME'"

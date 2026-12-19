@@ -40,7 +40,7 @@ const sleep=ms=>new Promise(r=>setTimeout(r,ms));
 try{
     for(mode of (coarseOnly?['coarse']:naturalAndCoarse?['coarse','natural']:['foundation','natural','coarse'])){
         phase='navigation';
-        await page.goto(`http://localhost:8181/wizard_game/standalone.html?regionalLargeLake=organic&regionalOrganicRiver=1&regionalRouteHeight=${mode==='coarse'?'natural':mode}&regionalRiverCourse=${mode==='coarse'?'coarse':'organic'}`,
+        await page.goto(`http://localhost:8181/planet/index.html?regionalLargeLake=organic&regionalOrganicRiver=1&regionalRouteHeight=${mode==='coarse'?'natural':mode}&regionalRiverCourse=${mode==='coarse'?'coarse':'organic'}`,
             {waitUntil:'domcontentloaded',timeout:120000});
         phase='water-publication';
         await page.waitForFunction(()=>window.gameEngine?.waterGpuData?._ready,{timeout:120000});

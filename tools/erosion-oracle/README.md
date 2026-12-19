@@ -249,7 +249,7 @@ a parent or game sample made under others (`meta.json` forcing, `oracle/levels.p
 shown with is not rebuilt in place. `renderPoses.mjs` renders the fixed validation poses (`game/poses.json`: each
 names what it checks) and a labelled contact sheet, with the game's errors per pose in `summary.json`; compare
 sheets of two exports, never tune for one pose. The game opens an export at
-`wizard_game/standalone.html?planetCut=4&oracle=NAME`.
+`planet/index.html?planetCut=4&oracle=NAME`.
 
 ### Water from the drawn ground (`flowWater.mjs`)
 
@@ -464,7 +464,7 @@ The game picks an export with `?oracle=NAME` (`tools/erosion-oracle/game-data/NA
 ```sh
 node tools/erosion-oracle/game/exportAtlas.mjs DATA/l1 DATA/inputs/planet-1024.json DATA/game/NAME DATA/sites
 ln -sfn NAME DATA/game/current          # tools/erosion-oracle/game-data -> DATA/game (git-ignored)
-# open wizard_game/standalone.html?planetCut=4  (Alt+Shift+B cycles the planet-cut modes)
+# open planet/index.html?planetCut=4  (Alt+Shift+B cycles the planet-cut modes)
 node tools/erosion-oracle/game/preview.mjs OUT DATA/l1 DATA/inputs/planet-1024.json 0,4   # site screenshots
 ```
 

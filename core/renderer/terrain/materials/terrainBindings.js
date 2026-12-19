@@ -616,5 +616,15 @@ function packFragmentUniforms(uniforms) {
     f32[78] = macroColor?.z ?? 1.0;
     f32[79] = macroColor?.w ?? 2.0;
 
+    const moon = uniforms.moonLightDirection?.value;
+    f32[80] = moon?.x ?? 0;
+    f32[81] = moon?.y ?? 1;
+    f32[82] = moon?.z ?? 0;
+    f32[83] = uniforms.moonLightIntensity?.value ?? 0;
+    const moonColor = uniforms.moonLightColor?.value;
+    f32[84] = moonColor?.r ?? 0.8;
+    f32[85] = moonColor?.g ?? 0.85;
+    f32[86] = moonColor?.b ?? 0.95;
+    f32[87] = 0;
     return f32;
 }

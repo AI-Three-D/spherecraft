@@ -4,9 +4,9 @@ import { LakeTable } from '../core/world/terrain-generator/lakeTable.js';
 import { LakeCellRivers } from '../core/world/hydrology/lakeCellRivers.js';
 import { WebGPUTerrainGenerator } from '../core/world/webgpuTerrainGenerator.js';
 import { PlanetConfig } from '../templates/configs/planetConfig.js';
-import { WorldConfigLoader } from '../wizard_game/WorldConfigLoader.js';
-import { TERRAIN_THEME } from '../wizard_game/TerrainTheme.js';
-import { createTerrainThemeForPlanet } from '../wizard_game/TerrainThemeFactory.js';
+import { WorldConfigLoader } from '../planet/WorldConfigLoader.js';
+import { TERRAIN_THEME } from '../planet/terrainShaderBundle.js';
+import { createTerrainThemeForPlanet } from '../planet/TerrainThemeFactory.js';
 
 const source = /* wgsl */ `
 @group(2) @binding(0) var<storage, read> dirs: array<vec4f>;
@@ -58,7 +58,7 @@ fn sampleValley(@builtin(global_invocation_id) id: vec3u) {
 `;
 
 export async function createValleySampler(device) {
-    const loader = new WorldConfigLoader(new URL('../wizard_game/world', import.meta.url).href);
+    const loader = new WorldConfigLoader(new URL('../planet/world', import.meta.url).href);
     const { engineConfig: engine, gameDataConfig: game } = await loader.load();
     const active = game.planets.find(planet => planet.enabled);
     active.terrain.baseGenerator = 'lakeLand';

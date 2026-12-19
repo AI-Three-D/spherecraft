@@ -54,7 +54,7 @@ try {
     page.on('pageerror', e => console.error('page:', e.message));
     page.on('console', m => { if (m.type() === 'error') console.error('console:', m.text().slice(0, 300)); });
     await page.setViewport({ width: 640, height: 400, deviceScaleFactor: 1 });
-    await page.goto(new URL(`../wizard_game/standalone.html?planetCut=4&labNoClouds=1&oracle=${oracle}${process.env.QUERY_EXTRA ?? ''}`, labUrl), { waitUntil: 'domcontentloaded' });
+    await page.goto(new URL(`../planet/index.html?detail=high&planetCut=4&labNoClouds=1&oracle=${oracle}${process.env.QUERY_EXTRA ?? ''}`, labUrl), { waitUntil: 'domcontentloaded' });
     await page.waitForFunction(() => window.gameEngine?.renderer?.quadtreeTileManager?.tileStreamer && window.qtDiag?.regional?.camera?.(), { timeout: 300000, polling: 1000 });
     log('streamer');
     await page.waitForFunction(() => window.gameEngine.getLoadingStatus()?.complete, { timeout: 300000, polling: 1000 });

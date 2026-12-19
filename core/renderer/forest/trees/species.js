@@ -1,4 +1,4 @@
-// Species of the procedural forest, by the ecology registry's ids (wizard_game/world/ecology.json). Colours are
+// Species of the procedural forest, by the ecology registry's ids (planet/world/ecology.json). Colours are
 // linear. Lengths are metres at the archetype's own size; instances scale them by stand top and competition.
 //
 // barkStyle (forestShading.wgsl.js treeBarkSurface): 0 furrowed (oak), 1 birch, 2 smooth (beech), 3 scaly (spruce),

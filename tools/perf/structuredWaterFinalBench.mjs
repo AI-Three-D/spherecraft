@@ -1,7 +1,7 @@
 /* global process, Buffer */
 import fs from 'node:fs';
 import {setupLab} from '../../../terrain-lab/labsetup.mjs';
-import {WorldConfigLoader} from '../../wizard_game/WorldConfigLoader.js';
+import {WorldConfigLoader} from '../../planet/WorldConfigLoader.js';
 const output=process.env.WATER_OUTPUT??'tools/perf/structured-terrain-results/planet-water-density/native';fs.mkdirSync(output,{recursive:true});
 if(process.env.WATER_SEED){
  const build=WorldConfigLoader.prototype._buildEngineConfig;

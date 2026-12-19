@@ -39,7 +39,7 @@ try {
     page.on('console', m => { if (m.type() === 'error' || process.env.CONSOLE_ALL || /river field|Water\]/.test(m.text())) errors.push(m.type() + ': ' + m.text()); });
     if (GPU) await page.evaluateOnNewDocument(fs.readFileSync(path.join(root, 'tools/perf/terrainDetail/gpuTimer.js'), 'utf8'));
     await page.setViewport({ width: env('W', 1320), height: env('H', 820), deviceScaleFactor: 1 });
-    await page.goto(new URL('/wizard_game/standalone.html?' + query, process.env.LAB_URL ?? 'http://127.0.0.1:8000').href, { waitUntil: 'domcontentloaded' });
+    await page.goto(new URL('/planet/index.html?detail=high&' + query, process.env.LAB_URL ?? 'http://127.0.0.1:8000').href, { waitUntil: 'domcontentloaded' });
     await page.waitForFunction(() => window.gameEngine?.renderer?.quadtreeTileManager?.tileStreamer && window.qtDiag?.regional?.camera?.(), { timeout: 240000 });
     await page.waitForFunction(() => window.gameEngine.getLoadingStatus()?.complete, { timeout: 240000 });
     await page.addStyleTag({ content: '#loading-screen, #debug-panel, #game-ui { display: none !important; } body > *:not(#gameCanvas) { visibility: hidden !important; }' });

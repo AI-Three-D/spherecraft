@@ -31,7 +31,7 @@ try {
     if(process.argv.includes('--bank-comparison')) report.notes.push('Reference retains the accepted basin with bankReachM=0; prototype extends its outer transition in seeded patches. Site, level and wet-core contract match.');
     for(const query of process.argv.includes('--health-only')?queries.slice(0,1):queries) {
         mode=query===queries[0]?'prototype':query.includes('regionalFeature=dry')?'dry':'reference';
-        await page.goto(`http://localhost:8181/wizard_game/standalone.html?regionalTerrain=256&regionalBasins=${query}${extra}`,{waitUntil:'domcontentloaded',timeout:120000});
+        await page.goto(`http://localhost:8181/planet/index.html?regionalTerrain=256&regionalBasins=${query}${extra}`,{waitUntil:'domcontentloaded',timeout:120000});
         await page.waitForFunction(()=>window.gameEngine?.waterService?.state==='ready',{timeout:120000});
         report[mode]=await page.evaluate(()=>{
             const g=window.gameEngine,t=g.renderer.quadtreeTileManager.tileStreamer.terrainGenerator;

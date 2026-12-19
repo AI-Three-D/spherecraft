@@ -30,7 +30,7 @@ try {
     ]) {
         const page = await browser.newPage(), errors = [];
         page.on('pageerror', e => errors.push(e.message));
-        await page.goto(`${base}/wizard_game/standalone.html?lakeCells=1&labNoClouds=1&terrainRework=${scenario.trials}&calderas=${scenario.enabled?1:0}`,{waitUntil:'load',timeout:120000});
+        await page.goto(`${base}/planet/index.html?lakeCells=1&labNoClouds=1&terrainRework=${scenario.trials}&calderas=${scenario.enabled?1:0}`,{waitUntil:'load',timeout:120000});
         await page.waitForFunction(() => window.gameEngine?.waterService?.state==='ready' && window.gameEngine?.waterService?._sampler && window.gameEngine?.waterService?._lakeCells?.rivers?.table,
             {timeout:240000,polling:1000});
         const result = await page.evaluate(async points => {

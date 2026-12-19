@@ -3,6 +3,11 @@
 import { Vector3, Matrix4, Color } from '../../../shared/math/index.js';
 import { Geometry } from '../resources/geometry.js';
 import { Material } from '../resources/material.js';
+import { Texture } from '../resources/texture.js';
+
+function elevationVisible(elevation, diameter, horizonElevation = 0) {
+    return (elevation ?? 0) > horizonElevation - Math.max(0.0145, diameter * 0.5);
+}
 
 /**
  * MoonRenderer - Renders the moon disc in the sky with proper phase illumination.
@@ -20,6 +25,7 @@ export class MoonRenderer {
         // Moon properties (updated each frame)
         this.direction = new Vector3(0, 0.5, 0.5).normalize();
         this.angularDiameter = 0.009; // ~0.52 degrees in radians (Earth's moon)
+        this.angularDiameterScale = 1; // Artistic scale, independent of the moon's orbit and lighting.
         this.phase = 0.5; // 0 = new, 0.5 = full, 1 = new again
         this.illumination = 1.0; // 0-1 brightness based on phase
         this.color = new Color(0.9, 0.92, 0.98); // Slightly cool white
@@ -35,6 +41,10 @@ export class MoonRenderer {
         if (this._initialized) return;
 
         this._geometry = this._createFullscreenTriangle();
+        const response = await fetch(new URL('../../../assets/sky/lroc_color_2k.jpg', import.meta.url));
+        if (!response.ok) throw new Error('Failed to load lunar surface texture');
+        const image = await createImageBitmap(await response.blob());
+        this._texture = new Texture({ image, width: image.width, height: image.height, generateMipmaps: false });
 
         const vertexShader = this._getMoonVertexWGSL();
         const fragmentShader = this._getMoonFragmentWGSL();
@@ -47,12 +57,16 @@ export class MoonRenderer {
                 {
                     label: 'MoonUniforms',
                     entries: [
-                        { binding: 0, visibility: 'vertex|fragment', buffer: { type: 'uniform' }, name: 'moonUniforms' }
+                        { binding: 0, visibility: 'vertex|fragment', buffer: { type: 'uniform' }, name: 'moonUniforms' },
+                        { binding: 1, visibility: 'fragment', texture: { sampleType: 'float' }, name: 'moonTexture' },
+                        { binding: 2, visibility: 'fragment', sampler: { type: 'filtering' }, name: 'moonSampler' }
                     ]
                 }
             ],
             uniforms: {
-                moonUniforms: { value: new Float32Array(32) }  // was 24
+                moonUniforms: { value: new Float32Array(36) },
+                moonTexture: { value: this._texture },
+                moonSampler: { value: 'linear' }
             },
             vertexLayout: [],
             depthTest: true,
@@ -84,19 +98,16 @@ export class MoonRenderer {
         }
         
         this.direction.copy(moonInfo.direction);
-        this.angularDiameter = moonInfo.angularDiameter ?? 0.009;
+        this.angularDiameter = (moonInfo.angularDiameter ?? 0.009) * Math.max(0.01, this.angularDiameterScale);
         this.phase = moonInfo.phase ?? 0.5;
         this.illumination = moonInfo.illumination ?? 1.0;
         
         // Moon is visible when above horizon
-        this.visible = moonInfo.isAboveHorizon && this.illumination > 0.01;
+        this.visible = elevationVisible(moonInfo.elevation, this.angularDiameter, moonInfo.horizonElevation ?? 0) && this.illumination > 0.001;
         
         // Fade near horizon
-        const elevation = moonInfo.elevation ?? 0;
-        const horizonFade = Math.max(0, Math.min(1, (elevation + 0.05) / 0.1));
-        
-        // Opacity based on illumination and horizon
-        this.opacity = horizonFade * Math.max(0.1, this.illumination);
+        // Geometry occludes the disc at the horizon; do not fade it out above it.
+        this.opacity = 1;
         
         // Store sun direction for phase rendering
         this._sunDirection = sunDirection ? sunDirection.clone().normalize() : new Vector3(0, 1, 0);
@@ -145,6 +156,17 @@ export class MoonRenderer {
             u[16 + i] = invVP.elements[i];
         }
 
+        // Project the centre normally, but use a screen-facing disc to avoid the
+        // extreme stretching of a small celestial body at a wide-angle edge.
+        const m = viewProj.elements, d = this.direction;
+        const w = m[3] * d.x + m[7] * d.y + m[11] * d.z;
+        if (w <= 0) return;
+        u[32] = (m[0] * d.x + m[4] * d.y + m[8] * d.z) / w;
+        u[33] = (m[1] * d.x + m[5] * d.y + m[9] * d.z) / w;
+        const r = Math.tan(this.angularDiameter * 0.5);
+        u[34] = Math.abs(camera.projectionMatrix.elements[0]) * r;
+        u[35] = Math.abs(camera.projectionMatrix.elements[5]) * r;
+
         this.backend.draw(this._geometry, this._material);
     }
 
@@ -187,9 +209,12 @@ fn main(@builtin(vertex_index) vertexIndex: u32) -> VertexOutput {
         sunDirection: vec3<f32>,
         _pad1: f32,
         invViewProj: mat4x4<f32>,
+        discScreen: vec4<f32>,
     }
     
     @group(0) @binding(0) var<uniform> moon: MoonUniforms;
+    @group(0) @binding(1) var moonTexture: texture_2d<f32>;
+    @group(0) @binding(2) var moonSampler: sampler;
     
     const PI: f32 = 3.14159265359;
     
@@ -200,57 +225,39 @@ fn main(@builtin(vertex_index) vertexIndex: u32) -> VertexOutput {
         return normalize(worldDir.xyz);
     }
     
-    fn getPhaseShading(localUV: vec2<f32>, phase: f32) -> f32 {
-        let terminatorX = cos(phase * 2.0 * PI);
-        let edgeSoftness = 0.05;
-        return smoothstep(terminatorX - edgeSoftness, terminatorX + edgeSoftness, localUV.x);
+    fn hash(p: vec2<f32>) -> f32 {
+        return fract(sin(dot(p, vec2<f32>(127.1, 311.7))) * 43758.5453);
     }
-    
+    fn noise(p: vec2<f32>) -> f32 {
+        let i = floor(p);
+        let f = fract(p);
+        let w = f * f * (3.0 - 2.0 * f);
+        return mix(mix(hash(i), hash(i + vec2<f32>(1.0, 0.0)), w.x),
+                   mix(hash(i + vec2<f32>(0.0, 1.0)), hash(i + vec2<f32>(1.0, 1.0)), w.x), w.y);
+    }
     @fragment
     fn main(@location(0) uv: vec2<f32>) -> @location(0) vec4<f32> {
-        let rayDir = getRayDirection(uv);
-        let moonDir = normalize(moon.direction);
-        let cosAngle = dot(rayDir, moonDir);
-    
-        let moonRadius = moon.angularDiameter * 0.5;
-        let cosMoonRadius = cos(moonRadius);
-    
-        if (cosAngle < cosMoonRadius - 0.01) {
-            discard;
-        }
-    
-        let edgeSoftness = moonRadius * 0.1;
-        let discMask = smoothstep(cosMoonRadius - edgeSoftness, cosMoonRadius + edgeSoftness * 0.3, cosAngle);
-    
-        let angle = acos(clamp(cosAngle, -1.0, 1.0));
-        let distFromCenter = angle / moonRadius;
-    
-        let toPixel = rayDir - moonDir * cosAngle;
-        let toPixelLen = length(toPixel);
-        var localUV = vec2<f32>(0.0, 0.0);
-        if (toPixelLen > 0.0001) {
-            let toPixelNorm = toPixel / toPixelLen;
-            let moonUp = vec3<f32>(0.0, 1.0, 0.0);
-            let moonRight = normalize(cross(moonUp, moonDir));
-            let moonActualUp = normalize(cross(moonDir, moonRight));
-            localUV.x = dot(toPixelNorm, moonRight) * distFromCenter;
-            localUV.y = dot(toPixelNorm, moonActualUp) * distFromCenter;
-        }
-    
-        let phaseShading = getPhaseShading(localUV, moon.phase);
-        let limbDarkening = 1.0 - pow(distFromCenter, 2.0) * 0.2;
-    
-        let baseColor = moon.color * moon.intensity * moon.illumination;
-        let shadedColor = baseColor * phaseShading * limbDarkening;
-    
-        // smoothstep(1.0, 0.7, d) (low > high) is a WGSL shader-creation error: the disc never drew.
-        let glowAmount = (1.0 - smoothstep(0.7, 1.0, distFromCenter)) * phaseShading * 0.1;
-        let finalColor = shadedColor + moon.color * glowAmount;
-    
-        let alpha = discMask * moon.opacity;
-    
-        return vec4<f32>(finalColor, alpha);
+        let p = (uv * 2.0 - 1.0 - moon.discScreen.xy) / max(moon.discScreen.zw, vec2<f32>(0.00001));
+        let d = length(p);
+        let edge = max(fwidth(d), 0.001);
+        let mask = 1.0 - smoothstep(1.0 - edge, 1.0 + edge, d);
+        // A faint, compact atmospheric glow, attenuated with the lunar phase.
+        let halo = exp(-max(d - 1.0, 0.0) * 2.4) * 0.012 * moon.illumination * (1.0 - mask);
+        if (mask <= 0.0) { return vec4<f32>(moon.color * moon.intensity, halo * moon.opacity); }
+        let z = sqrt(max(0.0, 1.0 - dot(p, p)));
+        // Phase is independent of the apparent sun direction in game-time mode.
+        let phaseAngle = moon.phase * 2.0 * PI;
+        let normal = vec3<f32>(p, z);
+        let light = vec3<f32>(sin(phaseAngle), 0.0, -cos(phaseAngle));
+        let lit = smoothstep(-0.02, 0.02, dot(normal, light));
+        let longitude = atan2(normal.x, normal.z);
+        let latitude = asin(clamp(normal.y, -1.0, 1.0));
+        let texUV = vec2<f32>(0.5 + longitude / (2.0 * PI), 0.5 - latitude / PI);
+        let surface = textureSampleLevel(moonTexture, moonSampler, texUV, 0.0).rgb;
+        let color = moon.color * moon.intensity * surface * lit;
+        return vec4<f32>(color, mask * moon.opacity);
     }
+
     `;
     }
     _createFullscreenTriangle() {
@@ -281,5 +288,7 @@ fn main(@builtin(vertex_index) vertexIndex: u32) -> VertexOutput {
         this._initialized = false;
         this._material = null;
         this._geometry = null;
+        this._texture?._gpuTexture?.texture?.destroy();
+        this._texture?.dispose();
     }
 }

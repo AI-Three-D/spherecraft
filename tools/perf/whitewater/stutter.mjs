@@ -19,7 +19,7 @@ const browser = await puppeteer.launch({
 try {
     const page = await browser.newPage();
     await page.setViewport({ width: Number(process.env.W ?? 1320), height: Number(process.env.H ?? 767), deviceScaleFactor: Number(process.env.DPR ?? 1) });
-    await page.goto(new URL('/wizard_game/standalone.html?' + query, process.env.LAB_URL ?? 'http://127.0.0.1:8000').href, { waitUntil: 'domcontentloaded' });
+    await page.goto(new URL('/planet/index.html?detail=high&' + query, process.env.LAB_URL ?? 'http://127.0.0.1:8000').href, { waitUntil: 'domcontentloaded' });
     await page.waitForFunction(() => window.gameEngine?.renderer?.quadtreeTileManager?.tileStreamer && window.qtDiag?.regional?.camera?.(), { timeout: 240000 });
     await page.waitForFunction(() => window.gameEngine.getLoadingStatus()?.complete, { timeout: 240000 });
     await page.addStyleTag({ content: '#loading-screen, #debug-panel, #game-ui { display: none !important; }' });

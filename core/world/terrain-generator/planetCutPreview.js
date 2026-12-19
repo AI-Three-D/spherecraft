@@ -43,7 +43,7 @@ async function loadOracleAtlas(device, generator) {
     if (!metaResponse.ok) throw new Error(`The erosion oracle has no game atlas (tools/erosion-oracle/game-data/${name}).`);
     const metadata = await metaResponse.json();
     const { radius, seed, span, offset, scale, format, layers = 6 } = metadata;
-    // an export is made for one planet: a larger one needs its own (wizard_game/planetScale.js)
+    // an export is made for one planet: a larger one needs its own (planet/planetScale.js)
     if (radius !== generator.planetConfig.radius) {
         throw new Error(`The erosion oracle export ${name} is for a planet of radius ${radius} m, not `
             + `${generator.planetConfig.radius} m: open the game at ?planetRadius=${radius}, or build an export for this radius.`);

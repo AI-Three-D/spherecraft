@@ -1,9 +1,9 @@
 import { WebGPUTerrainGenerator } from '../core/world/webgpuTerrainGenerator.js';
 import { createAdvancedTerrainComputeShader } from '../core/world/shaders/webgpu/advancedTerrainCompute.wgsl.js';
 import { PlanetConfig } from '../templates/configs/planetConfig.js';
-import { WorldConfigLoader } from '../wizard_game/WorldConfigLoader.js';
-import { TERRAIN_THEME } from '../wizard_game/TerrainTheme.js';
-import { createTerrainThemeForPlanet } from '../wizard_game/TerrainThemeFactory.js';
+import { WorldConfigLoader } from '../planet/WorldConfigLoader.js';
+import { TERRAIN_THEME } from '../planet/terrainShaderBundle.js';
+import { createTerrainThemeForPlanet } from '../planet/TerrainThemeFactory.js';
 
 export async function createLabDevice() {
     const adapter = await navigator.gpu?.requestAdapter({ powerPreference: 'high-performance' });
@@ -108,7 +108,7 @@ fn labSample(@builtin(global_invocation_id) id: vec3u) {
 `;
 
 export async function createPlanetSampler(device) {
-    const world = new WorldConfigLoader(new URL('../wizard_game/world', import.meta.url).href);
+    const world = new WorldConfigLoader(new URL('../planet/world', import.meta.url).href);
     const { engineConfig: engine, gameDataConfig: game } = await world.load();
     const active = game.planets.find(planet => planet.enabled);
     // Match the standalone game's default analytic height path.

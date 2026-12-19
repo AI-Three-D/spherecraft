@@ -233,7 +233,9 @@ fn nearWaterComposeAs(wp: vec3<f32>, up: vec3<f32>, s: vec4<f32>, pixel: vec2<f3
                 transmittanceLUT, nearWaterSampler, wp, U.cameraPos, L, U.origin,
                 U.atmoPlanetRadius, U.atmo.x, U.atmo.y, U.atmo.z, U.rayleigh, U.mieScattering, U.atmo.w, U.ap.x,
             );
-            ap.inscatter *= mix(0.2, 1.0, smoothstep(0.0, 0.2, dot(up, L)));
+            // Match the terrain's horizon transition: far shore water is
+            // shaded there while deeper water is composed by this pass.
+            ap.inscatter *= mix(0.2, 1.0, smoothstep(-0.10, 0.10, dot(up, L)));
             T = mix(vec3<f32>(1.0), ap.transmittance, b);
             S = ap.inscatter * b;
         }

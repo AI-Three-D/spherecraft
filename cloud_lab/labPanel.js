@@ -1,4 +1,5 @@
 // Minimal slider panel. Each control reads and writes a live object property.
+// A control with disabled() is greyed out while that returns true (see refresh).
 
 export function buildPanel(root, sections, { onChange } = {}) {
     root.replaceChildren();
@@ -39,6 +40,12 @@ export function buildPanel(root, sections, { onChange } = {}) {
                 refreshers.push(() => {
                     input.value = String(control.get());
                     value.textContent = Number(control.get()).toFixed(digits);
+                });
+            }
+            if (control.disabled) {
+                refreshers.push(() => {
+                    input.disabled = !!control.disabled();
+                    row.style.opacity = input.disabled ? '0.45' : '';
                 });
             }
             row.append(name, input, value);

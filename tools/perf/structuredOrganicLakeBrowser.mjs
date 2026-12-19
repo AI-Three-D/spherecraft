@@ -28,7 +28,7 @@ await page.evaluateOnNewDocument(()=>{
 const sleep=ms=>new Promise(r=>setTimeout(r,ms));
 try{
     for(mode of ['baseline','organic']){
-        await page.goto(`http://localhost:8181/wizard_game/standalone.html?regionalLargeLake=${mode==='organic'?'organic':'1'}`,
+        await page.goto(`http://localhost:8181/planet/index.html?regionalLargeLake=${mode==='organic'?'organic':'1'}`,
             {waitUntil:'domcontentloaded',timeout:120000});
         await page.waitForFunction(()=>window.gameEngine?.waterGpuData?._ready,{timeout:120000});
         const run=await page.evaluate(()=>({waterReadyAtMs:performance.now(),root:window.gameEngine.terrainGenerator.regionalTerrain.timings}));

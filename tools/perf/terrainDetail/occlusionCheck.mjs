@@ -28,7 +28,7 @@ try {
     page.on('pageerror', e => errors.push(String(e).slice(0, 400)));
     await page.setViewport({ width: 1728, height: 900, deviceScaleFactor: 1 });
     await page.evaluateOnNewDocument(await readFile(new URL('../lakeRecovery/pageInstrument.js', import.meta.url), 'utf8'));
-    await page.goto(`http://127.0.0.1:${PORT}/wizard_game/standalone.html`, { waitUntil: 'domcontentloaded', timeout: 180000 });
+    await page.goto(`http://127.0.0.1:${PORT}/planet/index.html`, { waitUntil: 'domcontentloaded', timeout: 180000 });
     await page.waitForFunction(() => window.gameEngine?.getLoadingStatus?.()?.complete, { timeout: 240000, polling: 250 });
     await page.evaluate(() => {
         const g = window.gameEngine, r = g.renderer, device = r.backend.device;

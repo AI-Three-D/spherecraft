@@ -12,7 +12,7 @@ import puppeteer from 'puppeteer-core';
 const [out, only] = process.argv.slice(2);
 if (!out) throw new Error('Provide an output directory');
 await mkdir(out, { recursive: true });
-const url = new URL('/wizard_game/standalone.html', process.env.FOREST_REVIEW_URL ?? 'http://127.0.0.1:8780');
+const url = new URL('/planet/index.html', process.env.FOREST_REVIEW_URL ?? 'http://127.0.0.1:8780');
 url.searchParams.set('forest', '1');
 for (const [k, v] of new URLSearchParams(process.env.FOREST_QUERY ?? '')) url.searchParams.set(k, v);
 const dir = JSON.parse(process.env.FOREST_DIR ?? '[-0.47547777,0.08958277,-0.87515474]');

@@ -25,7 +25,7 @@ fs.mkdirSync(out, { recursive: true });
 const port = Number(args.port ?? 8193);
 const query = args.query ?? 'regionalTerrain=0&regionalBanks=legacy&riverSim=off';
 const observeS = Number(args.observeS ?? 150);
-const url = `http://127.0.0.1:${port}/wizard_game/standalone.html?${query}`;
+const url = `http://127.0.0.1:${port}/planet/index.html?${query}`;
 const SPAWN = [-1, 0, 0];
 
 const report = { url, startedAt: new Date().toISOString(), args, notes: [], captures: [], errors: [], console: [] };
@@ -47,7 +47,7 @@ function hashTree(rel) {
     return h;
 }
 report.sources = Object.assign({}, ...['core/world/hydrology', 'core/world/water', 'core/world/webgpuTerrainGenerator.js', 'core/world/shaders/webgpu/advancedTerrainCompute.wgsl.js',
-    'templates/terrain-shaders', 'wizard_game/standalone.html', 'wizard_game/gameEngine.js', 'wizard_game/runtimeConfigs.js', 'wizard_game/world'].map(hashTree));
+    'templates/terrain-shaders', 'planet/index.html', 'planet/gameEngine.js', 'planet/runtimeConfigs.js', 'planet/world'].map(hashTree));
 
 const server = spawn('python3', [path.join(root, 'tools/perf/lakeRecovery/noCacheServer.py'), String(port), root], { stdio: 'ignore' });
 await new Promise(r => setTimeout(r, 1000));
@@ -132,8 +132,8 @@ try {
     // prefix (e.g. mlakes: for the mountain lakes) before the app loads.
     if (args.clearCache) {
         // A static file of the same origin (not the app: run 23 opened
-        // /wizard_game/, which started a second app and slowed its loader).
-        await page.goto(new URL('/wizard_game/runtimeConfigs.js', url).href, { waitUntil: 'domcontentloaded', timeout: 60000 }).catch(() => {});
+        // /planet/, which started a second app and slowed its loader).
+        await page.goto(new URL('/planet/runtimeConfigs.js', url).href, { waitUntil: 'domcontentloaded', timeout: 60000 }).catch(() => {});
         report.clearedCache = await page.evaluate((prefix) => new Promise((resolve) => {
             const req = indexedDB.open('spherecraft-water', 1);
             req.onupgradeneeded = () => req.result.createObjectStore('entries');

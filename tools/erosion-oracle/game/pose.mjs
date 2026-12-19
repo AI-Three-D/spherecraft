@@ -16,7 +16,7 @@ try {
     page.on('pageerror', e => errors.push(e.message));
     page.on('console', m => { if (m.type() === 'error' || /river field|Water\]/.test(m.text())) errors.push(m.text()); });
     await page.setViewport({ width: 1320, height: 820, deviceScaleFactor: 1 });
-    const url = new URL('../wizard_game/standalone.html?' + query, labUrl);
+    const url = new URL('../planet/index.html?detail=high&' + query, labUrl);
     await page.goto(url, { waitUntil: 'domcontentloaded' });
     await page.waitForFunction(() => window.gameEngine?.renderer?.quadtreeTileManager?.tileStreamer && window.qtDiag?.regional?.camera?.(), { timeout: 240000 });
     await page.waitForFunction(() => window.gameEngine.getLoadingStatus()?.complete, { timeout: 240000 });

@@ -10,7 +10,7 @@ const browser=await puppeteer.launch({executablePath:'/Applications/Google Chrom
 const page=await browser.newPage(),report={errors:[],views:[]};page.on('pageerror',e=>report.errors.push(String(e)));
 const sleep=ms=>new Promise(r=>setTimeout(r,ms));
 try {
-    await page.goto('http://localhost:8181/wizard_game/standalone.html?regionalTerrain=256&regionalBasins=1&regionalShape=1',{waitUntil:'domcontentloaded',timeout:120000});
+    await page.goto('http://localhost:8181/planet/index.html?regionalTerrain=256&regionalBasins=1&regionalShape=1',{waitUntil:'domcontentloaded',timeout:120000});
     await page.waitForFunction(()=>window.gameEngine?.waterService?.state==='ready'&&window.gameEngine.isInitialLoadComplete(),{timeout:120000});
     report.data=await page.evaluate(()=>{
         const g=window.gameEngine,w=g.waterGpuData,d=g.terrainGenerator.regionalTerrain,b=d.basins[0],rec=g.waterService.refined.get(0);

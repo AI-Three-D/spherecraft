@@ -101,7 +101,7 @@ async function runArm(armName, arm) {
                 req.respond({ status: 200, contentType: 'application/json', body: JSON.stringify(meta) });
             });
         }
-        await page.goto(new URL(`../wizard_game/standalone.html?planetCut=4&labNoClouds=1&oracle=${arm.oracle ?? ORACLE}${arm.query}${process.env.QUERY_EXTRA ?? ''}`, labUrl),
+        await page.goto(new URL(`../planet/index.html?detail=high&planetCut=4&labNoClouds=1&oracle=${arm.oracle ?? ORACLE}${arm.query}${process.env.QUERY_EXTRA ?? ''}`, labUrl),
             { waitUntil: 'domcontentloaded' });
         await page.waitForFunction(() => window.gameEngine?.renderer?.quadtreeTileManager?.tileStreamer && window.qtDiag?.regional?.camera?.(), { timeout: 300000, polling: 1000 });
         await page.waitForFunction(() => window.gameEngine.getLoadingStatus()?.complete, { timeout: 300000, polling: 1000 });

@@ -40,7 +40,7 @@ try {
         const result = await page.evaluate(async (scene, model) => {
             const c = cloudLab.clouds;
             const { DEFAULT_CLOUD_SETTINGS } = await import('/core/renderer/volumetricClouds/VolumetricCloudsModule.js');
-            const { createEngineConfig } = await import('/wizard_game/runtimeConfigs.js');
+            const { createEngineConfig } = await import('/planet/runtimeConfigs.js');
             const { WEATHER_CONFIG } = await import('/templates/configs/weatherConfig.js');
             const { TeacherGpu } = await import('/neural_lab/teacherGpu.js');
             const { closureWgsl, CLOSURE_FLOATS, CLOSURE_FIELDS } = await import('/neural_lab/closure.wgsl.js');

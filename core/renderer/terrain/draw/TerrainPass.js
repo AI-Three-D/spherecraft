@@ -284,6 +284,10 @@ export class TerrainPass {
             // ecology field's debug view (ecologyField.wgsl.js ecologyDebugColour; 0 off).
             p.x - Math.fround(p.x), p.y - Math.fround(p.y), p.z - Math.fround(p.z), this.ecologyDebug ?? 0,
         ], 32);
+        const moon = u.moonLightDirection?.value;
+        const moonLength = Math.hypot(moon?.x ?? 0, moon?.y ?? 1, moon?.z ?? 0) || 1;
+        f.set([(moon?.x ?? 0) / moonLength, (moon?.y ?? 1) / moonLength, (moon?.z ?? 0) / moonLength,
+            u.moonLightIntensity?.value ?? 0, ...color(u.moonLightColor?.value, 1), 0], 64);
         this.device.queue.writeBuffer(this._frameBuffer, 0, f);
         this._rain = wetness > 0;
         this.air.update(encoder, { u, lutView: u.transmittanceLUT.value._gpuTexture.view, altitude: cameraLength - u.atmospherePlanetRadius.value, top: planetConfig.maxTerrainHeight, fade: airFade });

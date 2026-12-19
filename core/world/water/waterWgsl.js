@@ -35,9 +35,9 @@ export const WATER_BINDINGS = Object.freeze({ index: 12, lakes: 13, masks: 14, p
 // The river field (riverField.wgsl.js) in the terrain shading's water group.
 export const WATER_FIELD_BINDINGS = Object.freeze({ table: 17, texels: 18, params: 19, flow: 20 });
 
-// WaterLake: 4 x vec4 (64 bytes). WaterParams: 13 x vec4. WaterRiverSeg: 10 x vec4 (160 bytes).
+// WaterLake: 4 x vec4 (64 bytes). WaterParams: 16 x vec4. WaterRiverSeg: 10 x vec4 (160 bytes).
 export const LAKE_RECORD_FLOATS = 16;
-export const LAKE_PARAMS_FLOATS = 52;
+export const LAKE_PARAMS_FLOATS = 64;
 export const RIVER_SEG_FLOATS = 40;
 export const RIVER_MAX_SEGS_PER_CELL = 255;
 // River segment lists per 4 x 4 sub-cells of a grid cell (~100 m at gridN
@@ -83,8 +83,8 @@ struct WaterParams {
     // rgb: the sky the water reflects, at full day (the sky pass draws this; the
     // lighting's ambient colour is neither its colour nor its level); a: wind.
     sky: vec4<f32>,
-    simFade: vec4<f32>,        // xy: distant motion altitude fade (m); z: dry-bank cut cap (m)
-    // x: 1 whitewater look on; y unused; z: far water from here (m); w: unsolved
+    simFade: vec4<f32>,        // xy: distant motion altitude fade (m); z: dry-bank cut cap; w: shallow tint depth (m)
+    // x: 1 whitewater look on; y: shallow tint fade distance; z: far water from here (m); w: unsolved
     // lakes are not drawn closer than this (m) (their grid-cell outline and coarse
     // level look wrong up close).
     riverLook: vec4<f32>,
@@ -102,13 +102,16 @@ struct WaterParams {
     // Near water (WaterGpuData.near): closer than near.y (m) a mesh draws
     // the lakes' surface (core/renderer/water/NearWaterRenderer.js) and the
     // terrain shading keeps only the water's body, faded in from near.x;
-    // z = 1 on, 0 off (the terrain shading draws all of the water).
+    // z = 1 on, 0 off (the terrain shading draws all of the water); w: weather wind, 0..1.
     near: vec4<f32>,
     open: vec4<f32>,           // rgb: albedo of open water, where no bed shows; a: how ruffled close still water is, 0..1
     // The sea (WaterGpuData.sea): x its level (m above the sphere), y 1 on; z metres
     // per unit of the tiles' height texture (0 unknown); w 1: past the near meshes,
     // which ground is under water is read from that texture, not the triangles.
     sea: vec4<f32>,
+    moon: vec4<f32>,           // xyz: direction to moon; w: weather-attenuated intensity
+    weather: vec4<f32>,        // x: cloud coverage; y: moon gain; zw: clear/cloudy night sky floors
+    glints: vec4<f32>,         // x: sun reflection gain
 };
 ${segments ? `// A piece of a traced river between two points (unit directions); values
 // interpolate along it: design level (the channel's waterline) and thalweg
@@ -838,6 +841,8 @@ fn waterNoiseGrad(p: vec2<f32>) -> vec2<f32> {
 
 // Wind at the last surface point shaded: 0 calm, 1 ruffled (waterSurfaceTerms).
 var<private> waterWindNow: f32 = 0.5;
+// Sub-pixel wave relief for the distant water body, set by its surface terms.
+var<private> waterDistantRelief: f32 = 1.0;
 
 // Continuous 3D value noise avoids both periodic wave lattices and cube-face
 // seams. Coordinates are in world space so every water pass sees the same field.
@@ -868,18 +873,25 @@ fn waterWind(p: vec3<f32>, footM: f32, cameraHeight: f32) -> f32 {
 
 // The sky a surface reflects. elevation: of the reflected ray, 0 horizon .. 1
 // zenith. Follows the sky pass, measured on screen by sun height: day's level
-// 1, 0.98, 0.81, 0.50 at 0.75, 0.4, 0.15, 0.03; below that a tan dusk, brightest
-// low in the sky, from about 0.05 down to -0.33, gone by -0.5. The lighting's
-// ambient does neither: it stays the same from noon to dusk.
+// 1, 0.98, 0.81, 0.50 at 0.75, 0.4, 0.15, 0.03. At twilight use a restrained
+// cool sky fill: an omnidirectional orange sky made the entire lake brown.
 fn waterSkyColor(up: vec3<f32>, elevation: f32, lightDir: vec3<f32>, skyRadiance: vec3<f32>) -> vec3<f32> {
     let sunUp = dot(up, lightDir);
     let day = smoothstep(-0.25, 0.3, sunUp);
     let dusk = (1.0 - smoothstep(-0.15, 0.05, sunUp)) * smoothstep(-0.5, -0.33, sunUp);
     let low = 1.0 - clamp(elevation, 0.0, 1.0);
     let horizon = low * low * low;
+    let ambientLevel = dot(skyRadiance, vec3<f32>(0.2126, 0.7152, 0.0722));
+    // A clear night sky is visible even when the terrain's ambient irradiance
+    // is very low. Moon contribution still follows the host lighting.
+    let skyFloor = mix(waterParams.weather.z, waterParams.weather.w, waterParams.weather.x);
+    let nightSky = max(ambientLevel, skyFloor) * vec3<f32>(0.62, 0.85, 1.25);
     return waterParams.sky.rgb * day * (1.0 + 0.5 * (1.0 - day) * horizon)
-        + vec3<f32>(0.225, 0.165, 0.105) * dusk * (0.45 + 0.55 * horizon)
-        + skyRadiance * 0.1;
+        + vec3<f32>(0.025, 0.045, 0.075) * dusk * (0.45 + 0.55 * horizon)
+        // Ambient light tracks moonlight and the host's night-sky fill. The
+        // daylight sky is already represented above; after sunset this term
+        // supplies the cool sky that is still visible over the landscape.
+        + mix(nightSky * (1.0 + 0.5 * horizon), skyRadiance * 0.1, day);
 }
 
 // The light the water's column sends back: the deep colour over shallows, the
@@ -890,8 +902,11 @@ fn waterBodyLight(
     lightDir: vec3<f32>, sunRadiance: vec3<f32>, skyRadiance: vec3<f32>,
 ) -> vec3<f32> {
     let open = max(smoothstep(1.0, 7.0, depthM), smoothstep(400.0, 1000.0, dist));
-    let albedo = mix(waterParams.deepColor.rgb, waterParams.open.rgb, open);
-    return albedo * (skyRadiance + sunRadiance * max(dot(up, lightDir), 0.0)) * (0.84 + 0.32 * waterWindNow);
+    let shore = (1.0 - smoothstep(0.0, waterParams.simFade.w, depthM)) *
+        (1.0 - smoothstep(0.5 * waterParams.riverLook.y, waterParams.riverLook.y, dist));
+    let albedo = mix(mix(waterParams.deepColor.rgb, waterParams.open.rgb, open),
+        vec3<f32>(0.095, 0.14, 0.105), shore * 0.18);
+    return albedo * (skyRadiance + sunRadiance * max(dot(up, lightDir), 0.0)) * (0.84 + 0.32 * waterWindNow) * waterDistantRelief;
 }
 
 // The water's body over a bed, without its surface: the bed seen through
@@ -925,10 +940,44 @@ fn waterGlitter(V: vec3<f32>, up: vec3<f32>, N: vec3<f32>, lightDir: vec3<f32>, 
     return 0.16 * slopes * fresSun / (4.0 * max(abs(dot(N, V)), 0.1)) * smoothstep(0.0, 0.08, dot(up, lightDir));
 }
 
+fn waterMoonGlitter(V: vec3<f32>, up: vec3<f32>, N: vec3<f32>, sigma: f32) -> vec3<f32> {
+    if (waterParams.moon.w <= 0.0) { return vec3<f32>(0.0); }
+    return vec3<f32>(0.72, 0.82, 1.0) * (waterParams.weather.y * waterParams.moon.w) *
+        waterGlitter(V, up, N, normalize(waterParams.moon.xyz), sigma);
+}
+
 // Share of still water that has the close surface at a camera distance (m), 1 near
 // (whitewaterLook.wgsl.js); the rest is the distant one below.
 fn waterCloseShare(dist: f32) -> f32 {
     return 1.0 - smoothstep(0.55 * waterParams.lakeDetailM, waterParams.lakeDetailM, dist);
+}
+
+// Continuous triplanar slopes avoid a seam between cube faces. The noise
+// travels in one direction; the field never alternates between two frames.
+// Its contribution is filtered when a wave is smaller than the pixel.
+fn waterDistantWaveNormal(p: vec3<f32>, face: vec3<f32>, footM: f32) -> vec3<f32> {
+    let visible = 1.0 - smoothstep(2.0, 10.0, footM);
+    let broadVisible = 1.0 - smoothstep(8.0, 28.0, footM);
+    if (broadVisible <= 0.0) { return face; }
+    let drift = vec2<f32>(0.025, -0.012) * waterParams.time;
+    let weight = face * face;
+    let ba = waterNoiseGrad(p.zy / 55.0 + drift * 0.35);
+    let bb = waterNoiseGrad(p.xz / 55.0 + drift * 0.35);
+    let bc = waterNoiseGrad(p.xy / 55.0 + drift * 0.35);
+    var slope = (weight.x * vec3<f32>(0.0, ba.y, ba.x) +
+        weight.y * vec3<f32>(bb.x, 0.0, bb.y) +
+        weight.z * vec3<f32>(bc.x, bc.y, 0.0)) * (0.32 * broadVisible);
+    if (visible > 0.0) {
+        let a = waterNoiseGrad(p.zy / 14.0 + drift);
+        let b = waterNoiseGrad(p.xz / 14.0 + drift);
+        let c = waterNoiseGrad(p.xy / 14.0 + drift);
+        slope += (weight.x * vec3<f32>(0.0, a.y, a.x) +
+            weight.y * vec3<f32>(b.x, 0.0, b.y) +
+            weight.z * vec3<f32>(c.x, c.y, 0.0)) * visible;
+    }
+    let tangent = slope - face * dot(slope, face);
+    let strength = 0.07 + 0.12 * waterParams.near.w;
+    return normalize(face - tangent * strength);
 }
 
 // The distant water's surface over its body: sky reflection and sun glitter,
@@ -957,12 +1006,22 @@ fn waterSurfaceTerms(
     let cameraHeight = length(cameraPos - (worldPos - up * waterParams.planetRadius)) - waterParams.planetRadius;
     waterWindNow = waterWind(worldPos, footM, cameraHeight);
     let sigma = (0.05 + 0.09 * waterWindNow) * waterParams.sky.a;
-    let cosN = max(dot(face, V), 0.0);
+    let waveFace = waterDistantWaveNormal(worldPos, face, footM);
+    waterDistantRelief = 1.0 + clamp(dot(waveFace - face, lightDir + V) * 1.2, -0.15, 0.15);
+    let cosN = max(dot(waveFace, V), 0.0);
     let cosRough = min(sqrt(cosN * cosN + 2.56 * sigma * sigma), 1.0);
-    let fres = 0.02 + 0.98 * pow(1.0 - cosRough, 5.0);
+    let fresnel = 0.02 + 0.98 * pow(1.0 - cosRough, 5.0);
+    // At a distance many unresolved facets contribute to each pixel. Retain
+    // some sky reflection even from above, fading it in after the detailed
+    // water, so lakes and rivers do not become featureless dark silhouettes.
+    let farShare = smoothstep(0.55 * waterParams.lakeDetailM, waterParams.lakeDetailM, dist);
+    let night = 1.0 - smoothstep(-0.15, 0.2, dot(up, lightDir));
+    let fres = mix(fresnel, max(fresnel, mix(0.16, 0.42, night)), farShare);
     // Rough water shows a higher sky than its mirror direction does.
-    let elevation = sqrt(pow(max(dot(reflect(-V, face), face), 0.0), 2.0) + 4.0 * sigma * sigma);
-    return vec4<f32>(waterSkyColor(up, elevation, lightDir, skyRadiance) * waterParams.deepColor.a * fres + sunRadiance * waterGlitter(V, up, face, lightDir, sigma), fres);
+    let elevation = sqrt(pow(max(dot(reflect(-V, waveFace), face), 0.0), 2.0) + 4.0 * sigma * sigma);
+    let reflectedSky = waterSkyColor(up, elevation, lightDir, skyRadiance) * (0.8 + 0.4 * waterWindNow);
+    let glintSigma = sigma * 0.7;
+    return vec4<f32>(reflectedSky * waterParams.deepColor.a * fres + sunRadiance * (waterParams.glints.x * waterGlitter(V, up, waveFace, lightDir, glintSigma)) + waterMoonGlitter(V, up, waveFace, glintSigma), fres);
 }
 
 // Water colour over a bed: its body (the bed seen through the water column
@@ -1131,8 +1190,8 @@ fn applyWater(
         // turns opaque soon after the near mesh starts fading: this colour shows
         // through the share it gives up, and a bed in it left a brown band
         // across lakes at 1-1.6 km.
-        // Both start where the near mesh starts handing over (near.x,
-        // 1 km), not at the switch (1.6 km): from 1.2-1.9 km neither the
+        // Both start where the near mesh starts handing over (near.x), not at
+        // the end of the switch: from 1.2-1.9 km neither the
         // mesh nor this fade covered the coarse depth, and the islands and
         // shores blurred there (owner 2026-10-12, camera ~1.55 km above the
         // lake, v20/v21).

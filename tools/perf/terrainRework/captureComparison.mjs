@@ -39,7 +39,7 @@ try {
         }, terrainFeatures);
         page.on('pageerror', error => errors.push(error.message));
         const calderaQuery = toggle === 'calderas' ? `&calderas=${enabled ? '1' : '0'}` : '';
-        await page.goto(`${base}/wizard_game/standalone.html?lakeCells=1&labNoClouds=1&terrainRework=${selected.join(',')}${calderaQuery}`,
+        await page.goto(`${base}/planet/index.html?lakeCells=1&labNoClouds=1&terrainRework=${selected.join(',')}${calderaQuery}`,
             { waitUntil: 'load', timeout: 120000 });
         await page.waitForFunction(() => window.qtDiag?.regional && window.gameEngine?.waterService?.state === 'ready',
             { timeout: 180000 });

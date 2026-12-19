@@ -22,7 +22,7 @@ const browser = await puppeteer.launch({
 const page = await browser.newPage();
 page.on('pageerror', e => console.log('[page error]', e.message));
 try {
-    await page.goto('http://localhost:8000/wizard_game/standalone.html?lakeCells=1', { waitUntil: 'load', timeout: 120000 });
+    await page.goto('http://localhost:8000/planet/index.html?lakeCells=1', { waitUntil: 'load', timeout: 120000 });
     await page.waitForFunction(() => window.gameEngine?.waterService?.state === 'ready' && window.qtDiag?.regional, { timeout: 180000, polling: 1000 });
     await page.evaluate(async () => { (await import('/shared/Logger.js')).Logger.setLevel(2); });
     if (site) {

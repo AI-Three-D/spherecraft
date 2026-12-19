@@ -8,7 +8,7 @@
 // can be compared before any water-level or shoreline logic changes.
 //
 // Read-only: does not touch LakeWaterSystem's rendering state. Exposed as
-// window.lakeHeightDiag() in wizard_game/standalone.html.
+// window.lakeHeightDiag() in planet/index.html.
 
 import { Vector3 } from '../../../shared/math/index.js';
 import { Logger } from '../../../shared/Logger.js';

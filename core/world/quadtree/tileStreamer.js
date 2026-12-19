@@ -374,7 +374,7 @@ class TileArrayPool {
 
     // splatIndex specifically must NOT zero-fill: decodeTileId(0) is a real,
     // valid tile id (id 0 happens to be WATER_1 in this catalog — see
-    // wizard_game/world/biomes.json), so a plain zero-filled layer decodes
+    // planet/world/biomes.json), so a plain zero-filled layer decodes
     // to "this whole tile is water" instead of "no data yet". Confirmed via
     // debug-mode elimination that this — not the queue-drop bug fixed
     // separately in _queueRefinement — is what painted resident-but-not-
@@ -887,8 +887,14 @@ export class TileStreamer {
         let layerSetBytes = 0;
         for (const type of this.streamedTypes) {
             const format = this.textureFormats[type] || 'rgba32float';
-            layerSetBytes += this.tileTextureSize * this.tileTextureSize *
-                             gpuFormatBytesPerTexel(format);
+            const unmipped = ['height', 'tile', 'scatter', 'splatData', 'splatIndex',
+                'splatValid', 'resolvedColor', 'climate', 'coarseColor'].includes(type);
+            let size = this.tileTextureSize;
+            do {
+                layerSetBytes += size * size * gpuFormatBytesPerTexel(format);
+                if (unmipped || !gpuFormatIsFilterable(format) || size === 1) break;
+                size = Math.max(1, Math.floor(size / 2));
+            } while (true);
         }
         const maxLayersByBudget = Math.max(1, Math.floor(this.maxPoolBytes / Math.max(layerSetBytes, 1)));
         const clampedPool = Math.min(this.tilePoolSize, maxLayers, maxLayersByBudget);

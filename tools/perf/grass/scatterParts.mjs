@@ -55,7 +55,7 @@ try {
     const page = await browser.newPage();
     await page.setViewport({ width: 1728, height: 900, deviceScaleFactor: 1 });
     for (const file of ['../lakeRecovery/pageInstrument.js', '../terrainDetail/gpuTimer.js']) await page.evaluateOnNewDocument(await readFile(new URL(file, import.meta.url), 'utf8'));
-    await page.goto(`http://127.0.0.1:${PORT}/wizard_game/standalone.html`, { waitUntil: 'domcontentloaded', timeout: 180000 });
+    await page.goto(`http://127.0.0.1:${PORT}/planet/index.html`, { waitUntil: 'domcontentloaded', timeout: 180000 });
     await page.waitForFunction(() => window.gameEngine?.getLoadingStatus?.()?.complete, { timeout: 240000, polling: 250 });
     await page.evaluate(async (pose, ahead, eye, pitch, turn) => {
         const R = window.R = await import('/tools/perf/grass/grassRig.js');

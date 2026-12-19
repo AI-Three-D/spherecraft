@@ -17,7 +17,7 @@ const positional = process.argv.slice(2).filter((a, i, all) => !a.startsWith('--
 const [modulePath, exportName, argsJson] = positional;
 if (!modulePath || !exportName) throw new Error('Usage: pageProbe.mjs /module.js EXPORT [json-args] [--profile DIR] [--url-extra S]');
 const PORT = 8233;
-const URL_PATH = '/wizard_game/standalone.html?regionalTerrain=0&regionalBanks=organic&riverSim=off&waterPrecompute=1' + (arg('--url-extra') ?? '');
+const URL_PATH = '/planet/index.html?regionalTerrain=0&regionalBanks=organic&riverSim=off&waterPrecompute=1' + (arg('--url-extra') ?? '');
 const req = createRequire(path.join(root, '../terrain-lab/package.json'));
 const { default: puppeteer } = await import(req.resolve('puppeteer-core'));
 const server = spawn('python3', [path.join(root, 'tools/perf/lakeRecovery/noCacheServer.py'), String(PORT), root], { stdio: 'ignore' });

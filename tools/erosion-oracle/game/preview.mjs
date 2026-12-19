@@ -135,7 +135,8 @@ try {
             };
         });
         await page.setViewport({ width: 1320, height: 820, deviceScaleFactor: 1 });
-        const url = new URL('../wizard_game/standalone.html', labUrl);
+        const url = new URL('../planet/index.html', labUrl);
+        url.searchParams.set('detail', 'high');   // past the start screen (planet/detailLevels.js)
         url.searchParams.set('labNoClouds', '1');
         if (mode) url.searchParams.set('planetCut', String(mode));
         const run = report.runs[mode] = { url: url.href, shots: [] };

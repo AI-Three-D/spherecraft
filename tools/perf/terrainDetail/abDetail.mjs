@@ -31,7 +31,7 @@ fs.mkdirSync(out, { recursive: true });
 const only = arg('--only')?.split(',');
 const discover = !process.argv.includes('--no-discover');
 const PORT = 8231;
-const URL_PATH = '/wizard_game/standalone.html?regionalTerrain=0&regionalBanks=organic&riverSim=off&waterPrecompute=1';
+const URL_PATH = '/planet/index.html?regionalTerrain=0&regionalBanks=organic&riverSim=off&waterPrecompute=1';
 
 const report = { startedAt: new Date().toISOString(), url: URL_PATH, viewport: '1440x900 @1 (canvas x1.5 when still)',
     gitHead: execFileSync('git', ['rev-parse', 'HEAD'], { cwd: root, encoding: 'utf8' }).trim(),
