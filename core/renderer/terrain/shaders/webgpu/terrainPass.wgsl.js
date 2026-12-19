@@ -85,7 +85,7 @@ struct ChunkInstance {
     neighborLODs: vec2<u32>, layer: u32, edgeMask: u32,
 };
 struct Out {
-    @builtin(position) clip: vec4<f32>,
+    @builtin(position) @invariant clip: vec4<f32>,
     @location(0) ground: vec3<f32>,  // metres along the cube face, wrapped, and the height
     @location(1) rel: vec3<f32>,     // from the camera
     @location(2) uv: vec4<f32>,      // in the tile of the shape, in the tile of the material
@@ -110,9 +110,14 @@ fn loadHeightTex(coord: vec2<i32>, layer: i32) -> f32 { return textureLoad(heigh
 ${CUBE_POINT_WGSL}
 ${SAMPLE_HEIGHT_WGSL}
 ${buildEdgeStitchWGSL(segments)}
-@vertex
-fn main(@builtin(vertex_index) vertex: u32, @builtin(instance_index) instance: u32) -> Out {
-    let instanceIdx = drawn[instance];
+// Where a vertex of a drawn tile lands (vertex: its index in the grid; instanceIdx: the tile's instance). Shared with
+// the carved features' inserts (core/world/carve), whose rims are the terrain's own vertices: the same inputs through
+// the same code give the same point.
+struct TerrainPlaced {
+    uv: vec2<f32>, height: f32, faceUV: vec2<f32>, cubePoint: vec3<f32>, sphereDir: vec3<f32>,
+    worldPosition: vec3<f32>, fromCamera: vec3<f32>, clip: vec4<f32>,
+};
+fn terrainVertexPlace(vertex: u32, instanceIdx: u32) -> TerrainPlaced {
     let chunk = chunks[instanceIdx];
     let face = i32(chunk.face);
     let layer = i32(chunk.layer);
@@ -133,14 +138,34 @@ fn main(@builtin(vertex_index) vertex: u32, @builtin(instance_index) instance: u
             sphereDir = normalize(worldPosition - uniforms.planetOrigin);
         }
     }
-    var out: Out;
+    var p: TerrainPlaced;
+    p.uv = uv; p.height = height; p.faceUV = faceUV; p.cubePoint = cubePoint; p.sphereDir = sphereDir; p.worldPosition = worldPosition;
     // From the camera, exactly: the point less the camera's float (both floats this far out, so the difference is
     // exact), less the rest of the camera's position; then the view's turn alone. Through the whole view matrix (its
     // translation a float of the camera's ~131 km from the centre) the land moved in steps of up to 8 mm as the camera
     // moved, irregular from frame to frame, while the blades on it (GrassPass.js, from the camera) moved smoothly.
-    let fromCamera = (worldPosition - uniforms.camera) - uniforms.cameraLow;
-    let viewPos = vec4<f32>(mat3x3<f32>(uniforms.view[0].xyz, uniforms.view[1].xyz, uniforms.view[2].xyz) * fromCamera, 1.0);
-    out.clip = uniforms.projection * viewPos;
+    p.fromCamera = (worldPosition - uniforms.camera) - uniforms.cameraLow;
+    let viewPos = vec4<f32>(mat3x3<f32>(uniforms.view[0].xyz, uniforms.view[1].xyz, uniforms.view[2].xyz) * p.fromCamera, 1.0);
+    p.clip = uniforms.projection * viewPos;
+    return p;
+}
+
+@vertex
+fn main(@builtin(vertex_index) vertex: u32, @builtin(instance_index) instance: u32) -> Out {
+    let instanceIdx = drawn[instance];
+    let chunk = chunks[instanceIdx];
+    let face = i32(chunk.face);
+    let placed = terrainVertexPlace(vertex, instanceIdx);
+    let uv = placed.uv;
+    let height = placed.height;
+    let faceUV = placed.faceUV;
+    let cubePoint = placed.cubePoint;
+    let sphereDir = placed.sphereDir;
+    let worldPosition = placed.worldPosition;
+    let heightMultiplier = max(uniforms.heightScale, 0.0001);
+    var out: Out;
+    let fromCamera = placed.fromCamera;
+    out.clip = placed.clip;
     let faceSize = uniforms.planetRadius * 2.0;
     let wrapped = fract(chunk.chunkLocation / ${GROUND_WRAP_SHARE}) * (faceSize * ${GROUND_WRAP_SHARE});
     out.ground = vec3<f32>(wrapped + uv * chunk.chunkSizeUV * faceSize, height * heightMultiplier);
@@ -313,7 +338,7 @@ const FIELDS = ${vector(L.over(L.fields[0]))};
 const FIELDS_WIDE = ${vector(L.over(L.fields[1]))};
 
 struct In {
-    @builtin(position) pos: vec4<f32>,
+    @builtin(position) @invariant pos: vec4<f32>,
     @location(0) ground: vec3<f32>,
     @location(1) rel: vec3<f32>,
     @location(2) uv: vec4<f32>,

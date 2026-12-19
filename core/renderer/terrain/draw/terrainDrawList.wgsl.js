@@ -32,6 +32,8 @@ export const DRAW_BUCKETS = TILE_CLASSES * 8;
  * others.
  */
 export const CUT_SLOTS = 32;
+/** Tiles a carved feature pins (cut ones first): the draw list records the instance each is drawn as (pinInstances). */
+export const PIN_SLOTS = 96;
 export const ALL_BUCKETS = DRAW_BUCKETS + TILE_CLASSES * CUT_SLOTS;
 /** Index of a cut tile's draw arguments: its class (kind * 2 + wet) and its slot in the cut table. */
 export const cutBucket = (klass, slot) => DRAW_BUCKETS + klass * CUT_SLOTS + slot;
@@ -71,9 +73,11 @@ struct Frame {
 // be cleared), and the steepest rise of all land before the ring.
 @group(0) @binding(10) var<storage, read_write> cells: array<atomic<u32>>;
 @group(0) @binding(11) var<storage, read_write> horizon: array<f32>;
-// The cut tiles (TerrainPass.setCarveCuts): [0].x their count; per slot k, [1 + 2k] (face, depth, x, y) and
-// [2 + 2k].x the first index of its list.
+// A carved feature's pinned tiles (TerrainPass.setCarveCuts): [0].x how many have a cut (they come first), [0].y how
+// many there are; per entry k, [1 + 2k] (face, depth, x, y) and [2 + 2k].x the first index of a cut tile's list.
 @group(0) @binding(12) var<storage, read> cutTable: array<vec4<u32>>;
+// The instance each pinned tile is drawn as this frame, 0xffffffff where it is not (the inserts' rims read it).
+@group(0) @binding(13) var<storage, read_write> pinInstances: array<u32>;
 
 const LODS: u32 = ${lodLevels}u;
 const CAPACITY: u32 = ${capacity}u;
@@ -268,6 +272,7 @@ fn sift(@builtin(local_invocation_index) thread: u32) {
         atomicStore(&draws[b * 5u + 3u], 0u);
         atomicStore(&draws[b * 5u + 4u], b * CAPACITY);
     }
+    for (var k = thread; k < ${PIN_SLOTS}u; k += ${THREADS}u) { pinInstances[k] = 0xffffffffu; }
     if (thread == 0u) {
         atomicStore(&draws[KEPT_COUNT], 0u);
         atomicStore(&draws[FIRST_RING], 0u);
@@ -380,14 +385,14 @@ fn behindLand(tile: ChunkInstance, s: Survey) -> bool {
     return true;
 }
 
-// The tile's slot in the cut table, -1 if it has no hole's cells.
-fn cutSlot(tile: ChunkInstance) -> i32 {
-    let cuts = min(cutTable[0].x, ${CUT_SLOTS}u);
-    if (cuts == 0u) { return -1; }
+// The tile's entry in the pin table, -1 if it is not pinned.
+fn pinEntry(tile: ChunkInstance) -> i32 {
+    let pins = min(cutTable[0].y, ${PIN_SLOTS}u);
+    if (pins == 0u) { return -1; }
     let depth = u32(round(-log2(tile.sizeUV)));
     let x = u32(floor(tile.location.x / tile.sizeUV + 0.5));
     let y = u32(floor(tile.location.y / tile.sizeUV + 0.5));
-    for (var k = 0u; k < cuts; k++) {
+    for (var k = 0u; k < pins; k++) {
         let e = cutTable[1u + 2u * k];
         if (e.x == tile.face && e.y == depth && e.z == x && e.w == y) { return i32(k); }
     }
@@ -419,8 +424,13 @@ fn settle(index: u32) {
     if (!wet && farthest >= frame.ranges.w) { wet = s.sunk || wetGround(tile.face, tile.location, s.depth); }
 
     var bucket = (kind * 2u + select(0u, 1u, wet)) * 8u + tile.lod;
-    let cut = cutSlot(tile);
-    if (cut >= 0) { bucket = ${DRAW_BUCKETS}u + (kind * 2u + select(0u, 1u, wet)) * ${CUT_SLOTS}u + u32(cut); }
+    let pin = pinEntry(tile);
+    if (pin >= 0) {
+        pinInstances[u32(pin)] = index;
+        if (u32(pin) < min(cutTable[0].x, ${CUT_SLOTS}u)) {
+            bucket = ${DRAW_BUCKETS}u + (kind * 2u + select(0u, 1u, wet)) * ${CUT_SLOTS}u + u32(pin);
+        }
+    }
     let slot = atomicAdd(&draws[bucket * 5u + 1u], 1u);
     if (slot < CAPACITY) { list[bucket * CAPACITY + slot] = index; }
 }

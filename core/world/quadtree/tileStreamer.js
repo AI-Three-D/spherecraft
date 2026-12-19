@@ -2858,12 +2858,35 @@ _commitRefinement(tileAddr, textures, telemetry = null) {
     return true;
 }
 
+    // Tiles carved features need (core/world/carve/carveSystem.js): the ones at their holes, those their inserts are
+    // measured and meshed from. Missing ones are requested; none of them is evicted while it is in the set.
+    // addrs: [{ face, depth, x, y }]. Returns how many of them are resident with their heights in the layer.
+    setCarveTiles(addrs) {
+        this._carveKeep = new Set();
+        let ready = 0;
+        for (const a of addrs) {
+            const key = this._makeKey(a.face, a.depth, a.x, a.y);
+            this._carveKeep.add(key);
+            const info = this._tileInfo.get(key);
+            if (info?.geometryInLayer) { ready++; info.lastUsed = performance.now(); continue; }
+            if (!info && !this._tileState.has(key)) this._queueTile(new TileAddress(a.face, a.depth, a.x, a.y), { prewarm: true, reason: 'CARVE' });
+        }
+        return ready;
+    }
+
+    /** A resident tile's pool layer with its heights in it, or -1 (carved features read tiles' heights from it). */
+    carveLayerOf(face, depth, x, y) {
+        const info = this._tileInfo.get(this._makeKey(face, depth, x, y));
+        return info?.geometryInLayer ? info.layer : -1;
+    }
+
     _selectEvictionCandidate() {
         let bestKey = null, bestScore = -Infinity;
         const now = performance.now();
         for (const [key, info] of this._tileInfo) {
             if (info.depth <= 2) continue; // never evict coarse fallbacks
             if (this._protectedKeys?.has(key)) continue;
+            if (this._carveKeep?.has(key)) continue;
             // LRU-only: depth bias here caused high-LOD tiles to churn even when visible.
             const score = (now - info.lastUsed);
             if (score > bestScore) { bestScore = score; bestKey = key; }

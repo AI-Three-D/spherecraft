@@ -4,7 +4,7 @@
 // cascades, clustered lights) is QuadtreeTerrainRenderer's own materials, which take over when this cannot (ready()).
 
 import { buildTerrainPassFragmentWGSL, buildTerrainPassVertexWGSL, TERRAIN_PASS_FLOATS } from '../shaders/webgpu/terrainPass.wgsl.js';
-import { buildTerrainDrawListWGSL, ALL_BUCKETS, CUT_SLOTS, cutBucket, DRAW_LIST_FRAME_FLOATS, drawBucket, frustumPlanes, HORIZON_DIRECTIONS, HORIZON_EPOCHS, HORIZON_RINGS, HORIZON_TILES, SEA_VIEW_WORDS, TILE_KIND, TILE_KINDS } from './terrainDrawList.wgsl.js';
+import { buildTerrainDrawListWGSL, ALL_BUCKETS, CUT_SLOTS, PIN_SLOTS, cutBucket, DRAW_LIST_FRAME_FLOATS, drawBucket, frustumPlanes, HORIZON_DIRECTIONS, HORIZON_EPOCHS, HORIZON_RINGS, HORIZON_TILES, SEA_VIEW_WORDS, TILE_KIND, TILE_KINDS } from './terrainDrawList.wgsl.js';
 import { TerrainAir } from './TerrainAir.js';
 import { forestFloorSurfaces } from '../materials/forestFloor.js';
 import { forestStandColors } from '../../forest/forestCanopy.wgsl.js';
@@ -75,7 +75,9 @@ export class TerrainPass {
         this._list = buffer('draw list', (ALL_BUCKETS + 1) * this.capacity * 4, U.STORAGE);
         this.draws = buffer('draws', ALL_BUCKETS * 20 + 16, U.STORAGE | U.INDIRECT | U.COPY_SRC);
         // a carved feature's cut tiles (setCarveCuts; terrainDrawList.wgsl.js cutTable)
-        this._cutTable = buffer('carve cut table', (1 + 2 * CUT_SLOTS) * 16, U.STORAGE | U.COPY_DST);
+        this._cutTable = buffer('carve pin table', (1 + 2 * PIN_SLOTS) * 16, U.STORAGE | U.COPY_DST);
+        // the instance each pinned tile is drawn as this frame (the inserts' rims read it: core/world/carve)
+        this.pinInstances = buffer('carve pin instances', PIN_SLOTS * 4, U.STORAGE);
         this._cut = null;
         this._cells = buffer('horizon cells', HORIZON_DIRECTIONS * HORIZON_RINGS * 4, U.STORAGE | U.COPY_DST);
         this._horizon = buffer('horizon', HORIZON_DIRECTIONS * HORIZON_RINGS * 4, U.STORAGE);
@@ -129,7 +131,7 @@ export class TerrainPass {
             list: layout([
                 at(0, C, uniform), ...[1, 2, 3, 4].map(i => at(i, C, stored)), ...[5, 6].map(i => at(i, C, { buffer: { type: 'storage' } })),
                 at(7, C, { texture: { sampleType: 'uint', viewDimension: '2d-array' } }), at(8, C, { buffer: { type: 'storage' } }),
-                at(9, C, stored), ...[10, 11].map(i => at(i, C, { buffer: { type: 'storage' } })), at(12, C, stored),
+                at(9, C, stored), ...[10, 11].map(i => at(i, C, { buffer: { type: 'storage' } })), at(12, C, stored), at(13, C, { buffer: { type: 'storage' } }),
             ]),
         };
         const pipelineLayout = (...groups) => device.createPipelineLayout({ bindGroupLayouts: groups });
@@ -244,7 +246,7 @@ export class TerrainPass {
         const list = [instances, meta, bounds, coverage, blocks];
         if (!same(this._listOf, list)) {
             this._listOf = list;
-            this._listGroup = device.createBindGroup({ layout: this._layouts.list, entries: entries([this._listFrameBuffer, instances, meta, bounds, this._counts, this._list, this.draws, coverage, this.seaView, blocks, this._cells, this._horizon, this._cutTable]) });
+            this._listGroup = device.createBindGroup({ layout: this._layouts.list, entries: entries([this._listFrameBuffer, instances, meta, bounds, this._counts, this._list, this.draws, coverage, this.seaView, blocks, this._cells, this._horizon, this._cutTable, this.pinInstances]) });
         }
         const r = water?.resources, f = water?.riverField?.resources;
         const wet = r && f ? [r.index, r.lakes, r.masks, r.params, f.pages, f.texels, f.params, f.flow] : null;
@@ -358,17 +360,22 @@ export class TerrainPass {
     }
 
     /**
-     * A carved feature's cut tiles (core/world/carve): { tiles: [{ face, depth, x, y, firstIndex }], indexBuffer } (each
-     * tile's list in indexBuffer, uint16, the whole grid in production's strip order with the hole's cells blank), or
-     * null. At most CUT_SLOTS; a tile drawn with one draws from its list instead of its level's mesh.
+     * A carved feature's pinned tiles (core/world/carve): { tiles: [{ face, depth, x, y, firstIndex? }], indexBuffer },
+     * or null. Tiles with a firstIndex have part of the hole: they draw the whole grid from their own list in
+     * indexBuffer (uint16, production's strip order, the hole's cells blank); at most CUT_SLOTS of them, first. Every
+     * pinned tile (at most PIN_SLOTS) has the instance it is drawn as recorded in pinInstances, in this order.
      */
     setCarveCuts(cuts) {
-        const tiles = (cuts?.tiles ?? []).slice(0, CUT_SLOTS);
-        const data = new Uint32Array((1 + 2 * CUT_SLOTS) * 4);
-        data[0] = tiles.length;
-        tiles.forEach((t, k) => { data.set([t.face, t.depth, t.x, t.y], (1 + 2 * k) * 4); data[(2 + 2 * k) * 4] = t.firstIndex; });
+        const all = cuts?.tiles ?? [];
+        const cutTiles = all.filter(t => Number.isFinite(t.firstIndex)).slice(0, CUT_SLOTS);
+        const tiles = [...cutTiles, ...all.filter(t => !Number.isFinite(t.firstIndex))].slice(0, PIN_SLOTS);
+        const data = new Uint32Array((1 + 2 * PIN_SLOTS) * 4);
+        data[0] = cutTiles.length;
+        data[1] = tiles.length;
+        tiles.forEach((t, k) => { data.set([t.face, t.depth, t.x, t.y], (1 + 2 * k) * 4); data[(2 + 2 * k) * 4] = t.firstIndex ?? 0; });
         this.device.queue.writeBuffer(this._cutTable, 0, data);
-        this._cut = tiles.length ? { count: tiles.length, indexBuffer: cuts.indexBuffer } : null;
+        this._cut = cutTiles.length ? { count: cutTiles.length, indexBuffer: cuts.indexBuffer } : null;
+        return tiles;
     }
 
     draw(pass) {
@@ -394,7 +401,7 @@ export class TerrainPass {
     }
 
     destroy() {
-        for (const b of [this._frameBuffer, this._listFrameBuffer, this._list, this.draws, this._cutTable, this._cells, this._horizon, this._counts, this.seaView, ...(this._indices ?? []), ...(this._seaReads ?? []).map(r => r.buffer)]) b?.destroy();
+        for (const b of [this._frameBuffer, this._listFrameBuffer, this._list, this.draws, this._cutTable, this.pinInstances, this._cells, this._horizon, this._counts, this.seaView, ...(this._indices ?? []), ...(this._seaReads ?? []).map(r => r.buffer)]) b?.destroy();
         this.air?.destroy();
         this.coverage?.destroy();
         this._ready = false;
