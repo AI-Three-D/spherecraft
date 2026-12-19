@@ -40,7 +40,8 @@ export function holeIndicesCPU(cells, n = 128, removed = false) {
     return out;
 }
 
-export function buildHoleIndexWGSL({ segments = 128, strip = STRIP, workgroup = 64 } = {}) {
+/** removed: also write the hole's own cells' list (the lab's ghost view); the game needs only the kept list. */
+export function buildHoleIndexWGSL({ segments = 128, strip = STRIP, workgroup = 64, removed = true } = {}) {
     return /* wgsl */`
 struct Params {
     maskOrigin: vec2<i32>,  // fine units
@@ -58,7 +59,7 @@ struct TileJob {
 @group(0) @binding(1) var<storage, read> jobs: array<TileJob>;
 @group(0) @binding(2) var<storage, read> holeMask: array<u32>;
 @group(0) @binding(3) var<storage, read_write> kept: array<u32>;
-@group(0) @binding(4) var<storage, read_write> removed: array<u32>;
+${removed ? '@group(0) @binding(4) var<storage, read_write> removed: array<u32>;' : ''}
 
 const N: u32 = ${segments}u;
 const STRIP: u32 = ${strip}u;
@@ -100,10 +101,10 @@ fn main(@builtin(global_invocation_id) gid: vec3<u32>) {
     let w2 = b | ((b + 1u) << 16u);
     if (hole) {
         kept[at] = 0u; kept[at + 1u] = 0u; kept[at + 2u] = 0u;
-        removed[at] = w0; removed[at + 1u] = w1; removed[at + 2u] = w2;
+        ${removed ? 'removed[at] = w0; removed[at + 1u] = w1; removed[at + 2u] = w2;' : ''}
     } else {
         kept[at] = w0; kept[at + 1u] = w1; kept[at + 2u] = w2;
-        removed[at] = 0u; removed[at + 1u] = 0u; removed[at + 2u] = 0u;
+        ${removed ? 'removed[at] = 0u; removed[at + 1u] = 0u; removed[at + 2u] = 0u;' : ''}
     }
 }
 `;
@@ -114,9 +115,11 @@ fn main(@builtin(global_invocation_id) gid: vec3<u32>) {
  * cut tile, rebuilt when the cut set or the hole changes.
  */
 export class HoleIndexBuilder {
-    constructor(device, { segments = 128, capacity = 96, maxMaskCells = 512 * 512 } = {}) {
+    /** removed: keep the removed list too (the lab's ghost view). capacity: cut tiles to start with (it grows). */
+    constructor(device, { segments = 128, capacity = 96, maxMaskCells = 512 * 512, removed = true } = {}) {
         this.device = device;
         this.segments = segments;
+        this.withRemoved = removed;
         this.tileBytes = segments * segments * WORDS_PER_CELL * 4;
         this.indexCount = segments * segments * 6;
         this.params = device.createBuffer({ label: 'lab hole index params', size: 32, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST });
@@ -125,7 +128,7 @@ export class HoleIndexBuilder {
         this.pipeline = device.createComputePipeline({
             label: 'lab hole index',
             layout: 'auto',
-            compute: { module: device.createShaderModule({ label: 'lab hole index', code: buildHoleIndexWGSL({ segments }) }), entryPoint: 'main' },
+            compute: { module: device.createShaderModule({ label: 'lab hole index', code: buildHoleIndexWGSL({ segments, removed }) }), entryPoint: 'main' },
         });
         this._reserve(capacity);
         this.slots = new Map(); // tile key -> slot
@@ -137,14 +140,14 @@ export class HoleIndexBuilder {
     /** Buffers for `capacity` cut tiles. */
     _reserve(capacity) {
         const { device } = this, U = GPUBufferUsage, size = this.tileBytes * capacity;
-        for (const b of this.kept ? [this.kept, this.removed, this.jobs] : []) b.destroy();
+        for (const b of this.kept ? [this.kept, this.removed, this.jobs] : []) b?.destroy();
         this.capacity = capacity;
         this.kept = device.createBuffer({ label: 'lab hole kept indices', size, usage: U.INDEX | U.STORAGE });
-        this.removed = device.createBuffer({ label: 'lab hole removed indices', size, usage: U.INDEX | U.STORAGE });
+        this.removed = this.withRemoved ? device.createBuffer({ label: 'lab hole removed indices', size, usage: U.INDEX | U.STORAGE }) : null;
         this.jobs = device.createBuffer({ label: 'lab hole index jobs', size: 16 * capacity, usage: U.STORAGE | U.COPY_DST });
         this.bindGroup = device.createBindGroup({
             layout: this.pipeline.getBindGroupLayout(0),
-            entries: [this.params, this.jobs, this.mask, this.kept, this.removed].map((buffer, binding) => ({ binding, resource: { buffer } })),
+            entries: [this.params, this.jobs, this.mask, this.kept, this.removed].filter(Boolean).map((buffer, binding) => ({ binding, resource: { buffer } })),
         });
     }
 
@@ -199,6 +202,6 @@ export class HoleIndexBuilder {
     invalidate() { this._signature = ''; }
 
     destroy() {
-        for (const b of [this.kept, this.removed, this.params, this.jobs, this.mask]) b.destroy();
+        for (const b of [this.kept, this.removed, this.params, this.jobs, this.mask]) b?.destroy();
     }
 }

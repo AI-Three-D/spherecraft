@@ -62,7 +62,17 @@ half the gorge records carry less) and has water only in its fine windows (355 r
   measured ground), the hard bed above it standing, the soft rock below removed back under it (subtractive: undercuts,
   overhangs, hollows, as the soft layer erodes under the cap), talus below; long bands split into patches as in L1.
 
-### L4. One feature drawn at a time (2026-12-20)
+### L4. One feature drawn at a time (2026-12-20; lifted for features apart)
+
+- Since: every feature whose cut is ready is drawn, nearest first, if its pinned tiles are none of a nearer drawn
+  feature's (the same tile, or one inside or around it: their depths would contend in the traversal) and the draw
+  list has room (128 cut tiles, 248 pins); the others stay held at their shaped tiles. Each has its own hole lists
+  (kept list only in the game: the removed list served the lab's ghost view and doubled the memory; room for 8 tiles
+  to start, growing), insert uniforms and bind group; the pin table is shared (an insert finds its tiles by face and
+  place). So features about a carve-depth tile apart (1 km at an 8 m lattice, 512 m at 4 m) draw together; closer
+  ones need one feature for both (a composite generator per patch: Ideas).
+- Each cut tile costs a draw call per tile class (6): 100 cut tiles are 600 indirect draws a frame; a multi-draw (or
+  one bucket per feature with an index offset per instance) would make it one per class.
 
 - `carveSystem.js` draws the nearest feature whose cut is ready; pins 96 slots (`PIN_SLOTS`), cut tiles 32
   (`CUT_SLOTS`), one insert uniform block and one hole index set. Placement from records needs several near the
@@ -134,7 +144,23 @@ half the gorge records carry less) and has water only in its fine windows (355 r
   the view. Rim vertices now carry the ground's height they were meshed on (`packRim`'s third word) and stand there
   when their tile is not drawn.
 
+### L12. Steps on slopes at the threshold ran as kerbs (2026-12-20, fixed)
+
+- A riser's height followed the slope's steepness down to nothing, so where a slope hovered at the threshold a riser
+  of a metre or two ran along the contour: a kerb of rock on grass (survey, landmark 215). Risers now emerge only once
+  their share would be 4 m, then grow to full height: a cliff tapers in or is not there.
+
+### L13. Shaping coarse tiles for every feature at every depth (2026-12-20, fixed)
+
+- Placing or dropping a feature made again the coarse tiles over it down to depth 0. Now only tiles fine enough to
+  show it (its hole's narrower side two of their texels): fewer tiles made again as features come and go near the
+  camera, which the common tier needs.
+
 ## Ideas
+
+- A composite feature per patch: the union of several generators' solids in one hole and one cut (code generation of
+  one featureSolid from components, each with its own uniforms and table), so that features closer than a carve-depth
+  tile (small cliffs, an arch, a landmark's reach) can share tiles. Needed for a dense common tier.
 
 - Long canyons as a chain (owner, 2026-12-20): carved segments only where the walls are vertical or overhang
   (narrows, undercuts, bridges, falls), and heightfield canyon between them, where steep walls (to some 60-70 degrees)

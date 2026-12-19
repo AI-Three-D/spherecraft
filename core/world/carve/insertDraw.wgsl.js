@@ -36,7 +36,8 @@ struct InsertDraw {
     fineMeters: f32,
     anchorHeight: f32,
     anchorFine: vec2<f32>,      // the anchor, fine units from the hole's origin
-    pad: vec4<f32>,
+    face: u32,                  // the cube face the feature is on (the pin table holds every drawn feature's tiles)
+    pad0: u32, pad1: u32, pad2: u32,
     frame: PatchFrame,
 }
 @group(2) @binding(0) var<uniform> insertDraw: InsertDraw;
@@ -79,6 +80,7 @@ fn pinAt(p: vec2<f32>) -> PinAt {
     let at = vec2<i32>(floor(p)) + insertDraw.holeOrigin;
     for (var k = 0u; k < insertDraw.pins; k++) {
         let t = insertPins[k];
+        if (t.x != insertDraw.face) { continue; }
         let span = FINE_GRID >> t.y;
         let o = vec2<i32>(i32(t.z), i32(t.w)) * span;
         if (all(at >= o) && all(at < o + vec2<i32>(span))) {

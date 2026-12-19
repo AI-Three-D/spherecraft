@@ -272,10 +272,15 @@ export class TileShaper {
         });
     }
 
-    /** Does the feature change tile t's heights when it is shaped (shapeGenerated)? Tiles coarser than its carve depth on its hole's box. */
-    static shapes(feature, t) {
+    /**
+     * Does the feature change tile t's heights when it is shaped (shapeGenerated)? Tiles coarser than its carve depth on
+     * its hole's box, fine enough to show it: the hole's narrower side at least two of their texels (a coarser tile
+     * would show a dent of no account, and each would be made again whenever the feature comes and goes).
+     */
+    static shapes(feature, t, texels = 128) {
         if (!feature?.hasMesh || !feature.cut || feature.generator.land || t.depth >= feature.cut.carveDepth) return false;
         const b = feature.hole.bounds;
+        if (Math.min(b.x1 - b.x0, b.y1 - b.y0) < 2 * (t.x1 - t.x0) / (texels - 1)) return false;
         return t.x0 < b.x1 && t.x1 > b.x0 && t.y0 < b.y1 && t.y1 > b.y0;
     }
 

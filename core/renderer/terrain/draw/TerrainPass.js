@@ -369,7 +369,8 @@ export class TerrainPass {
     /**
      * A carved feature's pinned tiles (core/world/carve): { tiles: [{ face, depth, x, y, firstIndex? }], indexBuffer },
      * or null. Tiles with a firstIndex have part of the hole: they draw the whole grid from their own list in
-     * indexBuffer (uint16, production's strip order, the hole's cells blank); at most CUT_SLOTS of them, first. Every
+     * indexBuffer (uint16, production's strip order, the hole's cells blank; a tile's own `indexBuffer` if it has one: its
+     * feature's); at most CUT_SLOTS of them, first. Every
      * pinned tile (at most PIN_SLOTS) has the instance it is drawn as recorded in pinInstances, in this order.
      */
     setCarveCuts(cuts) {
@@ -381,7 +382,8 @@ export class TerrainPass {
         data[1] = tiles.length;
         tiles.forEach((t, k) => { data.set([t.face, t.depth, t.x, t.y], (1 + 2 * k) * 4); data[(2 + 2 * k) * 4] = t.firstIndex ?? 0; });
         this.device.queue.writeBuffer(this._cutTable, 0, data);
-        this._cut = cutTiles.length ? { count: cutTiles.length, indexBuffer: cuts.indexBuffer } : null;
+        // Each cut tile's index list may be in a buffer of its own feature's (several features drawn at once).
+        this._cut = cutTiles.length ? { count: cutTiles.length, buffers: cutTiles.map(t => t.indexBuffer ?? cuts.indexBuffer) } : null;
         return tiles;
     }
 
@@ -400,8 +402,11 @@ export class TerrainPass {
                     pass.drawIndexedIndirect(this.draws, drawBucket(mesh, kind, wet) * 20);
                 }
                 if (this._cut) {
-                    pass.setIndexBuffer(this._cut.indexBuffer, 'uint16');
-                    for (let slot = 0; slot < this._cut.count; slot++) pass.drawIndexedIndirect(this.draws, cutBucket(kind * 2 + (wet ? 1 : 0), slot) * 20);
+                    let bound = null;
+                    for (let slot = 0; slot < this._cut.count; slot++) {
+                        if (this._cut.buffers[slot] !== bound) pass.setIndexBuffer((bound = this._cut.buffers[slot]), 'uint16');
+                        pass.drawIndexedIndirect(this.draws, cutBucket(kind * 2 + (wet ? 1 : 0), slot) * 20);
+                    }
                 }
             }
         }

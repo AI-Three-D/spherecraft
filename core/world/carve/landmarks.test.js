@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { densifyPath, surveyDirs, readSurvey, chooseReach, gorgeSpec, SURVEY_STEP_M, GORGE_MAX_M } from './landmarks.js';
+import { densifyPath, surveyDirs, readSurvey, chooseReach, gorgeSpec, SURVEY_STEP_M, GORGE_MAX_M, cliffSurveyDirs, readCliffSurvey, cliffSpec } from './landmarks.js';
 import { PatchTree } from './patchTree.js';
 import { CarvedFeature } from './carvedFeature.js';
 import { featureById } from './features/index.js';
@@ -69,6 +69,28 @@ describe('gorge landmarks', () => {
         expect(after).toBeLessThanOrEqual(before);
         expect(after).toBeGreaterThan(0.5 * before);
         expect(f.extent.below).toBeGreaterThan(v.maxHeight);
+    });
+
+    it('stands a cliff landmark wall on the record bed, where the hillside is steep', () => {
+        // A hillside rising 0.6 m a metre along x, 400 m above the anchor at the record's centre.
+        const hill = d => { const { along, across } = local(d); return 400 + 0.6 * (along - across) * S; };
+        const centre = at(0);
+        const { dirs: grid, n, step } = cliffSurveyDirs(centre, R);
+        const heights = Float32Array.from({ length: n * n }, (_, k) => hill([grid[4 * k], grid[4 * k + 1], grid[4 * k + 2]]));
+        const record = { contrast: 1.3, lengthM: 1200, outcropZ: 450 };
+        const bed = readCliffSurvey(heights, n, step, record);
+        expect(bed.height).toBeGreaterThanOrEqual(20);
+        expect(bed.foot + bed.height).toBeCloseTo(450, 5);
+        const spec = cliffSpec({ centre, bed, world: { radius: R, fineGrid: FINE_GRID }, lengthM: record.lengthM });
+        expect(spec).not.toBeNull();
+        const tree = new PatchTree({ face: spec.face, rootDepth: spec.rootDepth, rootX: spec.rootX, rootY: spec.rootY, maxDepth: 11, faceSizeM: 2 * R });
+        const f = new CarvedFeature({ generator: featureById('steps'), params: spec.params, centre: spec.centre, latticeMeters: 8, tree, world: { radius: R, heightScale: 1 } });
+        f.prepare((x, y) => hill(norm(cubePoint(4, x / FINE_GRID, y / FINE_GRID))));
+        expect(f.cut).not.toBeNull();
+        // The record's bed is among the formations, whole.
+        const v = f.values, beds = Array.from({ length: v.count }, (_, k) => [v.table[4 + 2 * k] + v.anchorM, v.table[5 + 2 * k]]);
+        expect(beds.some(([foot, high]) => Math.abs(foot - bed.foot) < 1e-3 && Math.abs(high - bed.height) < 1e-3)).toBe(true);
+        expect(f.hole.mask.reduce((a, b) => a + b, 0)).toBeGreaterThan(0);
     });
 });
 

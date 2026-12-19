@@ -40,6 +40,7 @@ describe('carve lab shaders', () => {
         valid(buildLabTerrainWGSL({ extra: ROCK_DRAW_WGSL }));
         valid(ROCK_MESH_WGSL);
         valid(buildHoleIndexWGSL());
+        valid(buildHoleIndexWGSL({ removed: false }));
     });
 
     it('validates the insert mesher for every generator, and for a minimal one', () => {

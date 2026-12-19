@@ -13,6 +13,7 @@ const [numberArg, outPrefix] = process.argv.slice(2);
 const oracle = process.env.ORACLE ?? 't18kcu9s';
 const landmarks = JSON.parse(fs.readFileSync(new URL(`../erosion-oracle/game-data/${oracle}/landmarks.json`, import.meta.url), 'utf8')).landmarks;
 const landmark = landmarks[Number(numberArg)];
+const key = `${landmark.kind}/${landmark.index}`;
 const pts = landmark.record.pts ?? [landmark.record.centre ?? landmark.record.dir];
 const mid = pts[Math.floor(pts.length / 2)];
 const poses = (process.env.POSES ?? '1800,500;350,90').split(';').map(p => p.split(',').map(Number));
@@ -70,25 +71,27 @@ if (baseline) reach = JSON.parse(fs.readFileSync(`${outPrefix.replace(/-base$/, 
 else {
 // Above the record's middle: the landmark is placed within 8 km.
 await pose(mid, null, 600, 1500);
-await p.waitForFunction(() => {
-    const c = window.gameEngine.renderer?.terrainModule?.carve;
-    return c && (c.features.some(e => e.feature.cut) || [...c._landmarkState.values()].some(s => s === 'none' || s === 'failed') || c.features.some(e => e.feature.error));
-}, { timeout: 120000, polling: 1000 }).catch(() => console.log('no feature placed in 120 s'));
+await p.waitForFunction((key) => {
+    const c = window.gameEngine.renderer?.terrainModule?.carve, state = c?._landmarkState.get(key);
+    return c && (c.features.some(e => e.landmark === key && (e.feature.cut || e.feature.error)) || state === 'none' || state === 'failed');
+}, { timeout: 120000, polling: 1000 }, key).catch(() => console.log('no feature placed in 120 s'));
 const placed = await state();
 console.log(JSON.stringify(placed));
 if (!placed.features) { await Promise.race([b.close(), new Promise(r => setTimeout(r, 8000))]); process.exit(1); }
 // The carved reach: its centre and the direction it runs, from the feature itself.
-reach = await p.evaluate(() => {
-    const c = window.gameEngine.renderer.terrainModule?.carve, e = c?.features.find(x => x.feature.cut);
+reach = await p.evaluate((key) => {
+    const c = window.gameEngine.renderer.terrainModule?.carve, e = c?.features.find(x => x.landmark === key && x.feature.cut);
     if (!e) return null;
     const { feature: f, tree } = e, v = f.values, g = tree.fineGrid;
     const n = a => { const l = Math.hypot(...a); return a.map(x => x / l); };
     const cube = (u, w) => { const s = u * 2 - 1, t = w * 2 - 1; return [[1, t, -s], [-1, t, s], [s, 1, -t], [s, -1, t], [s, t, 1], [-s, t, -1]][tree.face]; };
-    const at = (sM, lM) => { const c0 = Math.cos(v.heading), s0 = Math.sin(v.heading), m = tree.fineMeters;
+    const heading = v.heading ?? 0;
+    const at = (sM, lM) => { const c0 = Math.cos(heading), s0 = Math.sin(heading), m = tree.fineMeters;
         return n(cube((f.centre.x + (c0 * sM - s0 * lM) / m) / g, (f.centre.y + (s0 * sM + c0 * lM) / m) / g)); };
-    const lAt = sM => { const k = Math.min(254.999, Math.max(0, (sM / v.patchLength + 0.5) * 255)), i = Math.floor(k); return v.path[i] + (v.path[i + 1] - v.path[i]) * (k - i); };
+    // Along its centre line, or across its patch where it has none (a cliff's).
+    const lAt = sM => { if (!v.path) return 0; const k = Math.min(254.999, Math.max(0, (sM / v.patchLength + 0.5) * 255)), i = Math.floor(k); return v.path[i] + (v.path[i + 1] - v.path[i]) * (k - i); };
     return { centre: at(0, lAt(0)), ahead: at(100, lAt(100)), side: at(0, lAt(0) + 40) };
-});
+}, key);
 if (reach) fs.writeFileSync(`${outPrefix}.reach.json`, JSON.stringify(reach));
 }
 if (reach) {

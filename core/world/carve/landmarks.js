@@ -201,3 +201,67 @@ export function gorgeSpec({ dirs, relief, depthM = 0, world, latticeM = 8, seed 
     }
     return null;
 }
+
+/** A cliff landmark's patch: at most this side, metres; the survey's spacing. */
+const CLIFF_PATCH_MAX_M = 1600, CLIFF_SURVEY_STEP_M = 40;
+
+/** The survey's points for a cliff record: a square grid of `n` x `n` around its centre, x, y, z, 0 each, and its axes. */
+export function cliffSurveyDirs(centre, radius, halfM = CLIFF_PATCH_MAX_M / 2, step = CLIFF_SURVEY_STEP_M) {
+    const c = norm(centre), e1 = norm(cross(Math.abs(c[2]) < 0.9 ? [0, 0, 1] : [1, 0, 0], c)), e2 = cross(c, e1);
+    const n = 2 * Math.round(halfM / step) + 1, out = new Float32Array(n * n * 4);
+    for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) {
+        const x = (i - (n - 1) / 2) * step / radius, y = (j - (n - 1) / 2) * step / radius;
+        out.set([...norm(c.map((v, k) => v + e1[k] * x + e2[k] * y)), 0], (j * n + i) * 4);
+    }
+    return { dirs: out, n, step };
+}
+
+/**
+ * Where a cliff record's wall stands on the game's ground: the record's outcrop height (`outcropZ`, absolute metres)
+ * if the steep ground around reaches it, else the middle height of the steepest ground there. Returns { foot, height,
+ * steep } (the bed's foot and the wall's height, metres; the share of the survey that is steep) or null where nothing is.
+ */
+export function readCliffSurvey(heights, n, step, record) {
+    const h = (i, j) => heights[Math.min(n - 1, Math.max(0, j)) * n + Math.min(n - 1, Math.max(0, i))];
+    const steep = [];
+    for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) {
+        const slope = Math.hypot(h(i + 1, j) - h(i - 1, j), h(i, j + 1) - h(i, j - 1)) / (2 * step);
+        if (slope >= 0.45) steep.push(h(i, j));
+    }
+    if (steep.length < 4) return null;
+    steep.sort((a, b) => a - b);
+    // A taller wall for a harder bed over softer rock and a longer band: 20-50 m.
+    const height = Math.min(50, Math.max(20, 14 * (record.contrast ?? 1) + 6 * Math.sqrt(record.lengthM / 1000)));
+    const lo = steep[Math.floor(0.1 * steep.length)], hi = steep[Math.floor(0.9 * steep.length)];
+    const outcrop = record.outcropZ;
+    const top = Number.isFinite(outcrop) && outcrop > lo + 0.3 * height && outcrop < hi ? outcrop : steep[Math.floor(steep.length / 2)] + 0.5 * height;
+    return { foot: top - height, height, steep: steep.length / (n * n) };
+}
+
+/**
+ * The feature for a cliff landmark: stepped slopes on a square patch around it (features/steppedSlopes.js), with the
+ * record's bed as the main riser and a few small seeded steps about it; the steps only where the ground is steep.
+ */
+export function cliffSpec({ centre, bed, world, latticeM = 8, seed = 3, lengthM = 1200 }) {
+    const generator = featureById('steps');
+    const c = norm(centre), { face } = dirToFaceUV(c);
+    const fm = 2 * world.radius / world.fineGrid, lattF = latticeM / fm;
+    const [u, v] = faceUV(face, c), centre0 = [u * world.fineGrid, v * world.fineGrid];
+    const side = Math.max(4, Math.round(Math.min(CLIFF_PATCH_MAX_M, Math.max(600, lengthM + 400)) / latticeM)) * latticeM;
+    // Formations at least as tall as the record's bed (a riser stays within its formation's 0.85).
+    const period = Math.max(30, Math.ceil(bed.height / 0.8));
+    const raw = { ...defaultParams(generator, () => undefined), seed, patchLength: side, patchWidth: side, period, presence: 0.3,
+        minHeight: 3, maxHeight: 9, share: 0.4, minSlope: 0.3, fullSlope: 0.55, undercut: 4, alcoves: 8, buttresses: 6,
+        beds: [{ foot: bed.foot, height: bed.height }] };
+    const { values } = generator.resolve(raw, { latticeMeters: latticeM });
+    const { width, height: rows } = generator.footprint(values, { latticeMeters: latticeM });
+    const hc = [(Math.round(centre0[0] / lattF - width / 2) + width / 2) * lattF, (Math.round(centre0[1] / lattF - rows / 2) + rows / 2) * lattF];
+    const hole = { x0: hc[0] - width * lattF / 2, y0: hc[1] - rows * lattF / 2, x1: hc[0] + width * lattF / 2, y1: hc[1] + rows * lattF / 2 };
+    for (const rootDepth of ROOT_DEPTHS) {
+        const span = world.fineGrid / 2 ** rootDepth, rootX = Math.floor(hc[0] / span), rootY = Math.floor(hc[1] / span);
+        if (hole.x0 > rootX * span && hole.y0 > rootY * span && hole.x1 < (rootX + 1) * span && hole.y1 < (rootY + 1) * span) {
+            return { generator: 'steps', face, centre: { x: hc[0], y: hc[1] }, rootDepth, rootX, rootY, params: raw };
+        }
+    }
+    return null;
+}

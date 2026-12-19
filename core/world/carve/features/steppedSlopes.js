@@ -27,6 +27,11 @@ const FORMATION_FLOATS = 2;
 const MAX_FORMATIONS = 512;
 /** Half the step of the ground's slope estimate, metres (the ground's grid is 8 m). */
 const SLOPE_STEP = 4;
+/** A riser emerges only once its share of the slope's steepness would make it this tall, metres: no kerbs of a metre or
+ * two running along a contour where the slope hovers at the threshold. */
+const EMERGE = 4;
+/** The riser's height on a slope: its full height where steep, tapering to none (not to a kerb). */
+const riserHeight = (height, fade) => (height > EMERGE ? Math.max(0, height * fade - EMERGE) * height / (height - EMERGE) : 0);
 
 const clamp = (x, lo, hi) => Math.min(Math.max(x, lo), hi);
 
@@ -38,7 +43,11 @@ function hash01(a, b, c) {
     return ((h ^ (h >>> 15)) >>> 0) / 4294967296;
 }
 
-/** The formations over absolute heights lo..hi: { first, list: [{ foot, height }] } (absolute metres; height 0: no riser). */
+/**
+ * The formations over absolute heights lo..hi: { first, list: [{ foot, height }] } (absolute metres; height 0: no
+ * riser). Seeded, but a bed given in `v.beds` ({ foot, height }: a landform record's outcrop) takes its formation's
+ * place, and the one above if it reaches into it.
+ */
 export function formations(v, lo, hi) {
     const P = v.period, first = Math.floor(lo / P) - 1, last = Math.min(first + MAX_FORMATIONS - 1, Math.ceil(hi / P) + 1), list = [];
     for (let i = first; i <= last; i++) {
@@ -47,6 +56,12 @@ export function formations(v, lo, hi) {
         const height = present ? v.minHeight + (Math.min(v.maxHeight, 0.85 * P) - v.minHeight) * r * r : 0;
         const foot = i * P + (P - height) * hash01(i, v.seed, 3);
         list.push({ foot, height });
+    }
+    for (const bed of v.beds ?? []) {
+        const k = Math.floor(bed.foot / P) - first;
+        if (k < 0 || k >= list.length) continue;
+        list[k] = { foot: bed.foot, height: Math.min(bed.height, 0.85 * P) };
+        if (k + 1 < list.length && list[k + 1].foot < bed.foot + bed.height + 2) list[k + 1] = { foot: list[k + 1].foot, height: 0 };
     }
     return { first, list };
 }
@@ -148,7 +163,7 @@ export const steppedSlopes = {
             const ga = g + anchorM;
             // As featureSolid: a riser's band runs from where its bench meets the ground up to a face's reach above its top.
             return list.some(f => {
-                const high = f.height * fade, top = f.foot + high;
+                const high = riserHeight(f.height, fade), top = f.foot + high;
                 return high >= 0.5 && ga > top - high / (1 - v.share) - 1 && ga < top + v.reach * slope + 1;
             });
         };
@@ -263,7 +278,8 @@ fn featureSolid(p: FeaturePoint) -> f32 {
     var air = 1.0e3;
     for (var k = 0; k <= reachUp; k++) {
         let f = formation(i0 + k);
-        let high = f.y * fade;
+        // Its full height where steep, tapering to none where the slope eases (riserHeight).
+        let high = select(0.0, max(f.y * fade - ${EMERGE}.0, 0.0) * f.y / (f.y - ${EMERGE}.0), f.y > ${EMERGE}.0);
         if (high < 0.5) { continue; }
         let top = f.x + high;
         let foot = f.x;
