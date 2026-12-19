@@ -9,6 +9,13 @@
 //
 // Along the gorge is s, across it l, both in metres; s follows the patch's
 // length.
+//
+// From a landform record (carveSystem.js), three values no control sets:
+//   heading   the gorge's direction on the patch, radians from x (in place of `direction`)
+//   path      its centre line: STATIONS offsets across, metres (in place of the meander and drift)
+//   valley    the floor is measured from the centre line's ground, not from the ground at each point: in a
+//             valley the floor lies level across and only falls downstream (measure() reads it from the
+//             feature's ground once that is known)
 
 import { ROCK_SECTION, ROCK_UNIFORMS, ROCK_WGSL, packRock } from './rock.js';
 
@@ -63,8 +70,10 @@ function computePlan(v) {
     const diagonal = clamp(v.diagonal, -1, 1) * Math.min(slack, 0.35 * L);
     const amp = Math.min((slack - Math.abs(diagonal)) * v.meander, 0.45 / k);
     const ph = [random(v.seed) * 6.283, random(v.seed + 17) * 6.283];
-    const centre = (s) => diagonal * (2 * s / L) + amp * (0.75 * Math.sin(k * s + ph[0]) + 0.25 * Math.sin(1.93 * k * s + ph[1]));
     const ds = L / (STATIONS - 1);
+    const along = (values, s) => { const x = clamp((s + L / 2) / ds, 0, STATIONS - 1.001), i = Math.floor(x), f = x - i; return values[i] * (1 - f) + values[i + 1] * f; };
+    const centre = v.path ? (s) => along(v.path, s)
+        : (s) => diagonal * (2 * s / L) + amp * (0.75 * Math.sin(k * s + ph[0]) + 0.25 * Math.sin(1.93 * k * s + ph[1]));
     for (let i = 0; i < STATIONS; i++) {
         const s = -L / 2 + i * ds;
         const fromStart = s - s0, fromEnd = s1 - s;
@@ -77,18 +86,33 @@ function computePlan(v) {
         const slope = (centre(s + 1) - centre(s - 1)) / 2;
         const bend = centre(s + 1) - 2 * centre(s) + centre(s - 1);
         table.set([centre(s), slope, inside > 0 ? width : inside, inside > 0 ? depth : 0,
-            clamp(bend * wave * 0.5, -1, 1), inside, 0, 0], i * STRIDE);
+            clamp(bend * wave * 0.5, -1, 1), inside, v.floorBase?.[i] ?? 0, 0], i * STRIDE);
     }
     const at = (s) => {
         const x = clamp((s + L / 2) / ds, 0, STATIONS - 1.001), i = Math.floor(x), f = x - i;
         const g = (o) => table[i * STRIDE + o] * (1 - f) + table[(i + 1) * STRIDE + o] * f;
-        return { centre: g(0), slope: g(1), half: g(2), depth: g(3), inside: g(5) };
+        return { centre: g(0), slope: g(1), half: g(2), depth: g(3), inside: g(5), base: g(6) };
     };
     return { table, at, s0, s1 };
 }
 
-/** Patch coordinates (x, y) of gorge coordinates: the gorge runs along x, or along y. */
-const toPatch = (v, s, across) => (v.direction === 1 ? [across, s] : [s, across]);
+/** Patch coordinates (x, y) of gorge coordinates: the gorge runs along x, along y, or at its heading. */
+function toPatch(v, s, across) {
+    if (v.heading === undefined) return v.direction === 1 ? [across, s] : [s, across];
+    const c = Math.cos(v.heading), n = Math.sin(v.heading);
+    return [c * s - n * across, n * s + c * across];
+}
+/** Gorge coordinates [s, l] of patch coordinates. */
+function toGorge(v, x, y) {
+    if (v.heading === undefined) return v.direction === 1 ? [y, x] : [x, y];
+    const c = Math.cos(v.heading), n = Math.sin(v.heading);
+    return [c * x + n * y, -n * x + c * y];
+}
+/** Bounds [s0, l0, s1, l1] in gorge coordinates of a patch rectangle [x0, y0, x1, y1]. */
+function gorgeRect(v, rect) {
+    const corners = [[rect[0], rect[1]], [rect[2], rect[1]], [rect[0], rect[3]], [rect[2], rect[3]]].map(([x, y]) => toGorge(v, x, y));
+    return [Math.min(...corners.map(c => c[0])), Math.min(...corners.map(c => c[1])), Math.max(...corners.map(c => c[0])), Math.max(...corners.map(c => c[1]))];
+}
 
 export const gorge = {
     id: 'gorge',
@@ -190,15 +214,20 @@ export const gorge = {
 
     footprint(v, { latticeMeters: lattice }) {
         const along = Math.round(v.patchLength / lattice), across = Math.round(v.patchWidth / lattice);
-        const [width, height] = v.direction === 1 ? [across, along] : [along, across];
+        let [width, height] = v.direction === 1 ? [across, along] : [along, across];
+        if (v.heading !== undefined) {
+            const c = Math.abs(Math.cos(v.heading)), n = Math.abs(Math.sin(v.heading));
+            width = Math.ceil((v.patchLength * c + v.patchWidth * n) / lattice);
+            height = Math.ceil((v.patchLength * n + v.patchWidth * c) / lattice);
+        }
         const mask = new Uint8Array(width * height).fill(1);
-        if (v.trim) {
+        if (v.trim || v.heading !== undefined) {
             const { table } = gorgePlan(v);
             const keep = v.margin + lattice * 0.75;
             for (let y = 0; y < height; y++) {
                 for (let x = 0; x < width; x++) {
                     const px = (x + 0.5 - width / 2) * lattice, py = (y + 0.5 - height / 2) * lattice;
-                    const [s, l] = v.direction === 1 ? [py, px] : [px, py];
+                    const [s, l] = toGorge(v, px, py);
                     let d = Infinity;
                     for (let i = 0; i < STATIONS; i += 2) {
                         if (table[i * STRIDE + 2] <= 0) continue;
@@ -213,23 +242,46 @@ export const gorge = {
     },
 
     extent(v, rect = null) {
-        if (!rect) return { below: v.depth + 3, above: 2 };
+        // In a valley the floor is below the centre line's ground, and the ground beside it stands higher by up to sideRise.
+        const rise = v.valley ? v.sideRise ?? 0 : 0;
+        if (!rect) return { below: v.depth + 3 + rise, above: 2 };
         // The deepest station near the rectangle; plain ground where there is none.
         const { table } = gorgePlan(v), step = v.patchLength / (STATIONS - 1);
-        const [s0, l0, s1, l1] = v.direction === 1 ? [rect[1], rect[0], rect[3], rect[2]] : rect;
+        const [s0, l0, s1, l1] = gorgeRect(v, rect);
         let depth = -1;
         for (let i = 0; i < STATIONS; i++) {
             const s = -v.patchLength / 2 + i * step, [centre, , half, d] = table.subarray(i * STRIDE, i * STRIDE + 4);
             const r = Math.max(half, 0) + v.reach + 2 * step;
             if (s + r > s0 && s - r < s1 && centre + r > l0 && centre - r < l1) depth = Math.max(depth, d);
         }
-        return depth < 0 ? { below: 0, above: 0 } : { below: depth + 3, above: 2 };
+        return depth < 0 ? { below: 0, above: 0 } : { below: depth + 3 + rise, above: 2 };
+    },
+
+    /**
+     * The feature's ground is known (carvedFeature.js prepare): `groundAt(x, y)` metres above the frame's anchor, at
+     * metres from the patch centre. A valley gorge's floor is measured from its centre line's ground, made to fall
+     * only downstream (s rising: a path runs from upstream), never raised: it can only cut. Returns new values, or
+     * null when there is nothing to measure.
+     */
+    measure(v, groundAt) {
+        if (!v.valley) return null;
+        const plan = gorgePlan(v), L = v.patchLength, ds = L / (STATIONS - 1);
+        const floorBase = new Float32Array(STATIONS);
+        let low = Infinity, sideRise = 0;
+        for (let i = 0; i < STATIONS; i++) {
+            const s = -L / 2 + i * ds, at = plan.at(s), g = groundAt(...toPatch(v, s, at.centre));
+            low = Math.min(low, g);
+            floorBase[i] = low;
+            const reach = Math.max(at.half, 0) + v.reach + 2;
+            for (const side of [-1, 1]) sideRise = Math.max(sideRise, groundAt(...toPatch(v, s, at.centre + side * reach)) - low);
+        }
+        return { ...v, floorBase, sideRise };
     },
 
     uniforms: ['seed', 'swapAxes', 'halfLength', 'halfTop', 'floorRatio', 'shape', 'undercut', 'reach',
         'buttress', 'gully', 'flare', 'talus', 'boulders',
         'bridge', 'bridgeStation', 'bridgeHalf', 'bridgeThickness', 'bridgeArch', 'bridgeSag', 'bridgeFlare', 'bridgeSkew',
-        'bridgeSpan', 'depth', ...ROCK_UNIFORMS],
+        'bridgeSpan', 'depth', ...ROCK_UNIFORMS, 'axisX', 'axisY', 'valley'],
 
     pack(v) {
         const half = v.topWidth / 2, d = wallDetail(v, half);
@@ -243,6 +295,8 @@ export const gorge = {
                 bridge: v.bridge ? 1 : 0, bridgeStation: v.bridgeStation, bridgeHalf: v.bridgeWidth / 2, bridgeThickness: v.bridgeThickness,
                 bridgeArch: v.bridgeArch, bridgeSag: v.bridgeSag, bridgeFlare: v.bridgeFlare, bridgeSkew: Math.tan(v.bridgeSkew * Math.PI / 180),
                 bridgeSpan: v.bridgeSpan, depth: v.depth,
+                axisX: v.heading === undefined ? 1 : Math.cos(v.heading), axisY: v.heading === undefined ? 0 : Math.sin(v.heading),
+                valley: v.valley ? 1 : 0,
             },
         };
     },
@@ -264,6 +318,7 @@ export const gorge = {
 ${ROCK_WGSL}
 struct Station {
     centre: f32, slope: f32, half: f32, depth: f32, bend: f32, inside: f32,
+    base: f32,        // a valley gorge's floor is measured from here (its centre line's ground, falling only downstream)
 }
 fn stationAt(s: f32) -> Station {
     let x = clamp((s + feature.halfLength) / (2.0 * feature.halfLength) * ${STATIONS - 1}.0, 0.0, ${STATIONS - 1}.0 - 0.001);
@@ -276,8 +331,12 @@ fn stationAt(s: f32) -> Station {
     st.depth = mix(featureTable(i + 3u), featureTable(i + ${STRIDE + 3}u), f);
     st.bend = mix(featureTable(i + 4u), featureTable(i + ${STRIDE + 4}u), f);
     st.inside = mix(featureTable(i + 5u), featureTable(i + ${STRIDE + 5}u), f);
+    st.base = mix(featureTable(i + 6u), featureTable(i + ${STRIDE + 6}u), f);
     return st;
 }
+
+// What the gorge's heights are measured from: the original ground here, or in a valley the centre line's.
+fn gorgeBase(p: FeaturePoint, st: Station) -> f32 { return select(p.ground, st.base, feature.valley > 0.5); }
 
 // A point in the gorge's own coordinates.
 struct GorgePoint {
@@ -286,7 +345,8 @@ struct GorgePoint {
     st: Station,
 }
 fn gorgePoint(p: vec2<f32>) -> GorgePoint {
-    let q = select(p, p.yx, feature.swapAxes > 0.5);
+    let r = select(p, p.yx, feature.swapAxes > 0.5);
+    let q = vec2<f32>(feature.axisX * r.x + feature.axisY * r.y, feature.axisX * r.y - feature.axisY * r.x);
     // One Newton step to the nearest station on the centre line.
     var g: GorgePoint;
     let st = stationAt(q.x);
@@ -367,7 +427,7 @@ fn landBridge(p: FeaturePoint, g: GorgePoint, v: f32, layers: vec2<f32>) -> f32 
 // The gorge's air: below zero inside it.
 fn gorgeVoid(p: FeaturePoint, g: GorgePoint) -> f32 {
     let st = g.st;
-    let v = p.pos.z - p.ground;                                 // height above the original ground
+    let v = p.pos.z - gorgeBase(p, st);                         // height above the original ground
     let depth = max(st.depth, 0.5);
     let t = clamp(-v / depth, 0.0, 1.0);
     let ends = clamp(st.half / (0.6 * feature.halfTop), 0.0, 1.0);
@@ -412,7 +472,7 @@ fn featureSolid(p: FeaturePoint) -> f32 {
     // Most samples are nowhere near a surface: settle those from bounds on
     // the detail, without evaluating any noise.
     let st = g.st;
-    let v = p.pos.z - p.ground;
+    let v = p.pos.z - gorgeBase(p, st);
     let across = abs(g.l);
     if (v < -st.depth - 2.5) { return max(p.above, v + st.depth + 1.5); }
     if (st.half > 2.0) {
@@ -433,7 +493,7 @@ fn featureSolid(p: FeaturePoint) -> f32 {
 
 fn featureMaterial(p: FeaturePoint, up: f32) -> vec4<f32> {
     let g = gorgePoint(p.pos.xy);
-    let v = p.pos.z - p.ground;
+    let v = p.pos.z - gorgeBase(p, g.st);
     let lift = v - gorgeFloor(g.s, g.l, g.st, p.cell);
     let loose = (1.0 - smoothstep(0.25, 0.9, lift)) * smoothstep(0.35, 0.65, up);
     return vec4<f32>(loose, rockAt(p, g.s + 50.0 * sign(g.l)).y, 0.0, 0.0);

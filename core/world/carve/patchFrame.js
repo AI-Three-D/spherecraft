@@ -11,6 +11,12 @@ export function cubePoint(face, u, v) {
     const s = u * 2 - 1, t = v * 2 - 1;
     return [[1, t, -s], [-1, t, s], [s, 1, -t], [s, -1, t], [s, t, 1], [-s, t, -1]][face];
 }
+/** Face UV of a direction, projected onto `face` (the inverse of cubePoint; as the carve lab's). */
+export function faceUV(face, p) {
+    const [x, y, z] = p;
+    const st = [[-z / x, y / x], [z / -x, y / -x], [x / y, -z / y], [x / -y, z / -y], [x / z, y / z], [-x / -z, y / -z]][face];
+    return [(st[0] + 1) / 2, (st[1] + 1) / 2];
+}
 const dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
 
 /**

@@ -89,6 +89,17 @@ in the game. The merge is `6c169ca` (see its message). This file tracks what is 
   visibility per mesher vertex, rays through the feature's own solid (a fourth vertex word: the 96 bits are full),
   as `lightAt`'s `open`. Probe at night: `SUN_UP=-0.5 node tools/perf/carveGameProbe.mjs ...`.
 
+- B2, landmarks (2026-12-20): big carved features sparingly (owner): `tools/erosion-oracle/features/landmarks.py`
+  takes the best records of each kind 15 km apart (and any two 4 km apart): 299 on the planet (58 gorges, 231 cliff
+  bands, 10 falls), `landmarks.json` beside the export's rivers. In the game with `?landmarks=1`: a gorge landmark
+  within 8 km is surveyed on the game's ground (`core/world/carve/landmarks.js`: cross-sections along the record, the
+  channel's line, a floor that only falls, the reach of most relief up to 1.2 km) and placed as a gorge on that line
+  (`gorge.js`: heading, path, valley floor; `CarvedFeature` measure hook), dropped past 12 km. Works end to end
+  (`tools/perf/landmarkProbe.mjs`), but the slot it cuts in a V valley's floor looks dug (limits log L9): the gorge's
+  form must change to walls rising from the floor. Survey tool for any kind of record: `tools/perf/featureSurvey.mjs`.
+  Limits and needed changes: [FEATURE_LIMITS_LOG.md](FEATURE_LIMITS_LOG.md); ideas by setting and the identity of
+  areas: [COMPLEX_TERRAIN_CATALOGUE.md](COMPLEX_TERRAIN_CATALOGUE.md).
+
 ## Order
 
 A1 runs in the background from the start. A2-A4 next (they make the stored level usable and testable in the game),

@@ -1,0 +1,131 @@
+# Carved features in the game: limits, needed changes, ideas
+
+A running log, kept while the complex-terrain machinery (`core/world/carve/`) is joined to the erosion oracle's
+terrain (plan: [INTEGRATION_PLAN_2026-12-19.md](INTEGRATION_PLAN_2026-12-19.md)). Each entry: what the limit is, where
+it comes from, and what would lift it. Ideas go at the end as they come up. Newest entries last in each section.
+
+## Direction (owner, 2026-12-20)
+
+- Big carved features sparingly: landmarks, one now and then, the best of the records with wide spacing.
+- Small features common: additive rock outcrops, slabs and loose blocks (the lab's `carve_lab/additive/`), placed by
+  local rules (hard rock, slope, the outcropping beds) near the camera.
+- Long canyons as a chain: carved segments only where walls are vertical or overhang, heightfield canyon between them
+  (Ideas below).
+
+## Survey of the gorge records in the game (2026-12-20)
+
+`tools/perf/featureSurvey.mjs` at 8 random gorge records (seed 1), looking along the valley from 450 m, and 3 from
+above: the valleys are broad (floors 100-300 m: 0012, 0234, 0236, 0247), one a narrow V between rock walls (0015),
+one a deep V in snow (0163). No river at any of them: the export draws rivers from 4 m³/s (`rivers.json` qMin 4;
+half the gorge records carry less) and has water only in its fine windows (355 rivers).
+
+## Limits
+
+### L1. Gorges are short slots; the records' gorges are river valleys of 0.3-19 km (2026-12-20)
+
+- Records (`features.json`, from L1 `l1-t18k`, 252 gorges): length 268 m to 18.7 km, median 1.5 km, a quarter over
+  3.4 km; relief 126-579 m (median 224 m); every one carries a river (Q 1-105 m³/s, median 3.3).
+- The gorge generator (`features/gorge.js`): a slot cut into flat or rolling ground, closed at both ends; patch length
+  48-512 m, rim 4-140 m, depth 3-90 m (the lab's ranges); runs along the patch's x or y, its own meander and a
+  diagonal drift (no given path); a table of 256 stations along its length.
+- The patch: a feature lives inside one patch-tree root tile (depth 6: 4.1 km on the 131 km planet, 2R/64, so 8.2 km
+  at twice the radius) and must have terrain on every side (`holeInside`).
+- Needed for 1 km+ gorges:
+  - a plan from a path: the centre line from the record's polyline (resampled to stations), not an axis plus meander;
+    a path that turns back on itself split where its direction along the patch reverses;
+  - open ends: a valley gorge continues into the river valley above and below (ramps that meet the valley floor),
+    not rounded closed ends;
+  - longer than a patch: consecutive features along one path, each in its own patch, sharing a station at the joint
+    (the same plan values there, so the walls meet), or a patch tree whose root is the path's bounding tile at a
+    coarser depth (fewer, larger patches: the hole mask and the mesh budget grow with it);
+  - the mesh budget (`meshBudget.js`) per feature, measured for a 2-4 km gorge at 8 m lattice;
+  - water: see L2.
+
+### L2. A gorge cut under a river leaves the river's surface where it was (2026-12-20)
+
+- Every gorge record is a river (Q >= 1 m³/s), but the game draws only those from 4 m³/s, and only in the export's
+  water windows (survey above). Where it draws one, it draws the oracle's rivers at their own surface heights (river field, carve
+  of the bed at tile generation); a floor lowered by a carved feature is not known to the water, so a slot sunk under
+  the river shows the water sheet in the air over it.
+- Ways: (a) a gorge that keeps the valley floor where it is (walls rising from the existing floor and river: an inner
+  box canyon, the V's lower slopes removed), which needs no change to the water; (b) the water told of the carved
+  floor (its surface along the reach from the feature's floor; falls where the floor steps), which is also what
+  waterfalls need.
+
+### L3. The cliff generator needs the lab's stand-in landform (2026-12-20)
+
+- `features/cliffs.js` cuts strips along wall lines that come from the lab's landform (`landform.js`: plateau, bench,
+  floor and lines). The game's ground is the oracle's heightfield; it has no landform, so the generator cannot run.
+- Records (4 612 cliff bands): length 0.6-49 km (median 1.2 km), outcrop height `outcropZ`, contrast, slope >= 0.45,
+  caprock or not.
+- Needed: a cliff generator on real ground: the wall's line from the record (the contour at the outcrop height on the
+  measured ground), the hard bed above it standing, the soft rock below removed back under it (subtractive: undercuts,
+  overhangs, hollows, as the soft layer erodes under the cap), talus below; long bands split into patches as in L1.
+
+### L4. One feature drawn at a time (2026-12-20)
+
+- `carveSystem.js` draws the nearest feature whose cut is ready; pins 96 slots (`PIN_SLOTS`), cut tiles 32
+  (`CUT_SLOTS`), one insert uniform block and one hole index set. Placement from records needs several near the
+  camera at once.
+
+### L5. Records are placed on L1 (201 m cells) (2026-12-20)
+
+- Positions and paths are good to about a cell; a gorge's line along the real channel at runtime needs the finer
+  ground (the stored L2, 50 m, once the planet run is done; or the measured ground at the site).
+
+### L6. The trench changes colour where the cut takes over (2026-12-20)
+
+- Coarse tiles are shaped (`TileShaper.shapeGenerated`) and drawn with the terrain's cover (at the test site glacier
+  ice); the insert's walls with the lab's rock shading. One look needs the walls through the terrain's rock material
+  (side-projected cliff layer) with their own normal, or the coarse tiles told the feature's rock. The splat of a
+  shaped tile is made from shaped heights (refinement copies height from the pool), its tile ids from plain ones.
+
+### L7. Lighting and occlusion of the features: later (owner, 2026-12-20)
+
+- At night the insert's rock is black (the terrain's `lightAt` has a night floor the insert lacks). Lit by `lightAt`
+  it matches at night, but by day its shaded walls lose their depth: neither has occlusion at a gorge's scale. Needed:
+  sky visibility per mesher vertex (rays through the feature's solid), stored in a fourth vertex word (the 96 bits of
+  `packVertex` are full), as `lightAt`'s `open`.
+
+### L8. A feature must lie inside one patch tile (2026-12-20)
+
+- The patch tree (`patchTree.js`) is one tile of the face's quadtree, and the hole must be inside it with terrain all
+  around (`holeInside`). A hole across a tile boundary takes the coarser tile that holds both sides (landmarks.js tries
+  root depths 6 to 1); across the face's centre lines (u or v = 0.5: a boundary at every depth) or a cube face's edge
+  no tile holds it, and the feature is not placed.
+- Needed: a patch of several root tiles (2 x 2 at the finest depth that holds the hole), or features split at face
+  edges (two features meeting at the edge, as a chain: L1).
+
+### L9. A slot cut into a valley's floor looks dug, not grown (2026-12-20)
+
+- First landmark gorge in the game (landmark 7, record gorge/216: 4.4 km, relief 579 m, a narrow V between rock
+  sides; `node tools/perf/landmarkProbe.mjs 7 OUT`): surveyed, placed, shaped and drawn without errors, but the
+  feature is a trench 7 m deep along the floor (the valley falls about 1 % there, and the floor may not climb
+  downstream), its rock tan against the valley's grey (L6). A dug moat, which the owner has ruled out.
+- The cause is the form, not its size: a gorge record is the valley itself, deep and narrow at 200 m; the carve should
+  make the valley's sides into walls rising from its floor (steepen the V from the floor up: vertical and
+  overhanging walls, alcoves, ledges), the floor and the river left where they are. That needs no grade limit, keeps
+  the water right by construction (L2), and is the same machinery as cliffs and overhangs on steep slopes (the
+  catalogue's common tier). Next for gorges: a valley-wall generator in place of the slot.
+- The rock's colour and bedding should come from the terrain's own lithology (`climate.a`, biomeLithology), not the
+  lab's two themes: a feature's rock must be the land's rock.
+
+## Ideas
+
+- Long canyons as a chain (owner, 2026-12-20): carved segments only where the walls are vertical or overhang
+  (narrows, undercuts, bridges, falls), and heightfield canyon between them, where steep walls (to some 60-70 degrees)
+  are what the terrain's tiles can show. That makes 19 km+ manageable: the carved share is a few short segments.
+  The heightfield part made offline, with the export: the canyon's path and cross-section profile from the record
+  (the export holds those, not heights), evaluated in the tile generator at every depth as the river carve is
+  (`core/world/water/riverCarve.wgsl.js`, from the river field's pages). The stored level (L2, 50 m cells; L3 is
+  not stored) is too coarse for a canyon 50-300 m wide with steep walls. Floor at the river's own level and walls
+  rising from it (never below the water's surface), so the water solved without the canyon stays right by
+  construction; or the canyon in the oracle's water solve, if it should move the river. At runtime then the same as
+  any terrain (physics, water, tiles), and the carved segments placed on ground and water that already agree.
+
+- A gorge headed by a waterfall: gorges in hard rock grow upstream by the fall at their head retreating (Niagara);
+  gorge and waterfall records on one river could be one feature (the fall at the upstream end of the inner gorge).
+- Hanging valleys: the oracle makes none (tributary junctions are graded); glaciated troughs would give them, with
+  falls from the side valleys (simulator backlog).
+- Caprock cliffs as the soft layer's erosion under a hard bed: the overhang depth from the two rocks' hardness
+  contrast (the record's `contrast`), the talus volume from what was removed.

@@ -21,15 +21,17 @@
 // stay the plain ground the mesher reads. The hole is cut while its nearest point wants the carve depth (the lab's
 // rule); until its cut is drawn, the tiles at the hole are held one depth coarser (pinned), where they are shaped.
 //
-// Placement: for now one feature from the URL, ?carve=gorge&carveAt=FACE,U,V (face UV of its centre), with the
-// generator's controls by key as the lab takes them (features/index.js readParams); later the oracle's
-// landform-feature records (tools/erosion-oracle/features/placement.py).
+// Placement: one feature from the URL, ?carve=gorge&carveAt=FACE,U,V (face UV of its centre), with the
+// generator's controls by key as the lab takes them (features/index.js readParams); or the export's landmarks
+// (?landmarks=1: landmarks.json beside the export's rivers, tools/erosion-oracle/features/landmarks.py): a gorge
+// landmark is surveyed and placed as the camera comes within LANDMARK_NEAR_M (landmarks.js), and dropped past
+// LANDMARK_FAR_M, its shaped tiles made again. Gorges only so far (docs/erosion_review/FEATURE_LIMITS_LOG.md).
 
 import { PatchTree } from './patchTree.js';
 import { CarvedFeature } from './carvedFeature.js';
 import { featureById, defaultParams } from './features/index.js';
 import { rectTouchesHole, rectOverlapsHole } from './hole.js';
-import { cubePoint } from './patchFrame.js';
+import { cubePoint, faceUV } from './patchFrame.js';
 import { HoleIndexBuilder } from './holeIndex.js';
 import { SegmentPool } from './insert/segmentPool.js';
 import { InsertMesher } from './insert/insertMesher.js';
@@ -37,23 +39,21 @@ import { buildInsertVertexWGSL, buildInsertFragmentWGSL, INSERT_DRAW_BYTES } fro
 import { packFrame } from './patchFrame.js';
 import { createHydrologySampler } from '../hydrology/HydrologyGrid.js';
 import { TileShaper } from './tileShaper.js';
+import { loadLandmarks, landmarkDistance, densifyPath, surveyDirs, readSurvey, chooseReach, gorgeSpec } from './landmarks.js';
+import { oracleExportUrl } from '../terrain-generator/planetCutPreview.js';
 import { PIN_SLOTS, TILE_KIND } from '../../renderer/terrain/draw/terrainDrawList.wgsl.js';
 
 const PIECES_PER_BUILD = 48, PIECES_KEPT = 600, PIECES_PER_FRAME = 10;
-/** Patch root depth: the patch a feature's cut works in (3.2 km on the 131 km planet). */
+/** Patch root depth: the patch a feature's cut works in (4.1 km on the 131 km planet: 2R / 64). */
 const ROOT_DEPTH = 6;
 /** Until a feature's cut is drawn, its hole's tiles are held one depth coarser than the carve depth from where that depth is wanted at this share of the distance. */
 const HOLD_REACH = 0.7;
+/** A landmark is placed within this distance of the camera and dropped beyond the second, metres. */
+const LANDMARK_NEAR_M = 8000, LANDMARK_FAR_M = 12000;
 
 const len = a => Math.hypot(a[0], a[1], a[2]);
 const norm = a => { const l = len(a) || 1; return [a[0] / l, a[1] / l, a[2] / l]; };
 
-/** Face UV of a direction, projected onto `face` (as the carve lab's). */
-function faceUV(face, p) {
-    const [x, y, z] = p;
-    const st = [[-z / x, y / x], [z / -x, y / -x], [x / y, -z / y], [x / -y, z / -y], [x / z, y / z], [-x / -z, y / -z]][face];
-    return [(st[0] + 1) / 2, (st[1] + 1) / 2];
-}
 
 /** The features asked for in the URL: [{ generator, face, u, v, read }]. */
 export function carveSpecsFromSearch(search = globalThis.location?.search ?? '') {
@@ -63,9 +63,16 @@ export function carveSpecsFromSearch(search = globalThis.location?.search ?? '')
     return [{ generator: id, face: at[0], u: at[1], v: at[2], read: key => q.get(key) }];
 }
 
+/** The export's landmarks file when the URL asks for landmarks (?landmarks=1 with ?oracle=NAME), else null. */
+export function landmarkUrlFromSearch(search = globalThis.location?.search ?? '') {
+    const q = new URLSearchParams(search);
+    if (q.get('landmarks') !== '1' || !q.get('oracle')) return null;
+    return new URL('landmarks.json', oracleExportUrl(search)).href;
+}
+
 export class CarveSystem {
-    constructor({ device, planetConfig, terrainGenerator, tileManager, renderer, engineConfig, specs = carveSpecsFromSearch() }) {
-        Object.assign(this, { device, planetConfig, terrainGenerator, tileManager, renderer, engineConfig, specs });
+    constructor({ device, planetConfig, terrainGenerator, tileManager, renderer, engineConfig, specs = carveSpecsFromSearch(), landmarkUrl = landmarkUrlFromSearch() }) {
+        Object.assign(this, { device, planetConfig, terrainGenerator, tileManager, renderer, engineConfig, specs, landmarkUrl });
         this.radius = planetConfig.radius;
         this.heightScale = planetConfig.heightScale;
         this.features = [];             // { spec, tree, feature, preparing }
@@ -76,9 +83,12 @@ export class CarveSystem {
         this._ready = false;
         this._drawn = null;             // { feature, pins } of the last frame
         this._held = [];                // tiles pinned while no cut is drawn
+        this.landmarks = [];
+        this._landmarkState = new Map(); // landmark key -> 'planning' | 'placed' | 'none' (no gorge there) | 'failed'
+        this._landmarkCheck = -Infinity;
     }
 
-    get enabled() { return this.specs.length > 0; }
+    get enabled() { return this.specs.length > 0 || !!this.landmarkUrl; }
 
     async initialize() {
         if (!this.enabled) return;
@@ -100,21 +110,81 @@ export class CarveSystem {
         this.insertPins = device.createBuffer({ label: 'carve insert pins', size: PIN_SLOTS * 16, usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST });
         this._sampler = await createHydrologySampler({ device, terrainGenerator: this.terrainGenerator, eagerCarved: false });
         for (const spec of this.specs) this.features.push(this._place(spec));
+        if (this.landmarkUrl) this.landmarks = (await loadLandmarks(this.landmarkUrl)).filter(l => l.kind === 'gorge');
         this._ready = true;
     }
 
+    get fineGrid() { return this.segments * 2 ** this.maxDepth; }
+
+    /**
+     * A feature on its patch. spec: { generator, face, u, v, read } (the URL's), or { generator, face, centre (fine
+     * units), rootDepth, rootX, rootY, params } (a landmark's, landmarks.js).
+     */
     _place(spec) {
-        const fineGrid = this.segments * 2 ** this.maxDepth;
-        const n = 2 ** ROOT_DEPTH;
-        const tree = new PatchTree({ face: spec.face, rootDepth: ROOT_DEPTH, rootX: Math.min(n - 1, Math.floor(spec.u * n)),
-            rootY: Math.min(n - 1, Math.floor(spec.v * n)), maxDepth: this.maxDepth, faceSizeM: 2 * this.radius, segments: this.segments });
+        const fineGrid = this.fineGrid, n = 2 ** ROOT_DEPTH;
+        const root = spec.rootDepth !== undefined ? { rootDepth: spec.rootDepth, rootX: spec.rootX, rootY: spec.rootY }
+            : { rootDepth: ROOT_DEPTH, rootX: Math.min(n - 1, Math.floor(spec.u * n)), rootY: Math.min(n - 1, Math.floor(spec.v * n)) };
+        const tree = new PatchTree({ face: spec.face, ...root, maxDepth: this.maxDepth, faceSizeM: 2 * this.radius, segments: this.segments });
         const generator = featureById(spec.generator);
         // a feature cuts only the cells it needs unless asked otherwise (the lab's 'trim', off there by default)
         const read = key => spec.read?.(key) ?? (key === 'trim' ? '1' : undefined);
-        const params = defaultParams(generator, read);
-        const feature = new CarvedFeature({ generator, params, centre: { x: spec.u * fineGrid, y: spec.v * fineGrid },
+        const params = spec.params ?? defaultParams(generator, read);
+        const feature = new CarvedFeature({ generator, params, centre: spec.centre ?? { x: spec.u * fineGrid, y: spec.v * fineGrid },
             latticeMeters: Number(spec.read?.('lattice')) || 8, tree, world: { radius: this.radius, heightScale: this.heightScale } });
         return { spec, tree, feature, preparing: null };
+    }
+
+    /** Landmarks near the camera placed, far ones dropped; checked about once a second. */
+    _updateLandmarks(cam) {
+        const now = performance.now();
+        if (!this.landmarks.length || now - this._landmarkCheck < 1000) return;
+        this._landmarkCheck = now;
+        const dir = norm(cam);
+        for (const l of this.landmarks) {
+            const d = landmarkDistance(l, dir, this.radius), state = this._landmarkState.get(l.key);
+            if (d < LANDMARK_NEAR_M && !state) {
+                this._landmarkState.set(l.key, 'planning');
+                this._planGorge(l).then(spec => {
+                    if (this._landmarkState.get(l.key) !== 'planning') return;
+                    if (!spec) { this._landmarkState.set(l.key, 'none'); return; }
+                    const entry = this._place(spec);
+                    entry.landmark = l.key;
+                    this.features.push(entry);
+                    this._landmarkState.set(l.key, 'placed');
+                }).catch(error => { this._landmarkState.set(l.key, 'failed'); this._fail(error); });
+            } else if (d > LANDMARK_FAR_M && state) {
+                const entry = this.features.find(e => e.landmark === l.key);
+                if (entry) this._drop(entry);
+                this._landmarkState.delete(l.key);
+            }
+        }
+    }
+
+    /** A gorge landmark's valley surveyed on the game's ground, and its feature's spec (landmarks.js), or null. */
+    async _planGorge(landmark) {
+        const R = this.radius, stations = densifyPath(landmark.dirs, R);
+        const heights = await this._sampler.sampleDirsNatural(surveyDirs(stations, R));
+        const survey = readSurvey(heights.heights ?? heights, stations.length);
+        const [first, last] = chooseReach(survey.relief);
+        const dirs = [], floor = [];
+        for (let i = first; i <= last; i++) {
+            const st = stations[i], o = survey.offset[i] / R;
+            dirs.push(norm(st.dir.map((x, k) => x + st.across[k] * o)));
+            floor.push(survey.floor[i]);
+        }
+        return gorgeSpec({ dirs, floor, world: { radius: R, fineGrid: this.fineGrid }, seed: 1 + (landmark.index % 97) });
+    }
+
+    /** A feature taken away: its segments freed, and the tiles it shaped made again plain. */
+    _drop(entry) {
+        const { feature: f, tree } = entry;
+        this.features = this.features.filter(e => e !== entry);
+        f.clear(this.segmentPool);
+        if (!f.cut) return;
+        const streamer = this.tileManager.tileStreamer, shaped = (face, depth, x, y) => face === tree.face && TileShaper.shapes(f, tree.tile(depth, x, y));
+        streamer.terrainGenerator?.markTerrainInputChanged?.();
+        streamer.markTerrainRegionsChanged(shaped);
+        streamer.regenerateTiles(shaped);
     }
 
     /** The feature's ground from the game's height function, at the points it is measured at. */
@@ -157,6 +227,7 @@ export class CarveSystem {
         if (!pass || !camera) return;
         const origin = this.planetConfig.origin ?? { x: 0, y: 0, z: 0 };
         const cam = [camera.x - origin.x, camera.y - origin.y, camera.z - origin.z];
+        this._updateLandmarks(cam);
         let drawn = null;
         const wantTiles = [], held = [];
         for (const entry of this.features) {

@@ -96,6 +96,13 @@ export class CarvedFeature {
         // How far the drawn ground may stand off this one: what was smoothed away, plus finer detail.
         this.groundSlackM = slack(off.reduce((a, b) => Math.max(a, b), 0));
         this.frame = patchFrame({ face: this.tree.face, x: this.centre.x, y: this.centre.y, heightM: anchorM, fineGrid: this.tree.fineGrid, radius: this.radius });
+        // A generator that reads the ground (gorge.js measure: a valley's floor): its values, extent and data again.
+        const measured = this.hasMesh && this.generator.measure?.(this.values, (x, y) => this.groundAt(x, y) - anchorM);
+        if (measured) {
+            this.values = measured;
+            this.extent = this.generator.extent(measured);
+            this.packed = { table: new Float32Array(1), ...this.generator.pack(measured) };
+        }
         if (this.tree.holeInside(this.hole)) this.cut = new SegmentCut(this, this.tree);
         return true;
     }
