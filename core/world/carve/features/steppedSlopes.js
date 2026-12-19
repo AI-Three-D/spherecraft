@@ -34,6 +34,9 @@ const EMERGE = 4;
 const riserHeight = (height, fade) => (height > EMERGE ? Math.max(0, height * fade - EMERGE) * height / (height - EMERGE) : 0);
 
 const clamp = (x, lo, hi) => Math.min(Math.max(x, lo), hi);
+const smoothstep = (a, b, x) => { const t = clamp((x - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); };
+/** How much of the steps stand at a place: by the slope's steepness, and within `taper` metres of the centre if set. */
+const stepShare = (v, slope, x, y) => smoothstep(v.minSlope, v.fullSlope, slope) * (v.taper > 0 ? 1 - smoothstep(0.55 * v.taper, v.taper, Math.hypot(x, y)) : 1);
 
 /** A small deterministic generator, as rockShapes.js's: 0..1 from integers. */
 function hash01(a, b, c) {
@@ -158,7 +161,7 @@ export const steppedSlopes = {
         const step = (x, y) => {
             const g = groundAt(x, y), e = SLOPE_STEP;
             const slope = Math.hypot(groundAt(x + e, y) - groundAt(x - e, y), groundAt(x, y + e) - groundAt(x, y - e)) / (2 * e);
-            const fade = clamp((slope - v.minSlope) / (v.fullSlope - v.minSlope), 0, 1);
+            const fade = stepShare(v, slope, x, y);
             if (fade <= 0) return false;
             const ga = g + anchorM;
             // As featureSolid: a riser's band runs from where its bench meets the ground up to a face's reach above its top.
@@ -190,7 +193,7 @@ export const steppedSlopes = {
         return { below: below + 2, above: 1 };
     },
 
-    uniforms: ['seed', 'axisX', 'axisY', 'period', 'first', 'count', 'anchorM', 'share', 'minSlope', 'fullSlope',
+    uniforms: ['seed', 'axisX', 'axisY', 'period', 'first', 'count', 'anchorM', 'share', 'minSlope', 'fullSlope', 'taper',
         'undercut', 'alcoves', 'buttresses', 'clefts', 'reach', ...ROCK_UNIFORMS],
 
     pack(v) {
@@ -200,7 +203,7 @@ export const steppedSlopes = {
             uniforms: {
                 seed: v.seed * 13.7, axisX: v.heading === undefined ? 1 : Math.cos(v.heading), axisY: v.heading === undefined ? 0 : Math.sin(v.heading),
                 period: v.period, first: v.first ?? 0, count: v.count ?? 0, anchorM: v.anchorM ?? 0, share: v.share,
-                minSlope: v.minSlope, fullSlope: v.fullSlope, undercut: v.undercut, alcoves: v.alcoves, buttresses: v.buttresses,
+                minSlope: v.minSlope, fullSlope: v.fullSlope, taper: v.taper ?? 0, undercut: v.undercut, alcoves: v.alcoves, buttresses: v.buttresses,
                 clefts: v.clefts, reach: v.reach, ...packRock(v, v.seed * 13.7),
             },
         };
@@ -265,7 +268,9 @@ fn featureSolid(p: FeaturePoint) -> f32 {
     let gx = (originalGround(p.pos.xy + vec2<f32>(e, 0.0)) - originalGround(p.pos.xy - vec2<f32>(e, 0.0))) / (2.0 * e);
     let gy = (originalGround(p.pos.xy + vec2<f32>(0.0, e)) - originalGround(p.pos.xy - vec2<f32>(0.0, e))) / (2.0 * e);
     let slope = length(vec2<f32>(gx, gy));
-    let fade = smoothstep(feature.minSlope, feature.fullSlope, slope);
+    // As stepShare: by the slope, and towards the patch's edge where the steps taper out (an outcrop's cliff).
+    var fade = smoothstep(feature.minSlope, feature.fullSlope, slope);
+    if (feature.taper > 0.0) { fade *= 1.0 - smoothstep(0.55 * feature.taper, feature.taper, length(p.pos.xy)); }
     if (fade <= 0.0) { return p.above; }
     let ground = p.ground;
     // Along the contour, for the face's detail.
