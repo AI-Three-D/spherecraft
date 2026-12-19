@@ -18,16 +18,21 @@ import { dirToFaceUV, faceUVToDir } from '../../../core/world/hydrology/waterGra
 
 const [outDir, oracle, poseFile, poseName, NArg = '32768', cellsArg = '2048', aheadArg = '2500'] = process.argv.slice(2);
 if (!poseName) { console.error('usage: bakeGround.mjs OUT_DIR ORACLE POSE_JSON POSE_NAME [N] [CELLS] [AHEAD_M]'); process.exit(2); }
-const N = Number(NArg), cells = Number(cellsArg), ahead = Number(aheadArg), SUB = Number(process.env.SUB ?? 1);
+const WIN0 = process.env.WINDOW?.split(',').map(Number);
+const N = WIN0 ? WIN0[1] : Number(NArg), cells = WIN0 ? WIN0[4] : Number(cellsArg), ahead = Number(aheadArg), SUB = Number(process.env.SUB ?? 1);
 const set = JSON.parse(await readFile(poseFile, 'utf8')), pose = set.poses.find(p => p.name === poseName);
 const R = set.radius, unit = v => { const l = Math.hypot(...v); return v.map(x => x / l); };
 const up = unit(pose.pos), f0 = pose.look.map((x, i) => x - pose.pos[i]);
 const fd = f0.reduce((m, x, i) => m + x * up[i], 0), fwd = unit(f0.map((x, i) => x - fd * up[i]));
 const centre = unit(pose.pos.map((x, i) => x + fwd[i] * ahead));
-const { face, u, v } = (() => { const r = dirToFaceUV(centre); return { face: r.face ?? r[0], u: r.u ?? r[1], v: r.v ?? r[2] }; })();
+const { face, u, v } = WIN0 ? { face: WIN0[0], u: 0, v: 0 } : (() => { const r = dirToFaceUV(centre); return { face: r.face ?? r[0], u: r.u ?? r[1], v: r.v ?? r[2] }; })();
 // CENTRE_IJ="i,j" (cells of the face grid N on the pose's face): centre the window there instead of ahead of the pose
 const cij = process.env.CENTRE_IJ?.split(',').map(Number);
-const i0 = (cij ? cij[0] : Math.round(u * N)) - cells / 2, j0 = (cij ? cij[1] : Math.round(v * N)) - cells / 2, n = cells + 1;
+// WINDOW="face,N,i0,j0,cells": exactly that window of the face grid (an oracle level's window, to compare the drawn
+// ground with it cell for cell); the pose then only gives the planet's radius.
+const win = process.env.WINDOW?.split(',').map(Number);
+const i0 = win ? win[2] : (cij ? cij[0] : Math.round(u * N)) - cells / 2, j0 = win ? win[3] : (cij ? cij[1] : Math.round(v * N)) - cells / 2;
+const n = cells + 1;
 console.log('window', { face, N, i0, j0, cells, cellM: (Math.PI / 2 * R / N).toFixed(2) });
 
 const dirs = new Float32Array(n * n * 4);
@@ -49,7 +54,7 @@ try {
     page.on('pageerror', e => console.error('page:', e.message));
     page.on('console', m => { if (m.type() === 'error') console.error('console:', m.text().slice(0, 300)); });
     await page.setViewport({ width: 640, height: 400, deviceScaleFactor: 1 });
-    await page.goto(new URL(`../wizard_game/standalone.html?planetCut=4&labNoClouds=1&oracle=${oracle}`, labUrl), { waitUntil: 'domcontentloaded' });
+    await page.goto(new URL(`../wizard_game/standalone.html?planetCut=4&labNoClouds=1&oracle=${oracle}${process.env.QUERY_EXTRA ?? ''}`, labUrl), { waitUntil: 'domcontentloaded' });
     await page.waitForFunction(() => window.gameEngine?.renderer?.quadtreeTileManager?.tileStreamer && window.qtDiag?.regional?.camera?.(), { timeout: 300000, polling: 1000 });
     log('streamer');
     await page.waitForFunction(() => window.gameEngine.getLoadingStatus()?.complete, { timeout: 300000, polling: 1000 });
@@ -122,3 +127,5 @@ if (SUB > 1) await writeFile(join(outDir, 'argmin.u8'), argmin);
 await writeFile(join(outDir, 'window.json'), JSON.stringify({ face, N, i0, j0, nx: cells, ny: cells, radius: R, export: oracle,
     pose: poseName, ahead, cellM: Math.PI / 2 * R / N, sub: SUB, minM: lo, maxM: hi }, null, 1));
 console.log('ground', lo.toFixed(1), '..', hi.toFixed(1), 'm');
+// (puppeteer can leave the event loop alive after the browser closed: the batch scripts waited on it)
+process.exit(0);

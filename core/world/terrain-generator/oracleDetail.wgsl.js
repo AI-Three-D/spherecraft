@@ -50,7 +50,39 @@ const DETAIL = Object.freeze({
     slopeStart: 0.04,     // no gullies below this slope (floors, summits, saddles) ...
     slopeFull: 0.35,      // ... all of them from this one
     softAmount: [0.6, 1.3],   // strength on the softest .. hardest rock
+    // ... and on steep ground less, toward steepEase[2] from slope steepEase[0] to [1]: calibrated on the oracle's own
+    // finer levels run from the game's L1 at sites around the planet (tools/erosion-oracle/hierarchy, 2026-12-19; L2
+    // 64 m at 12 sites, L3 16 m at 7), whose ground holds 2-3 times less power at 50-400 m than the gullies at full
+    // strength gave on mountains, about as much on gentle ground. 0.6: L2 within -0.15 log10 at 100-400 m, L3 within
+    // +0.11 at 50-400 m (0.7: L2 -0.02, L3 +0.22). ?mesoSteep= overrides the factor, for comparisons.
+    steepEase: [0.15, 0.6, 0.6],
+    gentleFactor: 1,          // below steepEase[0]
 });
+// The gentle end's factor (below steepEase[0]); ?mesoGentle= overrides it, for comparisons.
+function gentleFactor(search = globalThis.location?.search ?? '') {
+    const q = new URLSearchParams(search), v = Number(q.get('mesoGentle'));
+    return q.has('mesoGentle') && Number.isFinite(v) ? v : DETAIL.gentleFactor;
+}
+// The slope range of the ease (steepEase[0], [1]); ?mesoEase=a,b overrides it, for comparisons.
+function easeRange(search = globalThis.location?.search ?? '') {
+    const v = (new URLSearchParams(search).get('mesoEase') ?? '').split(',').map(Number);
+    return v.length === 2 && v.every(Number.isFinite) ? v : DETAIL.steepEase.slice(0, 2);
+}
+// The gullies' octaves; ?mesoOct= overrides them, for comparisons.
+function octaveCount(search = globalThis.location?.search ?? '') {
+    const v = Number(new URLSearchParams(search).get('mesoOct'));
+    return Number.isInteger(v) && v > 0 ? v : DETAIL.octaves;
+}
+function steepEaseFactor(search = globalThis.location?.search ?? '') {
+    const v = Number(new URLSearchParams(search).get('mesoSteep'));
+    return Number.isFinite(v) && new URLSearchParams(search).has('mesoSteep') ? v : DETAIL.steepEase[2];
+}
+// The gullies' ridge and crease rounding, [rounded, jagged] style (the erosion filter's own by default); ?mesoRidge=a,b
+// and ?mesoCrease=a,b override them, for comparisons.
+function roundingPair(key, fallback, search = globalThis.location?.search ?? '') {
+    const v = (new URLSearchParams(search).get(key) ?? '').split(',').map(Number);
+    return v.length === 2 && v.every(Number.isFinite) ? v : fallback;
+}
 /** The slopes (m/m) over which the gullies come in, none to all: the ground relief (groundRelief.js) takes the rest. */
 export const ORACLE_GULLY_SLOPES = Object.freeze([DETAIL.slopeStart, DETAIL.slopeFull]);
 
@@ -64,6 +96,7 @@ export function oracleDetailWgsl({ erosion = null, fields = null, enabled = orac
 fn oracleDetail_d(h: vec4<f32>, dir: vec3<f32>) -> vec4<f32> { return h; }
 `;
     const c = erosion;
+    const ridge = roundingPair('mesoRidge', c.styleRidgeRounding), crease = roundingPair('mesoCrease', c.styleCreaseRounding);
     return /* wgsl */`
 // The oracle's rock at a planet node: (hardness, strata 0..1, topographic position -1..1, 1); 0 where none.
 fn oracleFieldTap(p: vec2<i32>, face: i32) -> vec4<f32> {
@@ -109,16 +142,17 @@ fn oracleDetail_d(h: vec4<f32>, dir: vec3<f32>) -> vec4<f32> {
     let position = select(0.0, clamp(f.z / max(f.w, 0.001), -1.0, 1.0), known);
     // style: 0 rounded (soft rock) .. 1 jagged (hard rock)
     let style = smoothstep(-0.6, 0.9, hard);
-    let amount = steep * mix(${num(DETAIL.softAmount[0])}, ${num(DETAIL.softAmount[1])}, style);
+    let amount = steep * mix(${num(DETAIL.softAmount[0])}, ${num(DETAIL.softAmount[1])}, style)
+        * mix(${num(gentleFactor())}, ${num(steepEaseFactor())}, smoothstep(${num(easeRange()[0])}, ${num(easeRange()[1])}, length(slope)));
     var prm = erosionConfiguredParams();
-    prm.octaves = ${DETAIL.octaves};
+    prm.octaves = ${octaveCount()};
     prm.strength = ${num(DETAIL.strength)} * amount;
     // light detail rounded (soft undulation, not etched lines), as on the game's own land
     let soft = 1.0 - smoothstep(${num(c.softAmountFull)}, ${num(c.softAmountNone)}, amount);
     let inputBase = mix(${num(c.rounding[1])}, ${num(c.rounding[0])}, clamp(position + 0.5, 0.0, 1.0));
     prm.inputRounding = mix(inputBase, ${num(c.lowAmountRounding)}, soft) * ${num(c.rounding[2])};
-    prm.rounding.x = mix(mix(${num(c.styleRidgeRounding[0])}, ${num(c.styleRidgeRounding[1])}, style), ${num(c.lowAmountRounding)}, soft);
-    prm.rounding.y = mix(mix(${num(c.styleCreaseRounding[0])}, ${num(c.styleCreaseRounding[1])}, style), ${num(c.lowAmountRounding)}, soft);
+    prm.rounding.x = mix(mix(${num(ridge[0])}, ${num(ridge[1])}, style), ${num(c.lowAmountRounding)}, soft);
+    prm.rounding.y = mix(mix(${num(crease[0])}, ${num(crease[1])}, style), ${num(c.lowAmountRounding)}, soft);
     // spacing: close (soft rock) .. wide (hard), both drawn where it changes
     var lean = fbmAuto_d(dir, ${num(DETAIL.spacingKm)}, 2, prm.seed + 7301, 2.0, 0.5);
     lean.x += ${num(DETAIL.spacingRock)} * (style - 0.5) - ${num(DETAIL.spacingDown)} * position;
