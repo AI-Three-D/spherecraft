@@ -35,6 +35,8 @@ export const CUT_SLOTS = 32;
 /** Tiles a carved feature pins (cut ones first): the draw list records the instance each is drawn as (pinInstances). */
 export const PIN_SLOTS = 96;
 export const ALL_BUCKETS = DRAW_BUCKETS + TILE_CLASSES * CUT_SLOTS;
+/** Where the pinned tiles' instances sit in the draws buffer (bytes, 256-aligned so the inserts can bind them alone). */
+export const PIN_INSTANCES_OFFSET = Math.ceil((ALL_BUCKETS * 20 + 16) / 256) * 256;
 /** Index of a cut tile's draw arguments: its class (kind * 2 + wet) and its slot in the cut table. */
 export const cutBucket = (klass, slot) => DRAW_BUCKETS + klass * CUT_SLOTS + slot;
 
@@ -75,9 +77,10 @@ struct Frame {
 @group(0) @binding(11) var<storage, read_write> horizon: array<f32>;
 // A carved feature's pinned tiles (TerrainPass.setCarveCuts): [0].x how many have a cut (they come first), [0].y how
 // many there are; per entry k, [1 + 2k] (face, depth, x, y) and [2 + 2k].x the first index of a cut tile's list.
-@group(0) @binding(12) var<storage, read> cutTable: array<vec4<u32>>;
-// The instance each pinned tile is drawn as this frame, 0xffffffff where it is not (the inserts' rims read it).
-@group(0) @binding(13) var<storage, read_write> pinInstances: array<u32>;
+// A uniform: the stage's storage buffers are at the device's limit. The instance each pinned tile is drawn as this
+// frame (0xffffffff where it is not) goes to the draws buffer's tail, from PIN_BASE (the inserts' rims read it).
+@group(0) @binding(12) var<uniform> cutTable: array<vec4<u32>, ${1 + 2 * PIN_SLOTS}>;
+const PIN_BASE: u32 = ${PIN_INSTANCES_OFFSET / 4}u;
 
 const LODS: u32 = ${lodLevels}u;
 const CAPACITY: u32 = ${capacity}u;
@@ -272,7 +275,7 @@ fn sift(@builtin(local_invocation_index) thread: u32) {
         atomicStore(&draws[b * 5u + 3u], 0u);
         atomicStore(&draws[b * 5u + 4u], b * CAPACITY);
     }
-    for (var k = thread; k < ${PIN_SLOTS}u; k += ${THREADS}u) { pinInstances[k] = 0xffffffffu; }
+    for (var k = thread; k < ${PIN_SLOTS}u; k += ${THREADS}u) { atomicStore(&draws[PIN_BASE + k], 0xffffffffu); }
     if (thread == 0u) {
         atomicStore(&draws[KEPT_COUNT], 0u);
         atomicStore(&draws[FIRST_RING], 0u);
@@ -426,7 +429,7 @@ fn settle(index: u32) {
     var bucket = (kind * 2u + select(0u, 1u, wet)) * 8u + tile.lod;
     let pin = pinEntry(tile);
     if (pin >= 0) {
-        pinInstances[u32(pin)] = index;
+        atomicStore(&draws[PIN_BASE + u32(pin)], index);
         if (u32(pin) < min(cutTable[0].x, ${CUT_SLOTS}u)) {
             bucket = ${DRAW_BUCKETS}u + (kind * 2u + select(0u, 1u, wet)) * ${CUT_SLOTS}u + u32(pin);
         }

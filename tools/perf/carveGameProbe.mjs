@@ -1,0 +1,40 @@
+// A carved feature in the game: places the camera at it, waits, screenshots, prints the carve system's state.
+//   node tools/perf/carveGameProbe.mjs OUT.jpg FACE,U,V [GENERATOR=gorge] [EXTRA_QUERY] (env: ORACLE, UP_M, BACK_M, WAIT_MS)
+/* global process */
+import puppeteer from 'puppeteer-core';
+import { labUrl } from '../neural-terrain/browser.mjs';
+import { faceUVToDir } from '../../core/world/hydrology/waterGraph.js';
+const [out, at, gen = 'gorge', extra = ''] = process.argv.slice(2);
+const [face, u, v] = at.split(',').map(Number);
+const dir = Array.from(faceUVToDir(face, u, v));
+const b = await puppeteer.launch({ executablePath: '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome', headless: true,
+    args: ['--enable-unsafe-webgpu', '--enable-dawn-features=allow_unsafe_apis'] });
+const p = await b.newPage();
+await p.setViewport({ width: 1280, height: 760 });
+p.on('pageerror', e => console.log('PAGEERROR', e.message.slice(0, 400)));
+p.on('console', m => { if (m.type() === 'error' && !m.text().includes('404')) console.log('CONSOLE', m.text().slice(0, 400)); });
+await p.goto(new URL(`../planet/index.html?detail=high&planetCut=4&labNoClouds=1&oracle=${process.env.ORACLE ?? 't18kcu9s'}&carve=${gen}&carveAt=${at}${extra}`, labUrl), { waitUntil: 'domcontentloaded' });
+await p.waitForFunction(() => window.gameEngine?.getLoadingStatus?.()?.complete && window.qtDiag?.regional?.camera?.(), { timeout: 300000, polling: 1000 });
+await p.evaluate(async (dir, up, back) => {
+    const ge = window.gameEngine, R = ge.planetConfig.radius, o = ge.planetConfig.origin ?? { x: 0, y: 0, z: 0 };
+    const s = await (await import('/core/world/hydrology/HydrologyGrid.js')).createHydrologySampler({ device: ge.waterService.device, terrainGenerator: ge.waterService.terrainGenerator, eagerCarved: false });
+    const g = (await s.sampleDirsNatural(new Float32Array([...dir, 0])))[0];
+    let t = [-dir[1], dir[0], 0]; const tl = Math.hypot(...t) || 1; t = t.map(x => x / tl);
+    const r = R + g + up;
+    const pos = { x: o.x + dir[0] * r - t[0] * back, y: o.y + dir[1] * r - t[1] * back, z: o.z + dir[2] * r - t[2] * back };
+    window.qtDiag.regional.useCamera({ position: pos, target: { x: o.x + dir[0] * (R + g), y: o.y + dir[1] * (R + g), z: o.z + dir[2] * (R + g) },
+        up: { x: dir[0], y: dir[1], z: dir[2] }, fov: 60 });
+}, dir, Number(process.env.UP_M ?? 120), Number(process.env.BACK_M ?? 220));
+await new Promise(r => setTimeout(r, Number(process.env.WAIT_MS ?? 40000)));
+const state = await p.evaluate(() => {
+    const ge = window.gameEngine;
+    const terrain = ge.renderer?.terrainModule ?? null;
+    const c = terrain?.carve;
+    if (!c) return { carve: null, terrain: !!terrain, search: location.search };
+    return c ? { stats: c.stats, error: c.lastError, feature: c.features.map(e => ({ ground: !!e.feature.ground, error: String(e.feature.error ?? ''),
+        distance: e.feature.distanceM, drawn: !!e.feature.cut?.drawn, pieces: e.feature.pieces.size, segments: e.feature.segments.length })) } : { carve: null };
+});
+console.log(JSON.stringify(state));
+await (await p.$('#gameCanvas')).screenshot({ path: out, type: 'jpeg', quality: 88 });
+await Promise.race([b.close(), new Promise(r => setTimeout(r, 8000))]);
+process.exit(0);

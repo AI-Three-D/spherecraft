@@ -2,6 +2,7 @@ import { TerrainModule } from '../renderer/terrain/TerrainModule.js';
 import { QuadtreeTileManager } from './quadtree/GPUQuadtreeTerrain.js';
 import { QuadtreeTerrainRenderer } from '../renderer/terrain/QuadtreeTerrainRenderer.js';
 import { NearWaterRenderer } from '../renderer/water/NearWaterRenderer.js';
+import { CarveSystem, carveSpecsFromSearch } from './carve/carveSystem.js';
 
 /**
  * The sea's switches. The sea is drawn as the lakes are, from the water data
@@ -94,6 +95,24 @@ export class PlanetTerrainModule extends TerrainModule {
                 dispose: () => { this.nearWater?.dispose(); this.nearWater = null; },
             },
         ];
+    }
+
+    /** After the terrain and its pass: carved features, when the URL places one (core/world/carve/carveSystem.js). */
+    async initialize(context) {
+        await super.initialize(context);
+        const specs = carveSpecsFromSearch();
+        if (!specs.length || !this.renderer.pass) return;
+        const { backend, engineConfig, planetConfig, terrainGenerator } = this.options;
+        const carve = new CarveSystem({ device: backend.device, planetConfig, terrainGenerator, tileManager: this.source,
+            renderer: this.renderer, engineConfig, specs });
+        try {
+            await carve.initialize();
+            this.carve = carve;
+            this.renderer.pass.carve = carve;
+        } catch (error) {
+            console.error('[carve] unavailable:', error);
+            carve.destroy();
+        }
     }
 
     /** The sea in the water data follows the switches (SeaControl). */

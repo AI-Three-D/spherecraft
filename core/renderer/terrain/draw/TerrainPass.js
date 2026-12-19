@@ -4,7 +4,7 @@
 // cascades, clustered lights) is QuadtreeTerrainRenderer's own materials, which take over when this cannot (ready()).
 
 import { buildTerrainPassFragmentWGSL, buildTerrainPassVertexWGSL, TERRAIN_PASS_FLOATS } from '../shaders/webgpu/terrainPass.wgsl.js';
-import { buildTerrainDrawListWGSL, ALL_BUCKETS, CUT_SLOTS, PIN_SLOTS, cutBucket, DRAW_LIST_FRAME_FLOATS, drawBucket, frustumPlanes, HORIZON_DIRECTIONS, HORIZON_EPOCHS, HORIZON_RINGS, HORIZON_TILES, SEA_VIEW_WORDS, TILE_KIND, TILE_KINDS } from './terrainDrawList.wgsl.js';
+import { buildTerrainDrawListWGSL, ALL_BUCKETS, CUT_SLOTS, PIN_SLOTS, PIN_INSTANCES_OFFSET, cutBucket, DRAW_LIST_FRAME_FLOATS, drawBucket, frustumPlanes, HORIZON_DIRECTIONS, HORIZON_EPOCHS, HORIZON_RINGS, HORIZON_TILES, SEA_VIEW_WORDS, TILE_KIND, TILE_KINDS } from './terrainDrawList.wgsl.js';
 import { TerrainAir } from './TerrainAir.js';
 import { forestFloorSurfaces } from '../materials/forestFloor.js';
 import { forestStandColors } from '../../forest/forestCanopy.wgsl.js';
@@ -73,11 +73,12 @@ export class TerrainPass {
         this._frameBuffer = buffer('frame', TERRAIN_PASS_FLOATS * 4, U.UNIFORM | U.COPY_DST);
         this._listFrameBuffer = buffer('draw list frame', DRAW_LIST_FRAME_FLOATS * 4, U.UNIFORM | U.COPY_DST);
         this._list = buffer('draw list', (ALL_BUCKETS + 1) * this.capacity * 4, U.STORAGE);
-        this.draws = buffer('draws', ALL_BUCKETS * 20 + 16, U.STORAGE | U.INDIRECT | U.COPY_SRC);
-        // a carved feature's cut tiles (setCarveCuts; terrainDrawList.wgsl.js cutTable)
-        this._cutTable = buffer('carve pin table', (1 + 2 * PIN_SLOTS) * 16, U.STORAGE | U.COPY_DST);
-        // the instance each pinned tile is drawn as this frame (the inserts' rims read it: core/world/carve)
-        this.pinInstances = buffer('carve pin instances', PIN_SLOTS * 4, U.STORAGE);
+        // the draws, then (from PIN_INSTANCES_OFFSET) the instance each carved feature's pinned tile is drawn as this frame
+        this.draws = buffer('draws', PIN_INSTANCES_OFFSET + PIN_SLOTS * 4, U.STORAGE | U.INDIRECT | U.COPY_SRC);
+        // a carved feature's pinned tiles (setCarveCuts; terrainDrawList.wgsl.js cutTable)
+        this._cutTable = buffer('carve pin table', (1 + 2 * PIN_SLOTS) * 16, U.UNIFORM | U.COPY_DST);
+        // what the inserts' rims bind (core/world/carve/carveSystem.js)
+        this.pinInstances = { buffer: this.draws, offset: PIN_INSTANCES_OFFSET, size: PIN_SLOTS * 4 };
         this._cut = null;
         this._cells = buffer('horizon cells', HORIZON_DIRECTIONS * HORIZON_RINGS * 4, U.STORAGE | U.COPY_DST);
         this._horizon = buffer('horizon', HORIZON_DIRECTIONS * HORIZON_RINGS * 4, U.STORAGE);
@@ -131,7 +132,7 @@ export class TerrainPass {
             list: layout([
                 at(0, C, uniform), ...[1, 2, 3, 4].map(i => at(i, C, stored)), ...[5, 6].map(i => at(i, C, { buffer: { type: 'storage' } })),
                 at(7, C, { texture: { sampleType: 'uint', viewDimension: '2d-array' } }), at(8, C, { buffer: { type: 'storage' } }),
-                at(9, C, stored), ...[10, 11].map(i => at(i, C, { buffer: { type: 'storage' } })), at(12, C, stored), at(13, C, { buffer: { type: 'storage' } }),
+                at(9, C, stored), ...[10, 11].map(i => at(i, C, { buffer: { type: 'storage' } })), at(12, C, uniform),
             ]),
         };
         const pipelineLayout = (...groups) => device.createPipelineLayout({ bindGroupLayouts: groups });
@@ -246,7 +247,7 @@ export class TerrainPass {
         const list = [instances, meta, bounds, coverage, blocks];
         if (!same(this._listOf, list)) {
             this._listOf = list;
-            this._listGroup = device.createBindGroup({ layout: this._layouts.list, entries: entries([this._listFrameBuffer, instances, meta, bounds, this._counts, this._list, this.draws, coverage, this.seaView, blocks, this._cells, this._horizon, this._cutTable, this.pinInstances]) });
+            this._listGroup = device.createBindGroup({ layout: this._layouts.list, entries: entries([this._listFrameBuffer, instances, meta, bounds, this._counts, this._list, this.draws, coverage, this.seaView, blocks, this._cells, this._horizon, this._cutTable]) });
         }
         const r = water?.resources, f = water?.riverField?.resources;
         const wet = r && f ? [r.index, r.lakes, r.masks, r.params, f.pages, f.texels, f.params, f.flow] : null;
@@ -398,10 +399,12 @@ export class TerrainPass {
                 }
             }
         }
+        // Carved features' inserts (core/world/carve/carveSystem.js), with the terrain's frame, heights and tiles.
+        this.carve?.draw(pass, { frame: this._frameGroup, ground: this._groundGroup, tiles: this._tilesGroup, layouts: this._layouts, pinInstances: this.pinInstances });
     }
 
     destroy() {
-        for (const b of [this._frameBuffer, this._listFrameBuffer, this._list, this.draws, this._cutTable, this.pinInstances, this._cells, this._horizon, this._counts, this.seaView, ...(this._indices ?? []), ...(this._seaReads ?? []).map(r => r.buffer)]) b?.destroy();
+        for (const b of [this._frameBuffer, this._listFrameBuffer, this._list, this.draws, this._cutTable, this._cells, this._horizon, this._counts, this.seaView, ...(this._indices ?? []), ...(this._seaReads ?? []).map(r => r.buffer)]) b?.destroy();
         this.air?.destroy();
         this.coverage?.destroy();
         this._ready = false;

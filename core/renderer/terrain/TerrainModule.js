@@ -39,6 +39,8 @@ export class TerrainModule {
     /** @param {RenderFrame} frame @param {GPUCommandEncoder} encoder */
     compute(frame, encoder) {
         if (!this.source.isReady()) return;
+        // Carved features first: their pins, cut tiles and inserts are this frame's traversal's (core/world/carve).
+        assertSynchronous(this.carve?.update(frame, encoder));
         assertSynchronous(this.source.update?.(frame.camera, encoder));
         assertSynchronous(this.renderer.compute?.(frame, encoder));
         for (const layer of this.waterLayers) assertSynchronous(layer.compute?.(frame, encoder));
@@ -69,10 +71,13 @@ export class TerrainModule {
     afterSubmit() {
         assertSynchronous(this.source.resolveFeedbackReadback?.());
         this.renderer.afterSubmit?.();
+        this.carve?.afterSubmit();
     }
 
     dispose() {
         if (this.disposed) return;
+        this.carve?.destroy();
+        this.carve = null;
         this.disposed = true;
         this.initialized = false;
         const errors = [];
