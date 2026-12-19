@@ -38,37 +38,38 @@ describe('gorge landmarks', () => {
         expect(Math.min(...survey.relief.slice(20, -20))).toBeGreaterThan(40);
     });
 
-    it('places a reach of at most the longest carved gorge, open downstream by the valley fall', () => {
+    it('steps the valley sides along the reach, with the beds at one height on both sides', () => {
         const [first, last] = chooseReach(survey.relief);
         expect((last - first) * SURVEY_STEP_M).toBe(GORGE_MAX_M);
-        const line = [], floor = [];
+        const line = [];
+        let relief = 0;
         for (let i = first; i <= last; i++) {
             line.push(norm(stations[i].dir.map((x, k) => x + stations[i].across[k] * survey.offset[i] / R)));
-            floor.push(survey.floor[i]);
+            relief += survey.relief[i] / (last - first + 1);
         }
-        const spec = gorgeSpec({ dirs: line, floor, world: { radius: R, fineGrid: FINE_GRID } });
+        const spec = gorgeSpec({ dirs: line, relief, world: { radius: R, fineGrid: FINE_GRID } });
         expect(spec).not.toBeNull();
+        expect(spec.generator).toBe('steps');
         expect(spec.face).toBe(4);
         expect(Math.abs(spec.params.heading - Math.PI / 4)).toBeLessThan(0.05);
-        // 3 % over the end ramp (about 1 km), at most 1/1.5 of that deep
-        expect(spec.params.depth).toBeGreaterThan(15);
-        expect(spec.params.depth).toBeLessThan(25);
         expect(Math.max(...spec.params.path.map(Math.abs))).toBeLessThan(60);
 
-        // The feature on its patch, measured from the same ground: a floor only falling, the valley's sides above it.
         const tree = new PatchTree({ face: spec.face, rootDepth: spec.rootDepth, rootX: spec.rootX, rootY: spec.rootY, maxDepth: 11, faceSizeM: 2 * R });
-        const f = new CarvedFeature({ generator: featureById('gorge'), params: spec.params, centre: spec.centre, latticeMeters: 8, tree, world: { radius: R, heightScale: 1 } });
+        const f = new CarvedFeature({ generator: featureById('steps'), params: spec.params, centre: spec.centre, latticeMeters: 8, tree, world: { radius: R, heightScale: 1 } });
         expect(Math.abs(f.centre.x - spec.centre.x)).toBeLessThan(1e-6);
-        f.prepare((x, y) => height(norm(cubePoint(4, x / FINE_GRID, y / FINE_GRID))));
+        const before = f.hole.mask.reduce((a, b) => a + b, 0);
+        f.prepare((x, y) => height3(x, y));
         expect(f.cut).not.toBeNull();
-        const base = f.values.floorBase;
-        for (let i = 1; i < base.length; i++) expect(base[i]).toBeLessThanOrEqual(base[i - 1]);
-        expect(f.values.sideRise).toBeGreaterThan(10);
-        expect(f.extent.below).toBeGreaterThan(spec.params.depth + f.values.sideRise);
-    });
-
-    it('makes no gorge where the valley hardly falls', () => {
-        const flat = Array.from({ length: 121 }, (_, i) => at(-600 + 10 * i));
-        expect(gorgeSpec({ dirs: flat, floor: flat.map(() => 100), world: { radius: R, fineGrid: FINE_GRID } })).toBeNull();
+        // Formations over the heights the band spans, in metres above the anchor; risers no taller than 0.85 of a period.
+        const v = f.values;
+        expect(v.count).toBeGreaterThan(3);
+        for (let k = 0; k < v.count; k++) expect(v.table[4 + 2 * k + 1]).toBeLessThanOrEqual(0.85 * v.period + 1e-3);
+        // The hole keeps the cells where steps occur: on a slope of 0.6 everywhere, most of the band.
+        const after = f.hole.mask.reduce((a, b) => a + b, 0);
+        expect(after).toBeLessThanOrEqual(before);
+        expect(after).toBeGreaterThan(0.5 * before);
+        expect(f.extent.below).toBeGreaterThan(v.maxHeight);
     });
 });
+
+function height3(x, y) { return height(norm(cubePoint(4, x / FINE_GRID, y / FINE_GRID))); }

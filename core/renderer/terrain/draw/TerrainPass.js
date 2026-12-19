@@ -4,7 +4,7 @@
 // cascades, clustered lights) is QuadtreeTerrainRenderer's own materials, which take over when this cannot (ready()).
 
 import { buildTerrainPassFragmentWGSL, buildTerrainPassVertexWGSL, TERRAIN_PASS_FLOATS } from '../shaders/webgpu/terrainPass.wgsl.js';
-import { buildTerrainDrawListWGSL, ALL_BUCKETS, CUT_SLOTS, PIN_SLOTS, PIN_INSTANCES_OFFSET, cutBucket, DRAW_LIST_FRAME_FLOATS, drawBucket, frustumPlanes, HORIZON_DIRECTIONS, HORIZON_EPOCHS, HORIZON_RINGS, HORIZON_TILES, SEA_VIEW_WORDS, TILE_KIND, TILE_KINDS } from './terrainDrawList.wgsl.js';
+import { buildTerrainDrawListWGSL, listWords, CUT_SLOTS, PIN_SLOTS, PIN_INSTANCES_OFFSET, cutBucket, DRAW_LIST_FRAME_FLOATS, drawBucket, frustumPlanes, HORIZON_DIRECTIONS, HORIZON_EPOCHS, HORIZON_RINGS, HORIZON_TILES, SEA_VIEW_WORDS, TILE_KIND, TILE_KINDS } from './terrainDrawList.wgsl.js';
 import { TerrainAir } from './TerrainAir.js';
 import { forestFloorSurfaces } from '../materials/forestFloor.js';
 import { forestStandColors } from '../../forest/forestCanopy.wgsl.js';
@@ -72,7 +72,7 @@ export class TerrainPass {
         this.capacity = this.tileManager.quadtreeGPU.maxVisibleTiles;
         this._frameBuffer = buffer('frame', TERRAIN_PASS_FLOATS * 4, U.UNIFORM | U.COPY_DST);
         this._listFrameBuffer = buffer('draw list frame', DRAW_LIST_FRAME_FLOATS * 4, U.UNIFORM | U.COPY_DST);
-        this._list = buffer('draw list', (ALL_BUCKETS + 1) * this.capacity * 4, U.STORAGE);
+        this._list = buffer('draw list', listWords(this.capacity) * 4, U.STORAGE);
         // the draws, then (from PIN_INSTANCES_OFFSET) the instance each carved feature's pinned tile is drawn as this frame
         this.draws = buffer('draws', PIN_INSTANCES_OFFSET + PIN_SLOTS * 4, U.STORAGE | U.INDIRECT | U.COPY_SRC);
         // a carved feature's pinned tiles (setCarveCuts; terrainDrawList.wgsl.js cutTable)

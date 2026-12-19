@@ -25,8 +25,8 @@
 //     featureSolid(p: FeaturePoint) -> f32      below zero inside rock, above zero in air
 //     featureMaterial(p: FeaturePoint, up: f32) -> vec4<f32>   loose ground 0..1, rock tint 0..1,
 //         land 0..1 and how much that counts: where it is 0, land is what still is at the original ground
-//     with the helpers of noise.wgsl.js, `feature` (the uniforms below) and
-//     featureTable(i). FeaturePoint (insertMesh.wgsl.js) is in metres from the
+//     with the helpers of noise.wgsl.js, `feature` (the uniforms below),
+//     featureTable(i) and originalGround(xy) (the smoothed ground, as FeaturePoint.ground, anywhere on the feature). FeaturePoint (insertMesh.wgsl.js) is in metres from the
 //     patch centre. `bed` is the point's place in the rock's layers, metres down from
 //     their zero, the same for every feature; rock.js turns it into ledges. `cell` is the mesh's cell size: leave out detail it cannot
 //     carry (bandLimit) and thicken parts thinner than about 1.5 cells.
@@ -39,6 +39,10 @@
 // @property {(values: object, rect: number[]) => [number, number]} [layers]
 //     Instead of extent, for features that replace the ground rather than change it: the
 //     highest and the lowest the surface can be over the rectangle, as depths in the rock's layers.
+// @property {(values: object, groundAt: (x: number, y: number) => number, ctx: {anchorM: number, latticeMeters: number}) => object|null} [measure]
+//     Once the ground is known (carvedFeature.js prepare): new values read from it (heights in metres above the
+//     frame's anchor, at metres from the patch centre; anchorM the anchor's height above the planet's radius), or null. Extent, data and the hole's cells are made again
+//     from them (the footprint keeps its size; its mask may shrink).
 // @property {(values: object) => object} [views]
 //     name -> { label, eye: [x, y, h], target: [x, y, h] }, metres from the patch
 //     centre and above the original ground there. Names as in main.js VIEWS; they replace the standard views.
@@ -50,8 +54,10 @@
 import { gorge } from './gorge.js';
 import { cliffs } from './cliffs.js';
 import { openHole } from './openHole.js';
+import { valleyWalls } from './valleyWalls.js';
+import { steppedSlopes } from './steppedSlopes.js';
 
-export const FEATURES = Object.freeze([gorge, cliffs, openHole]);
+export const FEATURES = Object.freeze([gorge, cliffs, valleyWalls, steppedSlopes, openHole]);
 
 export function featureById(id) { return FEATURES.find(f => f.id === id) ?? FEATURES[0]; }
 

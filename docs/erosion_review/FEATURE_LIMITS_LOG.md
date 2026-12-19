@@ -73,8 +73,11 @@ half the gorge records carry less) and has water only in its fine windows (355 r
 - Positions and paths are good to about a cell; a gorge's line along the real channel at runtime needs the finer
   ground (the stored L2, 50 m, once the planet run is done; or the measured ground at the site).
 
-### L6. The trench changes colour where the cut takes over (2026-12-20)
+### L6. The trench changes colour where the cut takes over (2026-12-20; rock colour since matched)
 
+- Since: the insert's rock is the land's (the province's lithology from the tile's climate, the terrain's rock tones;
+  the feature's beds as its banding) and lit by the terrain's `lightAt` and the moon (no more black faces in shade,
+  no tan rock in grey country). Still: glacier ice on the shaped coarse tiles against rock on the insert's faces.
 - Coarse tiles are shaped (`TileShaper.shapeGenerated`) and drawn with the terrain's cover (at the test site glacier
   ice); the insert's walls with the lab's rock shading. One look needs the walls through the terrain's rock material
   (side-projected cliff layer) with their own normal, or the coarse tiles told the feature's rock. The splat of a
@@ -109,6 +112,27 @@ half the gorge records carry less) and has water only in its fine windows (355 r
   catalogue's common tier). Next for gorges: a valley-wall generator in place of the slot.
 - The rock's colour and bedding should come from the terrain's own lithology (`climate.a`, biomeLithology), not the
   lab's two themes: a feature's rock must be the land's rock.
+
+### L10. Walls straight from a valley's floor need a floor as wide as they are high over the slope (2026-12-20)
+
+- Subtractive only: a vertical wall H high in ground rising g metres a metre removes a wedge H / g wide, so walls
+  rising from the floor of a V (`features/valleyWalls.js`) stand on a floor 2 H / g wide: in this valley (g about 0.5)
+  20 m walls on a 70-130 m floor, a plinth along the foot of the slopes. Kept for slot canyons in flat benches and
+  for wide-floored valleys.
+- What works on slopes: steps (`features/steppedSlopes.js`): at the hard beds' tops the ground in the band below is
+  cut to a bench falling at a share of the slope, a vertical face along the bed's contour; the beds horizontal at
+  absolute heights, so they outcrop at one height on both sides of a valley. No line needed; fades where the slope
+  is gentle (floors, plateau tops stay). Gorge landmarks use it now (risers 15-45 m from the record's depth).
+
+### L11. A cut's tiles beyond the draw list's slots left holes; culled tiles' rim vertices made sheets (2026-12-20, fixed)
+
+- Fixed at the root: the draw list's cut buckets hold one tile each (they had room for every tile: 7.9 MB for 32
+  slots), so 128 cut slots and 248 pins cost a few kB (`terrainDrawList.wgsl.js listWords`); a cut that still does
+  not fit is not drawn in part (the feature stays held at its shaped tiles, `stats.overflow`).
+- A rim vertex joins a terrain tile's own vertex; where that tile was not drawn (culled off screen or behind land) the
+  vertex was dropped to a fixed clip position, and triangles from it to visible inner vertices drew sheets across
+  the view. Rim vertices now carry the ground's height they were meshed on (`packRim`'s third word) and stand there
+  when their tile is not drawn.
 
 ## Ideas
 

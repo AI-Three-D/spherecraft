@@ -41,7 +41,7 @@ import { createHydrologySampler } from '../hydrology/HydrologyGrid.js';
 import { TileShaper } from './tileShaper.js';
 import { loadLandmarks, landmarkDistance, densifyPath, surveyDirs, readSurvey, chooseReach, gorgeSpec } from './landmarks.js';
 import { oracleExportUrl } from '../terrain-generator/planetCutPreview.js';
-import { PIN_SLOTS, TILE_KIND } from '../../renderer/terrain/draw/terrainDrawList.wgsl.js';
+import { CUT_SLOTS, PIN_SLOTS, TILE_KIND } from '../../renderer/terrain/draw/terrainDrawList.wgsl.js';
 
 const PIECES_PER_BUILD = 48, PIECES_KEPT = 600, PIECES_PER_FRAME = 10;
 /** Patch root depth: the patch a feature's cut works in (4.1 km on the 131 km planet: 2R / 64). */
@@ -166,13 +166,14 @@ export class CarveSystem {
         const heights = await this._sampler.sampleDirsNatural(surveyDirs(stations, R));
         const survey = readSurvey(heights.heights ?? heights, stations.length);
         const [first, last] = chooseReach(survey.relief);
-        const dirs = [], floor = [];
+        const dirs = [];
+        let relief = 0;
         for (let i = first; i <= last; i++) {
             const st = stations[i], o = survey.offset[i] / R;
             dirs.push(norm(st.dir.map((x, k) => x + st.across[k] * o)));
-            floor.push(survey.floor[i]);
+            relief += survey.relief[i] / (last - first + 1);
         }
-        return gorgeSpec({ dirs, floor, world: { radius: R, fineGrid: this.fineGrid }, seed: 1 + (landmark.index % 97) });
+        return gorgeSpec({ dirs, relief, depthM: landmark.record.depthM ?? 0, world: { radius: R, fineGrid: this.fineGrid }, seed: 1 + (landmark.index % 97) });
     }
 
     /** A feature taken away: its segments freed, and the tiles it shaped made again plain. */
@@ -332,6 +333,14 @@ export class CarveSystem {
         const pinned = [...f.cut.terrainTiles(f.cut.drawn).values()]
             .filter(t => rectTouchesHole(hole, t.x0, t.y0, t.x1, t.y1) && !split(t));
         const cut = pinned.filter(t => rectOverlapsHole(hole, t.x0, t.y0, t.x1, t.y1));
+        // A cut the draw list has no room for is not drawn in part (its rims would meet tiles not pinned: holes): the
+        // feature stays as its shaped tiles show it, held one depth coarser than the carve depth.
+        if (cut.length > CUT_SLOTS || pinned.length > PIN_SLOTS) {
+            this.stats.overflow = { cuts: cut.length, pins: pinned.length };
+            const held = tree.touchingAt(hole, f.cut.carveDepth - 1).filter(t => rectOverlapsHole(hole, t.x0, t.y0, t.x1, t.y1))
+                .map(t => ({ face: tree.face, depth: t.depth, x: t.x, y: t.y }));
+            return this._publish(null, encoder, cam, held);
+        }
         if (this._drawn?.feature !== f) this.holeBuilder.setHole(hole);
         const offsets = this.holeBuilder.update(encoder, cut, tree);
         const tiles = pass.setCarveCuts({

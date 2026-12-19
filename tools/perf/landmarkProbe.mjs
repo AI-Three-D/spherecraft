@@ -1,7 +1,9 @@
 // A landmark in the game (?landmarks=1, core/world/carve/carveSystem.js): the camera taken to it, the feature waited
 // for (surveyed, placed, measured), then screenshots of its carved reach from far and near, and the carve state.
 //   node tools/perf/landmarkProbe.mjs LANDMARK_NUMBER OUT_PREFIX   (the number: position in the export's landmarks.json)
-//   env: ORACLE (t18kcu9s), POSES (far,near: metres back,up pairs, default "1800,500;350,90"), WAIT_MS (35000), SUN_UP
+//   env: ORACLE (t18kcu9s), POSES (metres back,up[,1 to look across the valley], ";"-separated, default "1800,500;350,90"),
+//   WAIT_MS (35000), SUN_UP, BASELINE=1: the same poses (from OUT_PREFIX.reach.json of a run with the landmark)
+//   without landmarks, to compare against.
 /* global process */
 import fs from 'node:fs';
 import puppeteer from 'puppeteer-core';
@@ -21,7 +23,8 @@ const p = await b.newPage();
 await p.setViewport({ width: 1280, height: 760 });
 p.on('pageerror', e => console.log('PAGEERROR', e.message.slice(0, 400)));
 p.on('console', m => { if (m.type() === 'error' && !m.text().includes('404')) console.log('CONSOLE', m.text().slice(0, 400)); });
-await p.goto(new URL(`../planet/index.html?detail=high&planetCut=4&labNoClouds=1&oracle=${oracle}&landmarks=1`, labUrl), { waitUntil: 'domcontentloaded' });
+const baseline = process.env.BASELINE === '1';
+await p.goto(new URL(`../planet/index.html?detail=high&planetCut=4&labNoClouds=1&oracle=${oracle}${baseline ? '' : '&landmarks=1'}`, labUrl), { waitUntil: 'domcontentloaded' });
 await p.waitForFunction(() => window.gameEngine?.getLoadingStatus?.()?.complete && window.qtDiag?.regional?.camera?.(), { timeout: 300000, polling: 1000 });
 await p.addStyleTag({ content: '#loading-screen, #debug-panel, #game-ui, .settings-panel, #settings { display: none !important; }' });
 
@@ -57,10 +60,14 @@ const state = () => p.evaluate(() => {
     return { stats: c.stats, error: c.lastError, landmarks: Object.fromEntries(c._landmarkState), features: c.features.map(e => {
         const f = e.feature, v = f.values;
         return { landmark: e.landmark, ground: !!f.ground, cut: !!f.cut, error: String(f.error ?? ''), distance: f.distanceM, drawn: !!f.cut?.drawn,
-            segments: f.segments.length, root: e.tree.rootDepth, hole: [f.hole.width, f.hole.height], depth: v.depth, length: v.patchLength, sideRise: v.sideRise };
+            segments: f.segments.length, root: e.tree.rootDepth, hole: [f.hole.width, f.hole.height], depth: v.depth, length: v.patchLength, sideRise: v.sideRise,
+            height: v.height, rise: v.rise, walls: v.table ? [64, 128, 192].map(i => [v.table[i * 8 + 2], v.table[i * 8 + 3]].map(x => Math.round(x))) : undefined };
     }) };
 });
 
+let reach = null;
+if (baseline) reach = JSON.parse(fs.readFileSync(`${outPrefix.replace(/-base$/, '')}.reach.json`, 'utf8'));
+else {
 // Above the record's middle: the landmark is placed within 8 km.
 await pose(mid, null, 600, 1500);
 await p.waitForFunction(() => {
@@ -71,7 +78,7 @@ const placed = await state();
 console.log(JSON.stringify(placed));
 if (!placed.features) { await Promise.race([b.close(), new Promise(r => setTimeout(r, 8000))]); process.exit(1); }
 // The carved reach: its centre and the direction it runs, from the feature itself.
-const reach = await p.evaluate(() => {
+reach = await p.evaluate(() => {
     const c = window.gameEngine.renderer.terrainModule?.carve, e = c?.features.find(x => x.feature.cut);
     if (!e) return null;
     const { feature: f, tree } = e, v = f.values, g = tree.fineGrid;
@@ -80,12 +87,15 @@ const reach = await p.evaluate(() => {
     const at = (sM, lM) => { const c0 = Math.cos(v.heading), s0 = Math.sin(v.heading), m = tree.fineMeters;
         return n(cube((f.centre.x + (c0 * sM - s0 * lM) / m) / g, (f.centre.y + (s0 * sM + c0 * lM) / m) / g)); };
     const lAt = sM => { const k = Math.min(254.999, Math.max(0, (sM / v.patchLength + 0.5) * 255)), i = Math.floor(k); return v.path[i] + (v.path[i + 1] - v.path[i]) * (k - i); };
-    return { centre: at(0, lAt(0)), ahead: at(100, lAt(100)) };
+    return { centre: at(0, lAt(0)), ahead: at(100, lAt(100)), side: at(0, lAt(0) + 40) };
 });
+if (reach) fs.writeFileSync(`${outPrefix}.reach.json`, JSON.stringify(reach));
+}
 if (reach) {
-    const along = reach.ahead.map((x, k) => x - reach.centre[k]);
-    for (const [i, [back, up]] of poses.entries()) {
-        await pose(reach.centre, along, back, up);
+    const along = reach.ahead.map((x, k) => x - reach.centre[k]), across = reach.side.map((x, k) => x - reach.centre[k]);
+    // A pose "back,up,side": looking across the valley at the wall on its left (from the right), not along it.
+    for (const [i, [back, up, side]] of poses.entries()) {
+        await pose(reach.centre, side ? across.map(x => -x) : along, back, up);
         await new Promise(r => setTimeout(r, Number(process.env.WAIT_MS ?? 35000)));
         await (await p.$('#gameCanvas')).screenshot({ path: `${outPrefix}-${i}.jpg`, type: 'jpeg', quality: 88 });
         console.log(JSON.stringify({ pose: [back, up], ...(await state()) }));

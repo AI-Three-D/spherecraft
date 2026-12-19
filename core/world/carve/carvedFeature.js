@@ -97,11 +97,15 @@ export class CarvedFeature {
         this.groundSlackM = slack(off.reduce((a, b) => Math.max(a, b), 0));
         this.frame = patchFrame({ face: this.tree.face, x: this.centre.x, y: this.centre.y, heightM: anchorM, fineGrid: this.tree.fineGrid, radius: this.radius });
         // A generator that reads the ground (gorge.js measure: a valley's floor): its values, extent and data again.
-        const measured = this.hasMesh && this.generator.measure?.(this.values, (x, y) => this.groundAt(x, y) - anchorM);
+        const measured = this.hasMesh && this.generator.measure?.(this.values, (x, y) => this.groundAt(x, y) - anchorM,
+            { anchorM, latticeMeters: this.hole.latticeFine * this.tree.fineMeters });
         if (measured) {
             this.values = measured;
             this.extent = this.generator.extent(measured);
             this.packed = { table: new Float32Array(1), ...this.generator.pack(measured) };
+            // The cells it needs now that it knows where it stands: the same box, fewer of them perhaps.
+            const h = this.hole, { width, height, mask } = this.generator.footprint(measured, { latticeMeters: h.latticeFine * this.tree.fineMeters });
+            if (width === h.width && height === h.height) this.hole = createHole({ latticeFine: h.latticeFine, originX: h.originX, originY: h.originY, width, height, mask });
         }
         if (this.tree.holeInside(this.hole)) this.cut = new SegmentCut(this, this.tree);
         return true;

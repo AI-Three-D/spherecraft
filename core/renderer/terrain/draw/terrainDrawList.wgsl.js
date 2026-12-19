@@ -29,12 +29,15 @@ export const DRAW_BUCKETS = TILE_CLASSES * 8;
 /**
  * Tiles with part of a carved feature's hole (core/world/carve): each draws the whole grid less the hole's cells, its
  * own index list in the carve system's buffer (TerrainPass.setCarveCuts). A bucket per class and cut slot, after the
- * others.
+ * others; each holds one tile at most, so it has one entry in the list (the others have room for every tile).
  */
-export const CUT_SLOTS = 32;
-/** Tiles a carved feature pins (cut ones first): the draw list records the instance each is drawn as (pinInstances). */
-export const PIN_SLOTS = 96;
+export const CUT_SLOTS = 128;
+/** Tiles a carved feature pins (cut ones first): the draw list records the instance each is drawn as (pinInstances).
+ * At most the traversal's pins (QuadtreeGPU CARVE_PIN_CAPACITY). */
+export const PIN_SLOTS = 248;
 export const ALL_BUCKETS = DRAW_BUCKETS + TILE_CLASSES * CUT_SLOTS;
+/** Words of the draw list for `capacity` tiles: room for all of them in each ordinary bucket and in the kept list, one in each cut bucket. */
+export const listWords = (capacity) => (DRAW_BUCKETS + 1) * capacity + TILE_CLASSES * CUT_SLOTS;
 /** Where the pinned tiles' instances sit in the draws buffer (bytes, 256-aligned so the inserts can bind them alone). */
 export const PIN_INSTANCES_OFFSET = Math.ceil((ALL_BUCKETS * 20 + 16) / 256) * 256;
 /** Index of a cut tile's draw arguments: its class (kind * 2 + wet) and its slot in the cut table. */
@@ -85,7 +88,11 @@ const PIN_BASE: u32 = ${PIN_INSTANCES_OFFSET / 4}u;
 const LODS: u32 = ${lodLevels}u;
 const CAPACITY: u32 = ${capacity}u;
 const UNKNOWN_HEIGHT: f32 = 9000.0;
-const KEPT: u32 = ${ALL_BUCKETS * capacity}u;      // the kept tiles, behind the draw list
+const CUT_BASE: u32 = ${DRAW_BUCKETS * capacity}u;  // the cut buckets' entries, one each
+const KEPT: u32 = ${DRAW_BUCKETS * capacity + TILE_CLASSES * CUT_SLOTS}u;      // the kept tiles, behind the draw list
+// Where a bucket's tiles start in the list, and how many it has room for.
+fn bucketBase(b: u32) -> u32 { return select(b * CAPACITY, CUT_BASE + (b - ${DRAW_BUCKETS}u), b >= ${DRAW_BUCKETS}u); }
+fn bucketRoom(b: u32) -> u32 { return select(CAPACITY, 1u, b >= ${DRAW_BUCKETS}u); }
 const KEPT_COUNT: u32 = ${ALL_BUCKETS * 5}u;       // behind the draws
 const IN_VIEW: u32 = 0x80000000u;
 const DIRECTIONS: i32 = ${HORIZON_DIRECTIONS};
@@ -273,7 +280,7 @@ fn sift(@builtin(local_invocation_index) thread: u32) {
         atomicStore(&draws[b * 5u + 1u], 0u);
         atomicStore(&draws[b * 5u + 2u], first);
         atomicStore(&draws[b * 5u + 3u], 0u);
-        atomicStore(&draws[b * 5u + 4u], b * CAPACITY);
+        atomicStore(&draws[b * 5u + 4u], bucketBase(b));
     }
     for (var k = thread; k < ${PIN_SLOTS}u; k += ${THREADS}u) { atomicStore(&draws[PIN_BASE + k], 0xffffffffu); }
     if (thread == 0u) {
@@ -435,7 +442,7 @@ fn settle(index: u32) {
         }
     }
     let slot = atomicAdd(&draws[bucket * 5u + 1u], 1u);
-    if (slot < CAPACITY) { list[bucket * CAPACITY + slot] = index; }
+    if (slot < bucketRoom(bucket)) { list[bucketBase(bucket) + slot] = index; }
 }
 
 @compute @workgroup_size(${THREADS})

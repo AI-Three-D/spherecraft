@@ -105,24 +105,22 @@ fn vsInsert(@builtin(vertex_index) index: u32, @builtin(instance_index) segmentI
     let tile = pinAt(out.fine + quarter);
     let heightScale = max(uniforms.heightScale, 0.0001);
     var placed: TerrainPlaced;
-    if (m.isRim) {
+    if (m.isRim && tile.instance != 0xffffffffu) {
         // The terrain's own vertex here.
-        if (tile.instance == 0xffffffffu) {
-            out.clip = vec4<f32>(0.0, 0.0, -1.0, 1.0);   // its tile is not drawn this frame (off screen): nor is this
-            return out;
-        }
         let g = vec2<u32>(round((out.fine - vec2<f32>(tile.origin)) / tile.span * ${segments}.0));
         placed = terrainVertexPlace(g.y * ${segments + 1}u + g.x, tile.instance);
         out.height = placed.height * heightScale;
         out.normal = placed.sphereDir;
     } else {
         // Both numbers are exact, so a vertex two segments share is placed from the same inputs and lands on one spot.
-        let height = (f32(segment.level) + m.cells.z) * segment.cell;
+        // A rim vertex whose tile is not drawn this frame (culled: off screen, or behind land) stands at the ground it
+        // was meshed on: its triangles reach parts of the insert that may be seen.
+        let height = select((f32(segment.level) + m.cells.z) * segment.cell, m.rimHeight + insertDraw.anchorHeight, m.isRim);
         let p = framePosition(insertDraw.frame, out.fine - insertDraw.anchorFine, height - insertDraw.anchorHeight);
         let fromCamera = insertDraw.anchor + p.position;
         let viewPos = vec4<f32>(mat3x3<f32>(uniforms.view[0].xyz, uniforms.view[1].xyz, uniforms.view[2].xyz) * fromCamera, 1.0);
         out.height = height;
-        out.normal = m.normal;
+        out.normal = select(m.normal, p.up, m.isRim);
         // as the terrain would have it here: its place in the tile under it, at this height
         placed.clip = uniforms.projection * viewPos;
         placed.fromCamera = fromCamera;
@@ -153,6 +151,8 @@ fn vsInsert(@builtin(vertex_index) index: u32, @builtin(instance_index) segmentI
 /** terrainFragment: TerrainPass.fragmentCode(kind, wet, rain) of the tiles the inserts stand in (near, dry). */
 export function buildInsertFragmentWGSL({ terrainFragment }) {
     const entry = /@fragment\s*\nfn main\(in: In\) -> @location\(0\) vec4<f32> \{/;
+    // The land's rock from the tile's climate (its province), where the terrain has the landscape's biomes.
+    const biome = /fn biomeLithology\(/.test(terrainFragment) && /\bclimateMap\b/.test(terrainFragment);
     if (!entry.test(terrainFragment)) throw new Error('insertDraw: the terrain fragment entry point has changed');
     return terrainFragment.replace(entry, 'fn terrainShade(in: In) -> vec4<f32> {') + /* wgsl */`
 ${INSERT_DRAW_WGSL}
@@ -188,20 +188,20 @@ fn fsInsert(v: InsertIn) -> @location(0) vec4<f32> {
         rockRelief(q + vec3<f32>(0.0, 0.0, e), insertDraw.frame.dir0, footprint));
     let slope = (d - rockRelief(q, insertDraw.frame.dir0, footprint)) / e * (1.0 - 0.5 * v.material.y);
     n = normalize(n - (slope - n * dot(slope, n)));
-    // Rock: bands of the layers' tints, darker and redder in the soft ones; loose ground paler.
+    // The land's own rock, as the terrain's (terrainPass.wgsl.js grainTone and rockTone): its province's mix of basalt,
+    // granite and sandstone, banded by the feature's beds (as the terrain's cliffs by their tint); loose ground paler.
     let mottle = 0.5 * noise3(p * 0.7) * bandLimit(1.4, footprint) + 0.35 * noise3(p * vec3<f32>(2.1, 2.1, 5.0)) * bandLimit(0.4, footprint);
-    var rock = mix(vec3<f32>(0.14, 0.075, 0.05), vec3<f32>(0.38, 0.29, 0.195), v.material.z);
-    rock = mix(rock, vec3<f32>(0.235, 0.125, 0.075), 0.5 * (1.0 - abs(v.material.z * 2.0 - 1.0)));
-    var scree = vec3<f32>(0.21, 0.165, 0.115) * (1.0 + 0.35 * mottle);
-    if ((insertDraw.theme & 1u) != 0u) {
-        rock = mix(vec3<f32>(0.10, 0.10, 0.105), vec3<f32>(0.36, 0.35, 0.33), v.material.z);
-        scree = vec3<f32>(0.23, 0.225, 0.215) * (1.0 + 0.35 * mottle);
-    }
-    rock *= 1.0 + 0.28 * mottle;
+    ${biome ? `let climate = textureSampleLevel(climateMap, clampSampler, v.uv.xy, i32(v.tile & 4095u), 0.0);
+    let lithology = vec3<f32>(biomeLithology(h(climate.a)));` : `let lithology = vec3<f32>(0.0, 1.0, 0.0);`}
+    let mineral = clamp(0.5 + 0.6 * noise3(p * 0.013), 0.0, 1.0);
+    let grain = lithology.x * vec3<f32>(0.103, 0.107, 0.111) + lithology.y * vec3<f32>(0.158, 0.158, 0.156)
+        + lithology.z * mix(vec3<f32>(0.150, 0.123, 0.099), vec3<f32>(0.204, 0.168, 0.134), mineral);
+    let rock = grain * (0.66 + 0.76 * v.material.z) * (1.0 + 0.28 * mottle);
+    let scree = grain * 1.15 * (1.0 + 0.35 * mottle);
     let albedo = mix(rock, scree, v.material.y);
-    let sunTerm = max(dot(n, frame.sunDir), 0.0) * smoothstep(-0.05, 0.05, dot(up, frame.sunDir));
-    let sky = 0.55 + 0.45 * dot(n, up);
-    var carved = albedo * (frame.sun * sunTerm + frame.ambient * sky);
+    // Lit as the terrain is (lightAt: sun, sky, bounce and the night's floor; and the moon), under its shadows here.
+    let light = vec3<f32>(lightAt(h3(n), h3(n), h3(up), h3(frame.sunDir), h3(frame.sun), h3(frame.ambient), h(1.0), h(0.0), h2(v.land)));
+    var carved = albedo * (light + frame.moonColor * frame.moonIntensity * max(dot(n, frame.moonDir), 0.0));
     let distance = length(v.rel);
     if (distance > air.sun.x) { carved = throughAir(carved, v.height, distance, -v.rel / max(distance, 0.01), frame.sunDir, v.sunlight); }
     // the original ground where it is left: the terrain's look, so the two meet unseen

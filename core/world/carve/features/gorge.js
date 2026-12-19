@@ -97,19 +97,19 @@ function computePlan(v) {
 }
 
 /** Patch coordinates (x, y) of gorge coordinates: the gorge runs along x, along y, or at its heading. */
-function toPatch(v, s, across) {
+export function toPatch(v, s, across) {
     if (v.heading === undefined) return v.direction === 1 ? [across, s] : [s, across];
     const c = Math.cos(v.heading), n = Math.sin(v.heading);
     return [c * s - n * across, n * s + c * across];
 }
 /** Gorge coordinates [s, l] of patch coordinates. */
-function toGorge(v, x, y) {
+export function toGorge(v, x, y) {
     if (v.heading === undefined) return v.direction === 1 ? [y, x] : [x, y];
     const c = Math.cos(v.heading), n = Math.sin(v.heading);
     return [c * x + n * y, -n * x + c * y];
 }
 /** Bounds [s0, l0, s1, l1] in gorge coordinates of a patch rectangle [x0, y0, x1, y1]. */
-function gorgeRect(v, rect) {
+export function gorgeRect(v, rect) {
     const corners = [[rect[0], rect[1]], [rect[2], rect[1]], [rect[0], rect[3]], [rect[2], rect[3]]].map(([x, y]) => toGorge(v, x, y));
     return [Math.min(...corners.map(c => c[0])), Math.min(...corners.map(c => c[1])), Math.max(...corners.map(c => c[0])), Math.max(...corners.map(c => c[1]))];
 }

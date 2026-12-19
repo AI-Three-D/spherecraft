@@ -90,6 +90,7 @@ struct InsertVertex {
     material: vec3<f32>,        // original ground, loose ground, rock tint
     normal: vec3<f32>,
     kept: u32,                  // rim only: the quarter the terrain keeps
+    rimHeight: f32,             // rim only: the drawn ground there when meshed, above the anchor (where its tile is not drawn)
 }
 fn octEncode(n: vec3<f32>) -> vec2<f32> {
     let p = n.xy / (abs(n.x) + abs(n.y) + abs(n.z));
@@ -108,8 +109,8 @@ fn packVertex(steps: vec3<u32>, normal: vec3<f32>, material: vec3<f32>) -> vec3<
     let o = vec2<u32>(clamp(octEncode(normal) * 0.5 + 0.5, vec2<f32>(0.0), vec2<f32>(1.0)) * 4095.0 + 0.5);
     return vec3<u32>(steps.x | (steps.y << 16u), steps.z | (m.x << 16u) | (m.y << 24u), o.x | (o.y << 12u) | (m.z << 24u));
 }
-fn packRim(column: vec2<u32>, kept: u32) -> vec3<u32> {
-    return vec3<u32>(0xffffu | (column.x << 16u) | (column.y << 24u), kept, 0u);
+fn packRim(column: vec2<u32>, kept: u32, height: f32) -> vec3<u32> {
+    return vec3<u32>(0xffffu | (column.x << 16u) | (column.y << 24u), kept, bitcast<u32>(height));
 }
 fn unpackVertex(w: vec3<u32>) -> InsertVertex {
     var v: InsertVertex;
@@ -117,6 +118,7 @@ fn unpackVertex(w: vec3<u32>) -> InsertVertex {
     if (v.isRim) {
         v.cells = vec3<f32>(f32((w.x >> 16u) & 255u), f32(w.x >> 24u), 0.0);
         v.kept = w.y;
+        v.rimHeight = bitcast<f32>(w.z);
         v.material = vec3<f32>(1.0, 0.0, 0.5);
         return v;
     }
@@ -288,6 +290,8 @@ export function buildRockBakeWGSL(generator) {
 @group(0) @binding(2) var<storage, read> featureData: array<f32>;
 ${buildFeatureWGSL(generator)}
 fn rockPieceWord(i: u32) -> f32 { return 0.0; }
+// The bake reads only the rock: a generator's solid may read the ground, which is not here.
+fn originalGround(p: vec2<f32>) -> f32 { return 0.0; }
 ${ROCK_BAKE_WGSL}
 `;
 }
@@ -606,7 +610,8 @@ fn placeRim(@builtin(global_invocation_id) id: vec3<u32>) {
     }
     let index = newVertex();
     cellVertex[rimSlot(c)] = index;
-    storeVertex(index, packRim(id.xy, u32(kept)));
+    // Its height too: where its tile is not drawn (culled), the insert places the vertex itself (insertDraw.wgsl.js).
+    storeVertex(index, packRim(id.xy, u32(kept), columnGround(0, c)));
 }
 
 fn rock(c: vec3<i32>) -> bool { return field[fieldIndex(0, c)] < 0.0; }
