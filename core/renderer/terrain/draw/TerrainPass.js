@@ -4,7 +4,7 @@
 // cascades, clustered lights) is QuadtreeTerrainRenderer's own materials, which take over when this cannot (ready()).
 
 import { buildTerrainPassFragmentWGSL, buildTerrainPassVertexWGSL, TERRAIN_PASS_FLOATS } from '../shaders/webgpu/terrainPass.wgsl.js';
-import { buildTerrainDrawListWGSL, DRAW_BUCKETS, DRAW_LIST_FRAME_FLOATS, drawBucket, frustumPlanes, HORIZON_DIRECTIONS, HORIZON_EPOCHS, HORIZON_RINGS, HORIZON_TILES, SEA_VIEW_WORDS, TILE_KIND, TILE_KINDS } from './terrainDrawList.wgsl.js';
+import { buildTerrainDrawListWGSL, ALL_BUCKETS, CUT_SLOTS, cutBucket, DRAW_LIST_FRAME_FLOATS, drawBucket, frustumPlanes, HORIZON_DIRECTIONS, HORIZON_EPOCHS, HORIZON_RINGS, HORIZON_TILES, SEA_VIEW_WORDS, TILE_KIND, TILE_KINDS } from './terrainDrawList.wgsl.js';
 import { TerrainAir } from './TerrainAir.js';
 import { forestFloorSurfaces } from '../materials/forestFloor.js';
 import { forestStandColors } from '../../forest/forestCanopy.wgsl.js';
@@ -72,8 +72,11 @@ export class TerrainPass {
         this.capacity = this.tileManager.quadtreeGPU.maxVisibleTiles;
         this._frameBuffer = buffer('frame', TERRAIN_PASS_FLOATS * 4, U.UNIFORM | U.COPY_DST);
         this._listFrameBuffer = buffer('draw list frame', DRAW_LIST_FRAME_FLOATS * 4, U.UNIFORM | U.COPY_DST);
-        this._list = buffer('draw list', (DRAW_BUCKETS + 1) * this.capacity * 4, U.STORAGE);
-        this.draws = buffer('draws', DRAW_BUCKETS * 20 + 16, U.STORAGE | U.INDIRECT | U.COPY_SRC);
+        this._list = buffer('draw list', (ALL_BUCKETS + 1) * this.capacity * 4, U.STORAGE);
+        this.draws = buffer('draws', ALL_BUCKETS * 20 + 16, U.STORAGE | U.INDIRECT | U.COPY_SRC);
+        // a carved feature's cut tiles (setCarveCuts; terrainDrawList.wgsl.js cutTable)
+        this._cutTable = buffer('carve cut table', (1 + 2 * CUT_SLOTS) * 16, U.STORAGE | U.COPY_DST);
+        this._cut = null;
         this._cells = buffer('horizon cells', HORIZON_DIRECTIONS * HORIZON_RINGS * 4, U.STORAGE | U.COPY_DST);
         this._horizon = buffer('horizon', HORIZON_DIRECTIONS * HORIZON_RINGS * 4, U.STORAGE);
         this._epoch = 0;
@@ -126,7 +129,7 @@ export class TerrainPass {
             list: layout([
                 at(0, C, uniform), ...[1, 2, 3, 4].map(i => at(i, C, stored)), ...[5, 6].map(i => at(i, C, { buffer: { type: 'storage' } })),
                 at(7, C, { texture: { sampleType: 'uint', viewDimension: '2d-array' } }), at(8, C, { buffer: { type: 'storage' } }),
-                at(9, C, stored), ...[10, 11].map(i => at(i, C, { buffer: { type: 'storage' } })),
+                at(9, C, stored), ...[10, 11].map(i => at(i, C, { buffer: { type: 'storage' } })), at(12, C, stored),
             ]),
         };
         const pipelineLayout = (...groups) => device.createPipelineLayout({ bindGroupLayouts: groups });
@@ -138,7 +141,8 @@ export class TerrainPass {
         this._vertex = device.createShaderModule({ label: 'Terrain vertex', code: buildTerrainPassVertexWGSL({ segments: this.segments }) });
         const listModule = device.createShaderModule({
             label: 'Terrain draw list',
-            code: buildTerrainDrawListWGSL({ lodLevels: this.meshes.length, capacity: this.capacity, solidLod: this.shaderConfig.solidColorStartLod }),
+            code: buildTerrainDrawListWGSL({ lodLevels: this.meshes.length, capacity: this.capacity, solidLod: this.shaderConfig.solidColorStartLod,
+                cutIndexCount: this.segments * this.segments * 6 }),
         });
         this._steps = Object.fromEntries(await Promise.all(['sift', 'raise', 'sweep', 'place'].map(async entryPoint => [entryPoint, await device.createComputePipelineAsync({
             label: `Terrain draw list ${entryPoint}`, layout: pipelineLayout(L.list), compute: { entryPoint, module: listModule },
@@ -240,7 +244,7 @@ export class TerrainPass {
         const list = [instances, meta, bounds, coverage, blocks];
         if (!same(this._listOf, list)) {
             this._listOf = list;
-            this._listGroup = device.createBindGroup({ layout: this._layouts.list, entries: entries([this._listFrameBuffer, instances, meta, bounds, this._counts, this._list, this.draws, coverage, this.seaView, blocks, this._cells, this._horizon]) });
+            this._listGroup = device.createBindGroup({ layout: this._layouts.list, entries: entries([this._listFrameBuffer, instances, meta, bounds, this._counts, this._list, this.draws, coverage, this.seaView, blocks, this._cells, this._horizon, this._cutTable]) });
         }
         const r = water?.resources, f = water?.riverField?.resources;
         const wet = r && f ? [r.index, r.lakes, r.masks, r.params, f.pages, f.texels, f.params, f.flow] : null;
@@ -353,6 +357,20 @@ export class TerrainPass {
         }).catch(() => { read.busy = false; });
     }
 
+    /**
+     * A carved feature's cut tiles (core/world/carve): { tiles: [{ face, depth, x, y, firstIndex }], indexBuffer } (each
+     * tile's list in indexBuffer, uint16, the whole grid in production's strip order with the hole's cells blank), or
+     * null. At most CUT_SLOTS; a tile drawn with one draws from its list instead of its level's mesh.
+     */
+    setCarveCuts(cuts) {
+        const tiles = (cuts?.tiles ?? []).slice(0, CUT_SLOTS);
+        const data = new Uint32Array((1 + 2 * CUT_SLOTS) * 4);
+        data[0] = tiles.length;
+        tiles.forEach((t, k) => { data.set([t.face, t.depth, t.x, t.y], (1 + 2 * k) * 4); data[(2 + 2 * k) * 4] = t.firstIndex; });
+        this.device.queue.writeBuffer(this._cutTable, 0, data);
+        this._cut = tiles.length ? { count: tiles.length, indexBuffer: cuts.indexBuffer } : null;
+    }
+
     draw(pass) {
         pass.setBindGroup(0, this._frameGroup);
         pass.setBindGroup(1, this._groundGroup);
@@ -367,12 +385,16 @@ export class TerrainPass {
                     pass.setIndexBuffer(this._indices[mesh], 'uint16');
                     pass.drawIndexedIndirect(this.draws, drawBucket(mesh, kind, wet) * 20);
                 }
+                if (this._cut) {
+                    pass.setIndexBuffer(this._cut.indexBuffer, 'uint16');
+                    for (let slot = 0; slot < this._cut.count; slot++) pass.drawIndexedIndirect(this.draws, cutBucket(kind * 2 + (wet ? 1 : 0), slot) * 20);
+                }
             }
         }
     }
 
     destroy() {
-        for (const b of [this._frameBuffer, this._listFrameBuffer, this._list, this.draws, this._cells, this._horizon, this._counts, this.seaView, ...(this._indices ?? []), ...(this._seaReads ?? []).map(r => r.buffer)]) b?.destroy();
+        for (const b of [this._frameBuffer, this._listFrameBuffer, this._list, this.draws, this._cutTable, this._cells, this._horizon, this._counts, this.seaView, ...(this._indices ?? []), ...(this._seaReads ?? []).map(r => r.buffer)]) b?.destroy();
         this.air?.destroy();
         this.coverage?.destroy();
         this._ready = false;

@@ -71,6 +71,8 @@ const DEBUG_SEED_COUNT = 16;  // Must match DEBUG_SEED_COUNT in quadtreeTraversa
 const DEBUG_PARAM_COUNT = 24; // Must match DEBUG_PARAM_COUNT in quadtreeTraversal.wgsl.js
 const DEBUG_PARAM_BYTES = DEBUG_PARAM_COUNT * 4;
 const DEBUG_COUNTER_COUNT = 8; // Must match debugCounters size in quadtreeTraversal.wgsl.js
+/** Tiles carved features may pin at once (setCarvePins; quadtreeTraversal.wgsl.js carvePins). */
+export const CARVE_PIN_CAPACITY = 255;
 const DEBUG_COUNTER_BYTES = DEBUG_COUNTER_COUNT * 4;
 
 function nextPow2(value) {
@@ -193,6 +195,7 @@ this._instanceStageBytes = 0;
         this._debugSeedsBuffer     = null;
         this._debugParamsBuffer    = null;
         this._debugCountersBuffer  = null;
+        this._carvePinBuffer = null;
 
         this._visibleTableBuffer   = null;
         this._loadedTableBuffer    = null;
@@ -386,6 +389,7 @@ async _withDebugReadbackLock(fn) {
         destroy(this._debugSeedsBuffer);
         destroy(this._debugParamsBuffer);
         destroy(this._debugCountersBuffer);
+        destroy(this._carvePinBuffer);
         destroy(this._visibleTableBuffer);
         destroy(this._loadedTableBuffer);
         destroy(this._instanceBuffer);
@@ -406,6 +410,7 @@ async _withDebugReadbackLock(fn) {
         this._debugSeedsBuffer     = null;
         this._debugParamsBuffer    = null;
         this._debugCountersBuffer  = null;
+        this._carvePinBuffer = null;
         this._visibleTableBuffer   = null;
         this._loadedTableBuffer    = null;
         this._instanceBuffer       = null;
@@ -1289,6 +1294,14 @@ _logTraversalSeeds(seeds, tag = "QT-Seeds") {
         });
         totalBytes += DEBUG_PARAM_BYTES;
 
+        // A carved feature's pinned tiles (setCarvePins): a count and up to CARVE_PIN_CAPACITY tiles
+        this._carvePinBuffer = this.device.createBuffer({
+            label: 'QT-CarvePins',
+            size:  (CARVE_PIN_CAPACITY + 1) * 16,
+            usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST
+        });
+        totalBytes += (CARVE_PIN_CAPACITY + 1) * 16;
+
         // Debug counters buffer (overflow + traversal stats)
         this._debugCountersBuffer = this.device.createBuffer({
             label: 'QT-DebugCounters',
@@ -1554,6 +1567,11 @@ if (!this._loggedTraversalVariant) {
                     binding:    8,
                     visibility: GPUShaderStage.COMPUTE,
                     buffer:     { type: 'storage' }
+                },
+                {
+                    binding:    9,
+                    visibility: GPUShaderStage.COMPUTE,
+                    buffer:     { type: 'read-only-storage' }
                 }
             ]
         });
@@ -1665,9 +1683,24 @@ if (!this._loggedTraversalVariant) {
                 { binding: 5, resource: { buffer: this._loadedTableBuffer } },
                 { binding: 6, resource: { buffer: this._debugSeedsBuffer } },
                 { binding: 7, resource: { buffer: this._debugParamsBuffer } },
-                { binding: 8, resource: { buffer: this._debugCountersBuffer } }
+                { binding: 8, resource: { buffer: this._debugCountersBuffer } },
+                { binding: 9, resource: { buffer: this._carvePinBuffer } }
             ]
         });
+    }
+
+    /**
+     * Tiles a carved feature has decided ([{ face, depth, x, y }], at most CARVE_PIN_CAPACITY): their ancestors
+     * split and they stay leaves (quadtreeTraversal.wgsl.js carvePinned). [] clears them.
+     */
+    setCarvePins(pins) {
+        if (!this._carvePinBuffer) return;
+        const n = Math.min(pins.length, CARVE_PIN_CAPACITY);
+        const data = new Uint32Array((n + 1) * 4);
+        data[0] = n;
+        for (let i = 0; i < n; i++) data.set([pins[i].face, pins[i].depth, pins[i].x, pins[i].y], (i + 1) * 4);
+        this.device.queue.writeBuffer(this._carvePinBuffer, 0, data);
+        this.carvePinCount = n;
     }
 
     _createInstanceBindGroup() {

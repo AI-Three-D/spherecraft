@@ -26,9 +26,18 @@ const RING_STEP = Math.log(HORIZON_TO_M / HORIZON_FROM_M) / HORIZON_RINGS;
 /** Index of a bucket's draw arguments. */
 export const drawBucket = (mesh, kind, wet) => (kind * 2 + (wet ? 1 : 0)) * 8 + mesh;
 export const DRAW_BUCKETS = TILE_CLASSES * 8;
+/**
+ * Tiles with part of a carved feature's hole (core/world/carve): each draws the whole grid less the hole's cells, its
+ * own index list in the carve system's buffer (TerrainPass.setCarveCuts). A bucket per class and cut slot, after the
+ * others.
+ */
+export const CUT_SLOTS = 32;
+export const ALL_BUCKETS = DRAW_BUCKETS + TILE_CLASSES * CUT_SLOTS;
+/** Index of a cut tile's draw arguments: its class (kind * 2 + wet) and its slot in the cut table. */
+export const cutBucket = (klass, slot) => DRAW_BUCKETS + klass * CUT_SLOTS + slot;
 
 /** Entry points, in this order: sift; with the horizon on also raise (HORIZON_TILES workgroups) and sweep; place. */
-export function buildTerrainDrawListWGSL({ lodLevels, capacity, solidLod }) {
+export function buildTerrainDrawListWGSL({ lodLevels, capacity, solidLod, cutIndexCount = 128 * 128 * 6 }) {
     const B = TILE_BLOCKS;
     return /* wgsl */`
 struct ChunkInstance {
@@ -62,18 +71,21 @@ struct Frame {
 // be cleared), and the steepest rise of all land before the ring.
 @group(0) @binding(10) var<storage, read_write> cells: array<atomic<u32>>;
 @group(0) @binding(11) var<storage, read_write> horizon: array<f32>;
+// The cut tiles (TerrainPass.setCarveCuts): [0].x their count; per slot k, [1 + 2k] (face, depth, x, y) and
+// [2 + 2k].x the first index of its list.
+@group(0) @binding(12) var<storage, read> cutTable: array<vec4<u32>>;
 
 const LODS: u32 = ${lodLevels}u;
 const CAPACITY: u32 = ${capacity}u;
 const UNKNOWN_HEIGHT: f32 = 9000.0;
-const KEPT: u32 = ${DRAW_BUCKETS * capacity}u;      // the kept tiles, behind the draw list
-const KEPT_COUNT: u32 = ${DRAW_BUCKETS * 5}u;       // behind the draws
+const KEPT: u32 = ${ALL_BUCKETS * capacity}u;      // the kept tiles, behind the draw list
+const KEPT_COUNT: u32 = ${ALL_BUCKETS * 5}u;       // behind the draws
 const IN_VIEW: u32 = 0x80000000u;
 const DIRECTIONS: i32 = ${HORIZON_DIRECTIONS};
 const RINGS: i32 = ${HORIZON_RINGS};
 const PI: f32 = 3.14159265;
 const RAISED: u32 = ${HORIZON_TILES}u;        // tiles whose land can be in the horizon; with more there is none
-const FIRST_RING: u32 = ${DRAW_BUCKETS * 5 + 1}u;   // rings before this are too near to tell directions apart
+const FIRST_RING: u32 = ${ALL_BUCKETS * 5 + 1}u;   // rings before this are too near to tell directions apart
 const KEY_BITS: u32 = 19u;
 
 fn cubePoint(face: u32, uv: vec2<f32>) -> vec3<f32> {
@@ -239,11 +251,20 @@ fn consider(index: u32) {
 
 @compute @workgroup_size(${THREADS})
 fn sift(@builtin(local_invocation_index) thread: u32) {
-    for (var b = thread; b < ${DRAW_BUCKETS}u; b += ${THREADS}u) {
+    for (var b = thread; b < ${ALL_BUCKETS}u; b += ${THREADS}u) {
         let mesh = b & 7u;
-        atomicStore(&draws[b * 5u], select(0u, indexCounts[min(mesh, LODS - 1u)], mesh < LODS));
+        var count = select(0u, indexCounts[min(mesh, LODS - 1u)], mesh < LODS);
+        var first = 0u;
+        if (b >= ${DRAW_BUCKETS}u) {
+            // a cut tile's bucket: the whole grid's count, from its own list
+            let slot = (b - ${DRAW_BUCKETS}u) % ${CUT_SLOTS}u;
+            let cuts = min(cutTable[0].x, ${CUT_SLOTS}u);
+            count = select(0u, ${cutIndexCount}u, slot < cuts);
+            first = select(0u, cutTable[2u + 2u * slot].x, slot < cuts);
+        }
+        atomicStore(&draws[b * 5u], count);
         atomicStore(&draws[b * 5u + 1u], 0u);
-        atomicStore(&draws[b * 5u + 2u], 0u);
+        atomicStore(&draws[b * 5u + 2u], first);
         atomicStore(&draws[b * 5u + 3u], 0u);
         atomicStore(&draws[b * 5u + 4u], b * CAPACITY);
     }
@@ -359,6 +380,20 @@ fn behindLand(tile: ChunkInstance, s: Survey) -> bool {
     return true;
 }
 
+// The tile's slot in the cut table, -1 if it has no hole's cells.
+fn cutSlot(tile: ChunkInstance) -> i32 {
+    let cuts = min(cutTable[0].x, ${CUT_SLOTS}u);
+    if (cuts == 0u) { return -1; }
+    let depth = u32(round(-log2(tile.sizeUV)));
+    let x = u32(floor(tile.location.x / tile.sizeUV + 0.5));
+    let y = u32(floor(tile.location.y / tile.sizeUV + 0.5));
+    for (var k = 0u; k < cuts; k++) {
+        let e = cutTable[1u + 2u * k];
+        if (e.x == tile.face && e.y == depth && e.z == x && e.w == y) { return i32(k); }
+    }
+    return -1;
+}
+
 fn settle(index: u32) {
     let tile = instances[index];
     let s = survey(tile);
@@ -383,7 +418,9 @@ fn settle(index: u32) {
     var wet = frame.water.z > 0.5;
     if (!wet && farthest >= frame.ranges.w) { wet = s.sunk || wetGround(tile.face, tile.location, s.depth); }
 
-    let bucket = (kind * 2u + select(0u, 1u, wet)) * 8u + tile.lod;
+    var bucket = (kind * 2u + select(0u, 1u, wet)) * 8u + tile.lod;
+    let cut = cutSlot(tile);
+    if (cut >= 0) { bucket = ${DRAW_BUCKETS}u + (kind * 2u + select(0u, 1u, wet)) * ${CUT_SLOTS}u + u32(cut); }
     let slot = atomicAdd(&draws[bucket * 5u + 1u], 1u);
     if (slot < CAPACITY) { list[bucket * CAPACITY + slot] = index; }
 }

@@ -101,6 +101,9 @@ struct LoadedEntry {
 @group(0) @binding(6) var<storage, read_write> debugSeeds : array<vec4<u32>>;
 @group(0) @binding(7) var<storage, read_write> debugParams : array<u32>;
 @group(0) @binding(8) var<storage, read_write> debugCounters : array<atomic<u32>, 8>;
+// Tiles a carved feature has decided (core/world/carve/carveSystem.js): [0].x the count, then (face, depth, x, y).
+// Their ancestors split, they stay leaves, so the tiles at a hole are the ones its insert was built against.
+@group(0) @binding(9) var<storage, read> carvePins : array<vec4<u32>>;
 
 const WORKGROUP_SIZE : u32 = ${WG}u;
 const EMPTY_KEY : u32 = 0xFFFFFFFFu;
@@ -389,6 +392,19 @@ fn shouldSubdivideWithCenter(depth : u32, worldCenter : vec3<f32>) -> bool {
     return quantizedScreenError > params.lodErrorThreshold;
 }
 
+// A carved feature's pins over the level-of-detail rule: split above a pin, stop at it.
+fn carvePinned(face : u32, depth : u32, x : u32, y : u32, want : bool) -> bool {
+    let count = min(carvePins[0].x, arrayLength(&carvePins) - 1u);
+    for (var i = 1u; i <= count; i++) {
+        let p = carvePins[i];
+        if (p.x != face || p.y < depth) { continue; }
+        let shift = p.y - depth;
+        if ((p.z >> shift) != x || (p.w >> shift) != y) { continue; }
+        return shift > 0u;
+    }
+    return want;
+}
+
 // ─── Hash table helpers (match instanceBufferBuilder key encoding) ────────
 
 fn makeKeyLo(x : u32, y : u32) -> u32 {
@@ -674,7 +690,8 @@ fn main(@builtin(local_invocation_id) lid : vec3<u32>) {
             // only the LOD-appropriate leaves enter the visible list.
             // The instance builder handles texture fallback for unloaded leaves
             // (walks up the quadtree to the nearest loaded ancestor).
-            let wantSubdivide = shouldSubdivideWithCenter(depth, ${regionalFoundation || groundLodHeight ? 'getTileLodCenter(tile, worldCenter)' : 'worldCenter'});
+            let wantSubdivide = carvePinned(face, depth, x, y,
+                shouldSubdivideWithCenter(depth, ${regionalFoundation || groundLodHeight ? 'getTileLodCenter(tile, worldCenter)' : 'worldCenter'}));
 
             if (!wantSubdivide) {
                 atomicAdd(&debugCounters[DC_EMITTED], 1u);
