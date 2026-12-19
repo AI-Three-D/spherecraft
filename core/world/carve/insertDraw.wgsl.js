@@ -8,10 +8,11 @@
 // as: both sides of the rim land on the same point. Inner vertices are placed in the feature's local frame
 // (patchFrame.js) relative to the camera. Each vertex also finds the drawn tile under it, for the ground's colour.
 //
-// Fragment stage (buildInsertFragmentWGSL, its own module: the vertex module's names would clash): where the insert is
-// still the original ground, the tile's own colour (tileColors); elsewhere the carve lab's rock (layer tints, loose
-// ground, fine relief in the feature's frame); the terrain's sun and sky light; its air (throughAir).
-// Not yet: the moon's light; the near ground's material detail on the insert's ground.
+// Fragment stage (buildInsertFragmentWGSL, its own module): the terrain's own fragment shading (TerrainPass.fragmentCode,
+// its entry point turned into terrainShade), fed what the terrain's vertex stage would give at the point
+// (terrainVertexShade over the drawn tile under it), where the insert is still the original ground; elsewhere the
+// carve lab's rock (layer tints, loose ground, fine relief in the feature's frame) under the terrain's sun and sky light
+// and through its air; the two blended by how much of the original ground is left. Not yet: the moon's light on rock.
 //
 // Groups: 0 the terrain's frame, 1 its ground (heights, tile colours, air), 2 the insert (below), 3 its tiles.
 
@@ -41,27 +42,29 @@ struct InsertDraw {
 @group(2) @binding(0) var<uniform> insertDraw: InsertDraw;
 `;
 
-/** What the vertex stage hands the fragment stage. */
-const INSERT_OUT_WGSL = /* wgsl */`
-struct InsertOut {
-    @builtin(position) @invariant clip: vec4<f32>,
-    @location(0) rel: vec3<f32>,
-    @location(1) up: vec3<f32>,
-    @location(2) fine: vec2<f32>,
-    @location(3) height: f32,
-    @location(4) normal: vec3<f32>,
-    @location(5) material: vec3<f32>,   // original ground, loose ground, rock tint
-    @location(6) tileUV: vec2<f32>,     // in the colour of the tile under it
-    @location(7) @interpolate(flat) tileLayer: u32, // its layer, 0xffffffff where none is drawn
-    @location(8) sunlight: vec3<f32>,   // on the air before it (TerrainAir.js sunOnPath)
-}
+/** What the vertex stage hands the fragment stage: the terrain's (terrainPass.wgsl.js Out / In), then the insert's. */
+const insertIo = (position) => /* wgsl */`
+    @builtin(position) @invariant ${position}: vec4<f32>,
+    @location(0) ground: vec3<f32>,
+    @location(1) rel: vec3<f32>,
+    @location(2) uv: vec4<f32>,
+    @location(3) up: vec3<f32>,
+    @location(4) land: vec2<f32>,
+    @location(5) ud: vec3<f32>,
+    @location(6) vd: vec3<f32>,
+    @location(7) @interpolate(flat) face: vec2<f32>,
+    @location(8) @interpolate(flat) tile: u32,
+    @location(9) sunlight: vec3<f32>,
+    @location(10) fine: vec2<f32>,
+    @location(11) height: f32,
+    @location(12) normal: vec3<f32>,
+    @location(13) material: vec3<f32>,  // original ground, loose ground, rock tint
 `;
 
 export function buildInsertVertexWGSL({ segments = 128, maxDepth = 11 } = {}) {
     return buildTerrainPassVertexWGSL({ segments }) + /* wgsl */`
 ${INSERT_DRAW_WGSL}
 ${INSERT_VERTEX_WGSL}
-${INSERT_OUT_WGSL}
 @group(2) @binding(1) var<storage, read> insertVertices: array<u32>;      // three words each, every segment's
 @group(2) @binding(2) var<storage, read> insertSegments: array<InsertSegment>;
 @group(2) @binding(3) var<storage, read> insertPins: array<vec4<u32>>;     // (face, depth, x, y), the pin table's order
@@ -88,6 +91,8 @@ fn pinAt(p: vec2<f32>) -> PinAt {
     return out;
 }
 
+struct InsertOut {${insertIo('clip')}}
+
 @vertex
 fn vsInsert(@builtin(vertex_index) index: u32, @builtin(instance_index) segmentIndex: u32) -> InsertOut {
     let m = unpackVertex(vec3<u32>(insertVertices[index * 3u], insertVertices[index * 3u + 1u], insertVertices[index * 3u + 2u]));
@@ -95,63 +100,64 @@ fn vsInsert(@builtin(vertex_index) index: u32, @builtin(instance_index) segmentI
     var out: InsertOut;
     out.fine = vec2<f32>(segment.origin) + m.cells.xy * segment.cellFine;
     out.material = m.material;
-    out.tileLayer = 0xffffffffu;
-    // the drawn tile under the vertex: its colour where the insert is still the ground (the quarter beside a rim)
+    // the drawn tile under the vertex (on the rim: the one that keeps the quarter beside it)
     let quarter = select(vec2<f32>(0.0), vec2<f32>(f32(m.kept & 1u), f32(m.kept >> 1u)) - 0.5, m.isRim);
     let tile = pinAt(out.fine + quarter);
-    if (tile.instance != 0xffffffffu) {
-        let chunk = chunks[tile.instance];
-        let local = clamp((out.fine - vec2<f32>(tile.origin)) / tile.span, vec2<f32>(0.0), vec2<f32>(1.0));
-        let size = vec2<f32>(textureDimensions(heightTexture));
-        out.tileUV = ((chunk.uvOffset + local * chunk.uvScale) * (size - 1.0) + 0.5) / size;
-        out.tileLayer = chunk.layer;
-    }
+    let heightScale = max(uniforms.heightScale, 0.0001);
+    var placed: TerrainPlaced;
     if (m.isRim) {
-        // The terrain's own vertex here, in the drawn tile that keeps the quarter beside it.
+        // The terrain's own vertex here.
         if (tile.instance == 0xffffffffu) {
             out.clip = vec4<f32>(0.0, 0.0, -1.0, 1.0);   // its tile is not drawn this frame (off screen): nor is this
             return out;
         }
         let g = vec2<u32>(round((out.fine - vec2<f32>(tile.origin)) / tile.span * ${segments}.0));
-        let t = terrainVertexPlace(g.y * ${segments + 1}u + g.x, tile.instance);
-        out.clip = t.clip;
-        out.rel = t.fromCamera;
-        out.up = t.sphereDir;
-        out.height = t.height * max(uniforms.heightScale, 0.0001);
-        out.normal = t.sphereDir;
-        out.sunlight = sunOnPath(t.worldPosition - uniforms.planetOrigin, uniforms.camera - uniforms.planetOrigin, uniforms.sunDir);
-        return out;
+        placed = terrainVertexPlace(g.y * ${segments + 1}u + g.x, tile.instance);
+        out.height = placed.height * heightScale;
+        out.normal = placed.sphereDir;
+    } else {
+        // Both numbers are exact, so a vertex two segments share is placed from the same inputs and lands on one spot.
+        let height = (f32(segment.level) + m.cells.z) * segment.cell;
+        let p = framePosition(insertDraw.frame, out.fine - insertDraw.anchorFine, height - insertDraw.anchorHeight);
+        let fromCamera = insertDraw.anchor + p.position;
+        let viewPos = vec4<f32>(mat3x3<f32>(uniforms.view[0].xyz, uniforms.view[1].xyz, uniforms.view[2].xyz) * fromCamera, 1.0);
+        out.height = height;
+        out.normal = m.normal;
+        // as the terrain would have it here: its place in the tile under it, at this height
+        placed.clip = uniforms.projection * viewPos;
+        placed.fromCamera = fromCamera;
+        placed.sphereDir = p.up;
+        placed.worldPosition = uniforms.camera + uniforms.cameraLow + fromCamera;
+        placed.height = height / heightScale;
+        if (tile.instance != 0xffffffffu) {
+            let chunk = chunks[tile.instance];
+            placed.uv = clamp((out.fine - vec2<f32>(tile.origin)) / tile.span, vec2<f32>(0.0), vec2<f32>(1.0));
+            placed.faceUV = chunk.chunkLocation + placed.uv * chunk.chunkSizeUV;
+            placed.cubePoint = getCubePoint(i32(chunk.face), placed.faceUV);
+        }
     }
-    // Both numbers are exact, so a vertex two segments share is placed from the same inputs and lands on one spot.
-    let height = (f32(segment.level) + m.cells.z) * segment.cell;
-    let p = framePosition(insertDraw.frame, out.fine - insertDraw.anchorFine, height - insertDraw.anchorHeight);
-    let fromCamera = insertDraw.anchor + p.position;
-    let viewPos = vec4<f32>(mat3x3<f32>(uniforms.view[0].xyz, uniforms.view[1].xyz, uniforms.view[2].xyz) * fromCamera, 1.0);
-    out.clip = uniforms.projection * viewPos;
-    out.rel = fromCamera;
-    out.up = p.up;
-    out.height = height;
-    out.normal = m.normal;
-    let world = uniforms.camera + uniforms.cameraLow + fromCamera;
-    out.sunlight = sunOnPath(world - uniforms.planetOrigin, uniforms.camera - uniforms.planetOrigin, uniforms.sunDir);
+    let ownClip = placed.clip;
+    if (tile.instance != 0xffffffffu) {
+        let t = terrainVertexShade(placed, tile.instance);
+        out.ground = t.ground; out.uv = t.uv; out.land = t.land; out.ud = t.ud; out.vd = t.vd; out.face = t.face; out.tile = t.tile;
+    }
+    out.clip = ownClip;
+    out.rel = placed.fromCamera;
+    out.up = placed.sphereDir;
+    out.sunlight = sunOnPath(placed.worldPosition - uniforms.planetOrigin, uniforms.camera - uniforms.planetOrigin, uniforms.sunDir);
     return out;
 }
 `;
 }
 
-export function buildInsertFragmentWGSL() {
-    return /* wgsl */`
-${TERRAIN_FRAME_WGSL}
-${AIR_FRAME_WGSL}
-@group(0) @binding(0) var<uniform> frame: Frame;
-@group(1) @binding(4) var tileColors: texture_2d_array<f32>;
-@group(1) @binding(9) var clampSampler: sampler;
-@group(1) @binding(10) var airTable: texture_2d_array<f32>;
-@group(1) @binding(11) var<uniform> air: AirFrame;
-${AIR_READ_WGSL}
+/** terrainFragment: TerrainPass.fragmentCode(kind, wet, rain) of the tiles the inserts stand in (near, dry). */
+export function buildInsertFragmentWGSL({ terrainFragment }) {
+    const entry = /@fragment\s*\nfn main\(in: In\) -> @location\(0\) vec4<f32> \{/;
+    if (!entry.test(terrainFragment)) throw new Error('insertDraw: the terrain fragment entry point has changed');
+    return terrainFragment.replace(entry, 'fn terrainShade(in: In) -> vec4<f32> {') + /* wgsl */`
 ${INSERT_DRAW_WGSL}
-${INSERT_OUT_WGSL}
 ${FEATURE_NOISE_WGSL}
+struct InsertIn {${insertIo('pos')}}
 
 // Height of the rock's fine relief, metres: thin beds along the layers, then grain (the carve lab's).
 fn rockRelief(q: vec3<f32>, up: vec3<f32>, footprint: f32) -> f32 {
@@ -164,22 +170,24 @@ fn rockRelief(q: vec3<f32>, up: vec3<f32>, footprint: f32) -> f32 {
 }
 
 @fragment
-fn fsInsert(v: InsertOut) -> @location(0) vec4<f32> {
+fn fsInsert(v: InsertIn) -> @location(0) vec4<f32> {
+    // the terrain's own shading, as its vertex stage would have fed it here
+    var tin: In;
+    tin.pos = v.pos; tin.ground = v.ground; tin.rel = v.rel; tin.uv = v.uv; tin.up = v.up; tin.land = v.land;
+    tin.ud = v.ud; tin.vd = v.vd; tin.face = v.face; tin.tile = v.tile; tin.sunlight = v.sunlight;
+    let terrain = terrainShade(tin).rgb;
+
     let p = vec3<f32>(v.fine * insertDraw.fineMeters, v.height);
     let footprint = length(fwidth(p));
     let up = normalize(v.up);
-    let ground = smoothstep(0.35, 0.95, v.material.x);
     var n = normalize(v.normal);
     let q = v.rel - insertDraw.anchor;
-    let bare = 1.0 - ground;
-    if (bare > 0.0) {
-        let e = 0.03;
-        let d = vec3<f32>(rockRelief(q + vec3<f32>(e, 0.0, 0.0), insertDraw.frame.dir0, footprint),
-            rockRelief(q + vec3<f32>(0.0, e, 0.0), insertDraw.frame.dir0, footprint),
-            rockRelief(q + vec3<f32>(0.0, 0.0, e), insertDraw.frame.dir0, footprint));
-        let slope = (d - rockRelief(q, insertDraw.frame.dir0, footprint)) / e * (1.0 - 0.5 * v.material.y);
-        n = normalize(n - bare * (slope - n * dot(slope, n)));
-    }
+    let e = 0.03;
+    let d = vec3<f32>(rockRelief(q + vec3<f32>(e, 0.0, 0.0), insertDraw.frame.dir0, footprint),
+        rockRelief(q + vec3<f32>(0.0, e, 0.0), insertDraw.frame.dir0, footprint),
+        rockRelief(q + vec3<f32>(0.0, 0.0, e), insertDraw.frame.dir0, footprint));
+    let slope = (d - rockRelief(q, insertDraw.frame.dir0, footprint)) / e * (1.0 - 0.5 * v.material.y);
+    n = normalize(n - (slope - n * dot(slope, n)));
     // Rock: bands of the layers' tints, darker and redder in the soft ones; loose ground paler.
     let mottle = 0.5 * noise3(p * 0.7) * bandLimit(1.4, footprint) + 0.35 * noise3(p * vec3<f32>(2.1, 2.1, 5.0)) * bandLimit(0.4, footprint);
     var rock = mix(vec3<f32>(0.14, 0.075, 0.05), vec3<f32>(0.38, 0.29, 0.195), v.material.z);
@@ -190,19 +198,14 @@ fn fsInsert(v: InsertOut) -> @location(0) vec4<f32> {
         scree = vec3<f32>(0.23, 0.225, 0.215) * (1.0 + 0.35 * mottle);
     }
     rock *= 1.0 + 0.28 * mottle;
-    var albedo = mix(rock, scree, v.material.y);
-    // Where it is still the original ground: the drawn tile's own colour.
-    if (v.tileLayer != 0xffffffffu) {
-        let tile = textureSampleLevel(tileColors, clampSampler, v.tileUV, i32(v.tileLayer), 0.0).rgb;
-        albedo = mix(albedo, tile, smoothstep(0.02, 0.35, v.material.x));
-    }
-    // The terrain's sun and sky light (its frame's), the sky's share by how open the surface is to it.
+    let albedo = mix(rock, scree, v.material.y);
     let sunTerm = max(dot(n, frame.sunDir), 0.0) * smoothstep(-0.05, 0.05, dot(up, frame.sunDir));
     let sky = 0.55 + 0.45 * dot(n, up);
-    let color = albedo * (frame.sun * sunTerm + frame.ambient * sky);
+    var carved = albedo * (frame.sun * sunTerm + frame.ambient * sky);
     let distance = length(v.rel);
-    if (distance <= air.sun.x) { return vec4<f32>(color, 1.0); }
-    return vec4<f32>(throughAir(color, v.height, distance, -v.rel / max(distance, 0.01), frame.sunDir, v.sunlight), 1.0);
+    if (distance > air.sun.x) { carved = throughAir(carved, v.height, distance, -v.rel / max(distance, 0.01), frame.sunDir, v.sunlight); }
+    // the original ground where it is left: the terrain's look, so the two meet unseen
+    return vec4<f32>(mix(carved, terrain, smoothstep(0.35, 0.95, v.material.x)), 1.0);
 }
 `;
 }

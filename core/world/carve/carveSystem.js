@@ -30,7 +30,7 @@ import { InsertMesher } from './insert/insertMesher.js';
 import { buildInsertVertexWGSL, buildInsertFragmentWGSL, INSERT_DRAW_BYTES } from './insertDraw.wgsl.js';
 import { packFrame } from './patchFrame.js';
 import { createHydrologySampler } from '../hydrology/HydrologyGrid.js';
-import { PIN_SLOTS } from '../../renderer/terrain/draw/terrainDrawList.wgsl.js';
+import { PIN_SLOTS, TILE_KIND } from '../../renderer/terrain/draw/terrainDrawList.wgsl.js';
 
 const PIECES_PER_BUILD = 48, PIECES_KEPT = 600, PIECES_PER_FRAME = 10;
 /** Patch root depth: the patch a feature's cut works in (3.2 km on the 131 km planet). */
@@ -284,7 +284,9 @@ export class CarveSystem {
             { binding: 3, visibility: V, ...stored }, { binding: 4, visibility: V, ...stored },
         ] });
         const vertexModule = device.createShaderModule({ label: 'carve insert vertex', code: buildInsertVertexWGSL({ segments: this.segments, maxDepth: this.maxDepth }) });
-        const fragmentModule = device.createShaderModule({ label: 'carve insert fragment', code: buildInsertFragmentWGSL() });
+        // the insert's ground is shaded with the near tiles' own fragment shading (dry, no rain)
+        const terrainFragment = this.renderer.pass.fragmentCode(TILE_KIND.NEAR, false, false);
+        const fragmentModule = device.createShaderModule({ label: 'carve insert fragment', code: buildInsertFragmentWGSL({ terrainFragment }) });
         const backend = this.renderer.backend;
         this._pipelinePending = device.createRenderPipelineAsync({
             label: 'carve insert',

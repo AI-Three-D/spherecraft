@@ -153,9 +153,14 @@ fn terrainVertexPlace(vertex: u32, instanceIdx: u32) -> TerrainPlaced {
 @vertex
 fn main(@builtin(vertex_index) vertex: u32, @builtin(instance_index) instance: u32) -> Out {
     let instanceIdx = drawn[instance];
+    return terrainVertexShade(terrainVertexPlace(vertex, instanceIdx), instanceIdx);
+}
+
+// What the fragment stage needs of a placed vertex of a tile (instanceIdx). Shared with the carved features' inserts,
+// whose still-original ground is shaded as the terrain (core/world/carve/insertDraw.wgsl.js).
+fn terrainVertexShade(placed: TerrainPlaced, instanceIdx: u32) -> Out {
     let chunk = chunks[instanceIdx];
     let face = i32(chunk.face);
-    let placed = terrainVertexPlace(vertex, instanceIdx);
     let uv = placed.uv;
     let height = placed.height;
     let faceUV = placed.faceUV;

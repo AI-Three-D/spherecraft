@@ -161,11 +161,10 @@ export class TerrainPass {
 
     _key(kind, wet, rain) { return `${kind}${wet ? ' wet' : ''}${rain ? ' rain' : ''}${this.options.half ? '' : ' full'}${this.options.exactAir ? ' exact' : ''}${this.options.grass ? '' : ' plain'}${this.options.grain ? '' : ' nograin'}${this.options.portraits === false ? ' noportraits' : ''}${this.options.slices === false ? ' noslices' : ''}${this.options.floor === false ? ' nofloor' : this.options.floor === 'empty' ? ' emptyfloor' : ''}${this.options.floorPatches === true ? ' patchfloor' : ''}`; }
 
-    _build(kind, wet, rain) {
-        const key = this._key(kind, wet, rain);
-        if (this._pending.has(key)) return this._pending.get(key);
+    /** The fragment WGSL of a kind of tile (the carved features' inserts shade their ground with it: core/world/carve). */
+    fragmentCode(kind, wet, rain) {
         const { device } = this;
-        const code = buildTerrainPassFragmentWGSL({
+        return buildTerrainPassFragmentWGSL({
             faceSizeMeters: 2 * this.planetConfig.radius, ...KIND_OPTIONS[kind], water: wet, rain,
             half: this.options.half && device.features.has('shader-f16'), exactAir: this.options.exactAir,
             fineEndMeters: this.shaderConfig.groundFineEndMeters, deepEndMeters: this.shaderConfig.groundDeepEndMeters, biome: this.biome ?? null,
@@ -182,6 +181,13 @@ export class TerrainPass {
             // Its layers in patches (options.floorPatches; off until measured: GROUND_COVER_FINDINGS.md "Cost").
             floorPatches: this.options.floorPatches === true,
         });
+    }
+
+    _build(kind, wet, rain) {
+        const key = this._key(kind, wet, rain);
+        if (this._pending.has(key)) return this._pending.get(key);
+        const { device } = this;
+        const code = this.fragmentCode(kind, wet, rain);
         const made = device.createRenderPipelineAsync({
             label: `Terrain ${key}`, layout: wet ? this._wetLayout : this._dryLayout,
             vertex: { module: this._vertex, entryPoint: 'main' },
