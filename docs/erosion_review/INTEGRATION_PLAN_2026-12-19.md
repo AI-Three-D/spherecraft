@@ -60,6 +60,20 @@ in the game. The merge is `6c169ca` (see its message). This file tracks what is 
   drops p99 5 m: the trunk glacier does not over-deepen; simulator backlog); mountain blocks give speckled bands (the
   game instantiates by score near the camera); refine on the stored L2 (50 m) once the planet run is done.
 
+- B1, first version in the game (2026-12-20): the lab's machinery in `core/world/carve/` (the lab imports it); pins
+  in the GPU traversal (`QuadtreeGPU.setCarvePins`); cut tiles routed by the draw list to buckets of their own with
+  the hole's index lists, and the instance of every pinned tile recorded (`TerrainPass.setCarveCuts`); the terrain
+  vertex placement shared (`terrainVertexPlace`, `@invariant`); the streamer requests and keeps a feature's tiles
+  (`setCarveTiles`); `carveSystem.js` runs the cut before the traversal each frame and draws the insert in the
+  terrain pass (`insertDraw.wgsl.js`, rims through the terrain's own vertices). One feature from the URL:
+  `planet/index.html?planetCut=4&oracle=t18kcu9s&carve=gorge&carveAt=2,0.3896,0.3844`; probe
+  `tools/perf/carveGameProbe.mjs`. Checked: gorge with its bridge cut and drawn, no gap at the rim at 12-90 m; the
+  terrain's render unchanged without a feature (against 917713c served apart). Fixed on the way: the carve table had
+  taken the draw list over the 10 storage buffers a stage may bind (the pass had fallen back to the materials).
+  Open: the insert's still-original ground is shaded darker than the near terrain beside it (tile colour under a
+  simplified light; the near terrain's materials differ); coarse tiles not yet lowered to the feature (it appears at
+  2.5 km); one feature at a time; placement records not yet read; no moonlight on inserts.
+
 ## Order
 
 A1 runs in the background from the start. A2-A4 next (they make the stored level usable and testable in the game),
