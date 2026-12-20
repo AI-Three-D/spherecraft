@@ -7,8 +7,12 @@ two close together. Each record gets a score of its own kind and its rank in tha
 beats); records under the median of their kind are never landmarks. Each kind is taken best first, each record at
 least SPACING_KM from every one of its kind taken (great circle): kinds with many records do not crowd out the rare
 ones. Then any two landmarks closer than APART_KM: the lower ranked one is dropped. None on glaciated ground (the L1
-source's ice flux over 1e4 at the record's centre, as placement.py's hanging valleys): rock cliffs and steps in ice
-read as dark strokes (docs/erosion_review/FEATURE_LIMITS_LOG.md L15).
+source's ice flux over 1e4 at the record's centre, as placement.py's hanging valleys), nor on cold land (mean temperature
+under -2 C; rifts 4 C): rock cliffs and steps in ice and snow read as dark strokes (docs/erosion_review/FEATURE_LIMITS_LOG.md L15).
+
+Rifts (owner, 2026-12-20: a peculiar rift on a plain, a basin with vertical edges in flat country): from the L1 source
+itself, flat land (under 40 m of relief within about 1 km), no ice, no river (Q under 1), RIFT_SPACING_KM apart, taken
+in a hashed order; the game cuts a chasm there (core/world/carve/landmarks.js riftSpec).
 
 Scores:
   gorge      relief x hardness x length: depthM / 200 * (1 + max(hardness, 0)) * sqrt(min(lengthM, 4000) / 1000)
@@ -31,12 +35,17 @@ R = 131072.0
 d = json.load(open(src))
 N = 1024
 ice = np.load(os.path.join(d["source"], "ice_flux.npy"))
+# Cold land: snow in the game, against which carved rock reads badly until carved faces take the land's cover (L15).
+temp = np.load(os.path.join(d["source"], "temp.npy"))
+MIN_TEMP, MIN_TEMP_RIFT = -2.0, 4.0
+RIFT_SPACING_KM = 40.0
 
 
 def iced(c):
     f, x, y = sphere.dir_to_face_xy(np.asarray(c, np.float64)[None])
     i = int(np.clip(np.floor((x[0] + 1) / 2 * N), 0, N - 1)), int(np.clip(np.floor((y[0] + 1) / 2 * N), 0, N - 1))
-    return ice[int(f[0]) * N * N + i[1] * N + i[0]] > 1e4
+    c = int(f[0]) * N * N + i[1] * N + i[0]
+    return ice[c] > 1e4 or temp[c] < MIN_TEMP
 
 
 def gorge_score(r):
@@ -89,10 +98,35 @@ for km in (5, 10, 15, 20, 30):
     kinds = {k: sum(cands[j]["kind"] == k for j in t) for k in ("gorge", "cliff", "waterfall")}
     print(f"spacing {km:>3} km: {len(t):>4} landmarks {kinds}")
 
+# Rifts: flat land, picked in a hashed order, far apart.
+from scipy import ndimage  # noqa: E402
+h1 = np.load(os.path.join(d["source"], "h.npy")).astype(np.float64)
+ocean1 = np.load(os.path.join(d["source"], "ocean.npy")) > 0
+Q1 = np.load(os.path.join(d["source"], "Q_m3s.npy"))
+hf = h1.reshape(6, N, N)
+relief = (np.stack([ndimage.maximum_filter(hf[f], 5, mode="nearest") - ndimage.minimum_filter(hf[f], 5, mode="nearest") for f in range(6)])).reshape(-1)
+flat = (~ocean1) & (ice <= 1e4) & (temp >= MIN_TEMP_RIFT) & (relief < 40) & (Q1 < 1.0)
+cells = np.nonzero(flat)[0]
+order = cells[np.argsort((cells * 2654435761) % 4294967296)]
+xyz1 = sphere.planet_xyz(N, 1.0)
+rifts, rift_dirs = [], []
+cos_rift = np.cos(RIFT_SPACING_KM * 1000 / R)
+for c in order:
+    v = xyz1[c] / np.linalg.norm(xyz1[c])
+    if rift_dirs and (np.array(rift_dirs) @ v).max() > cos_rift:
+        continue
+    rift_dirs.append(v)
+    rifts.append(dict(kind="rift", index=int(c), score=0.0, rank=1.0, record=dict(dir=v.round(6).tolist(), reliefM=round(float(relief[c]), 1), seed=int(c % 9973))))
+print("rifts", len(rifts))
+
 taken = select(spacing_km)
 names = {"gorge": "gorges", "cliff": "cliffs", "waterfall": "waterfalls"}
 landmarks = [dict(kind=cands[j]["kind"], index=cands[j]["index"], score=cands[j]["score"], rank=cands[j]["rank"],
                   record=d[names[cands[j]["kind"]]][cands[j]["index"]]) for j in taken]
-counts = {k: sum(l["kind"] == k for l in landmarks) for k in ("gorge", "cliff", "waterfall")}
+# Rifts not within APART_KM of another landmark.
+cos_apart = np.cos(apart_km * 1000 / R)
+others = np.array([centre(names[l["kind"]], l["record"]) for l in landmarks]) if landmarks else np.zeros((0, 3))
+landmarks += [r for r in rifts if not len(others) or (others @ np.array(r["record"]["dir"])).max() <= cos_apart]
+counts = {k: sum(l["kind"] == k for l in landmarks) for k in ("gorge", "cliff", "waterfall", "rift")}
 json.dump(dict(source=src, spacingKm=spacing_km, apartKm=apart_km, criteria=__doc__, counts=counts, landmarks=landmarks), open(out, "w"))
 print("wrote", len(landmarks), counts, "->", out)

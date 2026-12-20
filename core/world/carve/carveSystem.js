@@ -39,7 +39,7 @@ import { buildInsertVertexWGSL, buildInsertFragmentWGSL, INSERT_DRAW_BYTES } fro
 import { packFrame } from './patchFrame.js';
 import { createHydrologySampler } from '../hydrology/HydrologyGrid.js';
 import { TileShaper } from './tileShaper.js';
-import { loadLandmarks, landmarkDistance, densifyPath, surveyDirs, readSurvey, chooseReach, gorgeSpec, cliffSurveyDirs, readCliffSurvey, cliffSpec } from './landmarks.js';
+import { loadLandmarks, landmarkDistance, densifyPath, surveyDirs, readSurvey, chooseReach, gorgeSpec, cliffSurveyDirs, readCliffSurvey, cliffSpec, riftSpec } from './landmarks.js';
 import { oracleExportUrl } from '../terrain-generator/planetCutPreview.js';
 import { candidatesNear, outcropSurveyDirs, readOutcrops, archSurveyDirs, readArches, OUTCROP_DEPTH } from './outcrops.js';
 import { CUT_SLOTS, PIN_SLOTS, TILE_KIND } from '../../renderer/terrain/draw/terrainDrawList.wgsl.js';
@@ -127,7 +127,9 @@ export class CarveSystem {
         this.insertPins = device.createBuffer({ label: 'carve insert pins', size: PIN_SLOTS * 16, usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST });
         this._sampler = await createHydrologySampler({ device, terrainGenerator: this.terrainGenerator, eagerCarved: false });
         for (const spec of this.specs) this.features.push(this._place(spec));
-        if (this.landmarkUrl) this.landmarks = (await loadLandmarks(this.landmarkUrl)).filter(l => l.kind === 'gorge' || l.kind === 'cliff');
+        // Rifts not yet: as chasms at random places they read as quarry pits (FEATURE_LIMITS_LOG L17); ?rifts=1 to look.
+        const kinds = ['gorge', 'cliff', ...(new URLSearchParams(globalThis.location?.search ?? '').get('rifts') === '1' ? ['rift'] : [])];
+        if (this.landmarkUrl) this.landmarks = (await loadLandmarks(this.landmarkUrl)).filter(l => kinds.includes(l.kind));
         this._ready = true;
     }
 
@@ -161,7 +163,9 @@ export class CarveSystem {
             const d = landmarkDistance(l, dir, this.radius), state = this._landmarkState.get(l.key);
             if (d < LANDMARK_NEAR_M && !state) {
                 this._landmarkState.set(l.key, 'planning');
-                (l.kind === 'cliff' ? this._planCliff(l) : this._planGorge(l)).then(spec => {
+                (l.kind === 'cliff' ? this._planCliff(l) : l.kind === 'rift'
+                    ? Promise.resolve(riftSpec({ dir: l.dirs[0], seed: l.record.seed ?? l.index, world: { radius: this.radius, fineGrid: this.fineGrid } }))
+                    : this._planGorge(l)).then(spec => {
                     if (this._landmarkState.get(l.key) !== 'planning') return;
                     if (!spec) { this._landmarkState.set(l.key, 'none'); return; }
                     const entry = this._place(spec);

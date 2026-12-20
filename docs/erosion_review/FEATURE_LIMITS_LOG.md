@@ -195,6 +195,24 @@ half the gorge records carry less) and has water only in its fine windows (355 r
   headlands): the fin carved as well as the opening (its flanks cut back to a thin wall), and sea arches where a
   headland meets the sea (the coast in the oracle's export).
 
+### L17. Rifts at random places read as quarry pits (2026-12-20 night, strict review)
+
+- Rift landmarks (landmarks.py: flat temperate land; landmarks.js riftSpec: the slot gorge with its own meander, or a
+  short wide basin) in the game (landmarks 177, 179): a polygonal pit with straight vertical walls striped evenly, a
+  flat pale floor with dots for boulders, grass to a knife edge. Out of place and man-made: no process would leave it,
+  nothing around it says why it is there. Off in the game (?rifts=1 to look).
+- The owner's rule: be a strict critic; every feature must be imaginable as the work of a process (tectonics,
+  volcanism, ice, karst, impacts) and fit its place. So a plains feature starts from its process:
+  - collapse sinkholes (karst over a cave system, or a lava tube's roof): roundish shafts, bell-shaped (overhanging
+    all round), a broken rim with the ground sagging towards it, a debris cone or a lake on the floor; several in a row
+    along the drainage underground. Where: humid layered country (prov_strata, hum).
+  - fissure rifts (tectonic extension on a lava plain, Þingvellir): long nearly straight cracks, several parallel and
+    offset (en echelon) at the region's stress direction, one side stepped down, columnar walls, blocky debris.
+    Where: domes and swells (prov_dome, prov_swell).
+  - slot canyons on caprock plateaus: along a drainage line, from a knickpoint, sinuous and water-smoothed, open
+    downstream. Where: prov_plateau, along small channels.
+- The deep gorge landmarks in valley floors pass this test (a river's gorge where the valley is); the bluffs mostly.
+
 ## Ideas
 
 - An amphitheatre with a waterfall: a deep shelter under a caprock where a stream goes over the lip (the reference

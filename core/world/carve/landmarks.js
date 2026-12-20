@@ -179,7 +179,9 @@ export function gorgeSpec({ dirs, relief = 0, depthM = 0, world, latticeM = 8, s
         topWidth, depth, floorWidth: 0.35 + 0.55 * r(3), wallShape: 0.5 + 0.5 * r(4), undercut: Math.min(1, (0.3 + 0.7 * r(5)) * k),
         ruggedness: 0.8 + 1.2 * r(6), gullies: 0.3 + 0.6 * r(7), rimErosion: 0.3 + 0.9 * r(8), talus: 0.3 + 0.6 * r(9), boulders: 0.3 + 0.6 * r(10),
         startRamp: Math.min(160, 30 + 120 * r(11)), endRamp: Math.min(200, 40 + 140 * r(12)),
-        bridge: topWidth < 30 && r(13) < 0.5, bridgePosition: 0.3 + 0.4 * r(14) };
+        bridge: topWidth < 30 && r(13) < 0.5, bridgePosition: 0.3 + 0.4 * r(14),
+        // The rock's own character: layered or massive, its beds' thickness and ledges (not one banding everywhere).
+        theme: r(15) < 0.5 ? 0 : 1, layer: 2.5 + 6 * r(16), strata: 0.5 + 2.5 * r(17), joints: 0.3 + 0.6 * r(18) };
     const reach = 30 + 0.1 * topWidth;
     const widest = Math.max(...sl0.map(p => Math.abs(p[1])));
     const patchLength = snap(length + 2 * margin + 2 * latticeM);
@@ -264,6 +266,45 @@ export function cliffSpec({ centre, bed, world, latticeM = 8, seed = 3, lengthM 
         const span = world.fineGrid / 2 ** rootDepth, rootX = Math.floor(hc[0] / span), rootY = Math.floor(hc[1] / span);
         if (hole.x0 > rootX * span && hole.y0 > rootY * span && hole.x1 < (rootX + 1) * span && hole.y1 < (rootY + 1) * span) {
             return { generator: 'bluff', face, centre: { x: hc[0], y: hc[1] }, rootDepth, rootX, rootY, params: raw };
+        }
+    }
+    return null;
+}
+
+/**
+ * The feature for a rift landmark (landmarks.py: flat land far from others): a chasm cut into the plain (features/
+ * gorge.js, its depth from the ground at each point, its own meander), closed at both ends; or, for some, a basin with
+ * vertical edges: short, wide, its walls straight down (owner, 2026-12-20). Its look from its seed, its size by
+ * `prominence`. { generator, face, centre, rootDepth, rootX, rootY, params } or null where no patch holds it.
+ */
+export function riftSpec({ dir, seed = 3, world, latticeM = 8, prominence = 1 }) {
+    const generator = featureById('gorge');
+    const c = norm(dir), { face } = dirToFaceUV(c);
+    const fm = 2 * world.radius / world.fineGrid, lattF = latticeM / fm;
+    const [u, v] = faceUV(face, c), centre0 = [u * world.fineGrid, v * world.fineGrid];
+    const r = (k) => { const x = Math.sin((seed * 5.71 + k) * 127.1 + 311.7) * 43758.5453; return x - Math.floor(x); };
+    const k = Math.max(0.3, prominence), basin = r(1) < 0.3;
+    const snap = (m) => Math.max(4, Math.round(m / latticeM)) * latticeM;
+    const topWidth = basin ? 110 + 70 * r(2) : (24 + 90 * r(2) * r(2)) * Math.sqrt(k);
+    const length = basin ? 220 + 200 * r(3) : 380 + 560 * r(3);
+    const reach = 30 + 0.1 * topWidth, wander = basin ? 0 : 30 + 90 * r(4);
+    const raw = { ...defaultParams(generator, () => undefined), seed, heading: 2 * Math.PI * r(5), trim: true,
+        patchLength: snap(length), patchWidth: snap(topWidth + 2 * (reach + wander) + 4 * latticeM),
+        topWidth, depth: Math.min(150, (40 + 70 * r(6)) * k), meander: basin ? 0 : 0.5 + 0.5 * r(7), diagonal: (r(8) - 0.5) * 0.6,
+        floorWidth: basin ? 0.85 + 0.15 * r(9) : 0.35 + 0.55 * r(9), wallShape: basin ? 1 : 0.5 + 0.5 * r(10),
+        undercut: Math.min(1, (0.3 + 0.7 * r(11)) * k), ruggedness: 0.8 + 1.2 * r(12), gullies: 0.3 + 0.6 * r(13),
+        rimErosion: 0.3 + 0.9 * r(14), talus: 0.3 + 0.6 * r(15), boulders: 0.3 + 0.6 * r(16),
+        startRamp: basin ? 20 + 30 * r(17) : 30 + 90 * r(17), endRamp: basin ? 20 + 30 * r(18) : 30 + 90 * r(18),
+        bridge: !basin && topWidth < 30 && r(19) < 0.5, bridgePosition: 0.3 + 0.4 * r(20), theme: r(21) < 0.5 ? 0 : 1,
+        layer: 2.5 + 6 * r(22), strata: 0.5 + 2.5 * r(23), joints: 0.3 + 0.6 * r(24) };
+    const { values } = generator.resolve(raw, { latticeMeters: latticeM, site: { landform: null, sizeM: Infinity } });
+    const { width, height } = generator.footprint(values, { latticeMeters: latticeM });
+    const centre = [(Math.round(centre0[0] / lattF - width / 2) + width / 2) * lattF, (Math.round(centre0[1] / lattF - height / 2) + height / 2) * lattF];
+    const hole = { x0: centre[0] - width * lattF / 2, y0: centre[1] - height * lattF / 2, x1: centre[0] + width * lattF / 2, y1: centre[1] + height * lattF / 2 };
+    for (const rootDepth of ROOT_DEPTHS) {
+        const span = world.fineGrid / 2 ** rootDepth, rootX = Math.floor(centre[0] / span), rootY = Math.floor(centre[1] / span);
+        if (hole.x0 > rootX * span && hole.y0 > rootY * span && hole.x1 < (rootX + 1) * span && hole.y1 < (rootY + 1) * span) {
+            return { generator: 'gorge', face, centre: { x: centre[0], y: centre[1] }, rootDepth, rootX, rootY, params: raw };
         }
     }
     return null;
