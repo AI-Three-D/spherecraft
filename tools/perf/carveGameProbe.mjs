@@ -1,5 +1,5 @@
 // A carved feature in the game: places the camera at it, waits, screenshots, prints the carve system's state.
-//   node tools/perf/carveGameProbe.mjs OUT.jpg FACE,U,V [GENERATOR=gorge] [EXTRA_QUERY] (env: ORACLE, UP_M, BACK_M, WAIT_MS, SUN_UP: the sun's height, the sine of its elevation, default 0.62; below 0 night)
+//   node tools/perf/carveGameProbe.mjs OUT.jpg FACE,U,V [GENERATOR=gorge] [EXTRA_QUERY] (env: ORACLE, UP_M, BACK_M, WAIT_MS, SUN_UP: the sun's height, the sine of its elevation, default 0.62; below 0 night; AZ: degrees around the site, from another side)
 /* global process */
 import puppeteer from 'puppeteer-core';
 import { labUrl } from '../neural-terrain/browser.mjs';
@@ -15,10 +15,13 @@ p.on('pageerror', e => console.log('PAGEERROR', e.message.slice(0, 400)));
 p.on('console', m => { if (m.type() === 'error' && !m.text().includes('404')) console.log('CONSOLE', m.text().slice(0, 400)); });
 await p.goto(new URL(`../planet/index.html?detail=high&planetCut=4&labNoClouds=1&oracle=${process.env.ORACLE ?? 't18kcu9s'}&carve=${gen}&carveAt=${at}${extra}`, labUrl), { waitUntil: 'domcontentloaded' });
 await p.waitForFunction(() => window.gameEngine?.getLoadingStatus?.()?.complete && window.qtDiag?.regional?.camera?.(), { timeout: 300000, polling: 1000 });
-await p.evaluate(async (dir, up, back, sunUp) => {
+await p.evaluate(async (dir, up, back, sunUp, az0) => {
     const ge = window.gameEngine, R = ge.planetConfig.radius, o = ge.planetConfig.origin ?? { x: 0, y: 0, z: 0 };
     const s = await (await import('/core/world/hydrology/HydrologyGrid.js')).createHydrologySampler({ device: ge.waterService.device, terrainGenerator: ge.waterService.terrainGenerator, eagerCarved: false });
     let t = [-dir[1], dir[0], 0]; const tl = Math.hypot(...t) || 1; t = t.map(x => x / tl);
+    // AZ degrees around the site's up: from another side.
+    const az = az0 * Math.PI / 180, bt = [dir[1] * t[2] - dir[2] * t[1], dir[2] * t[0] - dir[0] * t[2], dir[0] * t[1] - dir[1] * t[0]];
+    t = t.map((x, k) => x * Math.cos(az) + bt[k] * Math.sin(az));
     // Above the ground at the site and under the camera, whichever is higher.
     const camDir = (() => { const c = dir.map((x, k) => x - t[k] * back / R), l = Math.hypot(...c); return c.map(x => x / l); })();
     const hs = await s.sampleDirsNatural(new Float32Array([...dir, 0, ...camDir, 0]));
@@ -39,7 +42,7 @@ await p.evaluate(async (dir, up, back, sunUp) => {
     body.currentRotation = rotation;
     window.qtDiag.regional.useCamera({ position: pos, target: { x: o.x + dir[0] * (R + g), y: o.y + dir[1] * (R + g), z: o.z + dir[2] * (R + g) },
         up: { x: dir[0], y: dir[1], z: dir[2] }, fov: 60 });
-}, dir, Number(process.env.UP_M ?? 120), Number(process.env.BACK_M ?? 220), Number(process.env.SUN_UP ?? 0.62));
+}, dir, Number(process.env.UP_M ?? 120), Number(process.env.BACK_M ?? 220), Number(process.env.SUN_UP ?? 0.62), Number(process.env.AZ ?? 0));
 await new Promise(r => setTimeout(r, Number(process.env.WAIT_MS ?? 40000)));
 const state = await p.evaluate(() => {
     const ge = window.gameEngine;

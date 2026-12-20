@@ -59,8 +59,9 @@ import { steppedSlopes } from './steppedSlopes.js';
 import { bluff } from './bluff.js';
 import { arch } from './arch.js';
 import { sinkholes } from './sinkholes.js';
+import { formation } from './formation.js';
 
-export const FEATURES = Object.freeze([gorge, cliffs, valleyWalls, steppedSlopes, bluff, arch, sinkholes, openHole]);
+export const FEATURES = Object.freeze([gorge, cliffs, valleyWalls, steppedSlopes, bluff, arch, sinkholes, formation, openHole]);
 
 export function featureById(id) { return FEATURES.find(f => f.id === id) ?? FEATURES[0]; }
 

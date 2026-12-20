@@ -309,3 +309,31 @@ export function riftSpec({ dir, seed = 3, world, latticeM = 8, prominence = 1 })
     }
     return null;
 }
+
+/**
+ * The feature for a formation landmark (landmarks.py: fin fields in dry layered country, their joints one way within a
+ * region): rock standing up from the ground (features/formation.js), its size and fins from its seed, `prominence`
+ * scaling it. { generator, face, centre, rootDepth, rootX, rootY, latticeM, params } or null where no patch holds it.
+ */
+export function formationSpec({ dir, record, world, latticeM = 2, prominence = 1 }) {
+    const generator = featureById('formation');
+    const c = norm(dir), { face } = dirToFaceUV(c);
+    const fm = 2 * world.radius / world.fineGrid, lattF = latticeM / fm;
+    const [u, v] = faceUV(face, c), centre0 = [u * world.fineGrid, v * world.fineGrid];
+    const seed = record.seed ?? 3, r = (k) => { const x = Math.sin((seed * 3.91 + k) * 127.1 + 311.7) * 43758.5453; return x - Math.floor(x); };
+    const raw = { ...defaultParams(generator, () => undefined), kind: record.form ?? 'fins', jointAngle: record.joint ?? 0, seed: 1 + (seed % 97),
+        count: 4 + Math.floor(6 * r(1)), size: 20 + 25 * r(2), height: (25 + 25 * r(3)) * prominence, thickness: 4 + 4 * r(4), spacing: 12 + 8 * r(5),
+        weathering: 0.5 + 0.4 * r(6), apron: 0.3 + 0.5 * r(7), prominence };
+    raw.patchLength = Math.max(4, Math.round((2 * Math.hypot(raw.size, 0.3 * raw.count * raw.spacing) * 1.1 + 40) / latticeM)) * latticeM;
+    const { values } = generator.resolve(raw, { latticeMeters: latticeM });
+    const { width, height } = generator.footprint(values, { latticeMeters: latticeM });
+    const centre = [(Math.round(centre0[0] / lattF - width / 2) + width / 2) * lattF, (Math.round(centre0[1] / lattF - height / 2) + height / 2) * lattF];
+    const hole = { x0: centre[0] - width * lattF / 2, y0: centre[1] - height * lattF / 2, x1: centre[0] + width * lattF / 2, y1: centre[1] + height * lattF / 2 };
+    for (const rootDepth of ROOT_DEPTHS) {
+        const span = world.fineGrid / 2 ** rootDepth, rootX = Math.floor(centre[0] / span), rootY = Math.floor(centre[1] / span);
+        if (hole.x0 > rootX * span && hole.y0 > rootY * span && hole.x1 < (rootX + 1) * span && hole.y1 < (rootY + 1) * span) {
+            return { generator: 'formation', face, centre: { x: centre[0], y: centre[1] }, rootDepth, rootX, rootY, latticeM, params: raw };
+        }
+    }
+    return null;
+}

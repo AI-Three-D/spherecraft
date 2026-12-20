@@ -230,6 +230,23 @@ half the gorge records carry less) and has water only in its fine windows (355 r
   convex blocks sharing bedding and joint planes, meshed into a library) brought to the game and grown to 10-40 m
   formations with rounded weathering.
 
+### L19. Additive formations through the carve machinery; and features need their landscape (2026-12-20, strict)
+
+- Additive works in the game with no new renderer: a feature's solid is the ground's union with rock
+  (`features/formation.js`): meshed above the ground, the terrain cut away under it, coarse tiles shaped with its top.
+- Fins: first as separate slabs (a row of tombstones: man-made), then as a sandstone bench cut by joint slots (a toast
+  rack), then narrower with each fin its own height and rounded tops: from the side a fin group like the reference
+  (Arches). From their ends a smooth rounded mass. Tors (stacked rounded boxes: crates) and hoodoos (a box on a stub:
+  a table) fail and are not placed.
+- Fin fields as landmarks (landmarks.py: 247 in dry layered country, joints one way per 40 km region): in the game
+  they stand alone on flat steppe grass: a rock dropped on a meadow. The oracle's dry layered country is golden
+  steppe in the game, not sandstone; real fins rise from a sandstone country (slickrock benches, sand, other
+  outcrops). No carving fixes that: the terrain around must show the geology (its cover and exposed rock by
+  lithology, the land's own colours), which is the terrain's cover and texturing, after geometry.
+- Root cause for several failures tonight (rifts, slots, fins): features placed by the oracle's fields into a terrain
+  whose look does not express those fields. Next: place by the game's own look as well (where it draws bare rock),
+  or give the terrain's cover the oracle's lithology (sandstone country drawn as such).
+
 ## Ideas
 
 - An amphitheatre with a waterfall: a deep shelter under a caprock where a stream goes over the lip (the reference

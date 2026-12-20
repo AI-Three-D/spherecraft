@@ -154,6 +154,24 @@ for c in order:
     slots.append(dict(kind="slot", index=int(c), score=0.0, rank=1.0, record=dict(pts=pts, qM3s=round(float(Q1[chain].max()), 2), seed=int(c % 9973))))
 print("slots", len(slots))
 
+# Fin fields: sandstone cut along one set of joints and worn into fins (formation.js, kind fins), in dry layered
+# country on fairly level ground; their joints run one way within a region (one stress field): JOINT_REGION_KM.
+FIN_SPACING_KM, JOINT_REGION_KM = 6.0, 40.0
+level = desert & (~ocean1) & (ice <= 1e4) & (relief < 80) & (Q1 < 0.5)
+cells = np.nonzero(level)[0]
+order = cells[np.argsort((cells * 3266489917) % 4294967296)]
+fins, fin_dirs = [], []
+cos_fin = np.cos(FIN_SPACING_KM * 1000 / R)
+for c in order:
+    v = xyz1[c] / np.linalg.norm(xyz1[c])
+    if fin_dirs and (np.array(fin_dirs) @ v).max() > cos_fin:
+        continue
+    fin_dirs.append(v)
+    region = np.floor(v * R / (JOINT_REGION_KM * 1000)).astype(np.int64)
+    joint = float(((region[0] * 73856093) ^ (region[1] * 19349663) ^ (region[2] * 83492791)) % 360)
+    fins.append(dict(kind="formation", index=int(c), score=0.0, rank=1.0, record=dict(dir=v.round(6).tolist(), form="fins", joint=joint, seed=int(c % 9973))))
+print("fin fields", len(fins))
+
 taken = select(spacing_km)
 names = {"gorge": "gorges", "cliff": "cliffs", "waterfall": "waterfalls"}
 landmarks = [dict(kind=cands[j]["kind"], index=cands[j]["index"], score=cands[j]["score"], rank=cands[j]["rank"],
@@ -164,6 +182,9 @@ others = np.array([centre(names[l["kind"]], l["record"]) for l in landmarks]) if
 landmarks += [r for r in rifts if not len(others) or (others @ np.array(r["record"]["dir"])).max() <= cos_apart]
 others = np.array([np.array(l["record"].get("dir") or l["record"].get("centre") or l["record"]["pts"][len(l["record"]["pts"]) // 2]) for l in landmarks])
 landmarks += [sl for sl in slots if (others @ np.array(sl["record"]["pts"][len(sl["record"]["pts"]) // 2])).max() <= cos_apart]
-counts = {k: sum(l["kind"] == k for l in landmarks) for k in ("gorge", "cliff", "waterfall", "rift", "slot")}
+# Fin fields not within 1.5 km of the larger landmarks (they may be nearer one another than those).
+others = np.array([np.array(l["record"].get("dir") or l["record"].get("centre") or l["record"]["pts"][len(l["record"]["pts"]) // 2]) for l in landmarks])
+landmarks += [f for f in fins if (others @ np.array(f["record"]["dir"])).max() <= np.cos(1500 / R)]
+counts = {k: sum(l["kind"] == k for l in landmarks) for k in ("gorge", "cliff", "waterfall", "rift", "slot", "formation")}
 json.dump(dict(source=src, spacingKm=spacing_km, apartKm=apart_km, criteria=__doc__, counts=counts, landmarks=landmarks), open(out, "w"))
 print("wrote", len(landmarks), counts, "->", out)
