@@ -18,6 +18,7 @@
 //             feature's ground once that is known)
 
 import { ROCK_SECTION, ROCK_UNIFORMS, ROCK_WGSL, packRock } from './rock.js';
+import { noise3 } from './noise.js';
 
 export const STATIONS = 256;
 const STRIDE = 8;                    // floats per station, see gorgePlan
@@ -80,9 +81,13 @@ function computePlan(v) {
         const inside = Math.min(fromStart, fromEnd);
         // Rounded in plan at the ends; beyond them the width goes negative.
         const round = (d, ramp) => { const x = clamp(d / Math.max(1.3 * half, 0.6 * ramp), 0, 1); return Math.sqrt(1 - (1 - x) * (1 - x)); };
-        const width = half * Math.min(round(fromStart, v.startRamp), round(fromEnd, v.endRamp))
-            * (1 + 0.14 * Math.sin(s * k * 1.37 + ph[1]) - 0.14);
-        const depth = v.depth * Math.min(smooth(fromStart / v.startRamp), smooth(fromEnd / v.endRamp));
+        // Variety (landmarks; the lab's gorge has none): the gorge widens into bays and pinches into narrows along its
+        // length, and its floor steps; not one width from end to end.
+        const vary = v.variety ?? 0;
+        const n1 = noise3(s / 140, 1.5, v.seed), n2 = noise3(s / 45, 2.5, v.seed), n3 = noise3(s / 90, 3.5, v.seed);
+        const along = vary > 0 ? clamp(1 + vary * (0.45 * n1 + 0.2 * n2) - 0.55 * vary * smooth((n3 - 0.35) / 0.4), 0.35, 1 + 0.7 * vary) : 1 + 0.14 * Math.sin(s * k * 1.37 + ph[1]) - 0.14;
+        const width = half * Math.min(round(fromStart, v.startRamp), round(fromEnd, v.endRamp)) * along;
+        const depth = v.depth * Math.min(smooth(fromStart / v.startRamp), smooth(fromEnd / v.endRamp)) * (vary > 0 ? clamp(1 + 0.25 * vary * noise3(s / 110, 4.5, v.seed), 0.6, 1.3) : 1);
         const slope = (centre(s + 1) - centre(s - 1)) / 2;
         const bend = centre(s + 1) - 2 * centre(s) + centre(s - 1);
         table.set([centre(s), slope, inside > 0 ? width : inside, inside > 0 ? depth : 0,
@@ -163,12 +168,12 @@ export const gorge = {
         v.patchLength = snap(raw.patchLength);
         v.patchWidth = snap(raw.patchWidth);
         v.margin = latticeMeters + 1;
-        // The widest gorge whose carving stays off the rim.
-        const room = v.patchWidth / 2 - v.margin;
+        // The widest gorge whose carving stays off the rim (at its widest bay where it varies along its length).
+        const room = v.patchWidth / 2 - v.margin, widest = 1 + 0.7 * (raw.variety ?? 0);
         let half = raw.topWidth / 2;
-        if (half + outlineReach(v, half) > room) {
+        if (half * widest + outlineReach(v, half * widest) > room) {
             let lo = 0, hi = half;
-            for (let i = 0; i < 24; i++) { const m = (lo + hi) / 2; if (m + outlineReach(v, m) > room) hi = m; else lo = m; }
+            for (let i = 0; i < 24; i++) { const m = (lo + hi) / 2; if (m * widest + outlineReach(v, m * widest) > room) hi = m; else lo = m; }
             half = Math.max(lo, 1);
             notes.push(`Rim width limited to ${(half * 2).toFixed(0)} m by the patch width.`);
         }

@@ -38,6 +38,18 @@ ice = np.load(os.path.join(d["source"], "ice_flux.npy"))
 # Cold land: snow in the game, against which carved rock reads badly until carved faces take the land's cover (L15).
 temp = np.load(os.path.join(d["source"], "temp.npy"))
 MIN_TEMP, MIN_TEMP_RIFT = -2.0, 4.0
+# Slot gorges and rifts belong to dry layered country (owner, 2026-12-20: out of place in green or snowy land; a desert
+# of sandstone, Arches-like): humidity under 0.4, warm, layered strata or a plateau's caprock.
+hum = np.load(os.path.join(d["source"], "hum.npy"))
+strata = np.load(os.path.join(d["source"], "prov_strata.npy"))
+plateau1 = np.load(os.path.join(d["source"], "prov_plateau.npy"))
+desert = (hum < 0.4) & (temp > 4) & ((strata > 0.3) | (plateau1 > 0.3))
+
+
+def cell_of(c):
+    f, x, y = sphere.dir_to_face_xy(np.asarray(c, np.float64)[None])
+    i = int(np.clip(np.floor((x[0] + 1) / 2 * N), 0, N - 1)), int(np.clip(np.floor((y[0] + 1) / 2 * N), 0, N - 1))
+    return int(f[0]) * N * N + i[1] * N + i[0]
 RIFT_SPACING_KM = 40.0
 
 
@@ -71,7 +83,7 @@ for kind, score in (("gorges", gorge_score), ("cliffs", lambda r: r["score"]), (
     s = np.array([score(r) for r in recs])
     rank = (np.argsort(np.argsort(s)) + 0.5) / len(s)
     for i, r in enumerate(recs):
-        if rank[i] >= 0.5 and not iced(centre(kind, r)):
+        if rank[i] >= 0.5 and not iced(centre(kind, r)) and (kind != "gorges" or desert[cell_of(centre(kind, r))]):
             cands.append(dict(kind=kind[:-1], index=i, score=round(float(s[i]), 3), rank=round(float(rank[i]), 3), dir=centre(kind, r)))
 cands.sort(key=lambda c: -c["rank"])
 dirs = np.array([c["dir"] for c in cands])
@@ -105,7 +117,7 @@ ocean1 = np.load(os.path.join(d["source"], "ocean.npy")) > 0
 Q1 = np.load(os.path.join(d["source"], "Q_m3s.npy"))
 hf = h1.reshape(6, N, N)
 relief = (np.stack([ndimage.maximum_filter(hf[f], 5, mode="nearest") - ndimage.minimum_filter(hf[f], 5, mode="nearest") for f in range(6)])).reshape(-1)
-flat = (~ocean1) & (ice <= 1e4) & (temp >= MIN_TEMP_RIFT) & (relief < 40) & (Q1 < 1.0)
+flat = (~ocean1) & (ice <= 1e4) & (temp >= MIN_TEMP_RIFT) & (relief < 40) & (Q1 < 1.0) & desert
 cells = np.nonzero(flat)[0]
 order = cells[np.argsort((cells * 2654435761) % 4294967296)]
 xyz1 = sphere.planet_xyz(N, 1.0)
@@ -119,6 +131,29 @@ for c in order:
     rifts.append(dict(kind="rift", index=int(c), score=0.0, rank=1.0, record=dict(dir=v.round(6).tolist(), reliefM=round(float(relief[c]), 1), seed=int(c % 9973))))
 print("rifts", len(rifts))
 
+# Slot canyons: in dry layered country along the desert's own drainage (ephemeral washes, Q 0.05-2 m3/s), a reach of
+# up to 10 cells down its receivers; SLOT_SPACING_KM apart, in a hashed order.
+SLOT_SPACING_KM = 25.0
+rcv1 = np.load(os.path.join(d["source"], "receiver.npy"))
+wash = desert & (~ocean1) & (Q1 >= 0.05) & (Q1 < 2.0) & (ice <= 1e4)
+cells = np.nonzero(wash)[0]
+order = cells[np.argsort((cells * 2246822519) % 4294967296)]
+slots, slot_dirs = [], []
+cos_slot = np.cos(SLOT_SPACING_KM * 1000 / R)
+for c in order:
+    v = xyz1[c] / np.linalg.norm(xyz1[c])
+    if slot_dirs and (np.array(slot_dirs) @ v).max() > cos_slot:
+        continue
+    chain = [int(c)]
+    while len(chain) < 10 and rcv1[chain[-1]] >= 0 and wash[rcv1[chain[-1]]]:
+        chain.append(int(rcv1[chain[-1]]))
+    if len(chain) < 4:
+        continue
+    slot_dirs.append(v)
+    pts = [(xyz1[k] / np.linalg.norm(xyz1[k])).round(6).tolist() for k in chain]
+    slots.append(dict(kind="slot", index=int(c), score=0.0, rank=1.0, record=dict(pts=pts, qM3s=round(float(Q1[chain].max()), 2), seed=int(c % 9973))))
+print("slots", len(slots))
+
 taken = select(spacing_km)
 names = {"gorge": "gorges", "cliff": "cliffs", "waterfall": "waterfalls"}
 landmarks = [dict(kind=cands[j]["kind"], index=cands[j]["index"], score=cands[j]["score"], rank=cands[j]["rank"],
@@ -127,6 +162,8 @@ landmarks = [dict(kind=cands[j]["kind"], index=cands[j]["index"], score=cands[j]
 cos_apart = np.cos(apart_km * 1000 / R)
 others = np.array([centre(names[l["kind"]], l["record"]) for l in landmarks]) if landmarks else np.zeros((0, 3))
 landmarks += [r for r in rifts if not len(others) or (others @ np.array(r["record"]["dir"])).max() <= cos_apart]
-counts = {k: sum(l["kind"] == k for l in landmarks) for k in ("gorge", "cliff", "waterfall", "rift")}
+others = np.array([np.array(l["record"].get("dir") or l["record"].get("centre") or l["record"]["pts"][len(l["record"]["pts"]) // 2]) for l in landmarks])
+landmarks += [sl for sl in slots if (others @ np.array(sl["record"]["pts"][len(sl["record"]["pts"]) // 2])).max() <= cos_apart]
+counts = {k: sum(l["kind"] == k for l in landmarks) for k in ("gorge", "cliff", "waterfall", "rift", "slot")}
 json.dump(dict(source=src, spacingKm=spacing_km, apartKm=apart_km, criteria=__doc__, counts=counts, landmarks=landmarks), open(out, "w"))
 print("wrote", len(landmarks), counts, "->", out)

@@ -128,7 +128,7 @@ export class CarveSystem {
         this._sampler = await createHydrologySampler({ device, terrainGenerator: this.terrainGenerator, eagerCarved: false });
         for (const spec of this.specs) this.features.push(this._place(spec));
         // Rifts not yet: as chasms at random places they read as quarry pits (FEATURE_LIMITS_LOG L17); ?rifts=1 to look.
-        const kinds = ['gorge', 'cliff', ...(new URLSearchParams(globalThis.location?.search ?? '').get('rifts') === '1' ? ['rift'] : [])];
+        const kinds = ['gorge', 'cliff', 'slot', ...(new URLSearchParams(globalThis.location?.search ?? '').get('rifts') === '1' ? ['rift'] : [])];
         if (this.landmarkUrl) this.landmarks = (await loadLandmarks(this.landmarkUrl)).filter(l => kinds.includes(l.kind));
         this._ready = true;
     }
