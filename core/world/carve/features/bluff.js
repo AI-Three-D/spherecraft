@@ -27,8 +27,26 @@ function wallShare(v, slope, x, y) {
     return bySlope * (1 - smoothstep(0.5 * v.taper, v.taper, Math.hypot(x, y) * warp));
 }
 
+/**
+ * A wall's kind, from its seed (owner: not every wall a lip, more kinds of wall): how much of each of its traits it has,
+ * all scaled by its prominence (1 realistic; less conservative, more surreal: the tools' slider, later). Kinds that come
+ * out: massive and jointed into blocks; layered, stepping back at ledges; sheltered, hollowed at its foot; capped, its
+ * top bed jutting. The bed's dip: the wall crosses the contours obliquely.
+ */
+export function bluffStyle(v) {
+    const r = (k) => { const x = Math.sin((v.seed * 3.17 + k) * 127.1 + 311.7) * 43758.5453; return x - Math.floor(x); };
+    const p = v.prominence ?? 1, kind = Math.floor(r(1) * 4);
+    const w = [[1, 0.25, 0.4, 0.3], [0.4, 1, 0.3, 0.5], [0.5, 0.3, 1, 0.6], [0.6, 0.4, 0.5, 1]][kind];   // blocks, ledges, shelters, lip
+    const dipAngle = 2 * Math.PI * r(2), dip = (0.02 + 0.1 * r(3)) * p;
+    return {
+        kind, scale: Math.min(1.6, 0.7 + 0.3 * p),
+        blocks: w[0] * p, ledges: w[1] * p, shelters: w[2] * p * (r(4) < 0.25 ? 0 : 1), lip: w[3] * p * (r(5) < 0.45 ? 0 : 1),
+        prows: 0.6 + 0.6 * r(6) * p, dip: [dip * Math.cos(dipAngle), dip * Math.sin(dipAngle)],
+    };
+}
+
 /** How far a face can stand back from or out of its contour, metres. */
-const faceReach = (v) => v.height * (v.prows + v.overhang + v.shelters) + 6;
+const faceReach = (v) => { const st = bluffStyle(v); return v.height * st.scale * (v.prows * st.prows + v.overhang * st.lip + v.shelters * st.shelters + 0.15 * st.blocks + 0.1 * st.ledges) + 6; };
 
 export const bluff = {
     id: 'bluff',
@@ -49,6 +67,7 @@ export const bluff = {
             { key: 'shelters', label: 'Shelters (depth x height)', value: 0.9, min: 0, max: 1.4 },
             { key: 'shelterChance', label: 'Shelters (share)', value: 0.7, min: 0, max: 1 },
             { key: 'talus', label: 'Talus (x height)', value: 0.12, min: 0, max: 0.4 },
+            { key: 'prominence', label: 'Prominence (conservative 0.5, realistic 1, surreal 2)', value: 1, min: 0.3, max: 2.5 },
         ] },
         ROCK_SECTION,
     ],
@@ -75,33 +94,37 @@ export const bluff = {
     /** The hole's cells where the wall stands: its band (from where its bench meets the ground to a face's reach above its top), grown by the reach. */
     measure(v, groundAt, { anchorM = 0, latticeMeters = 8 } = {}) {
         const n = Math.round(v.patchLength / latticeMeters), at = (i) => (i + 0.5 - n / 2) * latticeMeters;
-        const hit = new Uint8Array(n * n), top = v.top - anchorM;
+        const st = bluffStyle(v), H = v.height * st.scale, hit = new Uint8Array(n * n), top = v.top - anchorM;
         for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) {
             const x = at(i), y = at(j), g = groundAt(x, y), e = SLOPE_STEP;
             const slope = Math.hypot(groundAt(x + e, y) - groundAt(x - e, y), groundAt(x, y + e) - groundAt(x, y - e)) / (2 * e);
-            const high = v.height * wallShare(v, slope, x, y) * 1.25;
-            if (high >= 2 && g > top - 0.3 * v.height - high / (1 - v.share) - 2 && g < top + 0.3 * v.height + v.reach * slope + 2) hit[j * n + i] = 1;
+            const high = H * wallShare(v, slope, x, y) * 1.25;
+            // The top here: dipping, and wandering by up to 0.44 of the height (as the shader's).
+            const here = top + st.dip[0] * x + st.dip[1] * y;
+            if (high >= 2 && g > here - 0.45 * H - high / (1 - v.share) - 2 && g < here + 0.45 * H + v.reach * slope + 2) hit[j * n + i] = 1;
         }
         const grow = Math.ceil(v.reach / latticeMeters) + 1, cells = new Uint8Array(n * n);
         for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) {
             if (!hit[j * n + i]) continue;
             for (let b = Math.max(1, j - grow); b <= Math.min(n - 2, j + grow); b++) for (let a = Math.max(1, i - grow); a <= Math.min(n - 2, i + grow); a++) cells[b * n + a] = 1;
         }
-        return { ...v, measured: true, cells, anchorM, rise: 1.6 * v.height + v.reach * 2 + 4 };
+        return { ...v, measured: true, cells, anchorM, rise: 1.9 * H + v.reach * 2 + 4 };
     },
 
     extent(v) { return { below: (v.measured ? v.rise : 2 * v.height + 2 * v.reach) + 2, above: 1 }; },
 
     uniforms: ['seed', 'topRel', 'height', 'share', 'minSlope', 'fullSlope', 'taper', 'prows', 'overhang', 'shelters', 'shelterChance',
-        'talus', 'reach', 'anchorM', ...ROCK_UNIFORMS],
+        'talus', 'reach', 'anchorM', 'blocks', 'ledges', 'dipX', 'dipY', ...ROCK_UNIFORMS],
 
     pack(v) {
+        const st = bluffStyle(v);
         return {
             table: new Float32Array(4),
             uniforms: {
-                seed: v.seed * 13.7, topRel: v.top - (v.anchorM ?? 0), height: v.height, share: v.share, minSlope: v.minSlope, fullSlope: v.fullSlope,
-                taper: v.taper, prows: v.prows, overhang: v.overhang, shelters: v.shelters, shelterChance: v.shelterChance, talus: v.talus,
-                reach: v.reach, anchorM: v.anchorM ?? 0, ...packRock(v, v.seed * 13.7),
+                seed: v.seed * 13.7, topRel: v.top - (v.anchorM ?? 0), height: v.height * st.scale, share: v.share, minSlope: v.minSlope, fullSlope: v.fullSlope,
+                taper: v.taper, prows: v.prows * st.prows, overhang: v.overhang * st.lip, shelters: v.shelters * st.shelters, shelterChance: v.shelterChance,
+                talus: v.talus, reach: v.reach, anchorM: v.anchorM ?? 0, blocks: st.blocks, ledges: st.ledges, dipX: st.dip[0], dipY: st.dip[1],
+                ...packRock(v, v.seed * 13.7),
             },
         };
     },
@@ -119,10 +142,12 @@ fn wallAt(xy: vec2<f32>, slope: f32) -> Wall {
     let warp = max(1.0, 1.0 / (0.78 + 0.3 * noise3(vec3<f32>(xy / 61.0, feature.seed + 41.0))));
     let edge = 1.0 - smoothstep(0.5 * feature.taper, feature.taper, length(xy) * warp);
     // The bed thickens and thins along the wall, and its top undulates.
-    let thick = clamp(0.6 + 0.65 * noise3(vec3<f32>(xy / 150.0, feature.seed + 7.0)) + 0.25 * noise3(vec3<f32>(xy / 50.0, feature.seed + 8.0)), 0.0, 1.2);
+    let thick = clamp(0.6 + 0.7 * noise3(vec3<f32>(xy / 140.0, feature.seed + 7.0)) + 0.3 * noise3(vec3<f32>(xy / 45.0, feature.seed + 8.0)), 0.0, 1.25);
     var w: Wall;
     w.high = feature.height * thick * bySlope * edge;
-    w.top = feature.topRel + 0.12 * feature.height * noise3(vec3<f32>(xy / 240.0, feature.seed + 9.0));
+    // Its top neither level nor straight: the bed dips across the slope and undulates (the step's height wanders).
+    w.top = feature.topRel + dot(xy, vec2<f32>(feature.dipX, feature.dipY))
+        + feature.height * (0.32 * noise3(vec3<f32>(xy / 180.0, feature.seed + 9.0)) + 0.12 * noise3(vec3<f32>(xy / 50.0, feature.seed + 10.0)));
     return w;
 }
 
@@ -136,9 +161,23 @@ fn bluffBack(p: FeaturePoint, along: f32, y: f32, high: f32) -> f32 {
     let prow = -sign(plan) * pow(abs(plan), 0.8);
     var d = feature.prows * H * prow * 0.7;
     // The cap: the face below the top bed cut back under it; more where the wall stands out (a prow's cap overhangs most).
+    // The lip comes and goes along the wall (where its kind has one at all).
     let capBed = 0.12 + 0.1 * (noise3(vec3<f32>(along / 90.0, 1.5, seed + 5.0)) + 1.0) * 0.5;
-    let cap = feature.overhang * H * (1.0 - smoothstep(1.0 - capBed - 0.06, 1.0 - capBed, t)) * (0.6 + 0.6 * max(-prow, 0.0));
+    let lipHere = smoothstep(-0.2, 0.4, noise3(vec3<f32>(along / 120.0, 6.5, seed + 15.0)));
+    let cap = feature.overhang * H * lipHere * (1.0 - smoothstep(1.0 - capBed - 0.06, 1.0 - capBed, t)) * (0.6 + 0.6 * max(-prow, 0.0));
     d += cap;
+    // Jointed into blocks of uneven size, each standing at its own depth (columns staggered, so no level seams).
+    let bw = 8.0 + 20.0 * (0.5 + 0.5 * noise3(vec3<f32>(along / 200.0, 7.5, seed + 16.0)));
+    let col = along / bw + 0.35 * noise3(vec3<f32>(along / 23.0, y / 31.0, seed + 17.0));
+    let ci = floor(col);
+    let bh = 6.0 + 18.0 * hash3(vec3<i32>(i32(ci), i32(seed), 18));
+    let row = y / bh + hash3(vec3<i32>(i32(ci), i32(seed), 19)) + 0.25 * noise3(vec3<f32>(along / 17.0, y / 13.0, seed + 20.0));
+    let block = hash3(vec3<i32>(i32(ci), i32(floor(row)), i32(seed) + 21)) - 0.5;
+    let seam = min(min(fract(col), 1.0 - fract(col)) * bw, min(fract(row), 1.0 - fract(row)) * bh);
+    d += feature.blocks * (0.09 * H * block + 0.6 * (1.0 - smoothstep(0.0, 1.2 + p.cell, seam))) * bandLimit(bw, p.cell);
+    // Ledges: the soft beds stepping back, their heights wandering along the wall.
+    let ledgeAt = y / (0.18 * H + 3.0) + 0.6 * noise3(vec3<f32>(along / 60.0, 8.5, seed + 22.0));
+    d += feature.ledges * 0.05 * H * smoothstep(0.55, 0.9, fract(ledgeAt)) * bandLimit(0.18 * H + 3.0, p.cell);
     // Rock shelters at the foot: domed hollows, a sharp roof, the floor running out; here and there.
     let cellW = 1.9 * H + 40.0;
     let u = along / cellW + 5.3;
@@ -152,8 +191,8 @@ fn bluffBack(p: FeaturePoint, along: f32, y: f32, high: f32) -> f32 {
         let inside = 1.0 - dot(q, q);
         d += feature.shelters * H * (0.6 + 0.4 * a1) * pow(max(inside, 0.0), 0.35) * smoothstep(0.0, 0.05 + 0.05 * p.cell / H, inside);
     }
-    // Joints and beds at the face's own scale, and finer rock.
-    d += 0.04 * H * noise3(vec3<f32>(along / 14.0, y / 30.0, seed + 6.0)) * bandLimit(14.0, p.cell);
+    // Finer rock, without a grain that runs straight up or along.
+    d += 0.025 * H * noise3(vec3<f32>(along / 9.0, y / 9.0, seed + 6.0)) * bandLimit(9.0, p.cell);
     var q = p;
     q.bed = feature.anchorM - p.pos.z;
     d += (rockAt(q, along).x - 0.5) * feature.strata;

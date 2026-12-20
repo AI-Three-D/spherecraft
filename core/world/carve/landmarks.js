@@ -7,10 +7,7 @@
 // valley is surveyed on the game's own ground: cross-sections along the record's path (surveyDirs), from which the
 // channel's real line, its floor and the valley's relief are read (readSurvey). The carved reach is the part of it
 // with the most relief, at most GORGE_MAX_M long (limits log L1: longer gorges need a chain). gorgeSpec turns it into
-// stepped slopes (features/steppedSlopes.js) in a band along its line: the valley's sides broken into cliffs and
-// benches at its hard beds, the same beds at the same heights on both sides; its floor and river left where they are
-// (steps fade where the ground is gentle). Walls rising straight from the floor (features/valleyWalls.js) need a
-// floor as wide as the walls are high over the slope (a wedge of H / slope each side): low walls on a wide floor.
+// a deep slot gorge in the valley's floor along that line (features/gorge.js), closed at both ends.
 
 import { dirToFaceUV } from '../hydrology/waterGraph.js';
 import { faceUV } from './patchFrame.js';
@@ -142,19 +139,23 @@ export function chooseReach(relief, step = SURVEY_STEP_M, maxM = GORGE_MAX_M) {
 }
 
 /**
- * The feature for a surveyed gorge reach: its valley's sides stepped (features/steppedSlopes.js; a slot cut into the
- * floor looks dug: the limits log, L9). { generator, face, centre (fine units), rootDepth, rootX, rootY, params }, or
- * null where no patch holds it.
+ * The feature for a surveyed gorge reach: a slot gorge cut into its valley's floor along the channel's line
+ * (features/gorge.js, valley mode: the floor measured from the line's ground, only falling): deep and closed at both
+ * ends, a basin where a lake can stand (owner, 2026-12-20: a gorge landmark need not follow the oracle's slopes; at a
+ * valley's bottom, on a plain as a rift, or a basin with vertical walls). Its look varies by its seed: width, depth,
+ * V or U, undercut, buttresses, gullies, a land bridge where narrow enough. `prominence` scales how far it goes: 1
+ * realistic, below conservative, above surreal (the tools' slider, later). Null where no patch holds it.
  * @param {object} o
  * @param {number[][]} o.dirs       the channel's line, unit directions, upstream first
- * @param {number} o.relief         the reach's relief, metres (readSurvey: the valley's lower side over its channel)
- * @param {number} [o.depthM]       the record's relief at L1 (the valley's depth within two cells, about 400 m)
+ * @param {number} o.relief         the reach's relief, metres (readSurvey)
+ * @param {number} [o.depthM]       the record's relief at L1
  * @param {{radius: number, fineGrid: number}} o.world
  * @param {number} [o.latticeM]
  * @param {number} [o.seed]
+ * @param {number} [o.prominence]
  */
-export function gorgeSpec({ dirs, relief, depthM = 0, world, latticeM = 8, seed = 3 }) {
-    const generator = featureById('steps');
+export function gorgeSpec({ dirs, relief = 0, depthM = 0, world, latticeM = 8, seed = 3, prominence = 1 }) {
+    const generator = featureById('gorge');
     const mid = dirs[Math.floor(dirs.length / 2)], { face } = dirToFaceUV(mid);
     const fm = 2 * world.radius / world.fineGrid, lattF = latticeM / fm;
     const P = dirs.map(d => faceUV(face, d).map(c => c * world.fineGrid));
@@ -169,34 +170,39 @@ export function gorgeSpec({ dirs, relief, depthM = 0, world, latticeM = 8, seed 
     const length = sl0[sl0.length - 1][0] - sl0[0][0];
     const snap = (m) => Math.max(4, Math.round(m / latticeM)) * latticeM;
     const margin = latticeM + 1;
-    // Cliffs up to a third of the surveyed relief, or 8 % of the valley's whole depth (15-45 m), in formations half as
-    // tall again; full height on slopes from 0.55 (a valley side cut at 200 m cells rises 0.5-1 m a metre).
-    const maxHeight = Math.min(45, Math.max(15, 0.35 * relief, 0.08 * depthM));
-    const raw = { ...defaultParams(generator, () => undefined), seed, heading, band: BAND_M, maxHeight, minHeight: 0.4 * maxHeight,
-        period: Math.round(maxHeight * 1.5), presence: 0.75, share: 0.4, minSlope: 0.3, fullSlope: 0.55, undercut: 3, alcoves: 6 };
-    const reach = generator.resolve({ ...raw, patchLength: 64, patchWidth: 4096 }, { latticeMeters: latticeM }).values.reach;
+    // Its look, from its seed; its size from the valley and the prominence.
+    const r = (k) => { const x = Math.sin((seed * 7.13 + k) * 127.1 + 311.7) * 43758.5453; return x - Math.floor(x); };
+    const k = Math.max(0.3, prominence);
+    const topWidth = Math.min(110, (28 + 70 * r(1) * r(1)) * Math.sqrt(k));
+    const depth = Math.min(150, Math.max(30, (40 + 60 * r(2) + 0.08 * Math.max(depthM, relief)) * k));
+    const raw = { ...defaultParams(generator, () => undefined), seed, heading, valley: true, trim: true, meander: 0, diagonal: 0,
+        topWidth, depth, floorWidth: 0.35 + 0.55 * r(3), wallShape: 0.5 + 0.5 * r(4), undercut: Math.min(1, (0.3 + 0.7 * r(5)) * k),
+        ruggedness: 0.8 + 1.2 * r(6), gullies: 0.3 + 0.6 * r(7), rimErosion: 0.3 + 0.9 * r(8), talus: 0.3 + 0.6 * r(9), boulders: 0.3 + 0.6 * r(10),
+        startRamp: Math.min(160, 30 + 120 * r(11)), endRamp: Math.min(200, 40 + 140 * r(12)),
+        bridge: topWidth < 30 && r(13) < 0.5, bridgePosition: 0.3 + 0.4 * r(14) };
+    const reach = 30 + 0.1 * topWidth;
     const widest = Math.max(...sl0.map(p => Math.abs(p[1])));
     const patchLength = snap(length + 2 * margin + 2 * latticeM);
-    const patchWidth = snap(2 * (widest + BAND_M + reach + margin + 2 * latticeM));
+    const patchWidth = snap(2 * (widest + topWidth / 2 + reach + margin + latticeM));
     const base = { ...raw, patchLength, patchWidth };
-    const { values } = generator.resolve(base, { latticeMeters: latticeM });
-    const { width, height: rows } = generator.footprint(values, { latticeMeters: latticeM });
+    const { values } = generator.resolve(base, { latticeMeters: latticeM, site: { landform: null, sizeM: Infinity } });
+    const { width, height } = generator.footprint(values, { latticeMeters: latticeM });
     // The hole's centre on the lattice, so that the feature's metres are the plan's.
-    const centre = [(Math.round(centre0[0] / lattF - width / 2) + width / 2) * lattF, (Math.round(centre0[1] / lattF - rows / 2) + rows / 2) * lattF];
+    const centre = [(Math.round(centre0[0] / lattF - width / 2) + width / 2) * lattF, (Math.round(centre0[1] / lattF - height / 2) + height / 2) * lattF];
     const sl = frame(centre), keep = monotone(sl);
     const path = new Float32Array(STATIONS);
-    for (let k = 0, j = 0; k < STATIONS; k++) {
-        const s = -patchLength / 2 + k * patchLength / (STATIONS - 1);
+    for (let k2 = 0, j = 0; k2 < STATIONS; k2++) {
+        const s = -patchLength / 2 + k2 * patchLength / (STATIONS - 1);
         while (j < keep.length - 2 && sl[keep[j + 1]][0] < s) j++;
         const a = sl[keep[j]], b = sl[keep[Math.min(j + 1, keep.length - 1)]];
         const f = Math.min(1, Math.max(0, (s - a[0]) / Math.max(b[0] - a[0], 1e-6)));
-        path[k] = a[1] + (b[1] - a[1]) * f;
+        path[k2] = a[1] + (b[1] - a[1]) * f;
     }
-    const hole = { x0: centre[0] - width * lattF / 2, y0: centre[1] - rows * lattF / 2, x1: centre[0] + width * lattF / 2, y1: centre[1] + rows * lattF / 2 };
+    const hole = { x0: centre[0] - width * lattF / 2, y0: centre[1] - height * lattF / 2, x1: centre[0] + width * lattF / 2, y1: centre[1] + height * lattF / 2 };
     for (const rootDepth of ROOT_DEPTHS) {
         const span = world.fineGrid / 2 ** rootDepth, rootX = Math.floor(centre[0] / span), rootY = Math.floor(centre[1] / span);
         if (hole.x0 > rootX * span && hole.y0 > rootY * span && hole.x1 < (rootX + 1) * span && hole.y1 < (rootY + 1) * span) {
-            return { generator: 'steps', face, centre: { x: centre[0], y: centre[1] }, rootDepth, rootX, rootY, params: { ...base, path } };
+            return { generator: 'gorge', face, centre: { x: centre[0], y: centre[1] }, rootDepth, rootX, rootY, params: { ...base, path } };
         }
     }
     return null;

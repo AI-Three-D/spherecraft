@@ -174,7 +174,7 @@ export function readArches(candidates, heights, { fineGrid, radius }, { density 
         const width = Math.min(44, Math.max(16, best.drop * (1.0 + 0.5 * r(1))));
         const [ax, ay] = axes[best.a];
         const values = { ...defaultParams(generator, () => undefined), patchLength: 192, heading: Math.atan2(ay, ax) * 180 / Math.PI, width,
-            height: width * (0.75 + 0.6 * r(2)), roof: 0.35 + 0.3 * r(3), seed: style.seed };
+            height: width * (0.6 + 0.6 * r(2)), roof: 0.2 + 0.15 * r(3), seed: style.seed + Math.floor(50 * r(4)) };
         const resolved = generator.resolve(values, { latticeMeters: ARCH_LATTICE_M }).values;
         const { width: cells } = generator.footprint(resolved, { latticeMeters: ARCH_LATTICE_M });
         const lattF = ARCH_LATTICE_M / fm, half = cells * lattF / 2, x0 = c.x * tileFine, y0 = c.y * tileFine;

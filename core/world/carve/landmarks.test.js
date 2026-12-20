@@ -38,7 +38,7 @@ describe('gorge landmarks', () => {
         expect(Math.min(...survey.relief.slice(20, -20))).toBeGreaterThan(40);
     });
 
-    it('steps the valley sides along the reach, with the beds at one height on both sides', () => {
+    it('cuts a deep slot gorge into the valley floor along the reach, its floor only falling', () => {
         const [first, last] = chooseReach(survey.relief);
         expect((last - first) * SURVEY_STEP_M).toBe(GORGE_MAX_M);
         const line = [];
@@ -49,26 +49,22 @@ describe('gorge landmarks', () => {
         }
         const spec = gorgeSpec({ dirs: line, relief, world: { radius: R, fineGrid: FINE_GRID } });
         expect(spec).not.toBeNull();
-        expect(spec.generator).toBe('steps');
+        expect(spec.generator).toBe('gorge');
         expect(spec.face).toBe(4);
         expect(Math.abs(spec.params.heading - Math.PI / 4)).toBeLessThan(0.05);
         expect(Math.max(...spec.params.path.map(Math.abs))).toBeLessThan(60);
+        expect(spec.params.depth).toBeGreaterThanOrEqual(30);
+        // Prominence: more of it, deeper.
+        expect(gorgeSpec({ dirs: line, relief, world: { radius: R, fineGrid: FINE_GRID }, prominence: 1.6 }).params.depth).toBeGreaterThan(spec.params.depth);
 
         const tree = new PatchTree({ face: spec.face, rootDepth: spec.rootDepth, rootX: spec.rootX, rootY: spec.rootY, maxDepth: 11, faceSizeM: 2 * R });
-        const f = new CarvedFeature({ generator: featureById('steps'), params: spec.params, centre: spec.centre, latticeMeters: 8, tree, world: { radius: R, heightScale: 1 } });
+        const f = new CarvedFeature({ generator: featureById('gorge'), params: spec.params, centre: spec.centre, latticeMeters: 8, tree, world: { radius: R, heightScale: 1 } });
         expect(Math.abs(f.centre.x - spec.centre.x)).toBeLessThan(1e-6);
-        const before = f.hole.mask.reduce((a, b) => a + b, 0);
         f.prepare((x, y) => height3(x, y));
         expect(f.cut).not.toBeNull();
-        // Formations over the heights the band spans, in metres above the anchor; risers no taller than 0.85 of a period.
-        const v = f.values;
-        expect(v.count).toBeGreaterThan(3);
-        for (let k = 0; k < v.count; k++) expect(v.table[4 + 2 * k + 1]).toBeLessThanOrEqual(0.85 * v.period + 1e-3);
-        // The hole keeps the cells where steps occur: on a slope of 0.6 everywhere, most of the band.
-        const after = f.hole.mask.reduce((a, b) => a + b, 0);
-        expect(after).toBeLessThanOrEqual(before);
-        expect(after).toBeGreaterThan(0.5 * before);
-        expect(f.extent.below).toBeGreaterThan(v.maxHeight);
+        const base = f.values.floorBase;
+        for (let i = 1; i < base.length; i++) expect(base[i]).toBeLessThanOrEqual(base[i - 1]);
+        expect(f.extent.below).toBeGreaterThan(spec.params.depth);
     });
 
     it('stands a cliff landmark wall on the record bed, where the hillside is steep', () => {

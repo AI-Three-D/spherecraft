@@ -43,6 +43,23 @@ stay opt-in.
   on steep ground near the camera, one per 512 m tile, styles per region (12 tiles).
 - Landmarks (`?landmarks=1`): gorge (stepped valley sides) and cliff (a tall riser at the record's outcrop).
 
+## Owner's references (2026-12-20 night)
+
+- Gorges need not follow the oracle's slopes: a slot at a valley's bottom (Takachiho: columnar walls straight down to
+  the river, a fall from the side), a rift on a plain, a basin with vertical edges in flat country with falls into a
+  lake at its bottom, a deep canyon with walls of hundreds of metres and falls from its rim (Drakensberg-like), a U
+  valley between huge walls (Gros Morne-like), a prow over a valley with a river below.
+- Arches are weathered sandstone or limestone: a rounded span on rounded buttresses, an opening that leans, slickrock
+  round about (Broken Arch); fins with domed tops in rows (Arches NP); a boulder on a narrow pedestal (Balanced Rock);
+  a coastal bluff's arch with rough rock and trees (Arch Rock). Never sharp edges, flat faces or a flat floor.
+- Cliffs: the line of a step must wander, up and down and in and out; not every wall has a lip; more kinds of wall.
+
+## Prominence (designed in, the slider later)
+
+Every generator takes a `prominence`: 1 realistic, below conservative, above surreal. It scales how far a feature goes
+(a bluff's height, lip, shelters, prows, the bed's dip; a gorge's depth, width and undercut) but not where it is.
+The tools' slider sets it per feature, per region or for the planet.
+
 ## By setting
 
 What each setting suggests, with the tool and the oracle's data that place it. Hard and soft beds, caprock and bedding
@@ -50,6 +67,9 @@ come from the oracle's rock model (`tectonics.py` Rock: hardness, strata, platea
 game knows the province's rock (`climate.a`, biomeLithology: basalt, granite, sandstone, ...).
 
 ### Arid, sandstone and layered rock (deserts, plateaus)
+- Fins and spires with domed tops, in rows along the joints; hoodoos and balanced rocks: a cap on a pedestal worn
+  narrow under it (clearly not heightfield: the cap overhangs on all sides). Carved from a bench (subtractive: the
+  rock around them cleared), or additive.
 - Mesas and buttes: plateau of caprock (heightfield), its rim a carved wall with overhangs where the soft bed under it
   wears back, talus of fallen cap blocks (additive). Landmark: a lone butte; common: rimrock along every plateau edge.
 - Arches and windows: in fins of bedded rock (fin heightfield or additive, window carved). Landmark: a big arch;

@@ -25,9 +25,9 @@ export const arch = {
         { title: 'Opening', open: true, params: [
             { key: 'width', label: 'Width (m)', value: 30, min: 6, max: 120, step: 1, digits: 0 },
             { key: 'height', label: 'Height (m)', value: 28, min: 6, max: 120, step: 1, digits: 0 },
-            { key: 'roof', label: 'Rock over the crown (x width)', value: 0.45, min: 0.15, max: 1.5 },
+            { key: 'roof', label: 'Rock over the crown (x width)', value: 0.28, min: 0.12, max: 1.5 },
             { key: 'flare', label: 'Mouths wider', value: 0.35, min: 0, max: 1 },
-            { key: 'rough', label: 'Broken outline', value: 0.5, min: 0, max: 1 },
+            { key: 'rough', label: 'Weathered outline', value: 0.5, min: 0, max: 1 },
             { key: 'fin', label: 'Fin (thickness x width, 0 none)', value: 0.9, min: 0, max: 3 },
             { key: 'finLength', label: 'Fin length (x width)', value: 3.5, min: 1.5, max: 8 },
         ] },
@@ -78,7 +78,7 @@ export const arch = {
         return { ...v, measured: true, length: 2 * Math.min(half, L), floorRel: floor, crownRel: crown, through: true };
     },
 
-    extent(v) { return { below: v.measured ? Math.max(0, (v.crownRel ?? 0) + v.roof * v.width - (v.floorRel ?? 0)) + 6 : v.height + v.roof * v.width + 40, above: 1 }; },
+    extent(v) { return { below: (v.measured ? Math.max(0, (v.crownRel ?? 0) + v.roof * v.width - (v.floorRel ?? 0)) : v.height + v.roof * v.width + 40) + 8 + 0.15 * v.width, above: 1 }; },
 
     uniforms: ['seed', 'axisX', 'axisY', 'width', 'height', 'flare', 'rough', 'floorRel', 'halfLength', 'reach', 'through', 'fin', 'finLength', ...ROCK_UNIFORMS],
 
@@ -100,17 +100,23 @@ export const arch = {
 
     wgsl: /* wgsl */`
 ${ROCK_WGSL}
-// Half the opening's width at height y over its floor, at t along it: vertical sides low, rounding into the crown;
-// wider at the mouths; its outline broken.
+// Half the opening's width at height y over its floor, at t through it, measured from where the opening's middle is at
+// that height (it leans: its crown off centre). Sides low and steep, rounding into the crown, a shape of its own; wider
+// at the mouths; its outline weathered (broad, not chunky).
 fn archHalf(t: f32, y: f32, cell: f32) -> f32 {
     let h = max(feature.height, 1.0);
     let u = clamp(y / h, 0.0, 1.0);
-    let shape = sqrt(max(1.0 - pow(u, 2.6), 0.0));
-    let mouth = 1.0 + feature.flare * smoothstep(0.35, 1.0, abs(t) / max(feature.halfLength, 1.0));
+    let power = 1.8 + 1.7 * hash3(vec3<i32>(i32(feature.seed), 3, 5));
+    let shape = pow(max(1.0 - pow(u, power), 0.0), 0.5);
+    let mouth = 1.0 + feature.flare * smoothstep(0.3, 1.0, abs(t) / max(feature.halfLength, 1.0));
     let w = feature.width;
-    let broken = feature.rough * w * (0.09 * noise3(vec3<f32>(t / 9.0, y / 7.0, feature.seed)) * bandLimit(9.0, cell)
-        + 0.05 * noise3(vec3<f32>(t / 3.5, y / 3.0, feature.seed + 2.0)) * bandLimit(3.5, cell));
-    return select(-1.0, 0.5 * w * mouth * shape + broken, y < h * 1.02);
+    let worn = feature.rough * w * (0.07 * noise3(vec3<f32>(t / 14.0, y / 11.0, feature.seed)) + 0.025 * noise3(vec3<f32>(t / 5.0, y / 5.0, feature.seed + 2.0)) * bandLimit(5.0, cell));
+    return select(-1.0, 0.5 * w * mouth * shape + worn, y < h * 1.02);
+}
+// Where the opening's middle is across, at height y: its crown leans to one side.
+fn archLean(y: f32) -> f32 {
+    let lean = (hash3(vec3<i32>(i32(feature.seed), 7, 1)) - 0.5) * 0.35 * feature.width;
+    return lean * clamp(y / max(feature.height, 1.0), 0.0, 1.0);
 }
 
 fn featureSolid(p: FeaturePoint) -> f32 {
@@ -120,31 +126,28 @@ fn featureSolid(p: FeaturePoint) -> f32 {
     let finHalf = 0.5 * feature.finLength * feature.width;
     if (abs(t) > feature.halfLength + 2.0 || abs(a) > max(0.5 * feature.width * (1.0 + feature.flare), select(0.0, finHalf, feature.fin > 0.0)) + feature.reach) { return p.above; }
     let y = p.pos.z - feature.floorRel;
-    if (y < -3.0) { return p.above; }
-    // Rubble on the floor, heaped towards the sides.
-    let side = abs(a) / max(0.5 * feature.width, 1.0);
-    let rubble = 0.06 * feature.width * (0.5 + 0.5 * noise3(vec3<f32>(t / 6.0, a / 6.0, feature.seed + 4.0))) * smoothstep(0.3, 1.0, side)
-        + 0.4 * noise3(p.pos * 0.4) * bandLimit(2.5, p.cell);
-    let edge = max(0.8, 1.5 * p.cell);
-    var air = select(1.0e3, smax(abs(a) - archHalf(t, y, p.cell), rubble - y, edge), y < feature.height * 1.1 + 4.0);
+    if (y < -6.0) { return p.above; }
+    // Weathered sandstone is round: edges rounded at the opening's scale, never cut.
+    let round = clamp(0.12 * feature.width, 2.0, 8.0);
+    // The floor is slickrock: broad swells, no plane.
+    let floor = 0.08 * feature.width * noise3(vec3<f32>(t / 16.0, a / 16.0, feature.seed + 4.0))
+        + 0.03 * feature.width * noise3(vec3<f32>(t / 6.0, a / 6.0, feature.seed + 5.0)) * bandLimit(6.0, p.cell);
+    var air = select(1.0e3, smax(abs(a - archLean(y)) - archHalf(t, y, p.cell), floor - y, 0.6 * round), y < feature.height * 1.1 + 4.0);
     if (feature.fin > 0.0) {
-        // Beside the fin: cleared down to the floor. Its faces are rock that weathered back unevenly: bulges and bays
-        // (25 m), slabs and ribs (8 m), thicker towards its foot (a batter); the clearing's floor broken, rising to the
-        // ridge at the fin's ends.
+        // Beside the fin, cleared to the floor; the fin a rounded slab: bulging and thinning along it and up it (30 m,
+        // 10 m), broad at its foot; the clearing's floor swelling up to the ridge towards the fin's ends.
         let side = sign(t + 1.0e-4);
-        let bulge = 0.4 * noise3(vec3<f32>(a / 26.0, y / 22.0, feature.seed + 5.0 + side * 13.0));
-        let slabs = 0.14 * noise3(vec3<f32>(a / 8.0, y / 14.0, feature.seed + 6.0 + side * 7.0)) * bandLimit(8.0, p.cell);
-        let batter = 0.18 * max(feature.height - y, 0.0) / max(feature.width, 1.0);
-        let face = 0.5 * feature.fin * feature.width * (1.0 + bulge + slabs + batter);
-        let rise = 2.2 * max(abs(a) - (0.45 + 0.15 * noise3(vec3<f32>(t / 20.0, 2.5, feature.seed + 8.0))) * finHalf, 0.0)
-            + 0.08 * feature.width * noise3(vec3<f32>(t / 9.0, a / 9.0, feature.seed + 7.0))
-            + 0.04 * feature.width * noise3(vec3<f32>(t / 3.0, a / 3.0, feature.seed + 9.0)) * bandLimit(3.0, p.cell);
-        air = min(air, smax(face - abs(t), rubble + rise - y, edge));
+        let bulge = 0.35 * noise3(vec3<f32>(a / 30.0, y / 25.0, feature.seed + 5.0 + side * 13.0))
+            + 0.12 * noise3(vec3<f32>(a / 10.0, y / 12.0, feature.seed + 6.0 + side * 7.0)) * bandLimit(10.0, p.cell);
+        let foot = 0.25 * max(feature.height - y, 0.0) / max(feature.width, 1.0);
+        let face = 0.5 * feature.fin * feature.width * (1.0 + bulge + foot);
+        let rise = 1.6 * max(abs(a) - (0.45 + 0.15 * noise3(vec3<f32>(t / 20.0, 2.5, feature.seed + 8.0))) * finHalf, 0.0);
+        air = smin(air, smax(face - abs(t), floor + rise - y, round), round);
     }
     var q = p;
     q.bed = -p.pos.z;
     let ledge = (rockAt(q, t + a).x - 0.5) * feature.strata;
-    return smax(p.above, -(air + ledge * 0.3), 1.0);
+    return smax(p.above, -(air + ledge * 0.2), round);
 }
 
 fn featureMaterial(p: FeaturePoint, up: f32) -> vec4<f32> {
