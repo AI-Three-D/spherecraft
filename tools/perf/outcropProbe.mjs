@@ -75,7 +75,10 @@ else {
             const down = dirAt(-gx / l * 100, -gy / l * 100).map((x, i) => x - centre[i]);
             // An arch: from one side along its opening, to see through it.
             const h = f.values.headingRad, through = h !== undefined ? dirAt(-Math.cos(h) * 100, -Math.sin(h) * 100).map((x, i) => x - centre[i]) : null;
-            out.push({ centre, from: n(through ?? down), d: Math.acos(Math.min(1, centre[0] * site[0] + centre[1] * site[1] + centre[2] * site[2])) });
+            // A few of its measured values, to read with its picture.
+            const info = Object.fromEntries(['kind', 'size', 'height', 'slopeS', 'bandD', 'proud', 'frontH', 'width'].filter(key => typeof f.values[key] === 'number' || typeof f.values[key] === 'string')
+                .map(key => [key, typeof f.values[key] === 'number' ? Math.round(f.values[key] * 100) / 100 : f.values[key]]));
+            out.push({ centre, from: n(through ?? down), d: Math.acos(Math.min(1, centre[0] * site[0] + centre[1] * site[1] + centre[2] * site[2])), info });
         }
         return out.sort((a, b) => a.d - b.d).slice(0, k);
     }, site, Number(kArg));
@@ -85,7 +88,7 @@ for (const [i, t] of targets.entries()) {
     await pose(t.centre, t.from, Number(process.env.DIST_M ?? 120), Number(process.env.UP_M ?? 20));
     await new Promise(r => setTimeout(r, Number(process.env.WAIT_MS ?? 30000)));
     await (await p.$('#gameCanvas')).screenshot({ path: `${outPrefix}-${i}.jpg`, type: 'jpeg', quality: 88 });
-    console.log(JSON.stringify({ target: i, ...(await state()) }));
+    console.log(JSON.stringify({ target: i, ...t.info, ...(await state()).stats }));
 }
 await Promise.race([b.close(), new Promise(r => setTimeout(r, 8000))]);
 process.exit(0);

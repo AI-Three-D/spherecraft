@@ -247,6 +247,28 @@ half the gorge records carry less) and has water only in its fine windows (355 r
   whose look does not express those fields. Next: place by the game's own look as well (where it draws bare rock),
   or give the terrain's cover the oracle's lithology (sandstone country drawn as such).
 
+### L20. Tors and edges: the hill's own rock, not objects on it (2026-12-20, strict, owner's references)
+
+- Rejected: sandstone fins on a meadow, a lone spire on a smooth mountain slope (poles), and a first tor of stacked
+  slab boxes. All three read as objects set on the ground: nothing round them says the rock belongs there. Spires are
+  off (`?spires=1` to look); fins wait for sandstone country (L19, and the owner's Arches / Monument Valley pictures:
+  red slickrock ground, red sand, talus of broken blocks round the buttes).
+- What works (owner's gritstone reference): `formation` kind `tor` as an *edge*. One body of rock whose top is the
+  hill behind it plus a few metres, its front breaking down where the slope steepens, cut by its joints (upright ones
+  across and along the edge, beds as grooves near the surface) into blocks, each at its own height, reach, lean and
+  rounding; soil banked into its foot and joints, scree in streaks only below a face, fallen blocks (clitter) spread
+  downhill. On a flat top the same rule gives a free-standing tor. Placed by `?tors=1` (outcrops.js readTors) at convex
+  places (brows, tops) with slope under 0.55, in tor-country regions. On 40-degree all-rock slopes it added nothing
+  (slits in busy rock): those slopes have the bluffs and stepped outcrops.
+- Still weak: on dead-flat land a long edge can look like a ship (its band is long and its top level); the pale
+  joint faces read a little like drips; clitter is one shape of boulder.
+- Rules learnt: (1) an additive feature must be continuous with the ground's surface (its top the hill's, soil over
+  its low parts), not a solid set on it; (2) its surroundings carry the process (scree under faces only, blocks
+  downhill); (3) no straight continuous lines: every joint and bed varies along its length and between blocks;
+  (4) judge in the game at brows and tops, not in the lab's bare ground.
+- Small ones are worth it only in numbers (owner): dozens in a few hundred metres, in some areas. Next: a cluster
+  per site of many small knobs and boulder fields of the same rock, one insert (footprint only round each).
+
 ## Ideas
 
 - An amphitheatre with a waterfall: a deep shelter under a caprock where a stream goes over the lip (the reference

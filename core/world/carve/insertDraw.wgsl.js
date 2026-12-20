@@ -37,7 +37,7 @@ struct InsertDraw {
     anchorHeight: f32,
     anchorFine: vec2<f32>,      // the anchor, fine units from the hole's origin
     face: u32,                  // the cube face the feature is on (the pin table holds every drawn feature's tiles)
-    pad0: u32, pad1: u32, pad2: u32,
+    rockR: f32, rockG: f32, rockB: f32,   // the feature's own rock colour (a sandstone formation's), or 0: the land's (its province's); scalars: a vec3 would align to 16 bytes
     frame: PatchFrame,
 }
 @group(2) @binding(0) var<uniform> insertDraw: InsertDraw;
@@ -196,15 +196,28 @@ fn fsInsert(v: InsertIn) -> @location(0) vec4<f32> {
     ${biome ? `let climate = textureSampleLevel(climateMap, clampSampler, v.uv.xy, i32(v.tile & 4095u), 0.0);
     let lithology = vec3<f32>(biomeLithology(h(climate.a)));` : `let lithology = vec3<f32>(0.0, 1.0, 0.0);`}
     let mineral = clamp(0.5 + 0.6 * noise3(p * 0.013), 0.0, 1.0);
-    let grain = lithology.x * vec3<f32>(0.103, 0.107, 0.111) + lithology.y * vec3<f32>(0.158, 0.158, 0.156)
+    var grain = lithology.x * vec3<f32>(0.103, 0.107, 0.111) + lithology.y * vec3<f32>(0.158, 0.158, 0.156)
         + lithology.z * mix(vec3<f32>(0.150, 0.123, 0.099), vec3<f32>(0.204, 0.168, 0.134), mineral);
-    let rock = grain * (0.66 + 0.76 * v.material.z) * (1.0 + 0.28 * mottle);
+    let own = vec3<f32>(insertDraw.rockR, insertDraw.rockG, insertDraw.rockB);
+    if (dot(own, vec3<f32>(1.0)) > 0.0) { grain = own * (0.85 + 0.3 * mineral); }
+    // The terrain's own rock surface (terrainPass.wgsl.js cliffAt): its cliff texture projected from the side the face
+    // looks to most, as the terrain's rock faces have it; its tint and its relief. The same rock as the slopes beside.
+    let distance = length(v.rel);
+    let dg = dpdx(v.ground);
+    let eg = dpdy(v.ground);
+    let qg = vec3<f32>(v.ground.xy + v.face, v.ground.z);
+    let facing = abs(vec3<f32>(dot(n, normalize(v.ud)), dot(n, normalize(v.vd)), 0.8 * dot(n, up)));
+    var side = Side(v.ground.xy, qg.xy, dg.xy, eg.xy, h3(v.ud), h3(v.vd), 91.0);
+    if (facing.x > max(facing.y, facing.z)) { side = Side(v.ground.yz, qg.yz, dg.yz, eg.yz, h3(v.vd), h3(up), 0.0); }
+    else if (facing.y > facing.z) { side = Side(v.ground.xz, qg.xz, dg.xz, eg.xz, h3(v.ud), h3(up), 517.0); }
+    let cliff = cliffAt(side, distance);
+    n = normalize(n - 0.6 * vec3<f32>(cliff.gradient));
+    let rock = grain * (0.66 + 0.76 * f32(cliff.tint)) * (0.75 + 0.5 * v.material.z) * (1.0 + 0.15 * mottle);
     let scree = grain * 1.15 * (1.0 + 0.35 * mottle);
     let albedo = mix(rock, scree, v.material.y);
     // Lit as the terrain is (lightAt: sun, sky, bounce and the night's floor; and the moon), under its shadows here.
     let light = vec3<f32>(lightAt(h3(n), h3(n), h3(up), h3(frame.sunDir), h3(frame.sun), h3(frame.ambient), h(1.0), h(0.0), h2(v.land)));
     var carved = albedo * (light + frame.moonColor * frame.moonIntensity * max(dot(n, frame.moonDir), 0.0));
-    let distance = length(v.rel);
     if (distance > air.sun.x) { carved = throughAir(carved, v.height, distance, -v.rel / max(distance, 0.01), frame.sunDir, v.sunlight); }
     // the original ground where it is left: the terrain's look, so the two meet unseen
     return vec4<f32>(mix(carved, terrain, smoothstep(0.35, 0.95, v.material.x)), 1.0);

@@ -321,9 +321,11 @@ export function formationSpec({ dir, record, world, latticeM = 2, prominence = 1
     const fm = 2 * world.radius / world.fineGrid, lattF = latticeM / fm;
     const [u, v] = faceUV(face, c), centre0 = [u * world.fineGrid, v * world.fineGrid];
     const seed = record.seed ?? 3, r = (k) => { const x = Math.sin((seed * 3.91 + k) * 127.1 + 311.7) * 43758.5453; return x - Math.floor(x); };
+    const spires = record.form === 'spires';
     const raw = { ...defaultParams(generator, () => undefined), kind: record.form ?? 'fins', jointAngle: record.joint ?? 0, seed: 1 + (seed % 97),
-        count: 4 + Math.floor(6 * r(1)), size: 20 + 25 * r(2), height: (25 + 25 * r(3)) * prominence, thickness: 4 + 4 * r(4), spacing: 12 + 8 * r(5),
-        weathering: 0.5 + 0.4 * r(6), apron: 0.3 + 0.5 * r(7), prominence };
+        count: spires ? 3 + Math.floor(4 * r(1)) : 4 + Math.floor(6 * r(1)), size: spires ? 8 + 10 * r(2) : 20 + 25 * r(2),
+        height: (spires ? 30 + 40 * r(3) : 25 + 25 * r(3)) * prominence, thickness: spires ? 6 + 5 * r(4) : 4 + 4 * r(4), spacing: 12 + 8 * r(5),
+        weathering: 0.5 + 0.4 * r(6), apron: spires ? 0.2 : 0.3 + 0.5 * r(7), prominence };
     raw.patchLength = Math.max(4, Math.round((2 * Math.hypot(raw.size, 0.3 * raw.count * raw.spacing) * 1.1 + 40) / latticeM)) * latticeM;
     const { values } = generator.resolve(raw, { latticeMeters: latticeM });
     const { width, height } = generator.footprint(values, { latticeMeters: latticeM });

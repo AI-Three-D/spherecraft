@@ -41,7 +41,7 @@ import { createHydrologySampler } from '../hydrology/HydrologyGrid.js';
 import { TileShaper } from './tileShaper.js';
 import { loadLandmarks, landmarkDistance, densifyPath, surveyDirs, readSurvey, chooseReach, gorgeSpec, cliffSurveyDirs, readCliffSurvey, cliffSpec, riftSpec, formationSpec } from './landmarks.js';
 import { oracleExportUrl } from '../terrain-generator/planetCutPreview.js';
-import { candidatesNear, outcropSurveyDirs, readOutcrops, archSurveyDirs, readArches, OUTCROP_DEPTH } from './outcrops.js';
+import { candidatesNear, outcropSurveyDirs, readOutcrops, archSurveyDirs, readArches, readTors, OUTCROP_DEPTH } from './outcrops.js';
 import { CUT_SLOTS, PIN_SLOTS, TILE_KIND } from '../../renderer/terrain/draw/terrainDrawList.wgsl.js';
 
 const PIECES_PER_BUILD = 48, PIECES_KEPT = 600, PIECES_PER_FRAME = 10;
@@ -71,6 +71,11 @@ export function outcropsFromSearch(search = globalThis.location?.search ?? '') {
     return new URLSearchParams(search).get('outcrops') === '1';
 }
 
+/** Whether the URL asks for tors and edges of the hills' rock on convex ground (?tors=1, outcrops.js readTors). */
+export function torsFromSearch(search = globalThis.location?.search ?? '') {
+    return new URLSearchParams(search).get('tors') === '1';
+}
+
 /** Whether the URL asks for arches through narrow ridges (?arches=1, outcrops.js readArches). */
 export function archesFromSearch(search = globalThis.location?.search ?? '') {
     return new URLSearchParams(search).get('arches') === '1';
@@ -84,8 +89,8 @@ export function landmarkUrlFromSearch(search = globalThis.location?.search ?? ''
 }
 
 export class CarveSystem {
-    constructor({ device, planetConfig, terrainGenerator, tileManager, renderer, engineConfig, specs = carveSpecsFromSearch(), landmarkUrl = landmarkUrlFromSearch(), outcrops = outcropsFromSearch(), arches = archesFromSearch() }) {
-        Object.assign(this, { device, planetConfig, terrainGenerator, tileManager, renderer, engineConfig, specs, landmarkUrl, outcrops, arches });
+    constructor({ device, planetConfig, terrainGenerator, tileManager, renderer, engineConfig, specs = carveSpecsFromSearch(), landmarkUrl = landmarkUrlFromSearch(), outcrops = outcropsFromSearch(), arches = archesFromSearch(), tors = torsFromSearch() }) {
+        Object.assign(this, { device, planetConfig, terrainGenerator, tileManager, renderer, engineConfig, specs, landmarkUrl, outcrops, arches, tors });
         this.radius = planetConfig.radius;
         this.heightScale = planetConfig.heightScale;
         this.features = [];             // { spec, tree, feature, preparing }
@@ -103,6 +108,8 @@ export class CarveSystem {
         this._sites = [
             ...(outcrops ? [{ kind: 'outcrop', survey: outcropSurveyDirs, read: readOutcrops }] : []),
             ...(arches ? [{ kind: 'arch', survey: archSurveyDirs, read: readArches }] : []),
+            // ?torDensity= in place of the regions' share (tools: tors at every convex place).
+            ...(tors ? [{ kind: 'tor', survey: outcropSurveyDirs, read: (c, h, w) => readTors(c, h, w, { density: Number(new URLSearchParams(globalThis.location?.search ?? '').get('torDensity')) || null }) }] : []),
         ].map(s => ({ ...s, state: new Map(), busy: false }));   // state: candidate key -> 'surveying' | 'none' | 'placed'
         this._sitesCheck = -Infinity;
     }
@@ -128,7 +135,9 @@ export class CarveSystem {
         this._sampler = await createHydrologySampler({ device, terrainGenerator: this.terrainGenerator, eagerCarved: false });
         for (const spec of this.specs) this.features.push(this._place(spec));
         // Rifts not yet: as chasms at random places they read as quarry pits (FEATURE_LIMITS_LOG L17); ?rifts=1 to look.
-        const kinds = ['gorge', 'cliff', 'slot', 'formation', ...(new URLSearchParams(globalThis.location?.search ?? '').get('rifts') === '1' ? ['rift'] : [])];
+        // Formations (spires) not yet: lone needles on smooth slopes read as poles (FEATURE_LIMITS_LOG L20); ?spires=1 to look.
+        const search = new URLSearchParams(globalThis.location?.search ?? '');
+        const kinds = ['gorge', 'cliff', 'slot', ...(search.get('rifts') === '1' ? ['rift'] : []), ...(search.get('spires') === '1' ? ['formation'] : [])];
         if (this.landmarkUrl) this.landmarks = (await loadLandmarks(this.landmarkUrl)).filter(l => kinds.includes(l.kind));
         this._ready = true;
     }
@@ -474,6 +483,8 @@ export class CarveSystem {
         fl[9] = frame.heightM;
         fl.set([frame.x - hole.originX, frame.y - hole.originY], 10);
         u[12] = tree.face;
+        // A feature's own rock colour (formations of sandstone), else 0: the land's.
+        fl.set(entry.feature.values.rockColor ?? [0, 0, 0], 13);
         fl.set(packFrame(frame), 16);
         this.device.queue.writeBuffer(entry.uniforms, 0, data);
     }

@@ -58,6 +58,13 @@ export function regionStyle(face, rx, ry) {
         seed: 1 + Math.floor(97 * r(11)),
         // Of the narrow ridges, the share with an arch through: most regions none or few, some many.
         arches: r(12) < 0.5 ? 0.05 : 0.15 + 0.5 * r(13),
+        // Of the convex places (the brows of slopes, flat tops), the share with a tor or an edge of the hill's rock:
+        // tor country here and there, most regions without.
+        tors: r(14) < 0.55 ? 0 : 0.35 + 0.6 * r(15),
+        // The rock of a region's tors: its joints' spacing, its beds' thickness, how proud of the ground it stands.
+        torJoints: 3.5 + 3.5 * r(16),
+        torBeds: 2.5 + 3 * r(17),
+        torHeight: 6 + 8 * r(18),
     };
 }
 
@@ -184,6 +191,52 @@ export function readArches(candidates, heights, { fineGrid, radius }, { density 
             return (Math.round(Math.min(hi, Math.max(lo, w)) / lattF - cells / 2) + cells / 2) * lattF;
         });
         return { generator: 'arch', face: c.face, centre: { x: centre[0], y: centre[1] }, latticeM: ARCH_LATTICE_M,
+            rootDepth: OUTCROP_DEPTH - 1, rootX: c.x >> 1, rootY: c.y >> 1, params: values };
+    });
+}
+
+// ── Tors and edges ──────────────────────────────────────────────────────
+// The same candidate tiles and survey as the outcrops': where the ground is convex (the brow of a slope, a flat top: where
+// the hill's rock stays at the surface as the soil creeps off it) and its region is tor country, a tor or an edge
+// (features/formation.js 'tor': its band across the slope there).
+
+/** A tor's lattice, metres (its carve depth: 128 m tiles on the 131 km planet), and its patch's side. */
+export const TOR_LATTICE_M = 1;
+const TOR_PATCH_M = 200;
+/** Convex enough: the ground this many metres above the mean of its ring 64 m round. */
+const TOR_CONVEX_M = 1.5;
+
+export function readTors(candidates, heights, { fineGrid, radius }, { density = null } = {}) {
+    const n = 2 ** OUTCROP_DEPTH, tileFine = fineGrid / n, fm = 2 * radius / fineGrid, step = 0.5 * tileFine * fm / (SURVEY_N - 1);
+    const generator = featureById('formation'), K = 2;
+    return candidates.map((c, k) => {
+        const style = regionStyle(c.face, Math.floor(c.x / REGION_TILES), Math.floor(c.y / REGION_TILES));
+        if (hash01(c.x, c.y, 61 + c.face) > (density ?? style.tors)) return null;
+        const h = (i, j) => heights[(k * SURVEY_N + j) * SURVEY_N + i];
+        let best = null;
+        for (let j = K; j < SURVEY_N - K; j++) for (let i = K; i < SURVEY_N - K; i++) {
+            let ring = 0;
+            for (let b = -1; b <= 1; b++) for (let a = -1; a <= 1; a++) if (a || b) ring += h(i + K * a, j + K * b) / 8;
+            const convex = h(i, j) - ring, slope = Math.hypot(h(i + 1, j) - h(i - 1, j), h(i, j + 1) - h(i, j - 1)) / (2 * step);
+            // At a brow or on a top: not on steep slopes (all rock already, the bluffs' and outcrops' ground, where an
+            // edge adds nothing), and convex (where the hill's rock is left at the surface as its soil creeps off).
+            if (convex >= TOR_CONVEX_M && slope < 0.55 && (!best || convex > best.convex)) best = { i, j, convex };
+        }
+        if (!best) return null;
+        const r = (s) => hash01(c.x, c.y, 70 + s);
+        const values = { ...defaultParams(generator, () => undefined), kind: 'tor', patchLength: TOR_PATCH_M,
+            size: 15 + 30 * r(1) ** 1.5, height: style.torHeight * (0.75 + 0.5 * r(2)), spacing: style.torJoints * (0.85 + 0.3 * r(3)),
+            thickness: style.torBeds * (0.85 + 0.3 * r(4)), bandDepth: 20 + 25 * r(5), jointAngle: 360 * r(6), seed: style.seed + Math.floor(50 * r(7)),
+            weathering: 0.7 + 0.3 * r(8) };
+        const resolved = generator.resolve(values, { latticeMeters: TOR_LATTICE_M }).values;
+        const { width: cells } = generator.footprint(resolved, { latticeMeters: TOR_LATTICE_M });
+        const lattF = TOR_LATTICE_M / fm, half = cells * lattF / 2, x0 = c.x * tileFine, y0 = c.y * tileFine;
+        const want = [x0 + (0.25 + 0.5 * best.i / (SURVEY_N - 1)) * tileFine, y0 + (0.25 + 0.5 * best.j / (SURVEY_N - 1)) * tileFine];
+        const centre = want.map((w, a) => {
+            const lo = (a ? y0 : x0) + half + lattF, hi = (a ? y0 : x0) + tileFine - half - lattF;
+            return (Math.round(Math.min(hi, Math.max(lo, w)) / lattF - cells / 2) + cells / 2) * lattF;
+        });
+        return { generator: 'formation', face: c.face, centre: { x: centre[0], y: centre[1] }, latticeM: TOR_LATTICE_M,
             rootDepth: OUTCROP_DEPTH - 1, rootX: c.x >> 1, rootY: c.y >> 1, params: values };
     });
 }

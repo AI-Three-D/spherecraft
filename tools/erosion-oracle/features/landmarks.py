@@ -184,7 +184,27 @@ others = np.array([np.array(l["record"].get("dir") or l["record"].get("centre") 
 landmarks += [sl for sl in slots if (others @ np.array(sl["record"]["pts"][len(sl["record"]["pts"]) // 2])).max() <= cos_apart]
 # Fin fields not within 1.5 km of the larger landmarks (they may be nearer one another than those).
 others = np.array([np.array(l["record"].get("dir") or l["record"].get("centre") or l["record"]["pts"][len(l["record"]["pts"]) // 2]) for l in landmarks])
-landmarks += [f for f in fins if (others @ np.array(f["record"]["dir"])).max() <= np.cos(1500 / R)]
+# Sandstone fins only where the terrain shows sandstone country: this export draws its dry layered country as steppe
+# grass, and a sandstone tower on a meadow is pasted on (owner). Kept out until the terrain's cover shows the geology.
+# Spires instead: needles of the mountain's own rock on summits and spurs in steep high country, among rock slopes.
+SPIRE_SPACING_KM = 5.0
+relief2 = (np.stack([ndimage.maximum_filter(hf[f], 5, mode="nearest") for f in range(6)])).reshape(-1) - h1
+summit = (np.stack([ndimage.maximum_filter(hf[f], 3, mode="nearest") for f in range(6)])).reshape(-1) <= h1 + 1e-3
+belt = np.load(os.path.join(d["source"], "prov_belt.npy"))
+rocky = (~ocean1) & (ice <= 1e4) & (temp > -2) & (relief2 >= 150) & (summit | (belt > 0.5)) & (Q1 < 0.5)
+cells = np.nonzero(rocky)[0]
+order = cells[np.argsort((cells * 2654435769) % 4294967296)]
+spires, spire_dirs = [], []
+for c in order:
+    v = xyz1[c] / np.linalg.norm(xyz1[c])
+    if spire_dirs and (np.array(spire_dirs) @ v).max() > np.cos(SPIRE_SPACING_KM * 1000 / R):
+        continue
+    spire_dirs.append(v)
+    region = np.floor(v * R / (JOINT_REGION_KM * 1000)).astype(np.int64)
+    joint = float(((region[0] * 73856093) ^ (region[1] * 19349663) ^ (region[2] * 83492791)) % 360)
+    spires.append(dict(kind="formation", index=int(c), score=0.0, rank=1.0, record=dict(dir=v.round(6).tolist(), form="spires", joint=joint, seed=int(c % 9973))))
+print("spire sites", len(spires))
+landmarks += [f for f in spires if (others @ np.array(f["record"]["dir"])).max() <= np.cos(1500 / R)]
 counts = {k: sum(l["kind"] == k for l in landmarks) for k in ("gorge", "cliff", "waterfall", "rift", "slot", "formation")}
 json.dump(dict(source=src, spacingKm=spacing_km, apartKm=apart_km, criteria=__doc__, counts=counts, landmarks=landmarks), open(out, "w"))
 print("wrote", len(landmarks), counts, "->", out)
