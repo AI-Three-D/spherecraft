@@ -79,10 +79,12 @@ function measureEdge(v, groundAt) {
     // Down the plane's own slope, if the band was laid across a different one.
     const al = [down[1], -down[0]], gx = down[0] * plane.gu + al[0] * plane.gw, gy = down[1] * plane.gu + al[1] * plane.gw, s = Math.hypot(gx, gy);
     if (s > 0.04) { down = [-gx / s, -gy / s]; plane = fit(down); }
-    const slope = Math.max(0, -plane.gu), topFall = 0.12;
+    // On a flat top a tor, not an edge: no front for its top to fall to (a long band falling one way read as a ship's
+    // hull), a band no deeper than it is long.
+    const slope = Math.max(0, -plane.gu), flat = 1 - Math.min(1, Math.max(0, (slope - 0.08) / 0.17)), topFall = 0.12 * (1 - flat);
     const proud = v.height * (0.6 + 0.4 * (1 - Math.min(1, slope / 0.4)));
     const maxFront = Math.max(8, 2.5 * v.height);
-    const bandD = Math.min(v.bandDepth, Math.max(6, (maxFront - proud) / Math.max(slope - topFall, 0.05)));
+    const bandD = Math.min(v.bandDepth, Math.max(6, (maxFront - proud) / Math.max(slope - topFall, 0.05)), v.size * (2 - 1.1 * flat));
     const backZ = plane.g0 + slope * bandD / 2;
     const frontH = Math.max(proud, slope * bandD + proud - topFall * bandD);
     // Its joints, after the band in the table: x its place, y its set (0 across the edge, 1 along it, 2 a bed), along
@@ -103,12 +105,14 @@ function measureEdge(v, groundAt) {
     // (heights above baseZ, over the face: from the ground at its foot to its top)
     const baseZ = plane.lo - 3 - slope * 4, foot = backZ - slope * bandD - baseZ, span = slope * bandD + proud;
     for (let k = 0; k < 1 + Math.floor(3 * r(80)); k++) put(foot + span * (0.25 + 0.6 * r(81 + k)), 2, 0.03 * (r(85 + k) - 0.5), 0.12 + 0.15 * r(90 + k), 0, 0);
-    return { ...v, table, pieceCount: i, downX: down[0], downY: down[1], slopeS: slope, bandD, proud, backZ, baseZ,
+    return { ...v, table, pieceCount: i, downX: down[0], downY: down[1], slopeS: slope, bandD, proud, backZ, baseZ, topFall,
         frontH };
 }
 
 export const formation = {
     id: 'formation',
+    // its land share is decided (turf on rock): drawn with a sharp edge (insertDraw.wgsl.js)
+    crispLand: true,
     label: 'Rock formation',
     sections: [
         { title: 'Formation', open: true, params: [
@@ -182,7 +186,7 @@ export const formation = {
             table: v.table ?? new Float32Array(MAX_PIECES * PIECE_FLOATS),
             uniforms: { seed: v.seed * 13.7, kind: FORMATION_KINDS.indexOf(v.kind), pieceCount: v.pieceCount ?? 0, jointX: Math.cos(v.jointRad), jointY: Math.sin(v.jointRad),
                 weathering: v.weathering, apron: v.apron, finSpacing: v.thickness * 1.15, downX: v.downX ?? 0, downY: v.downY ?? 0,
-                slopeS: v.slopeS ?? 0, backZ: v.backZ ?? 0, halfL: v.size, bandD: v.bandD ?? v.bandDepth ?? 1, proud: v.proud ?? 0, topFall: 0.12,
+                slopeS: v.slopeS ?? 0, backZ: v.backZ ?? 0, halfL: v.size, bandD: v.bandD ?? v.bandDepth ?? 1, proud: v.proud ?? 0, topFall: v.topFall ?? 0.12,
                 jointS: v.spacing, bedS: v.thickness, baseZ: v.baseZ ?? 0, frontH: v.frontH ?? 0, reach: v.kind === 'tor' ? torReach(v) : 0, ...packRock(v, v.seed * 13.7) },
         };
     },
@@ -353,7 +357,11 @@ fn edgeBody(w: f32, u: f32, z: f32, block: u32) -> f32 {
     // Its top: the hill behind it and the rock standing proud of it, a little lower to the front, lower to its ends;
     // each block's own, tilted its own way a little.
     let fade = 1.0 - smoothstep(0.45, 1.0, along);
-    let level = feature.backZ + feature.proud * fade * (0.55 + 0.9 * hb) - feature.topFall * u + 0.12 * (hc - 0.5) * w;
+    // (on a flat top: domed over the band, the blocks' heights more uneven: stacks, not one long top)
+    let flat = 1.0 - smoothstep(0.08, 0.25, feature.slopeS);
+    let across = (u / max(feature.bandD, 1.0)) * 2.0 - 1.0;
+    let dome = 1.0 - flat * 0.45 * across * across;
+    let level = feature.backZ + feature.proud * fade * dome * mix(0.55 + 0.9 * hb, 0.3 + 1.4 * hb, flat) - feature.topFall * u + 0.12 * (hc - 0.5) * w;
     let top = z - (level + 0.7 * noise3(vec3<f32>(w / 11.0, u / 11.0, s + 53.0)));
     let back = -u - 4.0;
     // Its ends: where its top has gone under the hill, mostly; ragged.

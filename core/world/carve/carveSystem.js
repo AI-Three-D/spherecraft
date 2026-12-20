@@ -540,7 +540,8 @@ export class CarveSystem {
         fl[3] = hole.latticeFine;
         i.set([hole.originX, hole.originY], 4);
         u[6] = pins;
-        u[7] = entry.feature.values.theme ?? 0;
+        // the rock's theme; bit 8: the feature's land share is decided (crispLand: turf on rock, a sharp edge)
+        u[7] = (entry.feature.values.theme ?? 0) | (entry.feature.generator.crispLand ? 256 : 0);
         fl[8] = tree.fineMeters;
         fl[9] = frame.heightM;
         fl.set([frame.x - hole.originX, frame.y - hole.originY], 10);

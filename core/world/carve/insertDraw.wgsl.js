@@ -219,8 +219,13 @@ fn fsInsert(v: InsertIn) -> @location(0) vec4<f32> {
     let light = vec3<f32>(lightAt(h3(n), h3(n), h3(up), h3(frame.sunDir), h3(frame.sun), h3(frame.ambient), h(1.0), h(0.0), h2(v.land)));
     var carved = albedo * (light + frame.moonColor * frame.moonIntensity * max(dot(n, frame.moonDir), 0.0));
     if (distance > air.sun.x) { carved = throughAir(carved, v.height, distance, -v.rel / max(distance, 0.01), frame.sunDir, v.sunlight); }
-    // the original ground where it is left: the terrain's look, so the two meet unseen
-    return vec4<f32>(mix(carved, terrain, smoothstep(0.35, 0.95, v.material.x)), 1.0);
+    // the original ground where it is left: the terrain's look, so the two meet unseen. Where the feature decides
+    // its land share (crispLand: turf lying on rock), its edge sharp at the half share, antialiased: over a metre's
+    // triangle the soft ramp drew the turf's edge as a blur (low knobs read as decals).
+    let soft = smoothstep(0.35, 0.95, v.material.x);
+    let fw = max(fwidth(v.material.x), 0.02);
+    let land = select(soft, smoothstep(0.5 - fw, 0.5 + fw, v.material.x), (insertDraw.theme & 256u) != 0u);
+    return vec4<f32>(mix(carved, terrain, land), 1.0);
 }
 `;
 }

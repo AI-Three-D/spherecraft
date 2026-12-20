@@ -17,6 +17,8 @@ const reachOf = (k) => Math.max(k.along, k.across) * 1.3 + 8;
 
 export const knobs = {
     id: 'knobs',
+    // its land share is decided (turf on rock): drawn with a sharp edge (insertDraw.wgsl.js)
+    crispLand: true,
     label: 'Rock knobs (a field)',
     sections: [
         { title: 'Knobs', open: true, params: [

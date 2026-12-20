@@ -1696,7 +1696,7 @@ export class WaterService {
                 steps: c.steps.map(stp => {
                     const lip = point(stp.start), on = point(stp.start + 2), down = on.map((x, j) => x - lip[j]);
                     return { s: stp.start - c.a, length: stp.end - stp.start, drop: stp.drop, lipLevel: pick(stp.start, 16), widen: stp.widen, poolEnd: stp.poolEnd - c.a,
-                        dir: lip, down, halfWidth: pick(stp.start, 4), speed: pick(stp.start - 3, 6) };
+                        dir: lip, down, halfWidth: pick(stp.start, 4), speed: pick(stp.start - 3, 6), above: point(stp.start - 0.5), foot: point(stp.end + 1.5) };
                 }) };
         }));
         for (const c of this._cascades) {
@@ -1717,7 +1717,7 @@ export class WaterService {
             c.steps.forEach((st, k) => {
                 if (st.drop < minDropM) return;
                 const l = Math.hypot(...st.down) || 1;
-                out.push({ dir: st.dir, level: st.lipLevel, down: st.down.map(x => x / l), halfWidth: st.halfWidth, drop: st.drop,
+                out.push({ dir: st.dir, level: st.lipLevel, down: st.down.map(x => x / l), halfWidth: st.halfWidth, drop: st.drop, above: st.above, foot: st.foot,
                     speed: Math.max(0.8, Math.min(4, st.speed || 1.5)), seed: (c.key.length * 7.31 + k * 3.7) % 97 });
             });
         }

@@ -1578,7 +1578,16 @@ this.renderer.leafNormalTextureManager = this.leafNormalTextureManager;
         if (nearWater?.setFalls && this.waterService.fallsNear && cam && !(now - (this._fallsListedAt ?? -Infinity) < 1000)) {
             this._fallsListedAt = now;
             const d = [cam.x - origin.x, cam.y - origin.y, cam.z - origin.z], l = Math.hypot(...d) || 1;
-            nearWater.setFalls(this.waterService.fallsNear(d.map(x => x / l), 1500));
+            // Each from the water as drawn (the river field's level above its lip and at its foot): the field may hold
+            // a reach lower than its record (its banks' containment), and the sheet must leave the water it falls from.
+            const field = this.riverFieldService, sample = this._sampleRiverField;
+            const falls = sample && field?.pages?.size ? this.waterService.fallsNear(d.map(x => x / l), 1500).flatMap(f => {
+                const a = sample(field.pages, field.layout, f.above), b = sample(field.pages, field.layout, f.foot);
+                if (!a.found || !b.found || !(a.W - b.W > 0.5)) return [];
+                return [{ ...f, level: a.W, drop: a.W - b.W }];
+            }) : [];
+            nearWater.setFalls(falls);
+            if (!sample) import('../core/world/water/riverField.js').then(m => { this._sampleRiverField = m.sampleRiverField; });
         }
         // Let ready river fields bake before starting the next trace in both
         // modes. Otherwise precompute can keep tracing distant rivers for

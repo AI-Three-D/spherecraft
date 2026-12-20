@@ -379,11 +379,16 @@ function smoothAlong(v, h) {
 export function riverLevelProfile(S, capW, relax, eSrc, eDest, srcLevel, destLevel, o = RIVER_FIELD) {
     const m = S.m, ds = S.ds, W0 = S.W;
     const lo = Number.isFinite(destLevel) ? destLevel : -Infinity, hi = Number.isFinite(srcLevel) ? srcLevel : Infinity;
+    // A fall (riverStations: the level's drops steeper than fallSlope, riverFeatures.js's steps) is a step the limit
+    // lets through as it is: limited, it became a ramp beginning upstream of the lip, the water there most of the
+    // step's height under its record (the curtain over the drawn water, falls survey 2026-12-20). The river's own
+    // trend is measured without its falls.
+    const F = S.fall ?? new Float64Array(m), stepDown = (i) => Math.max(0, F[i] - F[i + 1]);
     // the river's own fall per metre, over levelTrendM, the steepest within that window
     const h = Math.max(1, Math.round(o.levelTrendM / ds / 2)), trend = new Float64Array(m), slopeMax = new Float64Array(m);
     for (let i = 0; i < m; i++) {
         const a = Math.max(0, i - h), b = Math.min(m - 1, i + h);
-        trend[i] = Math.max(0, (W0[a] - W0[b]) / Math.max(S.s[b] - S.s[a], ds));
+        trend[i] = Math.max(0, ((W0[a] - F[a]) - (W0[b] - F[b])) / Math.max(S.s[b] - S.s[a], ds));
     }
     for (let i = 0; i < m; i++) {
         let t = 0;
@@ -396,7 +401,7 @@ export function riverLevelProfile(S, capW, relax, eSrc, eDest, srcLevel, destLev
     const B = new Float64Array(m);
     for (let i = m - 1; i >= 0; i--) {
         if (eDest >= 0 && i >= eDest) { B[i] = lo; continue; }
-        B[i] = i === m - 1 ? U[i] : Math.min(U[i], B[i + 1] + slopeMax[i] * ds);
+        B[i] = i === m - 1 ? U[i] : Math.min(U[i], B[i + 1] + slopeMax[i] * ds + stepDown(i));
     }
     // From the source down: never rising.
     const out = new Float64Array(m);
@@ -473,6 +478,8 @@ function riverStations(river, plane, groundAt, lakeWaterAt, o) {
     for (let i = 0; i < m; i++) S.W[i] -= fall[i];
     smoothAlong(S.W, hs); smoothAlong(S.D, hs);
     for (let i = 0; i < m; i++) S.W[i] += fall[i];
+    // kept for the level's profile: a fall passes its limit on how fast the water may fall (riverLevelProfile)
+    S.fall = fall;
     // Each bank's own line.
     {
         const seed = ((rid | 0) * 104729 + 0x2f6b) >>> 0, [w0, w1] = o.shoreWaveM;

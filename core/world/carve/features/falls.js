@@ -50,6 +50,8 @@ function labCascade(v) {
 
 export const falls = {
     id: 'falls',
+    // its land share is decided (turf on rock): drawn with a sharp edge (insertDraw.wgsl.js)
+    crispLand: true,
     label: 'Cascade gorge (falls)',
     // Reads the river's carved ground (the channel), not the natural ground (carveSystem.js _prepare).
     carvedGround: true,
