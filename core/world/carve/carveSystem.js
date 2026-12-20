@@ -41,7 +41,7 @@ import { createHydrologySampler } from '../hydrology/HydrologyGrid.js';
 import { TileShaper } from './tileShaper.js';
 import { loadLandmarks, landmarkDistance, densifyPath, surveyDirs, readSurvey, chooseReach, gorgeSpec, cliffSurveyDirs, readCliffSurvey, cliffSpec } from './landmarks.js';
 import { oracleExportUrl } from '../terrain-generator/planetCutPreview.js';
-import { candidatesNear, outcropSurveyDirs, readOutcrops, OUTCROP_DEPTH } from './outcrops.js';
+import { candidatesNear, outcropSurveyDirs, readOutcrops, archSurveyDirs, readArches, OUTCROP_DEPTH } from './outcrops.js';
 import { CUT_SLOTS, PIN_SLOTS, TILE_KIND } from '../../renderer/terrain/draw/terrainDrawList.wgsl.js';
 
 const PIECES_PER_BUILD = 48, PIECES_KEPT = 600, PIECES_PER_FRAME = 10;
@@ -71,6 +71,11 @@ export function outcropsFromSearch(search = globalThis.location?.search ?? '') {
     return new URLSearchParams(search).get('outcrops') === '1';
 }
 
+/** Whether the URL asks for arches through narrow ridges (?arches=1, outcrops.js readArches). */
+export function archesFromSearch(search = globalThis.location?.search ?? '') {
+    return new URLSearchParams(search).get('arches') === '1';
+}
+
 /** The export's landmarks file when the URL asks for landmarks (?landmarks=1 with ?oracle=NAME), else null. */
 export function landmarkUrlFromSearch(search = globalThis.location?.search ?? '') {
     const q = new URLSearchParams(search);
@@ -79,8 +84,8 @@ export function landmarkUrlFromSearch(search = globalThis.location?.search ?? ''
 }
 
 export class CarveSystem {
-    constructor({ device, planetConfig, terrainGenerator, tileManager, renderer, engineConfig, specs = carveSpecsFromSearch(), landmarkUrl = landmarkUrlFromSearch(), outcrops = outcropsFromSearch() }) {
-        Object.assign(this, { device, planetConfig, terrainGenerator, tileManager, renderer, engineConfig, specs, landmarkUrl, outcrops });
+    constructor({ device, planetConfig, terrainGenerator, tileManager, renderer, engineConfig, specs = carveSpecsFromSearch(), landmarkUrl = landmarkUrlFromSearch(), outcrops = outcropsFromSearch(), arches = archesFromSearch() }) {
+        Object.assign(this, { device, planetConfig, terrainGenerator, tileManager, renderer, engineConfig, specs, landmarkUrl, outcrops, arches });
         this.radius = planetConfig.radius;
         this.heightScale = planetConfig.heightScale;
         this.features = [];             // { spec, tree, feature, preparing }
@@ -94,11 +99,15 @@ export class CarveSystem {
         this.landmarks = [];
         this._landmarkState = new Map(); // landmark key -> 'planning' | 'placed' | 'none' (no gorge there) | 'failed'
         this._landmarkCheck = -Infinity;
-        this._outcropState = new Map();  // candidate key -> 'surveying' | 'none' | 'placed'
-        this._outcropCheck = -Infinity;
+        // Features placed by the ground near the camera, one kind at most per candidate tile: kind -> { survey, read, state }
+        this._sites = [
+            ...(outcrops ? [{ kind: 'outcrop', survey: outcropSurveyDirs, read: readOutcrops }] : []),
+            ...(arches ? [{ kind: 'arch', survey: archSurveyDirs, read: readArches }] : []),
+        ].map(s => ({ ...s, state: new Map(), busy: false }));   // state: candidate key -> 'surveying' | 'none' | 'placed'
+        this._sitesCheck = -Infinity;
     }
 
-    get enabled() { return this.specs.length > 0 || !!this.landmarkUrl || this.outcrops; }
+    get enabled() { return this.specs.length > 0 || !!this.landmarkUrl || this._sites.length > 0; }
 
     async initialize() {
         if (!this.enabled) return;
@@ -168,36 +177,38 @@ export class CarveSystem {
         }
     }
 
-    /** Outcrops near the camera surveyed and placed, far ones dropped; checked about every second and a half. */
-    _updateOutcrops(cam) {
+    /** Features placed by the ground (outcrops, arches) near the camera surveyed and placed, far ones dropped; about every second and a half. */
+    _updateSites(cam) {
         const now = performance.now();
-        if (!this.outcrops || this._outcropBusy || now - this._outcropCheck < 1500) return;
-        this._outcropCheck = now;
+        if (!this._sites.length || now - this._sitesCheck < 1500) return;
+        this._sitesCheck = now;
         const dir = norm(cam), world = { fineGrid: this.fineGrid, radius: this.radius, maxDepth: this.maxDepth };
         const near = candidatesNear(dir, OUTCROP_NEAR_M, world), keyOf = c => `${c.face}/${c.x}/${c.y}`;
-        const wanted = new Set(near.map(keyOf));
-        for (const entry of this.features.filter(e => e.outcrop && !wanted.has(e.outcrop))) {
-            const [face, x, y] = entry.outcrop.split('/').map(Number), n = 2 ** OUTCROP_DEPTH;
-            const c = norm(cubePoint(face, (x + 0.5) / n, (y + 0.5) / n));
-            if (Math.acos(Math.min(1, c[0] * dir[0] + c[1] * dir[1] + c[2] * dir[2])) * this.radius > OUTCROP_FAR_M) { this._drop(entry); this._outcropState.delete(entry.outcrop); }
+        const wanted = new Set(near.map(keyOf)), n = 2 ** OUTCROP_DEPTH;
+        for (const site of this._sites) {
+            for (const entry of this.features.filter(e => e.site === site.kind && !wanted.has(e.siteKey))) {
+                const [face, x, y] = entry.siteKey.split('/').map(Number), c = norm(cubePoint(face, (x + 0.5) / n, (y + 0.5) / n));
+                if (Math.acos(Math.min(1, c[0] * dir[0] + c[1] * dir[1] + c[2] * dir[2])) * this.radius > OUTCROP_FAR_M) { this._drop(entry); site.state.delete(entry.siteKey); }
+            }
+            for (const [key, state] of site.state) if (state === 'none' && !wanted.has(key)) site.state.delete(key);
+            if (site.busy) continue;
+            const todo = near.filter(c => !site.state.has(keyOf(c))).slice(0, OUTCROP_SURVEY_BATCH);
+            if (!todo.length) continue;
+            for (const c of todo) site.state.set(keyOf(c), 'surveying');
+            site.busy = true;
+            this._sampler.sampleDirsNatural(site.survey(todo)).then(h => {
+                const specs = site.read(todo, h.heights ?? h, world);
+                todo.forEach((c, k) => {
+                    const key = keyOf(c);
+                    if (site.state.get(key) !== 'surveying') return;
+                    if (!specs[k]) { site.state.set(key, 'none'); return; }
+                    const entry = this._place(specs[k]);
+                    Object.assign(entry, { site: site.kind, siteKey: key });
+                    this.features.push(entry);
+                    site.state.set(key, 'placed');
+                });
+            }).catch(error => this._fail(error)).finally(() => { site.busy = false; });
         }
-        for (const [key, state] of this._outcropState) if (state === 'none' && !wanted.has(key)) this._outcropState.delete(key);
-        const todo = near.filter(c => !this._outcropState.has(keyOf(c))).slice(0, OUTCROP_SURVEY_BATCH);
-        if (!todo.length) return;
-        for (const c of todo) this._outcropState.set(keyOf(c), 'surveying');
-        this._outcropBusy = true;
-        this._sampler.sampleDirsNatural(outcropSurveyDirs(todo)).then(h => {
-            const specs = readOutcrops(todo, h.heights ?? h, world);
-            todo.forEach((c, k) => {
-                const key = keyOf(c);
-                if (this._outcropState.get(key) !== 'surveying') return;
-                if (!specs[k]) { this._outcropState.set(key, 'none'); return; }
-                const entry = this._place(specs[k]);
-                entry.outcrop = key;
-                this.features.push(entry);
-                this._outcropState.set(key, 'placed');
-            });
-        }).catch(error => this._fail(error)).finally(() => { this._outcropBusy = false; });
     }
 
     /** A gorge landmark's valley surveyed on the game's ground, and its feature's spec (landmarks.js), or null. */
@@ -284,7 +295,7 @@ export class CarveSystem {
         // Suspended (benches: the same view with and without its carving): nothing pinned, cut or drawn.
         if (this.suspended) { this._publish([], encoder, cam, []); return; }
         this._updateLandmarks(cam);
-        this._updateOutcrops(cam);
+        this._updateSites(cam);
         const drawn = [];
         const wantTiles = [], held = [];
         for (const entry of this.features) {

@@ -1,6 +1,7 @@
 // Outcrops in the game (?outcrops=1, core/world/carve/outcrops.js): the camera at a site, the outcrops around it waited
 // for, then the K nearest drawn ones looked at from downhill, close; and the carve state.
-//   node tools/perf/outcropProbe.mjs FACE,U,V OUT_PREFIX [K=3]   env: ORACLE, DIST_M (120), UP_M (20), WAIT_MS (30000), BASELINE=1
+//   node tools/perf/outcropProbe.mjs FACE,U,V OUT_PREFIX [K=3]   env: ORACLE, DIST_M (120), UP_M (20), WAIT_MS (30000), BASELINE=1,
+//   SITES (the URL's switches, default "&outcrops=1"; "&arches=1" looks through each arch along its opening)
 /* global process */
 import puppeteer from 'puppeteer-core';
 import { labUrl } from '../neural-terrain/browser.mjs';
@@ -16,7 +17,7 @@ const b = await puppeteer.launch({ executablePath: '/Applications/Google Chrome.
 const p = await b.newPage();
 await p.setViewport({ width: 1280, height: 760 });
 p.on('pageerror', e => console.log('PAGEERROR', e.message.slice(0, 400)));
-await p.goto(new URL(`../planet/index.html?detail=high&planetCut=4&labNoClouds=1&oracle=${process.env.ORACLE ?? 't18kcu9s'}${baseline ? '' : '&outcrops=1'}`, labUrl), { waitUntil: 'domcontentloaded' });
+await p.goto(new URL(`../planet/index.html?detail=high&planetCut=4&labNoClouds=1&oracle=${process.env.ORACLE ?? 't18kcu9s'}${baseline ? '' : (process.env.SITES ?? '&outcrops=1')}`, labUrl), { waitUntil: 'domcontentloaded' });
 await p.waitForFunction(() => window.gameEngine?.getLoadingStatus?.()?.complete && window.qtDiag?.regional?.camera?.(), { timeout: 300000, polling: 1000 });
 await p.addStyleTag({ content: '#loading-screen, #debug-panel, #game-ui, .settings-panel, #settings { display: none !important; }' });
 
@@ -40,14 +41,15 @@ const pose = (target, from, dist, up) => p.evaluate(async (dir, from, dist, up) 
         if (err < best) { best = err; rotation = body.currentRotation; }
     }
     body.currentRotation = rotation;
-    const rc = R + Math.max(gc, g - 10) + up;
+    // UP_M over the target's ground (below it for an arch's opening), never under the ground beneath the camera.
+    const rc = R + Math.max(gc + 4, g + up);
     window.qtDiag.regional.useCamera({ position: { x: o.x + cam[0] * rc, y: o.y + cam[1] * rc, z: o.z + cam[2] * rc },
         target: { x: o.x + dir[0] * (R + g), y: o.y + dir[1] * (R + g), z: o.z + dir[2] * (R + g) }, up: { x: dir[0], y: dir[1], z: dir[2] }, fov: 60 });
 }, target, from, dist, up);
 
 const state = () => p.evaluate(() => {
     const c = window.gameEngine.renderer?.terrainModule?.carve;
-    return c ? { stats: c.stats, error: c.lastError, outcrops: c.features.filter(e => e.outcrop).length } : { carve: null };
+    return c ? { stats: c.stats, error: c.lastError, sites: c.features.filter(e => e.site).length, empty: c.features.filter(e => e.empty).length } : { carve: null };
 });
 
 await pose(site, [0, 0, 1], 300, 200);
@@ -62,7 +64,8 @@ else {
         const drawn = new Set(c._drawn);
         const out = [];
         for (const e of c.features) {
-            if (!e.outcrop || !drawn.has(e) || !e.feature.ground) continue;
+            // Drawn or not yet (held while far): the camera going there draws it.
+            if (!e.site || e.empty || !e.feature.ground) continue;
             const { feature: f, tree } = e, g = tree.fineGrid;
             const cube = (uu, vv) => { const s = uu * 2 - 1, t = vv * 2 - 1; return [[1, t, -s], [-1, t, s], [s, 1, -t], [s, -1, t], [s, t, 1], [-s, t, -1]][tree.face]; };
             const dirAt = (dx, dy) => n(cube((f.centre.x + dx / tree.fineMeters) / g, (f.centre.y + dy / tree.fineMeters) / g));
@@ -70,7 +73,9 @@ else {
             // Downhill: the ground's slope over the patch (its measured ground).
             const gx = f.groundAt(30, 0) - f.groundAt(-30, 0), gy = f.groundAt(0, 30) - f.groundAt(0, -30), l = Math.hypot(gx, gy) || 1;
             const down = dirAt(-gx / l * 100, -gy / l * 100).map((x, i) => x - centre[i]);
-            out.push({ centre, from: n(down), d: Math.acos(Math.min(1, centre[0] * site[0] + centre[1] * site[1] + centre[2] * site[2])) });
+            // An arch: from one side along its opening, to see through it.
+            const h = f.values.headingRad, through = h !== undefined ? dirAt(-Math.cos(h) * 100, -Math.sin(h) * 100).map((x, i) => x - centre[i]) : null;
+            out.push({ centre, from: n(through ?? down), d: Math.acos(Math.min(1, centre[0] * site[0] + centre[1] * site[1] + centre[2] * site[2])) });
         }
         return out.sort((a, b) => a.d - b.d).slice(0, k);
     }, site, Number(kArg));

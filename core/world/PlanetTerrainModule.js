@@ -2,7 +2,7 @@ import { TerrainModule } from '../renderer/terrain/TerrainModule.js';
 import { QuadtreeTileManager } from './quadtree/GPUQuadtreeTerrain.js';
 import { QuadtreeTerrainRenderer } from '../renderer/terrain/QuadtreeTerrainRenderer.js';
 import { NearWaterRenderer } from '../renderer/water/NearWaterRenderer.js';
-import { CarveSystem, carveSpecsFromSearch, landmarkUrlFromSearch, outcropsFromSearch } from './carve/carveSystem.js';
+import { CarveSystem, carveSpecsFromSearch, landmarkUrlFromSearch, outcropsFromSearch, archesFromSearch } from './carve/carveSystem.js';
 
 /**
  * The sea's switches. The sea is drawn as the lakes are, from the water data
@@ -100,11 +100,11 @@ export class PlanetTerrainModule extends TerrainModule {
     /** After the terrain and its pass: carved features, when the URL places one or asks for the export's landmarks (core/world/carve/carveSystem.js). */
     async initialize(context) {
         await super.initialize(context);
-        const specs = carveSpecsFromSearch(), landmarkUrl = landmarkUrlFromSearch(), outcrops = outcropsFromSearch();
-        if ((!specs.length && !landmarkUrl && !outcrops) || !this.renderer.pass) return;
+        const specs = carveSpecsFromSearch(), landmarkUrl = landmarkUrlFromSearch(), outcrops = outcropsFromSearch(), arches = archesFromSearch();
+        if ((!specs.length && !landmarkUrl && !outcrops && !arches) || !this.renderer.pass) return;
         const { backend, engineConfig, planetConfig, terrainGenerator } = this.options;
         const carve = new CarveSystem({ device: backend.device, planetConfig, terrainGenerator, tileManager: this.source,
-            renderer: this.renderer, engineConfig, specs, landmarkUrl, outcrops });
+            renderer: this.renderer, engineConfig, specs, landmarkUrl, outcrops, arches });
         try {
             await carve.initialize();
             this.carve = carve;

@@ -56,6 +56,8 @@ export function regionStyle(face, rx, ry) {
         buttresses: 1 + 5 * r(9),
         clefts: 0.2 + 0.7 * r(10),
         seed: 1 + Math.floor(97 * r(11)),
+        // Of the narrow ridges, the share with an arch through: most regions none or few, some many.
+        arches: r(12) < 0.5 ? 0.05 : 0.15 + 0.5 * r(13),
     };
 }
 
@@ -122,5 +124,66 @@ export function readOutcrops(candidates, heights, { fineGrid, radius }) {
             rootDepth: OUTCROP_DEPTH - 1, rootX: c.x >> 1, rootY: c.y >> 1,
             params: { ...defaultParams(generator, () => undefined), ...style, patchLength: side, patchWidth: side, taper: 0.48 * side, minSlope: 0.35, fullSlope: 0.6 },
         };
+    });
+}
+
+// ── Arches ──────────────────────────────────────────────────────────────
+// The same candidate tiles, surveyed finer: a narrow ridge (falling steeply on both sides across one direction, much
+// less along it) where its region lets one be gets an arch through it (features/arch.js), here and there.
+
+/** The arch survey: ARCH_N x ARCH_N points over the middle half of each candidate's tile. */
+const ARCH_N = 17;
+/** An arch's lattice, metres (its carve depth: 256 m tiles on the 131 km planet). */
+export const ARCH_LATTICE_M = 2;
+
+export function archSurveyDirs(candidates) {
+    const n = 2 ** OUTCROP_DEPTH, out = new Float32Array(candidates.length * ARCH_N * ARCH_N * 4);
+    candidates.forEach((c, k) => {
+        for (let j = 0; j < ARCH_N; j++) for (let i = 0; i < ARCH_N; i++) {
+            const u = (c.x + 0.25 + 0.5 * i / (ARCH_N - 1)) / n, v = (c.y + 0.25 + 0.5 * j / (ARCH_N - 1)) / n;
+            out.set([...norm(cubePoint(c.face, u, v)), 0], ((k * ARCH_N + j) * ARCH_N + i) * 4);
+        }
+    });
+    return out;
+}
+
+/** Per candidate an arch's spec where there is a narrow ridge and its region has arches, else null (`density` in place of the regions' share: tools). */
+export function readArches(candidates, heights, { fineGrid, radius }, { density = null } = {}) {
+    const n = 2 ** OUTCROP_DEPTH, tileFine = fineGrid / n, fm = 2 * radius / fineGrid, step = 0.5 * tileFine * fm / (ARCH_N - 1);
+    const generator = featureById('arch'), K = 2, axes = [[1, 0], [1, 1], [0, 1], [-1, 1]];
+    return candidates.map((c, k) => {
+        const style = regionStyle(c.face, Math.floor(c.x / REGION_TILES), Math.floor(c.y / REGION_TILES));
+        if (hash01(c.x, c.y, 31 + c.face) > (density ?? style.arches)) return null;
+        const h = (i, j) => heights[(k * ARCH_N + j) * ARCH_N + i];
+        let best = null;
+        for (let j = K; j < ARCH_N - K; j++) for (let i = K; i < ARCH_N - K; i++) {
+            const g = h(i, j);
+            axes.forEach(([ax, ay], a) => {
+                // Across this axis: both sides fall; along the ridge (the other axis): it does not much.
+                const across = Math.min(g - h(i + K * ax, j + K * ay), g - h(i - K * ax, j - K * ay));
+                const [bx, by] = axes[(a + 2) % 4];
+                // A ridge may descend along its axis (a spur); a peak falls both ways along it too: the lesser fall tells.
+                const along = Math.min(g - h(i + K * bx, j + K * by), g - h(i - K * bx, j - K * by));
+                const d = K * step * Math.hypot(ax, ay);
+                // The ground's ridges are broad (falls of 0.3-0.6 a metre): an opening through one is longer (a natural bridge).
+                if (across >= 0.3 * d && along < 0.5 * across && (!best || across / d > best.score)) best = { i, j, a, score: across / d, drop: across };
+            });
+        }
+        if (!best) return null;
+        const r = (s) => hash01(c.x, c.y, 50 + s);
+        const width = Math.min(44, Math.max(16, best.drop * (1.0 + 0.5 * r(1))));
+        const [ax, ay] = axes[best.a];
+        const values = { ...defaultParams(generator, () => undefined), patchLength: 192, heading: Math.atan2(ay, ax) * 180 / Math.PI, width,
+            height: width * (0.75 + 0.6 * r(2)), roof: 0.35 + 0.3 * r(3), seed: style.seed };
+        const resolved = generator.resolve(values, { latticeMeters: ARCH_LATTICE_M }).values;
+        const { width: cells } = generator.footprint(resolved, { latticeMeters: ARCH_LATTICE_M });
+        const lattF = ARCH_LATTICE_M / fm, half = cells * lattF / 2, x0 = c.x * tileFine, y0 = c.y * tileFine;
+        const want = [x0 + (0.25 + 0.5 * best.i / (ARCH_N - 1)) * tileFine, y0 + (0.25 + 0.5 * best.j / (ARCH_N - 1)) * tileFine];
+        const centre = want.map((w, a) => {
+            const lo = (a ? y0 : x0) + half + lattF, hi = (a ? y0 : x0) + tileFine - half - lattF;
+            return (Math.round(Math.min(hi, Math.max(lo, w)) / lattF - cells / 2) + cells / 2) * lattF;
+        });
+        return { generator: 'arch', face: c.face, centre: { x: centre[0], y: centre[1] }, latticeM: ARCH_LATTICE_M,
+            rootDepth: OUTCROP_DEPTH - 1, rootX: c.x >> 1, rootY: c.y >> 1, params: values };
     });
 }
