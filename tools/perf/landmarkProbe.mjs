@@ -60,7 +60,7 @@ const state = () => p.evaluate(() => {
     if (!c) return { carve: null };
     return { stats: c.stats, error: c.lastError, landmarks: Object.fromEntries(c._landmarkState), features: c.features.map(e => {
         const f = e.feature, v = f.values;
-        return { landmark: e.landmark, ground: !!f.ground, cut: !!f.cut, error: String(f.error ?? ''), distance: f.distanceM, drawn: !!f.cut?.drawn,
+        return { landmark: e.landmark, empty: !!e.empty, ground: !!f.ground, cut: !!f.cut, error: String(f.error ?? ''), distance: f.distanceM, drawn: !!f.cut?.drawn,
             segments: f.segments.length, root: e.tree.rootDepth, hole: [f.hole.width, f.hole.height], depth: v.depth, length: v.patchLength, sideRise: v.sideRise,
             height: v.height, rise: v.rise, walls: v.table ? [64, 128, 192].map(i => [v.table[i * 8 + 2], v.table[i * 8 + 3]].map(x => Math.round(x))) : undefined };
     }) };
@@ -90,15 +90,35 @@ reach = await p.evaluate((key) => {
         return n(cube((f.centre.x + (c0 * sM - s0 * lM) / m) / g, (f.centre.y + (s0 * sM + c0 * lM) / m) / g)); };
     // Along its centre line, or across its patch where it has none (a cliff's).
     const lAt = sM => { if (!v.path) return 0; const k = Math.min(254.999, Math.max(0, (sM / v.patchLength + 0.5) * 255)), i = Math.floor(k); return v.path[i] + (v.path[i + 1] - v.path[i]) * (k - i); };
-    return { centre: at(0, lAt(0)), ahead: at(100, lAt(100)), side: at(0, lAt(0) + 40) };
+    // A wall's (a bluff's): its middle height on the ground within its hole, nearest the patch's centre; and downhill
+    // there, where to look up at it from. Else the patch's centre and downhill over it.
+    let wx = 0, wy = 0;
+    if (v.top !== undefined && v.cells) {
+        const n = f.hole.width, cellM = f.hole.latticeFine * tree.fineMeters, want = v.top - (v.anchorM ?? 0) - 0.5 * v.height - f.frame.heightM + (v.anchorM ?? 0);
+        let best = Infinity;
+        for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) {
+            if (!v.cells[j * n + i]) continue;
+            const x = (i + 0.5 - n / 2) * cellM, y = (j + 0.5 - n / 2) * cellM, miss = Math.abs(f.groundAt(x, y) - f.frame.heightM - want);
+            const score = miss + 0.02 * Math.hypot(x, y);
+            if (miss < 6 && score < best) { best = score; wx = x; wy = y; }
+        }
+    }
+    const gx = f.groundAt(wx + 30, wy) - f.groundAt(wx - 30, wy), gy = f.groundAt(wx, wy + 30) - f.groundAt(wx, wy - 30), gl = Math.hypot(gx, gy) || 1;
+    const pt = (sM, lM) => at(sM + wx, lM + wy);
+    return { centre: pt(0, lAt(0)), ahead: pt(100, lAt(100)), side: pt(0, lAt(0) + 40), down: pt(-gx / gl * 100, -gy / gl * 100),
+        contour: pt(-gy / gl * 100, gx / gl * 100) };
 }, key);
 if (reach) fs.writeFileSync(`${outPrefix}.reach.json`, JSON.stringify(reach));
 }
 if (reach) {
     const along = reach.ahead.map((x, k) => x - reach.centre[k]), across = reach.side.map((x, k) => x - reach.centre[k]);
-    // A pose "back,up,side": looking across the valley at the wall on its left (from the right), not along it.
+    const down = reach.down ? reach.down.map((x, k) => reach.centre[k] - x) : along;
+    // Along the wall, a little out from it (downhill): its overhang and hollows in profile.
+    const contour = reach.contour ? reach.contour.map((x, k) => x - reach.centre[k] - 0.35 * (reach.down[k] - reach.centre[k])) : along;
+    // A pose "back,up,side": side 1 looking across the valley at the wall on its left (from the right), side 2 up the
+    // slope from below it (a wall's face), side 3 along the wall from beside it; else along.
     for (const [i, [back, up, side]] of poses.entries()) {
-        await pose(reach.centre, side ? across.map(x => -x) : along, back, up);
+        await pose(reach.centre, side === 3 ? contour : side === 2 ? down : side ? across.map(x => -x) : along, back, up);
         await new Promise(r => setTimeout(r, Number(process.env.WAIT_MS ?? 35000)));
         await (await p.$('#gameCanvas')).screenshot({ path: `${outPrefix}-${i}.jpg`, type: 'jpeg', quality: 88 });
         console.log(JSON.stringify({ pose: [back, up], ...(await state()) }));

@@ -230,29 +230,25 @@ export function readCliffSurvey(heights, n, step, record) {
     }
     if (steep.length < 4) return null;
     steep.sort((a, b) => a - b);
-    // A taller wall for a harder bed over softer rock and a longer band: 20-50 m.
-    const height = Math.min(50, Math.max(20, 14 * (record.contrast ?? 1) + 6 * Math.sqrt(record.lengthM / 1000)));
+    // A wall of half the steep ground's height (40-90 m): a bluff stands out from the slope, not a ledge on it.
     const lo = steep[Math.floor(0.1 * steep.length)], hi = steep[Math.floor(0.9 * steep.length)];
+    const height = Math.min(90, Math.max(40, 0.5 * (hi - lo)));
     const outcrop = record.outcropZ;
     const top = Number.isFinite(outcrop) && outcrop > lo + 0.3 * height && outcrop < hi ? outcrop : steep[Math.floor(steep.length / 2)] + 0.5 * height;
     return { foot: top - height, height, steep: steep.length / (n * n) };
 }
 
 /**
- * The feature for a cliff landmark: stepped slopes on a square patch around it (features/steppedSlopes.js), with the
- * record's bed as the main riser and a few small seeded steps about it; the steps only where the ground is steep.
+ * The feature for a cliff landmark: a bluff on a square patch around it (features/bluff.js): one wall at the record's
+ * bed, overhanging, with rock shelters at its foot; the wall only where the ground is steep.
  */
 export function cliffSpec({ centre, bed, world, latticeM = 8, seed = 3, lengthM = 1200 }) {
-    const generator = featureById('steps');
+    const generator = featureById('bluff');
     const c = norm(centre), { face } = dirToFaceUV(c);
     const fm = 2 * world.radius / world.fineGrid, lattF = latticeM / fm;
     const [u, v] = faceUV(face, c), centre0 = [u * world.fineGrid, v * world.fineGrid];
     const side = Math.max(4, Math.round(Math.min(CLIFF_PATCH_MAX_M, Math.max(600, lengthM + 400)) / latticeM)) * latticeM;
-    // Formations at least as tall as the record's bed (a riser stays within its formation's 0.85).
-    const period = Math.max(30, Math.ceil(bed.height / 0.8));
-    const raw = { ...defaultParams(generator, () => undefined), seed, patchLength: side, patchWidth: side, period, presence: 0.3,
-        minHeight: 3, maxHeight: 9, share: 0.4, minSlope: 0.3, fullSlope: 0.55, undercut: 4, alcoves: 8, buttresses: 6,
-        beds: [{ foot: bed.foot, height: bed.height }] };
+    const raw = { ...defaultParams(generator, () => undefined), seed, patchLength: side, top: bed.foot + bed.height, height: bed.height };
     const { values } = generator.resolve(raw, { latticeMeters: latticeM });
     const { width, height: rows } = generator.footprint(values, { latticeMeters: latticeM });
     const hc = [(Math.round(centre0[0] / lattF - width / 2) + width / 2) * lattF, (Math.round(centre0[1] / lattF - rows / 2) + rows / 2) * lattF];
@@ -260,7 +256,7 @@ export function cliffSpec({ centre, bed, world, latticeM = 8, seed = 3, lengthM 
     for (const rootDepth of ROOT_DEPTHS) {
         const span = world.fineGrid / 2 ** rootDepth, rootX = Math.floor(hc[0] / span), rootY = Math.floor(hc[1] / span);
         if (hole.x0 > rootX * span && hole.y0 > rootY * span && hole.x1 < (rootX + 1) * span && hole.y1 < (rootY + 1) * span) {
-            return { generator: 'steps', face, centre: { x: hc[0], y: hc[1] }, rootDepth, rootX, rootY, params: raw };
+            return { generator: 'bluff', face, centre: { x: hc[0], y: hc[1] }, rootDepth, rootX, rootY, params: raw };
         }
     }
     return null;
