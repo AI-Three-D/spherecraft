@@ -275,6 +275,22 @@ half the gorge records carry less) and has water only in its fine windows (355 r
   plane slope has no convex places: judge them in the game. Turf meets rock at a ragged but sharp line; still a 1 m
   blend from the vertex interpolation (insertDraw's smoothstep on the land share).
 
+### L21. Waterfalls: the river's own drop at a lip, then the look (2026-12-20)
+
+- The water worker had a fall bake (riverFeatures.js: an isolated steep reach's drop gathered into a lip with a
+  plunge pool; never more drop than the reach has) but it was off, and the oracle's rivers never passed through it.
+  The oracle's own 104 waterfall records are all on streams under 2.5 m3/s, which the game does not draw (from 4).
+- Now: `oracleRiverRecords(..., { falls })` bakes before anything reads the points (82 falls on t18kcu9s, drops 4-12
+  m), `?falls=1`. Three things undid a fall on the way to the screen, each fixed at its cause:
+  (1) the river field smooths the level over 32 m (the accordion bands): a fall's own drop is kept out of it
+  (`fallSlope` 0.5; the oracle's reaches top out at 0.38); (2) rocks are densest on the steepest bed (the cascade
+  sequence), so the fall was a boulder chute: a fall has no bed under its water, no rocks on it; (3) the water's
+  look took the planet's up as the surface's normal: it now gets the field's tilt (`whiteFallSteep`), and a steep
+  sheet streams with aerated water.
+- Seen from downstream it reads as a waterfall in a rock cleft (the bank cut below the lip is the gorge a fall
+  makes); from below in shade the sheet is grey-white. Open: no carved lip or alcove yet (heightfield banks only),
+  no mist; the falls' region-wide water checks (checkWater.mjs) not run yet, so it stays opt-in.
+
 ## Ideas
 
 - An amphitheatre with a waterfall: a deep shelter under a caprock where a stream goes over the lip (the reference

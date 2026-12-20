@@ -42,6 +42,13 @@ stay opt-in.
 - Outcrops (`core/world/carve/outcrops.js`, `?outcrops=1`): the common tier's first form, small cliff bands of 6-30 m
   on steep ground near the camera, one per 512 m tile, styles per region (12 tiles).
 - Landmarks (`?landmarks=1`): gorge (stepped valley sides) and cliff (a tall riser at the record's outcrop).
+- Tors and edges (`features/formation.js` kind `tor`, `?tors=1`): the hill's own rock at brows and tops, one body
+  jointed into blocks, its top the hill behind it, soil in its foot, scree below faces, clitter downhill; 30-90 m
+  long, faces 10-20 m. Rock country regions only (FEATURE_LIMITS_LOG L20).
+- Knob fields (`features/knobs.js`, with `?tors=1`): up to 24 small knobs in one insert, on the ground's most convex
+  places, blocks round them; common in rock country. 0.05 ms a drawn field.
+- River falls (`?falls=1`): a steep reach's drop gathered at a lip (riverFeatures.js, in the oracle river records),
+  kept sharp by the river field, free of rocks, a falling sheet's look; 82 on t18kcu9s, 4-12 m. No carved lip yet.
 
 ## Owner's references (2026-12-20 night)
 
@@ -67,6 +74,9 @@ come from the oracle's rock model (`tectonics.py` Rock: hardness, strata, platea
 game knows the province's rock (`climate.a`, biomeLithology: basalt, granite, sandstone, ...).
 
 ### Arid, sandstone and layered rock (deserts, plateaus)
+Owner (2026-12-20): fins and spires fit Arches / Monument Valley country, where the ground itself is red slickrock,
+red sand and talus of broken blocks round the buttes. Our dry country draws as grey-yellow steppe: the terrain's
+cover there must show the rock before these features can fit (an owner decision on the terrain's look).
 - Fins and spires with domed tops, in rows along the joints; hoodoos and balanced rocks: a cap on a pedestal worn
   narrow under it (clearly not heightfield: the cap overhangs on all sides). Carved from a bench (subtractive: the
   rock around them cleared), or additive.
@@ -90,7 +100,8 @@ game knows the province's rock (`climate.a`, biomeLithology: basalt, granite, sa
 - Springs at the base of cliffs (water: a source).
 
 ### Granite and gneiss
-- Tors and boulder piles on crests (additive: blocks with rounded joints).
+- Tors and boulder piles on crests (additive: blocks with rounded joints). Built: `tor` edges and knob fields; the
+  owner's gritstone reference (Black Rocks-like): one massive body, joints narrow and deep, some blocks leaning.
 - Domes with exfoliation sheets peeling off (heightfield dome, carved sheet edges and overhangs).
 - Inselbergs: a lone dome in a plain (landmark).
 - Balanced rocks (additive: curiosity).
@@ -112,7 +123,9 @@ game knows the province's rock (`climate.a`, biomeLithology: basalt, granite, sa
 
 ### Rivers and falls
 - Valley walls steepened from the floor in hard reaches (carved: the gorge record's form, L9).
-- Waterfalls on hard beds with plunge pools and an undercut alcove behind (carved, with the water: L2).
+- Waterfalls on hard beds with plunge pools and an undercut alcove behind (carved, with the water: L2). The water
+  half built (`?falls=1`); next the carved lip: a caprock ledge across the river at the record's lip, an alcove
+  under it behind the sheet, the pool's walls; placed from the river records' `waterfalls` so rock and water agree.
 - Potholes in bedrock channels, undercut banks on meander bends (carved, small).
 - Gorges headed by a fall that has retreated upstream (landmark: gorge and fall as one feature).
 
