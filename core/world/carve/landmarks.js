@@ -177,7 +177,7 @@ export function gorgeSpec({ dirs, relief = 0, depthM = 0, world, latticeM = 8, s
     const depth = Math.min(150, Math.max(30, (40 + 60 * r(2) + 0.08 * Math.max(depthM, relief)) * k));
     const raw = { ...defaultParams(generator, () => undefined), seed, heading, valley: true, trim: true, meander: 0, diagonal: 0,
         topWidth, depth, floorWidth: 0.35 + 0.55 * r(3), wallShape: 0.5 + 0.5 * r(4), undercut: Math.min(1, (0.3 + 0.7 * r(5)) * k),
-        ruggedness: 0.8 + 1.2 * r(6), gullies: 0.3 + 0.6 * r(7), rimErosion: 0.3 + 0.9 * r(8), talus: 0.3 + 0.6 * r(9), boulders: 0.3 + 0.6 * r(10),
+        ruggedness: 0.8 + 1.2 * r(6), gullies: 0.6 + 0.4 * r(7), rimErosion: 0.9 + 0.6 * r(8), talus: 0.3 + 0.6 * r(9), boulders: 0.3 + 0.6 * r(10),
         startRamp: Math.min(160, 30 + 120 * r(11)), endRamp: Math.min(200, 40 + 140 * r(12)),
         bridge: topWidth < 30 && r(13) < 0.5, bridgePosition: 0.3 + 0.4 * r(14), variety: 0.6 + 0.4 * r(19),
         // The rock's own character: layered or massive, its beds' thickness and ledges (not one banding everywhere).

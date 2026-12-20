@@ -38,7 +38,8 @@ function wallDetail(v, half) {
         buttress: v.ruggedness * Math.min(3, 0.16 * half),
         strata: Math.min(v.strata, 0.22 * half),
         gully: v.gullies * Math.min(7, 0.4 * half),
-        flare: v.rimErosion * Math.min(3, 0.25 * half),
+        // The rim slumps back into a rounded shoulder, more where the gorge is wider (a knife edge in the grass reads cut).
+        flare: v.rimErosion * Math.min(8, 0.3 * half),
         undercut: v.undercut * Math.min(8, 0.45 * half),
     };
 }
