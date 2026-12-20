@@ -178,7 +178,10 @@ fn featureSolid(p: FeaturePoint) -> f32 {
     let back = bluffBack(p, along, max(y, 0.0), w.high);
     // The bench below, with talus heaped against the foot.
     let talus = feature.talus * w.high * exp(-max(d + back, 0.0) / max(0.25 * w.high, 4.0)) * (0.7 + 0.5 * noise3(vec3<f32>(along / 30.0, 3.5, feature.seed)));
-    let bench = foot - feature.share * (w.top - ground) + talus;
+    // The bench is broken ground, not a plane: slumps and rubble at two scales.
+    let rough = 0.05 * w.high * noise3(vec3<f32>(p.pos.xy / 16.0, feature.seed + 11.0)) * bandLimit(16.0, p.cell)
+        + 0.6 * noise3(vec3<f32>(p.pos.xy / 3.0, feature.seed + 12.0)) * bandLimit(3.0, p.cell);
+    let bench = foot - feature.share * (w.top - ground) + talus + rough;
     let edge = max(1.0, 1.6 * p.cell);
     let air = smax(smax(-(d + back), bench - p.pos.z, edge), p.pos.z - w.top, edge);
     return smax(p.above, -air, 1.0);

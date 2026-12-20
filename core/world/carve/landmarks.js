@@ -247,7 +247,8 @@ export function cliffSpec({ centre, bed, world, latticeM = 8, seed = 3, lengthM 
     const c = norm(centre), { face } = dirToFaceUV(c);
     const fm = 2 * world.radius / world.fineGrid, lattF = latticeM / fm;
     const [u, v] = faceUV(face, c), centre0 = [u * world.fineGrid, v * world.fineGrid];
-    const side = Math.max(4, Math.round(Math.min(CLIFF_PATCH_MAX_M, Math.max(600, lengthM + 400)) / latticeM)) * latticeM;
+    // A bluff is one wall, not a band across a mountain: a few hundred metres of it.
+    const side = Math.max(4, Math.round(Math.min(900, Math.max(400, 0.5 * lengthM + 300)) / latticeM)) * latticeM;
     const raw = { ...defaultParams(generator, () => undefined), seed, patchLength: side, top: bed.foot + bed.height, height: bed.height };
     const { values } = generator.resolve(raw, { latticeMeters: latticeM });
     const { width, height: rows } = generator.footprint(values, { latticeMeters: latticeM });
