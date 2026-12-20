@@ -12,6 +12,12 @@ it comes from, and what would lift it. Ideas go at the end as they come up. Newe
 - Long canyons as a chain: carved segments only where walls are vertical or overhang, heightfield canyon between them
   (Ideas below).
 
+Later the same night (owner, with reference photos: big overhangs over a river, cantilevered prows, rock shelters,
+sea arches, an amphitheatre behind a waterfall): carving is for what VERY clearly reads as something other than
+heightfield, at any size: overhangs, roofs, shelters, arches, undercut rock. Small cliffs and ledges a heightfield can
+approximate are not worth carving (the stepped slopes and outcrops stay opt-in only). Texturing and lighting of the
+carved geometry last.
+
 ## Survey of the gorge records in the game (2026-12-20)
 
 `tools/perf/featureSurvey.mjs` at 8 random gorge records (seed 1), looking along the valley from 450 m, and 3 from
@@ -177,7 +183,23 @@ half the gorge records carry less) and has water only in its fine windows (355 r
   climate, as the rock already is), and no landmarks or outcrops where the oracle has the ground under ice
   (placement.py's ice flux).
 
+### L16. Bluffs and arches: what reads, what does not yet (2026-12-20 night)
+
+- Bluffs (`features/bluff.js`, cliff landmarks): one wall of 40-90 m, a cap overhanging half its height, rock
+  shelters at its foot as deep as the wall is high, prows and bays, its height varying along it. Seen from beside or
+  below it reads as not heightfield (landmarks 128, 79, 22, 170); from far it is a band with a dark lip. Not yet: its
+  benches and talus are smooth untextured surfaces (pale blobs: texturing, last; roughness added), its overhangs'
+  undersides black (lighting, last); on snowy ground it shows little (landmark 5).
+- Arches (`features/arch.js`, `?arches=1`): see-through openings, unmistakable. The game's ridges are broad (falls of
+  0.3-0.6 a metre over 32 m), so openings are short tunnels of 15-45 m, rare. Needed for the reference look (fins,
+  headlands): the fin carved as well as the opening (its flanks cut back to a thin wall), and sea arches where a
+  headland meets the sea (the coast in the oracle's export).
+
 ## Ideas
+
+- An amphitheatre with a waterfall: a deep shelter under a caprock where a stream goes over the lip (the reference
+  photo of a recess cave behind a fall): bluff shelters placed where a river crosses the bed, the water system's fall
+  drawn over the lip (needs the water work, L2).
 
 - A composite feature per patch: the union of several generators' solids in one hole and one cut (code generation of
   one featureSolid from components, each with its own uniforms and table), so that features closer than a carve-depth

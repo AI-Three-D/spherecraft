@@ -31,6 +31,11 @@ Most features are a mix: a mesa is a heightfield plateau with a carved caprock r
 
 ## Built so far (2026-12-20)
 
+The rule since (owner): carve only what very clearly reads as not heightfield (overhangs, roofs, shelters, arches,
+undercut rock), at any size. Bluffs (one tall wall, overhanging cap, rock shelters: `features/bluff.js`, cliff
+landmarks) and arches (`features/arch.js`, `?arches=1`) follow it; the stepped slopes and outcrops below do not and
+stay opt-in.
+
 - Stepped slopes (`core/world/carve/features/steppedSlopes.js`): steep ground broken at hard beds into cliffs with
   undercuts, alcoves, buttresses and benches; beds at absolute heights per region. The base of the mountains' and
   valleys' common tier and of cliff and gorge landmarks.
