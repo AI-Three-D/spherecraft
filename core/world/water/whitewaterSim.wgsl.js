@@ -406,15 +406,22 @@ fn momentum(@builtin(workgroup_id) wg: vec3u, @builtin(local_invocation_id) l: v
     // (flowWork: its cube root.) Taken against its block's mean (WHITE_MEAN_WGSL), not the baked flow's: the solver spends part of
     // the fall on its rough bed and rocks (form drag), and against the baked flow's work the channel made a fifth of
     // the bake's foam, and a held block (the bake's) stood in it as a white rectangle.
-    // Its contrast squared (owner 2026-12-20: foam an even sheet over a rapid, not flowing round rocks into wakes and
-    // eddies; the foam field was at its cap over the whole channel): where the water is squeezed past a rock, far more;
-    // in a wake or an eddy, far less; at 0.6 of the old level on even water.
-    let ratio = min(flowWork(whiteFriction(st0.y), spd, h) / max(workAt(i, j), 1.0e-6), 2.0);
-    let reach = bakedFoam(baked.w) * P.foamDecay * 0.6 * ratio * ratio;
+    // Only where the water works clearly harder than round it (owner 2026-12-20: foam an even sheet over a rapid,
+    // not flowing round rocks into wakes and eddies; the field was at its cap over the whole channel, foam made
+    // everywhere in proportion and carried over the wakes): squeezed between rocks, over a bump, down a chute. The
+    // current carries it off in lines; behind rocks, in eddies and on even water the solver's foam is what the
+    // breaking terms make.
+    let ratio = min(flowWork(whiteFriction(st0.y), spd, h) / max(workAt(i, j), 1.0e-6), 3.0);
+    let reach = bakedFoam(baked.w) * P.foamDecay * 2.5 * smoothstep(1.15, 1.9, ratio) * ratio;
     // Smooth supercritical water is glassy: only a sheet well past critical breaks up (from Fr 1.6; at 0.8 every cell of
     // a steep rapid made foam, and the field was even).
+    // Breaking: the surface steeper than the reach's own fall (Manning from the baked flow: S0 = n^2 u0^2 / h0^(4/3)),
+    // not than a fixed 0.15: on a steep rapid that is the mean slope itself, and with the rough bed's bumps every cell
+    // made foam faster than it decays (the field at its cap over the channel, owner 2026-12-20).
+    let u0 = length(baked.yz);
+    let s0 = whiteFriction(st0.y) * u0 * u0 / pow(max(st0.z, 0.15), 1.3333);
     let foamSrc = P.foamGen * (body * (max(0.0, Fr - 1.6) * 0.8 + max(0.0, -div) * 0.6
-                               + max(0.0, slopeMag - 0.15) * 3.0) + rock * 0.8 * min(spd, 3.0) / 3.0) + reach;
+                               + max(0.0, slopeMag - s0 - 0.12) * 3.0) + rock * 0.8 * min(spd, 3.0) / 3.0) + reach;
     foam = min(1.5, foam * exp(-P.foamDecay * dt) + dt * foamSrc);
     let kSrc = P.kGen * (shear * 0.4 + max(0.0, Fr - 0.6) * 0.6 + rock * 0.8 + max(0.0, -div) * 0.5
                          + 0.12 * min(spd * spd / 16.0, 1.0));
