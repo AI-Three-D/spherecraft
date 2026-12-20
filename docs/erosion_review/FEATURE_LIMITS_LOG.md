@@ -213,6 +213,23 @@ half the gorge records carry less) and has water only in its fine windows (355 r
     downstream. Where: prov_plateau, along small channels.
 - The deep gorge landmarks in valley floors pass this test (a river's gorge where the valley is); the bluffs mostly.
 
+### L18. Review of the night's last round (2026-12-20, strict)
+
+- Owner: geometry first, then texturing once the geometry convinces; lighting out of scope. The purple-starred bluff
+  (landmark 22, from the side) is a real-world-like layered exposure: refine its texture, its surroundings' and its
+  geometry a little. Gorges and rifts as they are fit a sandstone desert (Arches-like), not green or snowy land.
+- Done: gorge and rift landmarks only in dry warm layered country (oracle hum < 0.4, temp > 4, strata or plateau);
+  slot landmarks along desert washes (the oracle's own drainage, Q 0.05-2); gorges vary along their length (bays,
+  narrows, floor steps); rims slump into rounded shoulders; sinkholes as collapse shafts.
+- Still not convincing (landmark 177, a slot along a wash): its course is natural, but its walls are smooth grey
+  vertical panels and its rim a cut edge (now slumping, not yet seen); the "dry" country is steppe grass in the game,
+  not slickrock: the land's own look must match (sandstone where slots are: the texturing step, and the terrain's
+  cover). Sinkholes: bedded walls with grass on the ledges read as a collapse; the beds too evenly spaced.
+- Next: additive formations (owner's references: sandstone fins in rows with domed tops, jointed tors and outcrops
+  of rounded blocks, a boulder with a cave under it, gritstone edges): the lab's additive rocks (carve_lab/additive:
+  convex blocks sharing bedding and joint planes, meshed into a library) brought to the game and grown to 10-40 m
+  formations with rounded weathering.
+
 ## Ideas
 
 - An amphitheatre with a waterfall: a deep shelter under a caprock where a stream goes over the lip (the reference
