@@ -335,6 +335,27 @@ half the gorge records carry less) and has water only in its fine windows (355 r
   the simulation's foam, not yet boiling; some walls still a continuous bank, small spikes on some bank tops and
   stretched texture on broken block tops; foam wrapping rocks (eddies) not looked at yet in plain rapids.
 
+### L23. Iterated to production quality: what was wrong underneath (2026-12-20 late, owner: "iterate until top indie level")
+
+- Foam: the near solver's foam was at its cap over a rapid's whole channel (debug view 12). Made only where the water
+  works clearly harder than round it (squeezed past rocks, chutes) and breaking measured against the reach's own
+  Manning slope: foam runs in lines round rocks, clearer water in wakes. Handover at 120 m unseen.
+- Cascade levels: the bake raised the water upstream of each step over its banks (clamped by the field: the step
+  smeared, curtains floating). Lips now sit on the river's old level and pools are cut below it to the next lip
+  (worst rise over the old water 7 mm). The river field's level limit (no walls of water at low banks) turned every
+  fall back into a ramp starting upstream of its lip; falls now pass it (S.fall). tools/perf/fallsCheck.mjs (random
+  survey, field level vs record at lips and pools): lips median 1.64 -> 0.42 m, the rest whole-reach containment
+  offsets; the curtains take their lip and drop from the field itself, so they leave the drawn water by construction.
+- Walls: filled to a flat level per place (plates with straight edges where a valley side crosses); now they put back
+  the natural ground the channel's carve took (the feature samples it), an upright face, the land's surface on top.
+- Curtain: its index grid was built from quad counts (gridIndices takes vertices): a sawtooth down both edges;
+  streaks now plain noise stretched down the fall (ridged noise drew crackled ice), band-limited; the river field's
+  and the near simulation's near-upright faces draw nothing under it.
+- Knobs, tors, cascades: their land share drawn with a sharp antialiased edge (crispLand). Tors on flat tops domed,
+  uneven stacks, no front fall (the "ship").
+- Open: falls stay opt-in (?falls=1) for the owner's look; small steps under 1.5 m have no curtain (the field's
+  surface, under 60 degrees, draws them); low knobs read as flush slabs.
+
 ## Ideas
 
 - An amphitheatre with a waterfall: a deep shelter under a caprock where a stream goes over the lip (the reference
