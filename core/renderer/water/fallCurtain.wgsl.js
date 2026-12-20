@@ -102,13 +102,18 @@ fn main(in: FallVOut) -> @location(0) vec4<f32> {
     let s1 = fallNoise(vec2<f32>(in.sheet.z * 2.6 + seed, fallen * 0.09 - flow * 0.3));
     let s2 = fallNoise(vec2<f32>(in.sheet.z * 7.0 + seed * 1.7, fallen * 0.25 - flow * 0.8));
     let s3 = fallNoise(vec2<f32>(in.sheet.z * 19.0 + seed * 2.3, fallen * 0.7 - flow * 2.0));
-    let streak = 0.5 * s1 + 0.32 * s2 + 0.18 * s3;
+    // octaves faded before their features reach a pixel (at 35 m the finest aliased into speckles)
+    let px = distance(U.cameraPos, in.wp) * 0.0011;
+    let o2 = 1.0 - smoothstep(0.03, 0.08, px);
+    let o3 = 1.0 - smoothstep(0.01, 0.03, px);
+    let streak = (0.5 * s1 + 0.32 * o2 * s2 + 0.18 * o3 * s3) / (0.5 + 0.32 * o2 + 0.18 * o3);
     // Tongues: the lip is uneven, so the water leaves it in a few strands, which spread and join as they fall;
     // between them the rock shows (each fall its own, slowly shifting).
     let across = in.sheet.z;
-    let tongues = fallNoise(vec2<f32>(across * 0.55 + seed * 3.1, fallen * 0.05 + W.time * 0.05))
-        + 0.5 * fallNoise(vec2<f32>(across * 1.3 + seed * 5.7, fallen * 0.1));
-    let strand = smoothstep(0.45 - 0.035 * fallen, 0.75 - 0.03 * fallen, tongues);
+    let tongues = (fallNoise(vec2<f32>(across * 0.55 + seed * 3.1, fallen * 0.05 + W.time * 0.05))
+        + 0.5 * fallNoise(vec2<f32>(across * 1.3 + seed * 5.7, fallen * 0.1))) / 1.5;
+    // a quarter or so open near the lip, joining as they spread down the fall
+    let strand = smoothstep(0.3 - 0.02 * fallen, 0.48 - 0.02 * fallen, tongues);
     // glassy over the lip, aerated within a metre or two
     let aerated = smoothstep(0.1, 1.6, fallen);
     let cover = smoothstep(0.38 - 0.12 * aerated, 0.58 - 0.08 * aerated, streak);
@@ -126,7 +131,9 @@ fn main(in: FallVOut) -> @location(0) vec4<f32> {
     let sky = U.ambientColor * U.ambientIntensity;
     // white water scatters the light it gets (lit from either side: it lets light through)
     let lit = sky * 0.9 + sun * (0.25 + 0.55 * abs(dot(n, L)));
-    let white = vec3<f32>(0.92, 0.95, 0.98) * lit * mix(0.2, 0.46, cover * (0.7 + 0.3 * s3));
+    // brighter crests of the strands where they face the sun or the eye
+    let crest = pow(max(dot(reflect(-L, n), toCam), 0.0), 12.0) * 0.25 * cover;
+    let white = vec3<f32>(0.92, 0.95, 0.98) * (lit * mix(0.18, 0.5, cover * (0.75 + 0.25 * s2)) + sun * crest);
     // glassy water: the sky and the dark behind it
     let glass = sky * vec3<f32>(0.10, 0.14, 0.15) + sun * 0.02;
     let col = mix(glass, white, clamp(aerated * (0.35 + 0.65 * cover), 0.0, 1.0));

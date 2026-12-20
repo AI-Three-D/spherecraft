@@ -328,6 +328,18 @@ export class CarveSystem {
         const at = new Map(points.map(([x, y], k) => [`${x},${y}`, heights[k]]));
         f.prepare((x, y) => at.get(`${x},${y}`) ?? null);
         if (!f.cut) throw new Error('carve: the feature does not fit its patch');
+        // On a river: the natural ground too, on the same grid (the ground the channel's carve took away: falls.js
+        // walls put it back with an upright face), and the feature packed again with it.
+        if (f.generator.carvedGround && f.generator.withNatural && f.ground) {
+            const g = f.ground, nd = new Float32Array(g.width * g.height * 4);
+            for (let j = 0; j < g.height; j++) for (let i = 0; i < g.width; i++) {
+                const fx = f.centre.x + (g.x + i * g.step) / tree.fineMeters, fy = f.centre.y + (g.y + j * g.step) / tree.fineMeters;
+                nd.set([...norm(cubePoint(tree.face, fx / tree.fineGrid, fy / tree.fineGrid)), 0], (j * g.width + i) * 4);
+            }
+            const nh = await this._sampler.sampleDirsNatural(nd), natural = nh.heights ?? nh;
+            f.values = { ...f.values, natural: { x: g.x, y: g.y, step: g.step, width: g.width, height: g.height, data: Float32Array.from(natural, h => h - f.frame.heightM) } };
+            f.packed = { table: new Float32Array(1), ...f.generator.pack(f.values) };
+        }
         // Measured, nothing to carve here (stepped slopes where no slope is steep enough): no cut, no tiles made again.
         if (!f.hole.mask.some(Boolean)) { entry.empty = true; return; }
         // Tiles from now on are shaped (shapeTile); the ones resident or in flight are made again.
