@@ -71,7 +71,7 @@ const carve = () => p.evaluate(() => { const c = window.gameEngine.renderer.terr
 console.log('settled', JSON.stringify(await carve()));
 const arms = { with: false, without: true }, result = { with: [], without: [] };
 for (let r = 0; r < Number(roundsArg); r++) {
-    for (const [name, suspended] of Object.entries(r % 2 ? Object.entries(arms).reverse() : Object.entries(arms))) {
+    for (const [name, suspended] of (r % 2 ? Object.entries(arms).reverse() : Object.entries(arms))) {
         await p.evaluate(s => { window.gameEngine.renderer.terrainModule.carve.suspended = s; }, suspended);
         await new Promise(res => setTimeout(res, 3000));
         const t = await p.evaluate(() => window.__measure(24, 12));

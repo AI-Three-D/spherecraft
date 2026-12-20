@@ -69,14 +69,17 @@ else {
             const { feature: f, tree } = e, g = tree.fineGrid;
             const cube = (uu, vv) => { const s = uu * 2 - 1, t = vv * 2 - 1; return [[1, t, -s], [-1, t, s], [s, 1, -t], [s, -1, t], [s, t, 1], [-s, t, -1]][tree.face]; };
             const dirAt = (dx, dy) => n(cube((f.centre.x + dx / tree.fineMeters) / g, (f.centre.y + dy / tree.fineMeters) / g));
-            const centre = dirAt(0, 0);
+            // A field of knobs: its biggest knob.
+            const big = f.values.knobs?.length ? f.values.knobs.reduce((a, b) => (b.height * b.along > a.height * a.along ? b : a)) : { x: 0, y: 0 };
+            if (f.values.knobs && !f.values.knobs.length) continue;
+            const centre = dirAt(big.x, big.y);
             // Downhill: the ground's slope over the patch (its measured ground).
-            const gx = f.groundAt(30, 0) - f.groundAt(-30, 0), gy = f.groundAt(0, 30) - f.groundAt(0, -30), l = Math.hypot(gx, gy) || 1;
-            const down = dirAt(-gx / l * 100, -gy / l * 100).map((x, i) => x - centre[i]);
+            const gx = f.groundAt(big.x + 30, big.y) - f.groundAt(big.x - 30, big.y), gy = f.groundAt(big.x, big.y + 30) - f.groundAt(big.x, big.y - 30), l = Math.hypot(gx, gy) || 1;
+            const down = dirAt(big.x - gx / l * 100, big.y - gy / l * 100).map((x, i) => x - centre[i]);
             // An arch: from one side along its opening, to see through it.
             const h = f.values.headingRad, through = h !== undefined ? dirAt(-Math.cos(h) * 100, -Math.sin(h) * 100).map((x, i) => x - centre[i]) : null;
             // A few of its measured values, to read with its picture.
-            const info = Object.fromEntries(['kind', 'size', 'height', 'slopeS', 'bandD', 'proud', 'frontH', 'width'].filter(key => typeof f.values[key] === 'number' || typeof f.values[key] === 'string')
+            const info = Object.fromEntries(['kind', 'size', 'height', 'slopeS', 'bandD', 'proud', 'frontH', 'width', 'knobCount'].filter(key => typeof f.values[key] === 'number' || typeof f.values[key] === 'string')
                 .map(key => [key, typeof f.values[key] === 'number' ? Math.round(f.values[key] * 100) / 100 : f.values[key]]));
             out.push({ centre, from: n(through ?? down), d: Math.acos(Math.min(1, centre[0] * site[0] + centre[1] * site[1] + centre[2] * site[2])), info });
         }

@@ -266,8 +266,14 @@ half the gorge records carry less) and has water only in its fine windows (355 r
   its low parts), not a solid set on it; (2) its surroundings carry the process (scree under faces only, blocks
   downhill); (3) no straight continuous lines: every joint and bed varies along its length and between blocks;
   (4) judge in the game at brows and tops, not in the lab's bare ground.
-- Small ones are worth it only in numbers (owner): dozens in a few hundred metres, in some areas. Next: a cluster
-  per site of many small knobs and boulder fields of the same rock, one insert (footprint only round each).
+- Small ones are worth it only in numbers (owner): dozens in a few hundred metres, in some areas. Done as
+  `features/knobs.js`: one insert per site (224 m) with up to 24 knobs placed by measure() on the ground's most
+  convex places (biggest on the most convex), each the edge's rule small (jointed body, part level and part the
+  ground's top, soil in its foot), blocks round them; its hole only round each knob. Rock country regions get tors
+  now and then and knob fields commonly (outcrops.js regionStyle, one joint direction per region). Cost: 0.05 ms for a
+  drawn field (carveCostBench). Not on slopes over 0.6 (bare rock there already: knobs vanish into it). The lab's
+  plane slope has no convex places: judge them in the game. Turf meets rock at a ragged but sharp line; still a 1 m
+  blend from the vertex interpolation (insertDraw's smoothstep on the land share).
 
 ## Ideas
 

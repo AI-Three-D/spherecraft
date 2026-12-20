@@ -109,7 +109,11 @@ export class CarveSystem {
             ...(outcrops ? [{ kind: 'outcrop', survey: outcropSurveyDirs, read: readOutcrops }] : []),
             ...(arches ? [{ kind: 'arch', survey: archSurveyDirs, read: readArches }] : []),
             // ?torDensity= in place of the regions' share (tools: tors at every convex place).
-            ...(tors ? [{ kind: 'tor', survey: outcropSurveyDirs, read: (c, h, w) => readTors(c, h, w, { density: Number(new URLSearchParams(globalThis.location?.search ?? '').get('torDensity')) || null }) }] : []),
+            // ?torDensity= and ?knobDensity= in place of the regions' shares (tools).
+            ...(tors ? [{ kind: 'tor', survey: outcropSurveyDirs, read: (c, h, w) => {
+                const search = new URLSearchParams(globalThis.location?.search ?? '');
+                return readTors(c, h, w, { density: search.has('torDensity') ? Number(search.get('torDensity')) : null, knobDensity: search.has('knobDensity') ? Number(search.get('knobDensity')) : null });
+            } }] : []),
         ].map(s => ({ ...s, state: new Map(), busy: false }));   // state: candidate key -> 'surveying' | 'none' | 'placed'
         this._sitesCheck = -Infinity;
     }

@@ -458,8 +458,10 @@ fn featureMaterial(p: FeaturePoint, up: f32) -> vec4<f32> {
         let edge = edgeRock(p);
         let rock = min(edge, fallenBlocks(p, feature.reach));
         let ground = edgeGround(p, edge);
-        let creep = (1.0 - smoothstep(0.3, 1.2 + 1.2 * (0.5 + 0.5 * noise3(p.pos / 3.0 + feature.seed)), ground)) * smoothstep(0.55, 0.85, up);
-        let land = max(smoothstep(-0.1, 0.5, rock - ground), max(0.8 * creep, smoothstep(0.9, 0.97, up) * 0.6));
+        // turf over its foot and on its ledges in patches: its edge ragged but sharp (turf on rock, not a fade)
+        let ragged = 0.5 * noise3(p.pos / 1.6 + feature.seed) + 0.25 * noise3(p.pos / 0.6 + feature.seed + 4.0);
+        let turf = max((1.0 - ground / 1.5) * smoothstep(0.55, 0.85, up), smoothstep(0.9, 0.98, up) * 0.55) + ragged;
+        let land = max(smoothstep(-0.1, 0.5, rock - ground), smoothstep(0.42, 0.58, turf));
         let wu = edgeFrame(p);
         // the scree: only below a face (rock up the hill from here), in streaks down the slope, thinning out downhill
         let down = vec2<f32>(feature.downX, feature.downY);

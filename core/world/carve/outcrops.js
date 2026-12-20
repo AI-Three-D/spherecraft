@@ -60,7 +60,13 @@ export function regionStyle(face, rx, ry) {
         arches: r(12) < 0.5 ? 0.05 : 0.15 + 0.5 * r(13),
         // Of the convex places (the brows of slopes, flat tops), the share with a tor or an edge of the hill's rock:
         // tor country here and there, most regions without.
-        tors: r(14) < 0.55 ? 0 : 0.35 + 0.6 * r(15),
+        // Rock country: its tors (big edges, now and then) and its fields of knobs (common there); a few regions
+        // with knobs only.
+        tors: r(14) < 0.55 ? 0 : 0.1 + 0.35 * r(15),
+        knobs: r(14) < 0.55 ? (r(19) < 0.2 ? 0.25 : 0) : 0.3 + 0.6 * r(20),
+        // The region's joints (all its rock split the same way), and how big its knobs are.
+        jointAngle: 180 * r(21),
+        knobSize: 4 + 8 * r(22),
         // The rock of a region's tors: its joints' spacing, its beds' thickness, how proud of the ground it stands.
         torJoints: 3.5 + 3.5 * r(16),
         torBeds: 2.5 + 3 * r(17),
@@ -206,12 +212,14 @@ const TOR_PATCH_M = 200;
 /** Convex enough: the ground this many metres above the mean of its ring 64 m round. */
 const TOR_CONVEX_M = 1.5;
 
-export function readTors(candidates, heights, { fineGrid, radius }, { density = null } = {}) {
+export function readTors(candidates, heights, { fineGrid, radius }, { density = null, knobDensity = null } = {}) {
     const n = 2 ** OUTCROP_DEPTH, tileFine = fineGrid / n, fm = 2 * radius / fineGrid, step = 0.5 * tileFine * fm / (SURVEY_N - 1);
     const generator = featureById('formation'), K = 2;
     return candidates.map((c, k) => {
         const style = regionStyle(c.face, Math.floor(c.x / REGION_TILES), Math.floor(c.y / REGION_TILES));
-        if (hash01(c.x, c.y, 61 + c.face) > (density ?? style.tors)) return null;
+        // A tile without a tor may have a field of knobs.
+        const field = () => (hash01(c.x, c.y, 67 + c.face) < (knobDensity ?? style.knobs) ? knobField(c, style, { tileFine, fm }) : null);
+        if (hash01(c.x, c.y, 61 + c.face) > (density ?? style.tors)) return field();
         const h = (i, j) => heights[(k * SURVEY_N + j) * SURVEY_N + i];
         let best = null;
         for (let j = K; j < SURVEY_N - K; j++) for (let i = K; i < SURVEY_N - K; i++) {
@@ -222,11 +230,11 @@ export function readTors(candidates, heights, { fineGrid, radius }, { density = 
             // edge adds nothing), and convex (where the hill's rock is left at the surface as its soil creeps off).
             if (convex >= TOR_CONVEX_M && slope < 0.55 && (!best || convex > best.convex)) best = { i, j, convex };
         }
-        if (!best) return null;
+        if (!best) return field();
         const r = (s) => hash01(c.x, c.y, 70 + s);
         const values = { ...defaultParams(generator, () => undefined), kind: 'tor', patchLength: TOR_PATCH_M,
             size: 15 + 30 * r(1) ** 1.5, height: style.torHeight * (0.75 + 0.5 * r(2)), spacing: style.torJoints * (0.85 + 0.3 * r(3)),
-            thickness: style.torBeds * (0.85 + 0.3 * r(4)), bandDepth: 20 + 25 * r(5), jointAngle: 360 * r(6), seed: style.seed + Math.floor(50 * r(7)),
+            thickness: style.torBeds * (0.85 + 0.3 * r(4)), bandDepth: 20 + 25 * r(5), jointAngle: style.jointAngle + 30 * (r(6) - 0.5), seed: style.seed + Math.floor(50 * r(7)),
             weathering: 0.7 + 0.3 * r(8) };
         const resolved = generator.resolve(values, { latticeMeters: TOR_LATTICE_M }).values;
         const { width: cells } = generator.footprint(resolved, { latticeMeters: TOR_LATTICE_M });
@@ -239,4 +247,19 @@ export function readTors(candidates, heights, { fineGrid, radius }, { density = 
         return { generator: 'formation', face: c.face, centre: { x: centre[0], y: centre[1] }, latticeM: TOR_LATTICE_M,
             rootDepth: OUTCROP_DEPTH - 1, rootX: c.x >> 1, rootY: c.y >> 1, params: values };
     });
+}
+
+/** A field of knobs (features/knobs.js) over the middle of a candidate's tile: its knobs placed by measure(), where the ground is convex. */
+const KNOBS_PATCH_M = 224;
+function knobField(c, style, { tileFine, fm }) {
+    const generator = featureById('knobs'), r = (s) => hash01(c.x, c.y, 90 + s);
+    const values = { ...defaultParams(generator, () => undefined), patchLength: KNOBS_PATCH_M, count: 12 + Math.round(12 * r(1)),
+        size: style.knobSize * (0.8 + 0.4 * r(2)), height: 0.55 * style.knobSize * (0.7 + 0.6 * r(3)), jointAngle: style.jointAngle + 20 * (r(4) - 0.5),
+        spacing: Math.max(2, 0.6 * style.torJoints), seed: style.seed + Math.floor(40 * r(5)), blocks: 0.4 + 0.6 * r(6) };
+    const resolved = generator.resolve(values, { latticeMeters: TOR_LATTICE_M }).values;
+    const { width: cells } = generator.footprint(resolved, { latticeMeters: TOR_LATTICE_M });
+    const lattF = TOR_LATTICE_M / fm, x0 = c.x * tileFine, y0 = c.y * tileFine;
+    const centre = [x0, y0].map(o => (Math.round((o + tileFine / 2) / lattF - cells / 2) + cells / 2) * lattF);
+    return { generator: 'knobs', face: c.face, centre: { x: centre[0], y: centre[1] }, latticeM: TOR_LATTICE_M,
+        rootDepth: OUTCROP_DEPTH - 1, rootX: c.x >> 1, rootY: c.y >> 1, params: values };
 }
