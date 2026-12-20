@@ -203,6 +203,8 @@ fn main(in: WhiteVOut) -> @location(0) vec4<f32> {
     }
     let dir = normalize(in.wp - U.origin);
     let N = normalize(in.normal);
+    // A fall's face (near upright): the falling water is its curtain's (fallCurtain.wgsl.js), not this surface's.
+    if (1.0 - abs(dot(N, dir)) > 0.5) { return vec4<f32>(0.0); }
     // The solver's foam at the pixel where it draws, the middle tier's toward its edge; shallow water at the edges
     // carries little foam.
     let draw = saturate(in.wet.z);

@@ -195,7 +195,8 @@ fn fallsWallN(at: FallsAt, z: f32) -> f32 {
         let st = stepAt(k);
         // the lip's notch: hard rock close by the water
         let lip = at.s - st.s;
-        clear = mix(clear, 0.35 + 0.5 * (0.5 + 0.5 * noise3(vec3<f32>(lip, side, seed + 2.0))), exp(-((lip + 1.0) * (lip + 1.0)) / 8.0));
+        // (clear of the falling sheet's edges: hugging them, the rock's facets cut its edges into a sawtooth)
+        clear = mix(clear, 0.6 + 0.15 * at.hw + 0.5 * (0.5 + 0.5 * noise3(vec3<f32>(lip, side, seed + 2.0))), exp(-((lip + 1.0) * (lip + 1.0)) / 8.0));
         // the pool's bay, scoured round where the water plunges, easing back by its end
         let into = at.s - st.s - st.len;
         let span = max(st.poolEnd - st.s - st.len, 6.0);

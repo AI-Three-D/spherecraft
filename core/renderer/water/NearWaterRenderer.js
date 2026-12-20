@@ -155,7 +155,9 @@ export class NearWaterRenderer {
         const blend = { transparent: true, depthWrite: false, depthCompare: 'less-equal', blending: 'premultiplied' };
         this._fallMaterial = prop('FallCurtain', buildFallVertexShader(), buildFallFragmentShader(), fallData, blend);
         this._fallGeometry = new Geometry();
-        this._fallGeometry.setIndex(gridIndices(FALL_GRID[0], FALL_GRID[1]));
+        // (gridIndices takes vertices a side: the shader's rows are FALL_GRID[0] + 1 long; quads counted, its
+        // triangles were skewed a vertex a row, a sawtooth down both edges)
+        this._fallGeometry.setIndex(gridIndices(FALL_GRID[0] + 1, FALL_GRID[1] + 1));
         this._mistMaterial = prop('FallMist', buildFallMistVertexShader(), buildFallMistFragmentShader(), fallData, blend);
         this._mistGeometry = new Geometry();
         this._mistGeometry.setIndex(new Uint32Array([0, 1, 2, 2, 1, 3]));

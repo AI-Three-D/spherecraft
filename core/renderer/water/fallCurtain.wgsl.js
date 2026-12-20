@@ -26,6 +26,8 @@ ${WHITE_UNIFORMS_WGSL}
 struct Fall { a: vec4<f32>, b: vec4<f32>, c: vec4<f32> };
 @group(1) @binding(1) var<storage, read> FALLS: array<Fall>;
 fn fallHash(p: vec2<f32>) -> f32 { return fract(sin(dot(p, vec2<f32>(127.1, 311.7))) * 43758.5453); }
+// A ridge: bright along the noise's middle (thin lines where the plain noise has soft blobs).
+fn fallenRidge(p: vec2<f32>) -> f32 { return pow(1.0 - abs(2.0 * fallNoise(p) - 1.0), 3.0); }
 fn fallNoise(p: vec2<f32>) -> f32 {
     let i = floor(p);
     let f = fract(p);
@@ -68,9 +70,10 @@ fn main(@builtin(vertex_index) vi: u32, @builtin(instance_index) ii: u32) -> Fal
     // falling time to the pool; a little past it, into the pool's foam
     let t = v * sqrt(2.0 * (drop + 0.4) / g);
     let fallen = 0.5 * g * t * t;
-    // it spreads as it falls, and its edges are ragged (each its own way, moving)
-    let rag = 0.12 * (fallNoise(vec2<f32>(fallen * 0.5 - W.time * 1.5, seed + u * 3.0)) - 0.5);
-    let hw = f.b.w * (0.85 + 0.012 * fallen) * (1.0 + rag * (abs(u * 2.0 - 1.0)));
+    // it spreads a little as it falls (its ragged edges are the fragment's: per row of vertices they drew a sawtooth)
+    // (a little narrower than the river at its lip: the gorge's walls hug it there, and their faceted rock cut its edges
+    // into a sawtooth)
+    let hw = f.b.w * (0.8 + 0.012 * fallen);
     let across = (u * 2.0 - 1.0) * hw;
     // the sheet's middle hangs a little further out than its edges (it is thickest there)
     let out = v0 * t * (1.0 + 0.1 * (1.0 - abs(u * 2.0 - 1.0)));
@@ -96,32 +99,35 @@ fn main(in: FallVOut) -> @location(0) vec4<f32> {
     let seed = in.info.x;
     let fallen = in.sheet.w;
     if (in.info.z <= 0.001) { return vec4<f32>(0.0); }
-    // Streaks pouring down at the speed the water has gained (the pattern moves with it), two scales.
-    let speed = sqrt(2.0 * 9.81 * max(fallen, 0.2));
-    let flow = W.time * speed * 0.35;
-    let s1 = fallNoise(vec2<f32>(in.sheet.z * 2.6 + seed, fallen * 0.09 - flow * 0.3));
-    let s2 = fallNoise(vec2<f32>(in.sheet.z * 7.0 + seed * 1.7, fallen * 0.25 - flow * 0.8));
-    let s3 = fallNoise(vec2<f32>(in.sheet.z * 19.0 + seed * 2.3, fallen * 0.7 - flow * 2.0));
-    // octaves faded before their features reach a pixel (at 35 m the finest aliased into speckles)
+    // The water as it falls: a glassy roll over the lip, then an aerated white body cut by thin bright ridges that
+    // pour down at the speed it has gained (long along the fall, narrow across it), its edges thinner, its foot
+    // dissolving into spray. Octaves faded before their features reach a pixel (finer ones aliased into speckles).
     let px = distance(U.cameraPos, in.wp) * 0.0011;
-    let o2 = 1.0 - smoothstep(0.03, 0.08, px);
-    let o3 = 1.0 - smoothstep(0.01, 0.03, px);
-    let streak = (0.5 * s1 + 0.32 * o2 * s2 + 0.18 * o3 * s3) / (0.5 + 0.32 * o2 + 0.18 * o3);
-    // Tongues: the lip is uneven, so the water leaves it in a few strands, which spread and join as they fall;
-    // between them the rock shows (each fall its own, slowly shifting).
+    let o2 = 1.0 - smoothstep(0.04, 0.12, px);
+    let o3 = 1.0 - smoothstep(0.015, 0.045, px);
+    let speed = sqrt(2.0 * 9.81 * max(fallen, 0.2));
+    let flow = W.time * speed * 0.3;
     let across = in.sheet.z;
+    // streaks: plain noise stretched far down the fall (ridged, it drew crackled ice), changing slowly as they pour
+    let n1 = fallNoise(vec2<f32>(across * 2.2 + seed, fallen * 0.025 - flow * 0.06));
+    let n2 = fallNoise(vec2<f32>(across * 6.5 + seed * 1.7, fallen * 0.07 - flow * 0.18));
+    let n3 = fallNoise(vec2<f32>(across * 17.0 + seed * 2.3, fallen * 0.18 - flow * 0.45));
+    let ridge = smoothstep(0.35, 0.75, (n1 + 0.6 * o2 * n2 + 0.35 * o3 * n3) / (1.0 + 0.6 * o2 + 0.35 * o3));
+    let body = fallNoise(vec2<f32>(across * 0.9 + seed * 4.1, fallen * 0.08 - flow * 0.08));
+    // Tongues: the lip is uneven, so the water leaves it in a few strands that spread and join as they fall.
     let tongues = (fallNoise(vec2<f32>(across * 0.55 + seed * 3.1, fallen * 0.05 + W.time * 0.05))
         + 0.5 * fallNoise(vec2<f32>(across * 1.3 + seed * 5.7, fallen * 0.1))) / 1.5;
-    // a quarter or so open near the lip, joining as they spread down the fall
     let strand = smoothstep(0.3 - 0.02 * fallen, 0.48 - 0.02 * fallen, tongues);
-    // glassy over the lip, aerated within a metre or two
-    let aerated = smoothstep(0.1, 1.6, fallen);
-    let cover = smoothstep(0.38 - 0.12 * aerated, 0.58 - 0.08 * aerated, streak);
-    // ragged edges, thinning
-    let edge = smoothstep(0.0, 0.14 + 0.1 * fallNoise(vec2<f32>(fallen * 0.7, seed)), u) * smoothstep(1.0, 0.86 - 0.1 * fallNoise(vec2<f32>(fallen * 0.7, seed + 9.0)), u);
-    let foot = 1.0 - smoothstep(0.9, 1.0, v);
-    // see-through threads between the white strands; the strands themselves nearly opaque
-    let alpha = clamp(edge * foot * strand * in.info.z * mix(0.35, 0.97, aerated * cover) * mix(0.45, 1.0, cover), 0.0, 1.0);
+    // glassy for the first half metre or so, aerated below
+    let aerated = smoothstep(0.25, 1.4, fallen);
+    // thinner towards its edges (ragged), its foot into spray
+    let e = abs(u * 2.0 - 1.0);
+    let edge = 1.0 - smoothstep(0.62 + 0.25 * fallNoise(vec2<f32>(fallen * 0.6, seed)), 1.0, e);
+    let foot = 1.0 - smoothstep(0.82, 1.0, v);
+    let thick = strand * edge * foot;
+    // white where aerated, brighter along the ridges; between strands and at the edges the rock shows through
+    let whiteness = aerated * clamp(0.2 + 1.1 * ridge + 0.25 * body, 0.0, 1.0);
+    let alpha = clamp(thick * in.info.z * mix(0.3, 0.97, max(whiteness, 0.35 * (1.0 - aerated))), 0.0, 1.0);
     if (alpha <= 0.002) { return vec4<f32>(0.0); }
     let L = normalize(U.sunDir);
     let toCam = normalize(U.cameraPos - in.wp);
@@ -129,14 +135,14 @@ fn main(in: FallVOut) -> @location(0) vec4<f32> {
     if (dot(n, toCam) < 0.0) { n = -n; }
     let sun = U.sunColor * U.sunIntensity;
     let sky = U.ambientColor * U.ambientIntensity;
-    // white water scatters the light it gets (lit from either side: it lets light through)
-    let lit = sky * 0.9 + sun * (0.25 + 0.55 * abs(dot(n, L)));
-    // brighter crests of the strands where they face the sun or the eye
-    let crest = pow(max(dot(reflect(-L, n), toCam), 0.0), 12.0) * 0.25 * cover;
-    let white = vec3<f32>(0.92, 0.95, 0.98) * (lit * mix(0.18, 0.5, cover * (0.75 + 0.25 * s2)) + sun * crest);
-    // glassy water: the sky and the dark behind it
-    let glass = sky * vec3<f32>(0.10, 0.14, 0.15) + sun * 0.02;
-    let col = mix(glass, white, clamp(aerated * (0.35 + 0.65 * cover), 0.0, 1.0));
+    // white water scatters the light it gets, lit from either side (it lets light through); the ridges catch the sun
+    let lit = sky * 0.95 + sun * (0.3 + 0.5 * abs(dot(n, L)));
+    let sparkle = pow(max(dot(reflect(-L, n), toCam), 0.0), 16.0) * ridge;
+    let white = vec3<f32>(0.93, 0.96, 0.99) * (lit * mix(0.28, 0.55, whiteness) + sun * 0.3 * sparkle);
+    // glassy water over the lip: the sky in it, dark beneath
+    let fres = 0.08 + 0.6 * pow(1.0 - max(dot(n, toCam), 0.0), 4.0);
+    let glass = mix(vec3<f32>(0.16, 0.24, 0.24) * sky, sky * 0.7, fres) + sun * 0.04;
+    let col = mix(glass, white, clamp(aerated * (0.4 + 0.6 * whiteness), 0.0, 1.0));
     return vec4<f32>(col * alpha, alpha);
 }
 `;
