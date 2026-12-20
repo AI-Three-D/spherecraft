@@ -28,6 +28,7 @@ import { WHITE_UNIFORM_FLOATS } from './whitewaterLook.wgsl.js';
 import { buildWhitewaterFragmentShader, buildWhitewaterVertexShader, WHITE_GRID } from './whitewaterSurface.wgsl.js';
 import { buildRockFragmentShader, buildRockVertexShader, buildSprayFragmentShader, buildSprayVertexShader, ROCK_GRID } from './whitewaterProps.wgsl.js';
 import { buildSeaFragmentShader, buildSeaVertexShader } from './seaSurface.wgsl.js';
+import { buildFallFragmentShader, buildFallMistFragmentShader, buildFallMistVertexShader, buildFallVertexShader, FALL_FLOATS, FALL_GRID, FALL_MIST } from './fallCurtain.wgsl.js';
 import { SEA_VIEW_ONE } from '../terrain/draw/terrainDrawList.wgsl.js';
 import { aerialFadeRange } from '../terrain/shaders/webgpu/terrainChunkFragmentShaderBuilder.js';
 import {
@@ -149,6 +150,34 @@ export class NearWaterRenderer {
             [{ binding: 1, visibility: 'vertex', name: 'whiteSpray', buffer: ro }], { transparent: true, depthWrite: false, depthCompare: 'less-equal', blending: 'premultiplied' });
         this._sprayGeometry = new Geometry();
         this._sprayGeometry.setIndex(new Uint32Array([0, 1, 2, 2, 1, 3]));
+        // Falls (fallCurtain.wgsl.js): the water leaving each lip and falling free, and the mist at its foot (setFalls).
+        const fallData = [{ binding: 1, visibility: 'vertex', name: 'fallData', buffer: ro }];
+        const blend = { transparent: true, depthWrite: false, depthCompare: 'less-equal', blending: 'premultiplied' };
+        this._fallMaterial = prop('FallCurtain', buildFallVertexShader(), buildFallFragmentShader(), fallData, blend);
+        this._fallGeometry = new Geometry();
+        this._fallGeometry.setIndex(gridIndices(FALL_GRID[0], FALL_GRID[1]));
+        this._mistMaterial = prop('FallMist', buildFallMistVertexShader(), buildFallMistFragmentShader(), fallData, blend);
+        this._mistGeometry = new Geometry();
+        this._mistGeometry.setIndex(new Uint32Array([0, 1, 2, 2, 1, 3]));
+        this._falls = null;
+        this._fallCount = 0;
+    }
+
+    /**
+     * The falls near the camera: [{ dir (unit, planet frame), level (m over the radius), down (unit, along the
+     * course at the lip), halfWidth (m), drop (m), speed (m/s over the lip), seed }].
+     */
+    setFalls(list) {
+        const device = this.backend.device, n = Math.min(list?.length ?? 0, 256);
+        this._fallCount = n;
+        if (!n) return;
+        const data = new Float32Array(n * FALL_FLOATS);
+        list.slice(0, n).forEach((f, i) => data.set([...f.dir, f.level, ...f.down, f.halfWidth, f.drop, f.speed, f.seed, 1], i * FALL_FLOATS));
+        if (!this._falls || this._falls.size < data.byteLength) {
+            this._falls?.destroy();
+            this._falls = device.createBuffer({ label: 'NearWater-falls', size: Math.max(256, 2 ** Math.ceil(Math.log2(data.byteLength))), usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST });
+        }
+        device.queue.writeBuffer(this._falls, 0, data);
     }
 
     // Lakes and field pages within range of the camera (planet-centred).
@@ -267,6 +296,14 @@ export class NearWaterRenderer {
             this._sprayGeometry.instanceCount = white.sprayToDraw;
             this.backend.draw(this._sprayGeometry, m);
         }
+        if (this._fallCount && this._falls) {
+            for (const [geometry, m, count] of [[this._fallGeometry, this._fallMaterial, this._fallCount], [this._mistGeometry, this._mistMaterial, this._fallCount * FALL_MIST]]) {
+                m.uniforms.whiteU = { value: white?.uniforms ?? this._whiteUniforms };
+                m.storageBuffers.fallData = this._falls;
+                geometry.instanceCount = count;
+                this.backend.draw(geometry, m);
+            }
+        }
         this.backend.endRenderPassForCompute();
         this.backend.resumeRenderPass();
     }
@@ -275,6 +312,7 @@ export class NearWaterRenderer {
         for (const x of [this._lakeGeometry, this._lakeMaterial, this._fieldGeometry, this._fieldMaterial, this._whiteGeometry, this._whiteMaterial,
             this._rockGeometry, this._rockMaterial, this._sprayGeometry, this._sprayMaterial, this._seaGeometry, this._seaMaterial]) x?.dispose?.();
         this._fieldPages?.destroy(); this._fieldPages = null;
+        this._falls?.destroy(); this._falls = null;
         this._whiteCoverNone?.destroy(); this._whiteCoverNone = null;
         this._seaEverywhere?.destroy(); this._seaEverywhere = null;
         this._lakeGeometry = this._lakeMaterial = this._fieldGeometry = this._fieldMaterial = this._whiteGeometry = this._whiteMaterial = null;

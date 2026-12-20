@@ -304,6 +304,29 @@ half the gorge records carry less) and has water only in its fine windows (355 r
   one far wall from the side may still stand a little proud of the ground behind; no mist; region-wide water checks
   (checkWater.mjs) not run, so falls stay opt-in.
 
+### L22. Cascades, not single falls; a falling curtain (2026-12-20, owner: "moats too uniform, the fall not a fall")
+
+- Owner: the carved river walls read as man-made moats (one cross-section along the whole length); the fall was not
+  a waterfall (a 50-degree ramp of white water); foam does not wrap rocks into eddies. Wanted: width, depth and shape
+  varying all along; small, large, tall and stepwise falls; pools opening into ponds between.
+- Bake (riverFeatures.js riverCascades): a steep reach (slope >= 0.06 over 60 m, >= 40 m long, cut at 260 m) is a
+  cascade: 80 % of its drop in steps of long-tailed heights (typical 3-9 m a cascade, max 30), some staircases of
+  2-3 close steps; each step near upright (length 0.1 x drop, at least 1.2 m); a level pool after each, widened
+  (into a pond when long) and deepened at the plunge; the lip narrowed. t18kcu9s: 159 cascades, 319 steps (p50 3.3 m,
+  p90 6.3, max 15), +3 % river points. The pools' foam is their own slope's (the reach's steep slope had made every
+  cascade white all over), concentrated where each sheet plunges.
+- Rock (falls.js, one insert a cascade): walls along the course whose clearance wanders at two scales per side,
+  notched at lips, bayed round pools, undercut at the water line, ledged by beds, broken into jointed blocks (each at
+  its own distance and height, some broken down); only where the gorge is 3-6 m deep or more (a low rock bank along
+  a shallow channel was the moat); none in stretches; dry ground only; an alcove behind each step.
+- Water (fallCurtain.wgsl.js, NearWaterRenderer.setFalls from WaterService.fallsNear): each step of 1.5 m or more a
+  ballistic sheet off the lip (the river's speed there, gravity), glassy over the lip then aerated strands pouring
+  down at the speed gained, split into tongues with the rock showing between, ragged edges, mist billowing at the
+  foot.
+- Still: a narrow tall fall reads as a waterfall now (cascade 134); the pools' near water is the field's surface with
+  the simulation's foam, not yet boiling; some walls still a continuous bank, small spikes on some bank tops and
+  stretched texture on broken block tops; foam wrapping rocks (eddies) not looked at yet in plain rapids.
+
 ## Ideas
 
 - An amphitheatre with a waterfall: a deep shelter under a caprock where a stream goes over the lip (the reference

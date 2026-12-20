@@ -35,7 +35,9 @@ describe('baked river waterfalls', () => {
             if (out.points[o + 5] > 2.5) pool = true;
         }
         expect(steep).toBe(true); expect(pool).toBe(true);
-        expect(out.points.length).toBeLessThan(r.points.length * 1.15);
+        // (this river is steep for 3 km: cascades all along it, a pool's widening drawn every few metres; on the
+        // oracle's rivers the bake adds 3 % of points, t18kcu9s)
+        expect(out.points.length).toBeLessThan(r.points.length * 6);
     });
 
     it('does not put a waterfall through lake water', () => {
@@ -43,4 +45,16 @@ describe('baked river waterfalls', () => {
         for (let o = 0; o < r.points.length; o += ST) r.points[o + 9] = -1;
         expect(bakeRiverWaterfalls(r.points, ST, r.arc).waterfalls).toEqual([]);
     });
+
+    it('steps a cascade: several near-upright drops with level pools between, the pools wider than the lips', () => {
+        const r = river(0.12), out = bakeRiverWaterfalls(r.points, ST, r.arc);
+        const c = out.cascades[0];
+        expect(c.steps.length).toBeGreaterThan(1);
+        // (a small step is a chute: its length has a floor)
+        for (const st of c.steps) if (st.drop >= 4) expect((st.end - st.start) / st.drop).toBeLessThan(0.45);
+        const at = (x) => { let k = 0; while (k < out.arc.length - 1 && out.arc[k] < x) k++; return k * ST; };
+        const st = c.steps[0], lip = at(st.start - 1.5), pool = at(st.end + 2 + st.drop);
+        expect(out.points[pool + 4]).toBeGreaterThan(out.points[lip + 4]);
+    });
 });
+

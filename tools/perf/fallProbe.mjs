@@ -48,7 +48,8 @@ for (const i of idx.split(',').map(Number)) {
     await new Promise(r => setTimeout(r, Number(process.env.WAIT_MS ?? 25000)));
     await (await p.$('#gameCanvas')).screenshot({ path: `${outPrefix}-${i}.jpg`, type: 'jpeg', quality: 88 });
     const carve = await p.evaluate(() => { const c = window.gameEngine.renderer?.terrainModule?.carve; return c ? { ...c.stats, error: c.lastError ? String(c.lastError.message ?? c.lastError).slice(0, 200) : null, falls: c.features.filter(e => e.fall).length } : null; });
-    console.log(JSON.stringify({ fall: i, drop: f.drop, q: f.q, hw: f.hw, carve }));
+    const white = await p.evaluate(() => window.gameEngine.whitewater?.summary?.() ?? null);
+    console.log(JSON.stringify({ fall: i, drop: f.drop, q: f.q, hw: f.hw, carve, white }));
 }
 await Promise.race([b.close(), new Promise(r => setTimeout(r, 8000))]);
 process.exit(0);

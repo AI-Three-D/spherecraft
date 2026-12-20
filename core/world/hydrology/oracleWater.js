@@ -138,7 +138,7 @@ export function oracleRiverRecords(data, { radius: R, gridN, carve = {}, lakeLev
                 guard, 0], k * st);
         }
         // its falls, before anything reads its points (the channel's carve, the water, its cells: all from these)
-        const baked = falls ? bakeRiverWaterfalls(points, st, s, falls) : { points, arc: s, waterfalls: [] };
+        const baked = falls ? bakeRiverWaterfalls(points, st, s, falls) : { points, arc: s, waterfalls: [], cascades: [] };
         const pts = baked.points, arc = baked.arc, m = pts.length / st, at = k => [pts[k * st], pts[k * st + 1], pts[k * st + 2]];
         // segment sub-cells: listed on the cube face (segmentSubCells); across a face edge probed in the segment's
         // own tangent frame (reaches run for tens of km)
@@ -169,7 +169,7 @@ export function oracleRiverRecords(data, { radius: R, gridN, carve = {}, lakeLev
         }
         if (mouths.length === 2) for (const m of mouths) m.landM = Math.min(m.landM, Math.max(1, 0.45 * Math.abs(mouths[1].s - mouths[0].s)));
         return { id, riverId: id, fromLake: r.fromLake, dest: r.dest,
-            lengthM: arc[m - 1], points: pts, stride: st, waterfalls: baked.waterfalls, segCellStart, segCells: Int32Array.from(ids), cells: Int32Array.from(coarse).sort(),
+            lengthM: arc[m - 1], points: pts, stride: st, waterfalls: baked.waterfalls, cascades: baked.cascades, segCellStart, segCells: Int32Array.from(ids), cells: Int32Array.from(coarse).sort(),
             gridN, mouths, structured: true, representation: 'erosion-oracle-reach-v1', source: r.source, qMax: r.qMax };
     });
 }

@@ -39,7 +39,7 @@ import { buildInsertVertexWGSL, buildInsertFragmentWGSL, INSERT_DRAW_BYTES } fro
 import { packFrame } from './patchFrame.js';
 import { createHydrologySampler } from '../hydrology/HydrologyGrid.js';
 import { TileShaper } from './tileShaper.js';
-import { loadLandmarks, landmarkDistance, densifyPath, surveyDirs, readSurvey, chooseReach, gorgeSpec, cliffSurveyDirs, readCliffSurvey, cliffSpec, riftSpec, formationSpec, fallsSpec } from './landmarks.js';
+import { loadLandmarks, landmarkDistance, densifyPath, surveyDirs, readSurvey, chooseReach, gorgeSpec, cliffSurveyDirs, readCliffSurvey, cliffSpec, riftSpec, formationSpec, cascadeSpec } from './landmarks.js';
 import { oracleExportUrl } from '../terrain-generator/planetCutPreview.js';
 import { candidatesNear, outcropSurveyDirs, readOutcrops, archSurveyDirs, readArches, readTors, OUTCROP_DEPTH } from './outcrops.js';
 import { CUT_SLOTS, PIN_SLOTS, TILE_KIND } from '../../renderer/terrain/draw/terrainDrawList.wgsl.js';
@@ -134,25 +134,25 @@ export class CarveSystem {
     /** The water service (WaterService): its rivers' falls get their rock, and features on rivers read its carved ground. */
     setWater(water) { this._water = water ?? null; }
 
-    /** The falls near the camera placed (their rock), far ones dropped; about every second and a half. */
+    /** The rivers' cascades near the camera placed (their rock), far ones dropped; about every second and a half. */
     _updateFalls(cam) {
         const now = performance.now();
-        if (!this.falls || !this._water?.fallsNear || now - this._fallsCheck < 1500) return;
+        if (!this.falls || !this._water?.cascadesNear || now - this._fallsCheck < 1500) return;
         this._fallsCheck = now;
         const dir = norm(cam), world = { radius: this.radius, fineGrid: this.fineGrid };
-        const near = this._water.fallsNear(dir, FALLS_NEAR_M), wanted = new Set(near.map(f => f.key));
+        const near = this._water.cascadesNear(dir, FALLS_NEAR_M), wanted = new Set(near.map(c => c.key));
         for (const entry of this.features.filter(e => e.fall && !wanted.has(e.fall))) {
             const c = entry.spec.fallDir, d = Math.acos(Math.min(1, c[0] * dir[0] + c[1] * dir[1] + c[2] * dir[2])) * this.radius;
             if (d > FALLS_FAR_M) { this._drop(entry); this._fallsState.delete(entry.fall); }
         }
-        for (const f of near) {
-            if (this._fallsState.has(f.key)) continue;
-            const spec = fallsSpec({ fall: f, world });
-            if (!spec) { this._fallsState.set(f.key, 'none'); continue; }
-            const entry = this._place({ ...spec, fallDir: f.dir });
-            entry.fall = f.key;
+        for (const cascade of near) {
+            if (this._fallsState.has(cascade.key)) continue;
+            const spec = cascadeSpec({ cascade, world });
+            if (!spec) { this._fallsState.set(cascade.key, 'none'); continue; }
+            const entry = this._place({ ...spec, fallDir: cascade.dir });
+            entry.fall = cascade.key;
             this.features.push(entry);
-            this._fallsState.set(f.key, 'placed');
+            this._fallsState.set(cascade.key, 'placed');
         }
     }
 

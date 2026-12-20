@@ -1670,37 +1670,56 @@ export class WaterService {
     }
 
     /**
-     * The rivers' falls (oracle records baked with falls: oracleWater.js) within reachM of a unit direction: the lip's
-     * direction, a unit vector downstream (in the planet's frame), the river's half width there (m), the level at
-     * the lip and at the fall's foot (m over the planet's radius), its drop, and a key that names it.
+     * The rivers' cascades (oracle records baked with falls: oracleWater.js, riverFeatures.js) within reachM of a
+     * unit direction: each with a key that names it, its middle's direction, its course from a little above to some
+     * way below (every 4 m: direction, half width, water level, arc from the cascade's start) and its steps (arc of
+     * the lip from the cascade's start, length, drop, the lip's level, the pool's widening and end).
      */
-    fallsNear(dir, reachM) {
+    cascadesNear(dir, reachM) {
         const records = this._oracleLakes?.records ?? [], R = this.radius, out = [];
         // made again when the records are (the oracle's load after the first ask)
-        if (this._fallsOf !== records) this._falls = null;
-        this._fallsOf = records;
-        this._falls ??= records.flatMap(r => (r.waterfalls ?? []).map((f, i) => {
-            const P = r.points, st = r.stride, n = P.length / st;
-            const at = (s) => {
-                let arc = 0, k = 1;
-                for (; k < n; k++) {
-                    const step = Math.hypot(P[k * st] - P[(k - 1) * st], P[k * st + 1] - P[(k - 1) * st + 1], P[k * st + 2] - P[(k - 1) * st + 2]) * R;
-                    if (arc + step >= s) return { k, t: (s - arc) / Math.max(step, 1e-6) };
-                    arc += step;
-                }
-                return { k: n - 1, t: 1 };
+        if (this._cascadesOf !== records) this._cascades = null;
+        this._cascadesOf = records;
+        this._cascades ??= records.flatMap(r => (r.cascades ?? []).map((c, i) => {
+            const P = r.points, st = r.stride, n = P.length / st, arc = new Float64Array(n);
+            for (let k = 1; k < n; k++) arc[k] = arc[k - 1] + Math.hypot(P[k * st] - P[(k - 1) * st], P[k * st + 1] - P[(k - 1) * st + 1], P[k * st + 2] - P[(k - 1) * st + 2]) * R;
+            const pick = (s, o) => {
+                let lo = 0, hi = n - 1;
+                while (hi - lo > 1) { const m = (lo + hi) >> 1; if (arc[m] <= s) lo = m; else hi = m; }
+                const t = Math.max(0, Math.min(1, (s - arc[lo]) / Math.max(arc[hi] - arc[lo], 1e-6)));
+                return P[lo * st + o] + (P[hi * st + o] - P[lo * st + o]) * t;
             };
-            const pick = (s, o) => { const { k, t } = at(s); return P[(k - 1) * st + o] + (P[k * st + o] - P[(k - 1) * st + o]) * t; };
             const point = (s) => { const d = [pick(s, 0), pick(s, 1), pick(s, 2)], l = Math.hypot(...d); return d.map(x => x / l); };
-            const lip = point(f.start), below = point(f.end + 12), down = below.map((x, j) => x - lip[j]), dl = Math.hypot(...down) || 1;
-            // its course from a little above the lip to some way below: 16 points every 5 m (arc from the lip)
-            const path = Array.from({ length: 16 }, (_, j) => { const sj = f.start - 10 + 5 * j; return { s: sj - f.start, dir: point(sj), halfWidth: pick(sj, 4), level: pick(sj, 16) }; });
-            return { key: `${r.id}/${i}`, dir: lip, down: down.map(x => x / dl), halfWidth: pick(f.start, 4), lipLevel: pick(f.start, 16),
-                footLevel: pick(f.end, 16), drop: f.drop, path };
+            const from = Math.max(0, c.a - 12), to = Math.min(arc[n - 1], c.b + 30), count = Math.min(96, Math.floor((to - from) / 4) + 1);
+            const course = Array.from({ length: count }, (_, j) => { const sj = from + 4 * j; return { s: sj - c.a, dir: point(sj), halfWidth: pick(sj, 4), level: pick(sj, 16) }; });
+            return { key: `${r.id}/${i}`, dir: point(0.5 * (c.a + c.b)), length: c.b - c.a, course,
+                steps: c.steps.map(stp => {
+                    const lip = point(stp.start), on = point(stp.start + 2), down = on.map((x, j) => x - lip[j]);
+                    return { s: stp.start - c.a, length: stp.end - stp.start, drop: stp.drop, lipLevel: pick(stp.start, 16), widen: stp.widen, poolEnd: stp.poolEnd - c.a,
+                        dir: lip, down, halfWidth: pick(stp.start, 4), speed: pick(stp.start - 3, 6) };
+                }) };
         }));
-        for (const f of this._falls) {
-            const c = f.dir[0] * dir[0] + f.dir[1] * dir[1] + f.dir[2] * dir[2];
-            if (Math.acos(Math.min(1, c)) * R < reachM) out.push(f);
+        for (const c of this._cascades) {
+            const d = c.dir[0] * dir[0] + c.dir[1] * dir[1] + c.dir[2] * dir[2];
+            if (Math.acos(Math.min(1, d)) * R < reachM + 0.5 * c.length) out.push(c);
+        }
+        return out;
+    }
+
+    /**
+     * The falls (each cascade's steps of at least minDropM) within reachM of a unit direction, for their falling water
+     * (NearWaterRenderer.setFalls): the lip's direction and level, the course's direction there, the half width, the
+     * drop, the speed over the lip, a seed.
+     */
+    fallsNear(dir, reachM, minDropM = 1.5) {
+        const out = [];
+        for (const c of this.cascadesNear(dir, reachM)) {
+            c.steps.forEach((st, k) => {
+                if (st.drop < minDropM) return;
+                const l = Math.hypot(...st.down) || 1;
+                out.push({ dir: st.dir, level: st.lipLevel, down: st.down.map(x => x / l), halfWidth: st.halfWidth, drop: st.drop,
+                    speed: Math.max(0.8, Math.min(4, st.speed || 1.5)), seed: (c.key.length * 7.31 + k * 3.7) % 97 });
+            });
         }
         return out;
     }

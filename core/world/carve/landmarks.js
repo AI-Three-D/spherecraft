@@ -341,25 +341,24 @@ export function formationSpec({ dir, record, world, latticeM = 2, prominence = 1
 }
 
 /**
- * A river fall's rock (features/falls.js) from the water's fall record (WaterService.fallsNear): its patch centred
- * on the lip, the river's downstream heading in the patch's frame, the lip's level (made relative to the anchor in
- * measure()), the cleft below as long as the drop makes it.
+ * A cascade's rock (features/falls.js) from the water's cascade record (WaterService.cascadesNear): its patch over the
+ * whole course, the course and the steps in the patch's metres (levels as they are: made relative to the anchor when
+ * measured).
  */
-export function fallsSpec({ fall, world, latticeM = 1, prominence = 1 }) {
+export function cascadeSpec({ cascade, world, latticeM = 1, prominence = 1 }) {
     const generator = featureById('falls');
-    const c = norm(fall.dir), { face } = dirToFaceUV(c);
+    const c = norm(cascade.dir), { face } = dirToFaceUV(c);
     const fm = 2 * world.radius / world.fineGrid, lattF = latticeM / fm;
     const [u, v] = faceUV(face, c), centre0 = [u * world.fineGrid, v * world.fineGrid];
-    const ahead = norm(c.map((x, k) => x + fall.down[k] * 10 / world.radius)), [ua, va] = faceUV(face, ahead);
-    const heading = Math.atan2(va - v, ua - u) * 180 / Math.PI;
-    const seed = 1 + (Math.abs([...fall.key].reduce((h, ch) => (h * 31 + ch.charCodeAt(0)) | 0, 7)) % 97);
-    const alcove = Math.min(10, 1.5 + 0.35 * fall.drop), gorge = Math.min(60, Math.max(15, 3.5 * fall.drop));
-    const reachN = fall.halfWidth + 14 + 0.6 * fall.drop;
-    const raw = { ...defaultParams(generator, () => undefined), heading, drop: fall.drop, halfWidth: fall.halfWidth, lipLevel: fall.lipLevel,
-        alcove, gorge, seed, prominence, patchLength: Math.ceil((2 * Math.max(alcove + 10, gorge + 8, reachN) + 8) / latticeM) * latticeM };
-    const n0 = Math.ceil(raw.patchLength / latticeM), centre = centre0.map(c => (Math.round(c / lattF - n0 / 2) + n0 / 2) * lattF);
-    // the river's course in the patch's metres (x, y from its centre, half width, arc from the lip)
-    raw.path = (fall.path ?? []).map(q => { const [pu, pv] = faceUV(face, norm(q.dir)); return [(pu * world.fineGrid - centre[0]) * fm, (pv * world.fineGrid - centre[1]) * fm, q.halfWidth, q.s, q.level]; });
+    const fine = cascade.course.map(q => faceUV(face, norm(q.dir)).map(x => x * world.fineGrid));
+    const maxDrop = Math.max(2, ...cascade.steps.map(st => st.drop)), corridor = Math.max(...cascade.course.map(q => q.halfWidth)) + 20 + 0.8 * maxDrop;
+    const reach = Math.max(...fine.map(([x, y]) => Math.max(Math.abs(x - centre0[0]), Math.abs(y - centre0[1])))) * fm + corridor;
+    const patchLength = Math.ceil((2 * reach + 8) / latticeM) * latticeM;
+    const n0 = Math.round(patchLength / latticeM), centre = centre0.map(x => (Math.round(x / lattF - n0 / 2) + n0 / 2) * lattF);
+    const seed = 1 + (Math.abs([...cascade.key].reduce((h, ch) => (h * 31 + ch.charCodeAt(0)) | 0, 7)) % 97);
+    const raw = { ...defaultParams(generator, () => undefined), patchLength, seed, prominence, length: cascade.length,
+        course: cascade.course.map((q, i) => [(fine[i][0] - centre[0]) * fm, (fine[i][1] - centre[1]) * fm, q.halfWidth, q.s, q.level]),
+        steps: cascade.steps.map(st => [st.s, st.length, st.drop, st.lipLevel, st.widen ?? 0.5, st.poolEnd]) };
     const { values } = generator.resolve(raw, { latticeMeters: latticeM });
     const { width, height } = generator.footprint(values, { latticeMeters: latticeM });
     const hole = { x0: centre[0] - width * lattF / 2, y0: centre[1] - height * lattF / 2, x1: centre[0] + width * lattF / 2, y1: centre[1] + height * lattF / 2 };

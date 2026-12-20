@@ -1573,6 +1573,13 @@ this.renderer.leafNormalTextureManager = this.leafNormalTextureManager;
         // Carved features on rivers (the falls' rock) read the water's falls and carved ground.
         const carve = this.renderer?.terrainModule?.carve;
         if (carve && carve._water !== this.waterService) carve.setWater(this.waterService);
+        // The rivers' falls near the camera as falling water (NearWaterRenderer.setFalls), about once a second.
+        const nearWater = this.renderer?.terrainModule?.nearWater, now = performance.now();
+        if (nearWater?.setFalls && this.waterService.fallsNear && cam && !(now - (this._fallsListedAt ?? -Infinity) < 1000)) {
+            this._fallsListedAt = now;
+            const d = [cam.x - origin.x, cam.y - origin.y, cam.z - origin.z], l = Math.hypot(...d) || 1;
+            nearWater.setFalls(this.waterService.fallsNear(d.map(x => x / l), 1500));
+        }
         // Let ready river fields bake before starting the next trace in both
         // modes. Otherwise precompute can keep tracing distant rivers for
         // tens of seconds while the river at the camera is ready but invisible.
