@@ -339,3 +339,35 @@ export function formationSpec({ dir, record, world, latticeM = 2, prominence = 1
     }
     return null;
 }
+
+/**
+ * A river fall's rock (features/falls.js) from the water's fall record (WaterService.fallsNear): its patch centred
+ * on the lip, the river's downstream heading in the patch's frame, the lip's level (made relative to the anchor in
+ * measure()), the cleft below as long as the drop makes it.
+ */
+export function fallsSpec({ fall, world, latticeM = 1, prominence = 1 }) {
+    const generator = featureById('falls');
+    const c = norm(fall.dir), { face } = dirToFaceUV(c);
+    const fm = 2 * world.radius / world.fineGrid, lattF = latticeM / fm;
+    const [u, v] = faceUV(face, c), centre0 = [u * world.fineGrid, v * world.fineGrid];
+    const ahead = norm(c.map((x, k) => x + fall.down[k] * 10 / world.radius)), [ua, va] = faceUV(face, ahead);
+    const heading = Math.atan2(va - v, ua - u) * 180 / Math.PI;
+    const seed = 1 + (Math.abs([...fall.key].reduce((h, ch) => (h * 31 + ch.charCodeAt(0)) | 0, 7)) % 97);
+    const alcove = Math.min(10, 1.5 + 0.35 * fall.drop), gorge = Math.min(60, Math.max(15, 3.5 * fall.drop));
+    const reachN = fall.halfWidth + 14 + 0.6 * fall.drop;
+    const raw = { ...defaultParams(generator, () => undefined), heading, drop: fall.drop, halfWidth: fall.halfWidth, lipLevel: fall.lipLevel,
+        alcove, gorge, seed, prominence, patchLength: Math.ceil((2 * Math.max(alcove + 10, gorge + 8, reachN) + 8) / latticeM) * latticeM };
+    const n0 = Math.ceil(raw.patchLength / latticeM), centre = centre0.map(c => (Math.round(c / lattF - n0 / 2) + n0 / 2) * lattF);
+    // the river's course in the patch's metres (x, y from its centre, half width, arc from the lip)
+    raw.path = (fall.path ?? []).map(q => { const [pu, pv] = faceUV(face, norm(q.dir)); return [(pu * world.fineGrid - centre[0]) * fm, (pv * world.fineGrid - centre[1]) * fm, q.halfWidth, q.s, q.level]; });
+    const { values } = generator.resolve(raw, { latticeMeters: latticeM });
+    const { width, height } = generator.footprint(values, { latticeMeters: latticeM });
+    const hole = { x0: centre[0] - width * lattF / 2, y0: centre[1] - height * lattF / 2, x1: centre[0] + width * lattF / 2, y1: centre[1] + height * lattF / 2 };
+    for (const rootDepth of [8, 7, ...ROOT_DEPTHS]) {
+        const span = world.fineGrid / 2 ** rootDepth, rootX = Math.floor(centre[0] / span), rootY = Math.floor(centre[1] / span);
+        if (hole.x0 > rootX * span && hole.y0 > rootY * span && hole.x1 < (rootX + 1) * span && hole.y1 < (rootY + 1) * span) {
+            return { generator: 'falls', face, centre: { x: centre[0], y: centre[1] }, rootDepth, rootX, rootY, latticeM, params: raw };
+        }
+    }
+    return null;
+}

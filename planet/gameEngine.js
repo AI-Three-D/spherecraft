@@ -1570,6 +1570,9 @@ this.renderer.leafNormalTextureManager = this.leafNormalTextureManager;
 
     _tickWaterFrame() {
         const cam = this.camera?.position, origin = this.planetConfig.origin || { x: 0, y: 0, z: 0 };
+        // Carved features on rivers (the falls' rock) read the water's falls and carved ground.
+        const carve = this.renderer?.terrainModule?.carve;
+        if (carve && carve._water !== this.waterService) carve.setWater(this.waterService);
         // Let ready river fields bake before starting the next trace in both
         // modes. Otherwise precompute can keep tracing distant rivers for
         // tens of seconds while the river at the camera is ready but invisible.

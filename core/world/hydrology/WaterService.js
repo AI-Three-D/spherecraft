@@ -1669,6 +1669,42 @@ export class WaterService {
         return this._sampler;
     }
 
+    /**
+     * The rivers' falls (oracle records baked with falls: oracleWater.js) within reachM of a unit direction: the lip's
+     * direction, a unit vector downstream (in the planet's frame), the river's half width there (m), the level at
+     * the lip and at the fall's foot (m over the planet's radius), its drop, and a key that names it.
+     */
+    fallsNear(dir, reachM) {
+        const records = this._oracleLakes?.records ?? [], R = this.radius, out = [];
+        // made again when the records are (the oracle's load after the first ask)
+        if (this._fallsOf !== records) this._falls = null;
+        this._fallsOf = records;
+        this._falls ??= records.flatMap(r => (r.waterfalls ?? []).map((f, i) => {
+            const P = r.points, st = r.stride, n = P.length / st;
+            const at = (s) => {
+                let arc = 0, k = 1;
+                for (; k < n; k++) {
+                    const step = Math.hypot(P[k * st] - P[(k - 1) * st], P[k * st + 1] - P[(k - 1) * st + 1], P[k * st + 2] - P[(k - 1) * st + 2]) * R;
+                    if (arc + step >= s) return { k, t: (s - arc) / Math.max(step, 1e-6) };
+                    arc += step;
+                }
+                return { k: n - 1, t: 1 };
+            };
+            const pick = (s, o) => { const { k, t } = at(s); return P[(k - 1) * st + o] + (P[k * st + o] - P[(k - 1) * st + o]) * t; };
+            const point = (s) => { const d = [pick(s, 0), pick(s, 1), pick(s, 2)], l = Math.hypot(...d); return d.map(x => x / l); };
+            const lip = point(f.start), below = point(f.end + 12), down = below.map((x, j) => x - lip[j]), dl = Math.hypot(...down) || 1;
+            // its course from a little above the lip to some way below: 16 points every 5 m (arc from the lip)
+            const path = Array.from({ length: 16 }, (_, j) => { const sj = f.start - 10 + 5 * j; return { s: sj - f.start, dir: point(sj), halfWidth: pick(sj, 4), level: pick(sj, 16) }; });
+            return { key: `${r.id}/${i}`, dir: lip, down: down.map(x => x / dl), halfWidth: pick(f.start, 4), lipLevel: pick(f.start, 16),
+                footLevel: pick(f.end, 16), drop: f.drop, path };
+        }));
+        for (const f of this._falls) {
+            const c = f.dir[0] * dir[0] + f.dir[1] * dir[1] + f.dir[2] * dir[2];
+            if (Math.acos(Math.min(1, c)) * R < reachM) out.push(f);
+        }
+        return out;
+    }
+
     /** Terrain heights (m) on a tangent-plane patch; carved: with the river channels. */
     samplePatch(frame, { carved = false } = {}) {
         return this._sampler.samplePatch(frame, this.radius, { carved });

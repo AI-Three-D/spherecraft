@@ -39,7 +39,7 @@ import { buildInsertVertexWGSL, buildInsertFragmentWGSL, INSERT_DRAW_BYTES } fro
 import { packFrame } from './patchFrame.js';
 import { createHydrologySampler } from '../hydrology/HydrologyGrid.js';
 import { TileShaper } from './tileShaper.js';
-import { loadLandmarks, landmarkDistance, densifyPath, surveyDirs, readSurvey, chooseReach, gorgeSpec, cliffSurveyDirs, readCliffSurvey, cliffSpec, riftSpec, formationSpec } from './landmarks.js';
+import { loadLandmarks, landmarkDistance, densifyPath, surveyDirs, readSurvey, chooseReach, gorgeSpec, cliffSurveyDirs, readCliffSurvey, cliffSpec, riftSpec, formationSpec, fallsSpec } from './landmarks.js';
 import { oracleExportUrl } from '../terrain-generator/planetCutPreview.js';
 import { candidatesNear, outcropSurveyDirs, readOutcrops, archSurveyDirs, readArches, readTors, OUTCROP_DEPTH } from './outcrops.js';
 import { CUT_SLOTS, PIN_SLOTS, TILE_KIND } from '../../renderer/terrain/draw/terrainDrawList.wgsl.js';
@@ -53,6 +53,8 @@ const HOLD_REACH = 0.7;
 const LANDMARK_NEAR_M = 8000, LANDMARK_FAR_M = 12000;
 /** Outcrops (outcrops.js) are placed within this distance of the camera and dropped beyond the second, metres; at most so many candidates surveyed at a time. */
 const OUTCROP_NEAR_M = 1800, OUTCROP_FAR_M = 2600, OUTCROP_SURVEY_BATCH = 64;
+/** A river fall's rock (features/falls.js) is placed within this distance of the camera and dropped beyond the second, metres. */
+const FALLS_NEAR_M = 2500, FALLS_FAR_M = 3500;
 
 const len = a => Math.hypot(a[0], a[1], a[2]);
 const norm = a => { const l = len(a) || 1; return [a[0] / l, a[1] / l, a[2] / l]; };
@@ -64,6 +66,11 @@ export function carveSpecsFromSearch(search = globalThis.location?.search ?? '')
     const id = q.get('carve'), at = (q.get('carveAt') ?? '').split(',').map(Number);
     if (!id || at.length !== 3 || !at.every(Number.isFinite)) return [];
     return [{ generator: id, face: at[0], u: at[1], v: at[2], read: key => q.get(key) }];
+}
+
+/** Whether the URL asks for the rivers' falls (?falls=1: WaterService bakes them; the rock round each lip here). */
+export function fallsFromSearch(search = globalThis.location?.search ?? '') {
+    return new URLSearchParams(search).get('falls') === '1';
 }
 
 /** Whether the URL asks for the common tier of small cliffs (?outcrops=1, outcrops.js). */
@@ -89,8 +96,8 @@ export function landmarkUrlFromSearch(search = globalThis.location?.search ?? ''
 }
 
 export class CarveSystem {
-    constructor({ device, planetConfig, terrainGenerator, tileManager, renderer, engineConfig, specs = carveSpecsFromSearch(), landmarkUrl = landmarkUrlFromSearch(), outcrops = outcropsFromSearch(), arches = archesFromSearch(), tors = torsFromSearch() }) {
-        Object.assign(this, { device, planetConfig, terrainGenerator, tileManager, renderer, engineConfig, specs, landmarkUrl, outcrops, arches, tors });
+    constructor({ device, planetConfig, terrainGenerator, tileManager, renderer, engineConfig, specs = carveSpecsFromSearch(), landmarkUrl = landmarkUrlFromSearch(), outcrops = outcropsFromSearch(), arches = archesFromSearch(), tors = torsFromSearch(), falls = fallsFromSearch() }) {
+        Object.assign(this, { device, planetConfig, terrainGenerator, tileManager, renderer, engineConfig, specs, landmarkUrl, outcrops, arches, tors, falls });
         this.radius = planetConfig.radius;
         this.heightScale = planetConfig.heightScale;
         this.features = [];             // { spec, tree, feature, preparing }
@@ -116,9 +123,38 @@ export class CarveSystem {
             } }] : []),
         ].map(s => ({ ...s, state: new Map(), busy: false }));   // state: candidate key -> 'surveying' | 'none' | 'placed'
         this._sitesCheck = -Infinity;
+        // The water (setWater): its falls, and the sampler of its carved ground (the river channels).
+        this._water = null;
+        this._fallsState = new Map();    // fall key -> 'placed' | 'none'
+        this._fallsCheck = -Infinity;
     }
 
-    get enabled() { return this.specs.length > 0 || !!this.landmarkUrl || this._sites.length > 0; }
+    get enabled() { return this.specs.length > 0 || !!this.landmarkUrl || this._sites.length > 0 || this.falls; }
+
+    /** The water service (WaterService): its rivers' falls get their rock, and features on rivers read its carved ground. */
+    setWater(water) { this._water = water ?? null; }
+
+    /** The falls near the camera placed (their rock), far ones dropped; about every second and a half. */
+    _updateFalls(cam) {
+        const now = performance.now();
+        if (!this.falls || !this._water?.fallsNear || now - this._fallsCheck < 1500) return;
+        this._fallsCheck = now;
+        const dir = norm(cam), world = { radius: this.radius, fineGrid: this.fineGrid };
+        const near = this._water.fallsNear(dir, FALLS_NEAR_M), wanted = new Set(near.map(f => f.key));
+        for (const entry of this.features.filter(e => e.fall && !wanted.has(e.fall))) {
+            const c = entry.spec.fallDir, d = Math.acos(Math.min(1, c[0] * dir[0] + c[1] * dir[1] + c[2] * dir[2])) * this.radius;
+            if (d > FALLS_FAR_M) { this._drop(entry); this._fallsState.delete(entry.fall); }
+        }
+        for (const f of near) {
+            if (this._fallsState.has(f.key)) continue;
+            const spec = fallsSpec({ fall: f, world });
+            if (!spec) { this._fallsState.set(f.key, 'none'); continue; }
+            const entry = this._place({ ...spec, fallDir: f.dir });
+            entry.fall = f.key;
+            this.features.push(entry);
+            this._fallsState.set(f.key, 'placed');
+        }
+    }
 
     async initialize() {
         if (!this.enabled) return;
@@ -278,7 +314,16 @@ export class CarveSystem {
         Object.assign(f, { ground: null, cut: null, frame: null, groundSlackM: undefined });
         const dirs = new Float32Array(points.length * 4);
         points.forEach(([x, y], k) => dirs.set([...norm(cubePoint(tree.face, x / tree.fineGrid, y / tree.fineGrid)), 0], k * 4));
-        const h = await this._sampler.sampleDirsNatural(dirs);
+        // On a river (falls): the water's carved ground, its channel in it; the carve may not be ready yet.
+        let h = null;
+        if (f.generator.carvedGround && this._water) {
+            const sampler = await this._water.simulationBedSampler();
+            for (let tries = 0; !h && tries < 20; tries++) {
+                h = await sampler.sampleDirsCarved(dirs);
+                if (!h) await new Promise(r => setTimeout(r, 500));
+            }
+            if (!h) throw new Error('carve: the river carve is not ready');
+        } else h = await this._sampler.sampleDirsNatural(dirs);
         const heights = h.heights ?? h;
         const at = new Map(points.map(([x, y], k) => [`${x},${y}`, heights[k]]));
         f.prepare((x, y) => at.get(`${x},${y}`) ?? null);
@@ -315,6 +360,7 @@ export class CarveSystem {
         if (this.suspended) { this._publish([], encoder, cam, []); return; }
         this._updateLandmarks(cam);
         this._updateSites(cam);
+        this._updateFalls(cam);
         const drawn = [];
         const wantTiles = [], held = [];
         for (const entry of this.features) {

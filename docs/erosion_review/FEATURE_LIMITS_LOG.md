@@ -288,8 +288,21 @@ half the gorge records carry less) and has water only in its fine windows (355 r
   look took the planet's up as the surface's normal: it now gets the field's tilt (`whiteFallSteep`), and a steep
   sheet streams with aerated water.
 - Seen from downstream it reads as a waterfall in a rock cleft (the bank cut below the lip is the gorge a fall
-  makes); from below in shade the sheet is grey-white. Open: no carved lip or alcove yet (heightfield banks only),
-  no mist; the falls' region-wide water checks (checkWater.mjs) not run yet, so it stays opt-in.
+  makes); from below in shade the sheet is grey-white.
+- The rock (`features/falls.js`, with `?falls=1`): placed from the water's own fall records (WaterService.fallsNear:
+  lip, course, width, levels), reading the water's carved ground (CarveSystem.setWater, `carvedGround`: the channel
+  kept inside the insert; L2's root for features on rivers). An alcove under a caprock behind the sheet; the cleft
+  below squared into upright, ragged walls that follow the river's course (its record's centreline, 16 points), stand
+  only on dry ground (the carved ground above the river's level there: rock never covers water), rise to the least
+  of three ground samples behind them (no fins) as a rim band that comes down to the slope behind, turfed back from
+  the edge. Rock texture only where the surface moved off the ground. Fall 5 reads as a fall heading a slot; where
+  the banks are low (fall 2) the walls stay away and the river is left as it was.
+- Mistakes on the way (each a rule now): walls on a straight line left the bending river under rock; rock material
+  by steepness painted untouched slopes; walls filled out to the bank top as a pale platform; walls rose to a bank
+  sample beyond a falling ground as fins.
+- Open: the alcove is hard to see from downstream (it is behind the sheet: needs a side or close view and mist);
+  one far wall from the side may still stand a little proud of the ground behind; no mist; region-wide water checks
+  (checkWater.mjs) not run, so falls stay opt-in.
 
 ## Ideas
 
