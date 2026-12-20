@@ -323,6 +323,14 @@ half the gorge records carry less) and has water only in its fine windows (355 r
   ballistic sheet off the lip (the river's speed there, gravity), glassy over the lip then aerated strands pouring
   down at the speed gained, split into tongues with the rock showing between, ragged edges, mist billowing at the
   foot.
+- Foam (owner: it should flow round rocks into eddies and turbulence): the near simulation's foam field (water debug
+  view 12, fallProbe DEBUG_MODES) was at its cap over the whole channel of a rapid, structure only as thin rims at
+  rocks. Causes: the oracle rivers' foam hint was white from a 3.4 % slope (now stream power, rho g Q S / width:
+  whitewater from 100 W/m2, white from 2000); the solver made foam wherever the flow was supercritical (now from Fr
+  1.6: smooth supercritical sheets are glassy) and the reach's foam evenly (now 0.6 of it, its work contrast
+  squared). The look gained some clear water round rocks; the field is still capped down a fast channel's middle.
+  Open: eddies need the solver to resolve recirculation behind rocks and the look to draw foam as streaks carried
+  along the flow, not threshold blotches (a deeper piece of the whitewater work).
 - Still: a narrow tall fall reads as a waterfall now (cascade 134); the pools' near water is the field's surface with
   the simulation's foam, not yet boiling; some walls still a continuous bank, small spikes on some bank tops and
   stretched texture on broken block tops; foam wrapping rocks (eddies) not looked at yet in plain rapids.

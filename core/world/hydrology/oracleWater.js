@@ -133,8 +133,13 @@ export function oracleRiverRecords(data, { radius: R, gridN, carve = {}, lakeLev
             const speed = Math.max(0.3, Math.min(3.5, Math.pow(0.75 * depth, 2 / 3) * Math.sqrt(Math.max(slope, 1e-5)) / 0.035));
             const guard = wet ? level : -1e20;
             maxHw = Math.max(maxHw, hw);
+            // Foam: the reach's stream power per unit of bed (rho g Q S / width, W/m2): whitewater from about 100,
+            // white all over from about 2000. (From the slope alone it was white from 3.4 %: every mountain stream an
+            // even sheet of foam, the near simulation's wakes and eddies behind rocks buried in it.)
+            const power = 9810 * q * slope / Math.max(2 * hw, 0.5);
+            const foam = Math.max(0, Math.min(1, Math.log10(Math.max(power, 1) / 100) / Math.log10(20)));
             points.set([src[o], src[o + 1], src[o + 2], level, hw, depth, speed, q, level, wet ? -1 : 0, skew,
-                Math.max(0, Math.min(1, (slope - 0.004) / 0.03)), kappa[k], level + freeboard * depth, -1e4, -1e4, level, depth,
+                foam, kappa[k], level + freeboard * depth, -1e4, -1e4, level, depth,
                 guard, 0], k * st);
         }
         // its falls, before anything reads its points (the channel's carve, the water, its cells: all from these)

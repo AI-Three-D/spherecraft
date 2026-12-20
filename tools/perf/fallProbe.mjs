@@ -2,7 +2,7 @@
 // camera downstream of each fall, looking up at it; and the same without the falls (BASELINE=1).
 //   node tools/perf/fallProbe.mjs FALLS_JSON OUT_PREFIX [INDICES=0,1,2]   FALLS_JSON: [{ dir, down }] (unit direction of
 //   the lip, a vector downstream);  env: ORACLE, DIST_M (45), UP_M (6), WAIT_MS (25000), BASELINE=1, EXTRA (URL switches),
-//   SIDE=1 (from beside the river, square to it)
+//   SIDE=1 (from beside the river, square to it), DEBUG_MODES=12,11 (the water's debug views too)
 /* global process */
 import puppeteer from 'puppeteer-core';
 import { labUrl } from '../neural-terrain/browser.mjs';
@@ -47,6 +47,13 @@ for (const i of idx.split(',').map(Number)) {
     }, f.dir, f.down, Number(process.env.DIST_M ?? 45), Number(process.env.UP_M ?? 6), process.env.SIDE === '1');
     await new Promise(r => setTimeout(r, Number(process.env.WAIT_MS ?? 25000)));
     await (await p.$('#gameCanvas')).screenshot({ path: `${outPrefix}-${i}.jpg`, type: 'jpeg', quality: 88 });
+    // DEBUG_MODES=12,11: also the water's debug views (gameEngine.setWaterDebugMode: 11 speed, 12 foam, 13 turbulence)
+    for (const mode of (process.env.DEBUG_MODES ?? '').split(',').filter(Boolean).map(Number)) {
+        await p.evaluate(m => window.gameEngine.setWaterDebugMode(m), mode);
+        await new Promise(r => setTimeout(r, 1500));
+        await (await p.$('#gameCanvas')).screenshot({ path: `${outPrefix}-${i}-d${mode}.jpg`, type: 'jpeg', quality: 88 });
+        await p.evaluate(() => window.gameEngine.setWaterDebugMode(0));
+    }
     const carve = await p.evaluate(() => { const c = window.gameEngine.renderer?.terrainModule?.carve; return c ? { ...c.stats, error: c.lastError ? String(c.lastError.message ?? c.lastError).slice(0, 200) : null, falls: c.features.filter(e => e.fall).length } : null; });
     const white = await p.evaluate(() => window.gameEngine.whitewater?.summary?.() ?? null);
     console.log(JSON.stringify({ fall: i, drop: f.drop, q: f.q, hw: f.hw, carve, white }));

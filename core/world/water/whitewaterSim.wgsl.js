@@ -406,8 +406,14 @@ fn momentum(@builtin(workgroup_id) wg: vec3u, @builtin(local_invocation_id) l: v
     // (flowWork: its cube root.) Taken against its block's mean (WHITE_MEAN_WGSL), not the baked flow's: the solver spends part of
     // the fall on its rough bed and rocks (form drag), and against the baked flow's work the channel made a fifth of
     // the bake's foam, and a held block (the bake's) stood in it as a white rectangle.
-    let reach = bakedFoam(baked.w) * P.foamDecay * min(flowWork(whiteFriction(st0.y), spd, h) / max(workAt(i, j), 1.0e-6), 3.0);
-    let foamSrc = P.foamGen * (body * (max(0.0, Fr - 0.8) * 1.2 + max(0.0, -div) * 0.6
+    // Its contrast squared (owner 2026-12-20: foam an even sheet over a rapid, not flowing round rocks into wakes and
+    // eddies; the foam field was at its cap over the whole channel): where the water is squeezed past a rock, far more;
+    // in a wake or an eddy, far less; at 0.6 of the old level on even water.
+    let ratio = min(flowWork(whiteFriction(st0.y), spd, h) / max(workAt(i, j), 1.0e-6), 2.0);
+    let reach = bakedFoam(baked.w) * P.foamDecay * 0.6 * ratio * ratio;
+    // Smooth supercritical water is glassy: only a sheet well past critical breaks up (from Fr 1.6; at 0.8 every cell of
+    // a steep rapid made foam, and the field was even).
+    let foamSrc = P.foamGen * (body * (max(0.0, Fr - 1.6) * 0.8 + max(0.0, -div) * 0.6
                                + max(0.0, slopeMag - 0.15) * 3.0) + rock * 0.8 * min(spd, 3.0) / 3.0) + reach;
     foam = min(1.5, foam * exp(-P.foamDecay * dt) + dt * foamSrc);
     let kSrc = P.kGen * (shear * 0.4 + max(0.0, Fr - 0.6) * 0.6 + rock * 0.8 + max(0.0, -div) * 0.5
