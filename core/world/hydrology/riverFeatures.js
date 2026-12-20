@@ -75,33 +75,40 @@ export function riverCascades(points, stride, arc, overrides = {}) {
         }
         k = e;
     }
+    // the original level at an arc length (linear between points)
+    const origAt = (x) => {
+        let lo = 0, hi = n - 1;
+        while (hi - lo > 1) { const m = (lo + hi) >> 1; if (arc[m] <= x) lo = m; else hi = m; }
+        const t = Math.max(0, Math.min(1, (x - arc[lo]) / Math.max(arc[hi] - arc[lo], 1e-9)));
+        return level(lo) + (level(hi) - level(lo)) * t;
+    };
     return runs.map(([i, j]) => {
         const A = arc[i], B = arc[j], hi = level(i), lo = level(j), H = hi - lo, r = (q) => hash01(A * 0.0137 + hi * 0.071, q);
+        // Lips on the river's own level (the hard bed it runs over); each step drops at most what the river fell
+        // from its lip to the next, so the pool below runs under the old level (the gorge the fall has cut) and
+        // meets it again at the next lip: the water never stands above where it was, never over its banks.
+        // A step's height is its pool's length times the fall there: a tall fall has a long gorge below it.
         const typical = P.typicalDropM[0] + (P.typicalDropM[1] - P.typicalDropM[0]) * r(1);
-        let total = P.dropShare * H;
-        // heights: a few tall, more small (long-tailed weights)
-        const count = Math.max(1, Math.min(10, Math.round(total / typical)));
-        const w = Array.from({ length: count }, (_, k) => (0.2 + r(10 + k)) ** 2.4);
-        const sumW = w.reduce((x, y) => x + y, 0);
-        let drops = w.map(x => Math.min(P.maxDropM, total * x / sumW));
-        total = drops.reduce((x, y) => x + y, 0);
-        // places: each step's pool as long as its drop makes it (a tall fall a long pool), the rest shared out
-        const need = drops.map(d => Math.max(P.minStepM, P.stepLength * d) + P.poolLength * d + 4);
-        const room = B - A - 12, scale = Math.min(1, room / need.reduce((x, y) => x + y, 0));
-        const spare = Math.max(0, room - need.reduce((x, y) => x + y, 0) * scale);
-        const gaps = drops.map((_, k) => r(30 + k)), gapSum = gaps.reduce((x, y) => x + y, 0) || 1;
-        const steps = [];
-        let at = A + 6;
-        drops.forEach((d, k) => {
-            at += spare * gaps[k] / gapSum;
-            // a staircase: the drop in two or three close steps
-            const parts = r(50 + k) < P.staircase && d > 4 ? 2 + Math.floor(2 * r(51 + k)) : 1;
-            for (let q = 0; q < parts; q++) {
-                const dq = d / parts, len = Math.max(P.minStepM, P.stepLength * dq);
-                steps.push({ start: at, end: at + len, drop: dq, pool: q === parts - 1 ? 1 : 0.3 });
-                at += len + (q === parts - 1 ? 0 : 2.5 + 3 * r(52 + k + q));
+        const count = Math.max(1, Math.min(10, Math.round(P.dropShare * H / typical)));
+        // spans between lips: long-tailed (a few long gorges, more short pools)
+        const w = Array.from({ length: count }, (_, k) => (0.25 + r(10 + k)) ** 2.2), sumW = w.reduce((x, y) => x + y, 0);
+        const room = B - A - 6, steps = [];
+        let lip = A + 6;
+        w.forEach((wk, k) => {
+            const span = room * wk / sumW, next = Math.min(B, lip + span);
+            const d = Math.min(P.maxDropM, P.dropShare * (origAt(lip) - origAt(next)));
+            if (d >= 0.5) {
+                // a staircase: the drop in two or three close steps at the head of the span
+                const parts = r(50 + k) < P.staircase && d > 4 ? 2 + Math.floor(2 * r(51 + k)) : 1;
+                let at = lip, done = 0;
+                for (let q = 0; q < parts; q++) {
+                    const dq = d / parts, len = Math.max(P.minStepM, P.stepLength * dq);
+                    steps.push({ start: at, end: at + len, drop: dq, lipLevel: origAt(lip) - done, nextLip: next, pool: q === parts - 1 ? 1 : 0.3 });
+                    done += dq;
+                    at += len + (q === parts - 1 ? 0 : 2.5 + 3 * r(52 + k + q));
+                }
             }
-            at += P.poolLength * d * scale + 4 * scale;
+            lip = next;
         });
         // the pools' widening: more where the pool is long (a pond between steps)
         steps.forEach((st, k) => {
@@ -109,7 +116,8 @@ export function riverCascades(points, stride, arc, overrides = {}) {
             st.widen = st.pool * (P.poolWiden[0] + (P.poolWiden[1] - P.poolWiden[0]) * Math.max(long, r(70 + k) * 0.6));
             st.poolEnd = next;
         });
-        return { a: A, b: B, hi, lo, drop: total, steps: steps.filter(st => st.end < B - 2) };
+        const kept = steps.filter(st => st.end < B - 2);
+        return { a: A, b: B, hi, lo, drop: kept.reduce((x, st) => x + st.drop, 0), steps: kept, origAt };
     }).filter(c => c.steps.length);
 }
 
@@ -154,10 +162,9 @@ export function bakeRiverWaterfalls(points, stride, arc, overrides = {}) {
             if (x < c.a || x > c.b) continue;
             // The pools between the steps are near level: their foam is their own slope's (oracleWater.js: the reach's
             // steep slope made every cascade white all over), the white gathered where each sheet plunges.
-            const poolSlope = (c.hi - c.lo - c.drop) / Math.max(1e-6, c.b - c.a);
-            let stepped = 0, hw = 1, deeper = 0, foam = 0.5 * Math.max(0, Math.min(1, (poolSlope - 0.004) / 0.03));
+            const poolSlope = Math.max(0, (c.hi - c.lo - c.drop) / Math.max(1e-6, c.b - c.a));
+            let hw = 1, deeper = 0, foam = 0.5 * Math.max(0, Math.min(1, (poolSlope - 0.004) / 0.03));
             for (const st of c.steps) {
-                stepped += st.drop * quintic((x - st.start) / (st.end - st.start));
                 // the lip's narrows: hard rock just above and at the lip
                 hw -= P.pinch * Math.exp(-(((x - st.start + 1.5) / 4) ** 2));
                 // the pool below: wider and deeper at the plunge, easing back to the river's width at its end
@@ -171,8 +178,21 @@ export function bakeRiverWaterfalls(points, stride, arc, overrides = {}) {
                     foam = Math.max(foam, 0.85 * Math.exp(-Math.max(0, into) / Math.max(2.5, 0.45 * st.drop)));
                 }
             }
-            const even = (c.hi - c.lo - c.drop) * (x - c.a) / Math.max(1e-6, c.b - c.a);
-            const lvl = c.hi - even - stepped;
+            // the level: the old one up to the first lip; past a step, from its foot straight to the next lip's old level
+            let lvl = c.origAt(x);
+            for (let q = 0; q < c.steps.length; q++) {
+                const st = c.steps[q];
+                if (x < st.start) break;
+                const foot = st.lipLevel - st.drop;
+                if (x <= st.end) { lvl = st.lipLevel - st.drop * quintic((x - st.start) / (st.end - st.start)); break; }
+                const next = c.steps[q + 1], until = next?.start ?? st.nextLip;
+                if (x < until) {
+                    // to the next step's lip (a staircase's next part, lower than the old level there) or the old level
+                    const target = next && next.start <= st.nextLip + 1e-6 ? next.lipLevel : c.origAt(st.nextLip);
+                    lvl = Math.min(foot + (Math.min(target, foot) - foot) * (x - st.end) / Math.max(until - st.end, 1e-6), c.origAt(x));
+                    break;
+                }
+            }
             out[o + 3] = lvl; out[o + 16] = lvl;
             out[o + 4] *= Math.max(0.5, hw);
             out[o + 5] += deeper;
@@ -182,5 +202,6 @@ export function bakeRiverWaterfalls(points, stride, arc, overrides = {}) {
         }
     }
     const waterfalls = cascades.flatMap((c, i) => c.steps.map(st => ({ a: c.a, b: c.b, hi: c.hi, lo: c.lo, drop: st.drop, start: st.start, end: st.end, cascade: i, widen: st.widen, poolEnd: st.poolEnd })));
-    return { points: out, arc: s, waterfalls, cascades };
+    // (origAt is the bake's own: not part of the records)
+    return { points: out, arc: s, waterfalls, cascades: cascades.map(({ origAt, ...c }) => c) };
 }
