@@ -112,6 +112,9 @@ export const RIVER_FLOW = Object.freeze({
     ledgeRadiusM: [0.6, 2.1], ledgeStepM: 2.2, ledgeTopM: [0.12, 0.3], ledgeMiss: 0.3,
     // Foam behind a rock whose top is at most wakeDepthM under the water, wakeLen radii long.
     wakeDepthM: 0.35, wakeLen: 7,
+    // A fall (riverField.js fallSlope: the level falling faster than this between stations): the water leaves its
+    // bed at the lip and falls free, so no rocks stand in it (its boulders lie in the pool below).
+    fallSlope: 0.5,
 });
 
 const clamp = (x, a, b) => Math.min(b, Math.max(a, x));
@@ -300,8 +303,10 @@ export function riverRocks(S, rid, o = RIVER_FLOW) {
         rocks.push({ x: S.x[i] + nx * n, y: S.y[i] + ny * n, r, top, base, seed: rnd(), kind, tx: S.tx[i], ty: S.ty[i], W: S.W[i], solid });
     };
     let owed = rnd(), ledgeAt = o.ledgeGapM[0] * rnd();
+    // on a fall: the level's own drop here (S.slope is averaged along the river)
+    const falling = (i) => (S.W[Math.max(0, i - 1)] - S.W[Math.min(m - 1, i + 1)]) > o.fallSlope * (S.s[Math.min(m - 1, i + 1)] - S.s[Math.max(0, i - 1)]);
     for (let i = 0; i < m; i++) {
-        if (S.fade[i] > 0.02 || S.mouth[i] > 0.5) continue;
+        if (S.fade[i] > 0.02 || S.mouth[i] > 0.5 || falling(i)) continue;
         const steep = smoothstep(o.rockSlope[0], o.rockSlope[1], S.slope[i]);
         const width = S.hwL[i] + S.hwR[i];
         const cascade = smoothstep(o.cascadeSlope[0], o.cascadeSlope[1], S.slope[i]);

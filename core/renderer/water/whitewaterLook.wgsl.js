@@ -48,6 +48,9 @@ var<private> nearWaterShear: f32 = 0.0;
 // How far the foam here is the near simulation's own field, sampled at the pixel (whitewaterSurface.wgsl.js), 0..1:
 // there its contours draw the foam (whiteSurface).
 var<private> nearWaterFoamResolved: f32 = 0.0;
+// How steep the surface is (1 - its normal's dot with the planet's up), where the caller knows its plane
+// (fieldWaterSurface.wgsl.js: the level field's tilt): a fall's sheet (whiteSurface).
+var<private> whiteFallSteep: f32 = 0.0;
 // Ridged noise. Ridges of one lattice follow it: from above the foam was a maze of
 // rounded squares. Two lattices at unrelated angles do not line up. 1.4 keeps the
 // mean and spread of a single ridge, 0.65 and 0.24.
@@ -319,12 +322,27 @@ fn whiteSurface(wp: vec3<f32>, N0: vec3<f32>, xy: vec2<f32>, vel: vec2<f32>, foa
     // Thin lace (still water's own, foam under ~0.5) is a faint film of bubbles, not foam: at full
     // brightness and up to 40 % cover it read as scraps of white paper on a calm meadow river.
     let thin = mix(0.4, 1.0, smoothstep(0.15, 0.5, fa));
-    let mask = smoothstep(cut - soft, cut + soft, pat) * smoothstep(0.0, 0.12, fa) * waterFoamFar(dist) * film * thin;
+    var mask = smoothstep(cut - soft, cut + soft, pat) * smoothstep(0.0, 0.12, fa) * waterFoamFar(dist) * film * thin;
+    // A fall (riverFeatures.js: a reach's drop gathered at a lip): where the surface itself is steep, the water pours
+    // down it in streaks of white, aerated water with glassy dark threads between, falling far faster than any river
+    // flows (the river's pattern, in the plane's horizontal metres, only stretched up the sheet).
+    let steep = smoothstep(0.2, 0.5, max(whiteFallSteep, 1.0 - abs(dot(N0, level))));
+    var sheetThick = 0.0;
+    if (steep > 0.001) {
+        let flow = normalize(vel + vec2<f32>(1.0e-4, 0.0));
+        let across = dot(xy, vec2<f32>(-flow.y, flow.x));
+        let height = dot(wp - U.origin, level) - waterParams.planetRadius;
+        let streak = 0.65 * waterNoise(vec2<f32>(across * 1.8, height * 0.22 + W.time * 2.2))
+            + 0.35 * waterNoise(vec2<f32>(across * 5.0 + 3.1, height * 0.55 + W.time * 4.4));
+        let sheet = smoothstep(0.3, 0.3 + max(0.08, 2.0 * px), streak) * waterFoamFar(dist);
+        mask = mix(mask, max(mask, sheet), steep);
+        sheetThick = steep * sheet;
+    }
     // Foam is not a white sheet: thin lace lets the water through and goes grey,
     // thick foam is bright, and the sun models it by the surface's own slope.
     let lit = sky * 0.85 + sun * (0.1 + 0.9 * max(dot(N, L), 0.0));
     // Far away the pattern is gone and only its average brightness is left.
-    var thick = mix(0.82, smoothstep(cut, cut + 0.2, pat), c1);
+    var thick = max(mix(0.82, smoothstep(cut, cut + 0.2, pat), c1), sheetThick);
     // Thick foam is lumpy: brighter heaps and greyer hollows a metre or two across, carried in the pattern's two
     // phases (a flat white sheet where the field is dense, owner 2026-12-18).
     // (Only where there is foam to shade: on every water pixel the lumps' noise cost 0.3 ms over a rapid.)

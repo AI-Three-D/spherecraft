@@ -181,6 +181,7 @@ fn main(in: FieldWaterVOut) -> @location(0) vec4<f32> {
     let foam = whiteBakedFoam(in.flow.z, in.xy) * smoothstep(0.0, 2.5, in.sdf);
     if ((W.flags & ${WHITE_FLAG_LOOK}u) != 0u && (foam > 0.003 || dot(in.flow.xy, in.flow.xy) > 0.01 || length(U.cameraPos - in.wp) < waterParams.lakeDetailM)) {
         let turb = clamp(foam * 0.9 + 0.12 * length(in.flow.xy), 0.0, 1.0);
+        whiteFallSteep = 1.0 - abs(dot(in.plane, dir));
         c = nearWaterCompose(in.wp, dir, whiteSurface(in.wp, dir, in.xy, in.flow.xy, foam, turb, in.pos.xy), in.pos.xy, in.plane);
     } else {
         c = nearWaterShade(in.wp, in.pos.xy, in.plane);

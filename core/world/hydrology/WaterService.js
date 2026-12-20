@@ -403,8 +403,10 @@ export class WaterService {
             if (this._carveResources) await this._sampler.setWaterCarveResources(this._carveResources);
             if (this._fieldResources) await this._sampler.setRiverFieldResources(this._fieldResources);
         }
+        // falls (riverFeatures.js): config.oracleFalls, or ?falls=1 to look at them
+        const falls = this.config.oracleFalls ?? (new URLSearchParams(globalThis.location?.search ?? '').get('falls') === '1' ? { enabled: true } : null);
         const records = rivers ? oracleRiverRecords(rivers, { radius: this.radius, gridN: N, carve: this.config.carve,
-            lakeLevels: all.map(b => b.levelM), seaLevel: this._sampler?.seaLevelM }) : [];
+            lakeLevels: all.map(b => b.levelM), seaLevel: this._sampler?.seaLevelM, falls }) : [];
         // regionalWaterModel lists rivers only beside lakes with a carve configured
         if (records.length && !all.length) throw new Error('erosion oracle rivers need at least one lake record');
         // The lakes on the GPU: at most ORACLE_MAX_LAKES lake slots. More lakes than that stream: the ones

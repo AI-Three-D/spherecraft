@@ -7,6 +7,7 @@ import { tangentBasis, planeToDir, dirToPlane } from './lakeRefine.js';
 import { lakeMaskCells } from './regionalWater.js';
 import { segmentCells, RIVER_POINT_STRIDE } from './riverRefine.js';
 import { RIVER_CARVE_DEFAULTS, riverShapeMaxScale } from '../water/riverShapeNoise.js';
+import { bakeRiverWaterfalls } from './riverFeatures.js';
 
 // The most lakes an export may hold (tools/erosion-oracle/game/flowRivers.mjs MAX_LAKES) and the game's lake slots
 // for it (gameEngine.js): the ground's relief (groundRelief.js) holds tens of thousands of hollows, and with 4096 only
@@ -88,9 +89,10 @@ export function oracleLakeBasins(data, radius, gridN) {
  * River records (RIVER_POINT_STRIDE points, segment sub-cells at gridN) from rivers.json. Render hints the
  * oracle has no field for come from its data alone: speed by Manning from depth and the surface's slope, the
  * bends' curvature and the thalweg's skew from the path, foam where it is steep. lakes: the published lakes'
- * levels by id.
+ * levels by id. falls: riverFeatures.js RIVER_FALL_DEFAULTS overrides, or null: the steepest of a reach's drop
+ * gathered into a fall at a lip with a plunge pool below (the reach's own drop, no more), the record's `waterfalls`.
  */
-export function oracleRiverRecords(data, { radius: R, gridN, carve = {}, lakeLevels = [], seaLevel = null }) {
+export function oracleRiverRecords(data, { radius: R, gridN, carve = {}, lakeLevels = [], seaLevel = null, falls = null }) {
     if (data.format !== 'erosion-oracle-rivers-v1' || data.stride !== 8) throw new Error('erosion oracle rivers: unknown format');
     const C = { ...RIVER_CARVE_DEFAULTS, ...carve }, st = RIVER_POINT_STRIDE, freeboard = data.freeboard ?? 0.25;
     // the sub-cells' size: probes a third of it apart find every sub-cell a segment's reach touches
@@ -135,13 +137,16 @@ export function oracleRiverRecords(data, { radius: R, gridN, carve = {}, lakeLev
                 Math.max(0, Math.min(1, (slope - 0.004) / 0.03)), kappa[k], level + freeboard * depth, -1e4, -1e4, level, depth,
                 guard, 0], k * st);
         }
+        // its falls, before anything reads its points (the channel's carve, the water, its cells: all from these)
+        const baked = falls ? bakeRiverWaterfalls(points, st, s, falls) : { points, arc: s, waterfalls: [] };
+        const pts = baked.points, arc = baked.arc, m = pts.length / st, at = k => [pts[k * st], pts[k * st + 1], pts[k * st + 2]];
         // segment sub-cells: listed on the cube face (segmentSubCells); across a face edge probed in the segment's
         // own tangent frame (reaches run for tens of km)
         const reach = maxHw * riverShapeMaxScale(C) + C.bankW + C.blendW + 1, stepM = Math.min(20, subCellM / 3);
-        const segCellStart = new Int32Array(n), ids = [], coarse = new Set();
-        for (let k = 0; k + 1 < n; k++) {
+        const segCellStart = new Int32Array(m), ids = [], coarse = new Set();
+        for (let k = 0; k + 1 < m; k++) {
             segCellStart[k] = ids.length;
-            const a = dir(k), b = dir(k + 1);
+            const a = at(k), b = at(k + 1);
             coarse.add(dirToCell(a, gridN));
             if (segmentSubCells(a, b, reach + 20, R, gridN, 4, ids)) continue;
             const m = [a[0] + b[0], a[1] + b[1], a[2] + b[2]], l = Math.hypot(...m);
@@ -151,20 +156,20 @@ export function oracleRiverRecords(data, { radius: R, gridN, carve = {}, lakeLev
             for (const c of segmentCells(ax, ay, bx, by, reach, (x, y) => dirToCellSub(planeToDir(x, y, frame, R), gridN, 4),
                 { stepM, marginM: 20 })) ids.push(c);
         }
-        segCellStart[n - 1] = ids.length;
-        coarse.add(dirToCell(dir(n - 1), gridN));
+        segCellStart[m - 1] = ids.length;
+        coarse.add(dirToCell(at(m - 1), gridN));
         // where it meets its lake or the sea (the river field carries the river into that water); not at an end the
         // exporter found no drawn water at (startDry / endDry: the river ends on land there)
         const mouths = [];
         const landM = hw => Math.min(Math.max(hw * 8, 64), 144);
-        if (r.fromLake >= 0 && !r.startDry && n > 2) mouths.push({ s: 0.5 * (s[0] + s[1]), level: Math.min(src[3], top), hw: src[4], sign: -1, landM: landM(src[4]) });
+        if (r.fromLake >= 0 && !r.startDry && n > 2) mouths.push({ s: 0.5 * (arc[0] + arc[1]), level: Math.min(src[3], top), hw: src[4], sign: -1, landM: landM(src[4]) });
         if ((r.dest.kind === 'lake' || r.dest.kind === 'sea') && !r.endDry && n > 2) {
             const k = n - 1;
-            mouths.push({ s: 0.5 * (s[k - 1] + s[k]), level: endLevel ?? src[k * 8 + 3], hw: src[k * 8 + 4], sign: 1, landM: landM(src[k * 8 + 4]) });
+            mouths.push({ s: 0.5 * (arc[m - 2] + arc[m - 1]), level: endLevel ?? src[k * 8 + 3], hw: src[k * 8 + 4], sign: 1, landM: landM(src[k * 8 + 4]) });
         }
         if (mouths.length === 2) for (const m of mouths) m.landM = Math.min(m.landM, Math.max(1, 0.45 * Math.abs(mouths[1].s - mouths[0].s)));
         return { id, riverId: id, fromLake: r.fromLake, dest: r.dest,
-            lengthM: s[n - 1], points, stride: st, segCellStart, segCells: Int32Array.from(ids), cells: Int32Array.from(coarse).sort(),
+            lengthM: arc[m - 1], points: pts, stride: st, waterfalls: baked.waterfalls, segCellStart, segCells: Int32Array.from(ids), cells: Int32Array.from(coarse).sort(),
             gridN, mouths, structured: true, representation: 'erosion-oracle-reach-v1', source: r.source, qMax: r.qMax };
     });
 }

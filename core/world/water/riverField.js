@@ -137,6 +137,10 @@ export const RIVER_FIELD = Object.freeze({
     // which keeps the last word on W. The bed alone will not do: at a concave
     // joint it meets the least depth and follows W's kink again.
     profileSmoothM: 32,
+    // ...except a fall (riverFeatures.js: a reach's drop gathered at a lip): where the level falls faster than this
+    // (rise over run) between stations, that drop is kept out of the smoothing, the fall as sharp as its record.
+    // The oracle's own reaches are never this steep (p999 0.2, max 0.38 on t18kcu9s).
+    fallSlope: 0.5,
     // W reaches the lake's level at a mouth: containment relaxes over the
     // last mouthRelaxM (m) before it (lowered there, a step drew a line across
     // the river where it met its lake: o03-thalweg).
@@ -463,7 +467,12 @@ function riverStations(river, plane, groundAt, lakeWaterAt, o) {
         tauR[i] = riverBankType(s, rid, false, kappa);
     }
     const hs = Math.max(1, Math.round(o.profileSmoothM / S.ds / 2));
+    // falls out of the level's smoothing, then back (both parts non-increasing: so is their sum)
+    const fall = new Float64Array(m);
+    for (let i = 1; i < m; i++) { const d = S.W[i] - S.W[i - 1]; fall[i] = fall[i - 1] + (-d > o.fallSlope * S.ds ? d : 0); }
+    for (let i = 0; i < m; i++) S.W[i] -= fall[i];
     smoothAlong(S.W, hs); smoothAlong(S.D, hs);
+    for (let i = 0; i < m; i++) S.W[i] += fall[i];
     // Each bank's own line.
     {
         const seed = ((rid | 0) * 104729 + 0x2f6b) >>> 0, [w0, w1] = o.shoreWaveM;
