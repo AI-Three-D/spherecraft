@@ -18,7 +18,7 @@
 
 import { buildTerrainPassVertexWGSL, FRAME_WGSL as TERRAIN_FRAME_WGSL } from '../../renderer/terrain/shaders/webgpu/terrainPass.wgsl.js';
 import { AIR_FRAME_WGSL, AIR_READ_WGSL } from '../../renderer/terrain/draw/TerrainAir.js';
-import { INSERT_VERTEX_WGSL } from './insert/insertMesh.wgsl.js';
+import { INSERT_VERTEX_WGSL, SEGMENT } from './insert/insertMesh.wgsl.js';
 import { FRAME_WGSL as PATCH_FRAME_WGSL, FRAME_BYTES } from './patchFrame.js';
 import { FEATURE_NOISE_WGSL } from './features/noise.wgsl.js';
 
@@ -102,9 +102,15 @@ fn vsInsert(@builtin(vertex_index) index: u32, @builtin(instance_index) segmentI
     var out: InsertOut;
     out.fine = vec2<f32>(segment.origin) + m.cells.xy * segment.cellFine;
     out.material = m.material;
-    // the drawn tile under the vertex (on the rim: the one that keeps the quarter beside it)
+    // The drawn tile a vertex is shaded from: on the rim, the one under it that keeps the quarter beside it (its own
+    // vertex is the terrain's); elsewhere the tile its segment lies in (a cube is inside one tile), its place in it
+    // not clamped. By each vertex's own tile, a triangle across a tile's edge (a cube's shell meets its neighbour's
+    // there) had one corner at the far end of one tile and the next at the start of the other: its uv swept the whole
+    // tile, a squeezed copy of the tile's ground along every tile edge in an insert (2026-12-21: the white lines and
+    // dashes across the falls, the "fin" seen over the water).
     let quarter = select(vec2<f32>(0.0), vec2<f32>(f32(m.kept & 1u), f32(m.kept >> 1u)) - 0.5, m.isRim);
-    let tile = pinAt(out.fine + quarter);
+    let own = vec2<f32>(segment.origin) + 0.5 * ${SEGMENT}.0 * segment.cellFine;
+    let tile = pinAt(select(own, out.fine + quarter, m.isRim));
     let heightScale = max(uniforms.heightScale, 0.0001);
     var placed: TerrainPlaced;
     if (m.isRim && tile.instance != 0xffffffffu) {
@@ -131,7 +137,7 @@ fn vsInsert(@builtin(vertex_index) index: u32, @builtin(instance_index) segmentI
         placed.height = height / heightScale;
         if (tile.instance != 0xffffffffu) {
             let chunk = chunks[tile.instance];
-            placed.uv = clamp((out.fine - vec2<f32>(tile.origin)) / tile.span, vec2<f32>(0.0), vec2<f32>(1.0));
+            placed.uv = (out.fine - vec2<f32>(tile.origin)) / tile.span;
             placed.faceUV = chunk.chunkLocation + placed.uv * chunk.chunkSizeUV;
             placed.cubePoint = getCubePoint(i32(chunk.face), placed.faceUV);
         }

@@ -300,6 +300,19 @@ fn whiteSurface(wp: vec3<f32>, N0: vec3<f32>, xy: vec2<f32>, vel: vec2<f32>, foa
         walls = (0.32 - wc) * (0.75 * wallW * contrast);
     }
     pat += walls;
+    // Streaks along the current: foam on running water is drawn out into lines by the flow's shear (owner 2026-12-21:
+    // the foam blurred patches, "cow spots"). The same noise in the flow's frame, stretched 4:1 along it, carried in
+    // both phases (no new flicker), only where the water runs and while the streaks are wider than a pixel.
+    var streak = 0.0;
+    let runs = smoothstep(0.3, 1.2, sp) * c1;
+    if (runs > 0.001) {
+        let fl = vel / max(sp, 1.0e-4);
+        let pr = vec2<f32>(-fl.y, fl.x);
+        let sA = vec2<f32>(dot(uvA, pr) * 2.6, dot(uvA, fl) * 0.65);
+        let sB = vec2<f32>(dot(uvB, pr) * 2.6, dot(uvB, fl) * 0.65);
+        streak = (mix(waterNoise(sA + 5.7), waterNoise(sB + 5.7), blend) - 0.5) * contrast * runs;
+        pat += 0.34 * streak;
+    }
     // Never quite closed: even a cascade shows dark water between its foam.
     var cut = 1.0 - 0.52 * fa;
     // Where the simulation's foam field is sampled at the pixel, its contours draw the foam: coverage rises steeply
@@ -350,6 +363,8 @@ fn whiteSurface(wp: vec3<f32>, N0: vec3<f32>, xy: vec2<f32>, vel: vec2<f32>, foa
         let lumps = mix(waterNoise(uvA * 1.3 + 4.1), waterNoise(uvB * 1.3 + 4.1), blend) - 0.5;
         thick *= 1.0 + nearWaterFoamResolved * c0 * (0.6 * lumps * contrast - 0.12);
     }
+    // (thick foam greyer along the streaks' troughs: lines inside a patch, not a flat white)
+    thick *= 1.0 + 0.5 * min(streak, 0.0);
     let foamCol = vec3<f32>(0.90, 0.94, 0.97) * lit * mix(0.13, 0.36, thick * thin);
     nearWaterHardShore = mask;
     return vec4<f32>(mix(reflected, foamCol, mask), mix(fres, 1.0, mask));

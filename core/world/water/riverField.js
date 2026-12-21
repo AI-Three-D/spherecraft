@@ -65,6 +65,12 @@ export const RIVER_FIELD = Object.freeze({
     // walls (f4a line probes, o04-walls).
     bankB0: [16, 10, 5], bankC: [8, 5, 3.2], bankProbeM: [6, 12, 24, 48, 72, 96], bankSmoothM: 24, bankOpen: 0.5,
     toeSlopeMax: 0.3,
+    // A cascade's gorge (riverFeatures.js: pools cut under the river's old level, the gorge its falls have cut back):
+    // the valley's own bank stands on the old level (the record's point field 8, which the bake leaves), and under
+    // it the gorge's walls rise from the water at gorgeSlope (rise over run). Banked on the pools' own level, a 15 m
+    // pool dug a trough out to the bank's full width below every fall, its head a straight cliff across the whole
+    // valley (owner 2026-12-21: "walls left and right of the waterfall look man-made"; band across the valley).
+    gorgeSlope: 4,
     // Bank widths vary along each side: exp(a N(s / L1) + b N(s / L2)) within
     // bankVaryRange, a bank no steeper than bankSteepMax (the 1 m grid).
     // Owner 2026-11-09: banks should vary outwards much more (reaches of broad
@@ -441,6 +447,8 @@ function riverStations(river, plane, groundAt, lakeWaterAt, o) {
     const mouths = rec.mouths ?? [];
     const measured = rec.representation === 'erosion-oracle-reach-v1';
     if (measured) S.q = new Float64Array(m);
+    // a cascade's gorge depth under the old level (oracle records: field 8 is the level before the falls' bake)
+    if (rec.gorges || rec.cascades?.length) S.G = new Float64Array(m);
     let k = 0;
     const wl = levels;
     for (let i = 0; i < m; i++) {
@@ -462,6 +470,7 @@ function riverStations(river, plane, groundAt, lakeWaterAt, o) {
         S.hw[i] = hw;
         S.D[i] = Math.max(0.4, w - bed);
         S.W[i] = w;
+        if (S.G) S.G[i] = Math.max(0, lerp(8) - lerp(3));
         S.lake[i] = lerp(9) < -0.5 ? 1 : 0;
         S.skew[i] = lerp(10);
         // the discharge it carries (m3/s), where the record's is the simulation's own (oracle reaches): the flow
@@ -720,7 +729,8 @@ function riverStations(river, plane, groundAt, lakeWaterAt, o) {
             (k2 ? S.ER : S.EL)[i] = Number.isFinite(atEdge) ? atEdge : S.W[i];
             // At least out of the channel: through a ridge the ground is high
             // at the water's edge already.
-            const least = Number.isFinite(atEdge) ? C * Math.max(0, atEdge - S.W[i]) : 0;
+            const G = S.G ? S.G[i] : 0, Wo = S.W[i] + G;
+            const least = Number.isFinite(atEdge) ? C * Math.max(0, atEdge - Wo) : 0;
             let need = least, gPrev = atEdge, dPrev = 0;
             for (const d of o.bankProbeM) {
                 const g = groundAt(S.x[i] + nx * side * (hw + d), S.y[i] + ny * side * (hw + d));
@@ -730,7 +740,7 @@ function riverStations(river, plane, groundAt, lakeWaterAt, o) {
                 // the jump between such stations and their neighbours stood as a
                 // black wall across the slope (o29c-accordion).
                 if (d >= least && (g - gPrev) * C >= d - dPrev) { need = Math.max(least, dPrev); break; }
-                need = Math.max(least, C * Math.max(0, g - S.W[i]));
+                need = Math.max(least, C * Math.max(0, g - Wo));
                 if (d >= need) break;
                 gPrev = g; dPrev = d;
             }
@@ -741,8 +751,9 @@ function riverStations(river, plane, groundAt, lakeWaterAt, o) {
             // short ones), never steeper than bankSteepMax: one bank type for
             // a whole river read as a uniform moat (owner 2026-11-09).
             const vary = Math.exp(o.bankVary[0] * bankNoise(S.s[i] / o.bankVaryM[0], rid * 2 + k2) + o.bankVary[1] * bankNoise(S.s[i] / o.bankVaryM[1], rid * 2 + k2 + 101));
-            const height = Number.isFinite(atEdge) ? Math.max(0, atEdge - S.W[i]) : 0;
-            const width = Math.max((bankLerp(o.bankB0, tau) + need) * clamp(vary, o.bankVaryRange[0], o.bankVaryRange[1]), height / o.bankSteepMax);
+            const height = Number.isFinite(atEdge) ? Math.max(0, atEdge - Wo) : 0;
+            // (and room for the gorge's walls)
+            const width = Math.max((bankLerp(o.bankB0, tau) + need) * clamp(vary, o.bankVaryRange[0], o.bankVaryRange[1]), height / o.bankSteepMax, G / o.gorgeSlope + 2);
             raw2[k2][i] = Math.min(o.reachM, Math.max(width, open));
         }
     }
@@ -859,8 +870,10 @@ function riverGround(S, index, cellM, px, py, nat, o) {
         // edge, fading out. To a level instead, the texels sharing a station on
         // the outside of a bend cut a shelf into the slope, its head a black
         // wall (o29c-accordion). The low side keeps its level (containment).
-        const foot = lerp(n >= 0 ? S.EL : S.ER);
-        target = Math.max((W + e * edge) * (1 - r) + nat * r, nat + (W + e * edge - foot) * (1 - r));
+        const foot = lerp(n >= 0 ? S.EL : S.ER), G = S.G ? lerp(S.G) : 0, Wo = W + G;
+        target = Math.max((Wo + e * edge) * (1 - r) + nat * r, nat + (Wo + e * edge - foot) * (1 - r));
+        // a cascade's gorge: its walls up from the pools' water to the valley's own bank
+        if (G > 0) target = Math.min(target, W + e * edge + o.gorgeSlope * edge);
     }
     const cut = smin(nat, target, o.sminK), hold = lerp(S.hold);
     return { h: hold > 0 ? cut + (nat - cut) * hold * smoothstep(0, o.mouthHoldRiseM, nat - S.holdLevel[i + (S.hold[i] > 0 ? 0 : 1)]) : cut, W, edge, st: i + tc, target, side, fade, hw };

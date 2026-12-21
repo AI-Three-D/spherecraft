@@ -356,6 +356,35 @@ half the gorge records carry less) and has water only in its fine windows (355 r
 - Open: falls stay opt-in (?falls=1) for the owner's look; small steps under 1.5 m have no curtain (the field's
   surface, under 60 degrees, draws them); low knobs read as flush slabs.
 
+### L24. Falls: one cause each for the owner's arrows (2026-12-21, owner: specks, man-made walls, seams, black spot)
+
+- Flat walls left and right of a fall: the river field banked the valley on the cascade's pool level, so a 15 m pool
+  dug a trough out to the bank's full width (to 160 m) below every fall, its head a straight cliff across the valley
+  (top views: a rock band through the fall, an X at fall 4). Now the valley's bank stands on the river's old level
+  (point field 8, which the bake leaves) and the gorge is a slot under it (riverField.js `gorgeSlope`, test "cuts a
+  cascade's gorge narrow"). The insert (falls.js) only takes rock away inside the slot (air between walls over a
+  shelf at the water) and fills back the few metres of slope the field's raster draws, its top the ground just
+  beyond: the walls' top is the land's own surface by construction. Walls keyed to the gorge's depth (old level over
+  the pool), not to the land's height over the water (a V valley gave moats); faces shared by walls and air (no
+  slivers); blocks eased (no sawtooth); rock only on faces and their top edge; relief in proportion to the walls.
+- White lines and dashes across falls (insert closed: insertCheck open 0, rim edges = outline): each insert vertex
+  was shaded from the drawn tile under it with uv clamped; a triangle across a tile edge swept its uv over the whole
+  tile, a squeezed copy of its ground along every tile edge (insertDraw.wgsl.js: non-rim vertices take their
+  segment's tile, uv unclamped). Also found: pieces meshed against tiles that were made again later (the river carve
+  arriving) were never meshed again (104 stale at fall 0): now rebuilt by the tiles' content version
+  (tileStreamer carveContentOf, carveSystem _dropStale).
+- Blue specks beside the curtain, and the blotched sheet over the whole fall: the water's own surface down the step
+  at 45-60 degrees (the near solver smooths a step over a few cells), drawn with the reach's foam; faces from ~46
+  degrees now draw nothing (the curtain is the falling water), the curtain spans the lip's whole width.
+- The black spot in the rapid: no NaN; a small stone seen from its shaded side, lit by the ambient alone (the
+  stones' shade was black beside the hills' grey). Stones now take the ground's own daylight (terrainPass lightAt:
+  sky and bounce); under the water darker and olive with depth. Rocks: cascade boulders 0.1 -> 0.04 per m2,
+  radius to 3.0 m (owner: a rapid read as a boulder field with no rocks round it).
+- Foam: the solver's 0.5 m foam field read bilinearly drew its cells as diamond contours ("pixellated"): clamped
+  Catmull-Rom; streaks along the current inside and at the edges of patches (whitewaterLook.wgsl.js).
+- Open: the alcove behind the sheet is small now (it hollowed the walls into plates); submerged stones still read as
+  smooth teal discs (no refraction of what lies under the water); the curtain up close is a flat sheet.
+
 ## Ideas
 
 - An amphitheatre with a waterfall: a deep shelter under a caprock where a stream goes over the lip (the reference

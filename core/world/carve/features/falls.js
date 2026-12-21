@@ -12,7 +12,11 @@
 // centreline, its table), n across it, z above the anchor (the river's carved ground at the patch centre: the
 // feature reads the channel the water carves). `prominence` scales the walls' height, undercuts and alcoves.
 
-const COURSE_MAX = 96, COURSE_FLOATS = 5;   // x, y (m from the patch centre), half width, arc from the start, level (over the anchor)
+import { RIVER_FIELD } from '../../water/riverField.js';
+
+// x, y (m from the patch centre), half width, arc from the start, level and the level before the cascade's bake (over
+// the anchor): the gorge is what the pools are cut under the old level
+const COURSE_MAX = 96, COURSE_FLOATS = 6;
 const STEP_MAX = 12, STEP_FLOATS = 6;       // arc of the lip, length, drop, the lip's level (over the anchor), pool widening, pool end
 const STEPS_AT = COURSE_MAX * COURSE_FLOATS;
 // The natural ground (before the channel's carve) on the feature's ground grid, after the steps: x0, y0, step, width,
@@ -38,13 +42,15 @@ function labCascade(v) {
     const c = Math.cos(v.headingRad), s = Math.sin(v.headingRad), course = [], steps = [];
     for (let i = 0; i < 40; i++) {
         const a = -12 + 4 * i - 0.5 * v.length;
-        course.push([c * a, s * a, v.halfWidth, a + 0.5 * v.length, 0]);
+        course.push([c * a, s * a, v.halfWidth, a + 0.5 * v.length, 0, 0]);
     }
     const n = Math.max(1, Math.round(v.stepCount)), drop = v.drop / n;
     for (let k = 0; k < n; k++) steps.push([(k + 0.3) * v.length / n, Math.max(1.2, 0.1 * drop), drop, 0, 0.6, (k + 1.3) * v.length / n]);
     // levels: stepped down the course
     for (const q of course) q[4] = -steps.filter(st => q[3] > st[0] + st[1]).reduce((h, st) => h + st[2], 0);
     for (const st of steps) st[3] = -steps.filter(o => o[0] < st[0]).reduce((h, o) => h + o[2], 0);
+    // the old level: down the cascade evenly, from its first lip to its end
+    for (const q of course) q[5] = Math.max(q[4], -v.drop * Math.min(1, Math.max(0, (q[3] - steps[0][0]) / (v.length - steps[0][0]))));
     return { course, steps };
 }
 
@@ -110,7 +116,7 @@ export const falls = {
         const nat = v.natural, table = new Float32Array(NATURAL_AT + (nat ? 5 + nat.data.length : 0)), a = v.lab ? 0 : (v.anchorM ?? 0);
         if (nat) { table.set([nat.x, nat.y, nat.step, nat.width, nat.height], NATURAL_AT); table.set(nat.data, NATURAL_AT + 5); }
         const course = v.course.slice(0, COURSE_MAX), steps = v.steps.slice(0, STEP_MAX);
-        course.forEach((q, i) => table.set([q[0], q[1], q[2], q[3], q[4] - a], i * COURSE_FLOATS));
+        course.forEach((q, i) => table.set([q[0], q[1], q[2], q[3], q[4] - a, (q[5] ?? q[4]) - a], i * COURSE_FLOATS));
         steps.forEach((st, i) => table.set([st[0], st[1], st[2], st[3] - a, st[4], st[5]], STEPS_AT + i * STEP_FLOATS));
         return { table, uniforms: { seed: v.seed * 7.3, courseCount: course.length, stepCount: steps.length, weathering: v.weathering, prominence: v.prominence ?? 1, natural: nat ? 1 : 0 } };
     },
@@ -143,6 +149,7 @@ fn naturalAt(xy: vec2<f32>) -> f32 {
 }
 fn courseAt(i: u32) -> vec4<f32> { let o = i * ${COURSE_FLOATS}u; return vec4<f32>(featureTable(o), featureTable(o + 1u), featureTable(o + 2u), featureTable(o + 3u)); }
 fn courseLevel(i: u32) -> f32 { return featureTable(i * ${COURSE_FLOATS}u + 4u); }
+fn courseOld(i: u32) -> f32 { return featureTable(i * ${COURSE_FLOATS}u + 5u); }
 struct Step { s: f32, len: f32, drop: f32, lip: f32, widen: f32, poolEnd: f32 }
 fn stepAt(i: u32) -> Step {
     let o = ${STEPS_AT}u + i * ${STEP_FLOATS}u;
@@ -150,9 +157,9 @@ fn stepAt(i: u32) -> Step {
 }
 
 // Where a point is along the course: s (arc from the cascade's start), n (signed, across), the half width and the
-// water's level there, the unit normal across (to the n > 0 side). Nearest of every fourth point first, then the
-// segments round it; the course's ends go on straight.
-struct FallsAt { s: f32, n: f32, hw: f32, level: f32, across: vec2<f32> }
+// water's level there, the unit normal across (to the n > 0 side), the gorge's depth (the old level over the water).
+// Nearest of every fourth point first, then the segments round it; the course's ends go on straight.
+struct FallsAt { s: f32, n: f32, hw: f32, level: f32, across: vec2<f32>, gorge: f32 }
 fn fallsFrame(p: FeaturePoint) -> FallsAt {
     let count = u32(feature.courseCount);
     var near = 0u;
@@ -161,7 +168,7 @@ fn fallsFrame(p: FeaturePoint) -> FallsAt {
         let d = p.pos.xy - courseAt(i).xy;
         if (dot(d, d) < bestD) { bestD = dot(d, d); near = i; }
     }
-    var best = FallsAt(0.0, 1.0e9, 1.0, 0.0, vec2<f32>(0.0, 1.0));
+    var best = FallsAt(0.0, 1.0e9, 1.0, 0.0, vec2<f32>(0.0, 1.0), 0.0);
     let i0 = u32(max(i32(near) - 6, 0));
     let i1 = u32(min(i32(near) + 6, i32(count) - 2));
     for (var i = i0; i <= i1; i++) {
@@ -176,7 +183,8 @@ fn fallsFrame(p: FeaturePoint) -> FallsAt {
             let across = normalize(vec2<f32>(-e.y, e.x) + vec2<f32>(1.0e-9, 0.0));
             let side = select(-1.0, 1.0, dot(p.pos.xy - q, across) >= 0.0);
             let tc = clamp(t, 0.0, 1.0);
-            best = FallsAt(mix(a.w, b.w, t), side * d, mix(a.z, b.z, tc), mix(courseLevel(i), courseLevel(i + 1u), tc), across);
+            let level = mix(courseLevel(i), courseLevel(i + 1u), tc);
+            best = FallsAt(mix(a.w, b.w, t), side * d, mix(a.z, b.z, tc), level, across, max(mix(courseOld(i), courseOld(i + 1u), tc) - level, 0.0));
         }
     }
     return best;
@@ -208,10 +216,16 @@ fn fallsWallN(at: FallsAt, z: f32) -> f32 {
     // jointed blocks along the wall, each standing at its own distance from the water (the face not one sweep)
     let blockS = at.s / (4.0 + 3.0 * (0.5 + 0.5 * noise3(vec3<f32>(0.5, side, feature.seed + 11.0)))) + 0.35 * noise3(vec3<f32>(z / 6.0, side, seed + 12.0));
     let blk = floor(blockS);
-    clear += 1.4 * (hash3(vec3<i32>(i32(blk), i32(side) + 3, i32(feature.seed))) - 0.5);
+    // each block its own offset, eased over a fifth of a block (a jump from one to the next drew sawtooth outlines and
+    // left slivers between the walls and the gorge's air, 2026-12-21)
+    let here = hash3(vec3<i32>(i32(blk), i32(side) + 3, i32(feature.seed)));
+    let before = hash3(vec3<i32>(i32(blk) - 1, i32(side) + 3, i32(feature.seed)));
+    // (relief in proportion to the walls' height: at a fixed metre or so a 15 m wall was a flat face, 2026-12-21)
+    let relief = 1.0 + clamp(at.gorge / 6.0, 0.0, 2.0);
+    clear += 1.4 * relief * (mix(before, here, smoothstep(0.0, 0.2, fract(blockS))) - 0.5);
     // the joints between them open into grooves
     let jf = abs(fract(blockS) - 0.5);
-    clear += w * 0.9 * smoothstep(0.38, 0.5, jf);
+    clear += w * 0.9 * relief * smoothstep(0.38, 0.5, jf);
     // undercut at its foot: the softer rock worn back under harder beds (most round the pools)
     let foot = 1.0 - smoothstep(at.level - 0.5, at.level + 2.0 + 0.2 * undercut, z);
     clear += feature.prominence * (0.4 + 1.6 * undercut) * foot * (0.5 + 0.5 * noise3(vec3<f32>(at.s / 7.0, side, seed + 4.0)));
@@ -222,37 +236,66 @@ fn fallsWallN(at: FallsAt, z: f32) -> f32 {
     let f = smoothstep(0.0, 0.25, fract(zb));
     let out0 = hash3(vec3<i32>(i32(bed) - 1, i32(side), i32(feature.seed)));
     let out1 = hash3(vec3<i32>(i32(bed), i32(side), i32(feature.seed)));
-    clear += w * 0.9 * (mix(out0, out1, f) - 0.5);
+    clear += w * 0.9 * relief * (mix(out0, out1, f) - 0.5);
     // joint grooves, upright, here and there
     clear += w * 0.6 * max(0.0, noise3(vec3<f32>(at.s / 3.5, side, seed + 7.0)) - 0.2);
     return at.hw + clear;
 }
 
-// The gorge's walls, below zero inside: rock added from a wall's face outward up to its rim, on dry ground only.
-fn fallsWalls(p: FeaturePoint, at: FallsAt) -> f32 {
-    let s = at.s;
+// How much of the gorge is here: where the pools are cut 1-3 m or more under the old level (the river field cuts the
+// gorge there, riverField.js gorgeSlope), easing in and out at the cascade's ends. Not by the land's height over the
+// water: in a V valley that is metres everywhere, and walls stood along plain reaches as a moat.
+fn fallsDeep(at: FallsAt) -> f32 {
     let span = featureTable(u32(feature.courseCount - 1.0) * ${COURSE_FLOATS}u + 3u);
-    if (s < -8.0 || s > span) { return 1.0e3; }
+    return smoothstep(1.0, 3.0, at.gorge) * smoothstep(-8.0, 2.0, at.s) * (1.0 - smoothstep(span - 12.0, span - 1.0, at.s));
+}
+
+// The gorge's walls, below zero inside. The river field cuts the gorge as a slot under the old level (riverField.js
+// gorgeSlope), but a heightfield draws its sides as a slope a few metres wide (its 2 m raster, the spline it is read
+// with): that band is filled back here, its top the ground just beyond it (the field's own bank on the old level), and
+// the walls' faces stand in it. Outside the band the drawn ground is left alone, so the walls' top is the land's own
+// surface by construction (2026-12-21: walls filled to a natural-ground table stood as slabs on the turf, left the
+// field's ramps bare as stretched-texture bands, and differed from the unshaped tiles beside them: white seams).
+// The walls' face, below zero in the rock: their distance from the river's line with the weathered relief on it. Walls
+// and air both use it, so their boundaries are one surface.
+fn fallsFace(p: FeaturePoint, at: FallsAt) -> f32 {
+    let w = feature.weathering;
+    return fallsWallN(at, p.pos.z) - abs(at.n)
+        + w * (0.25 * noise3(vec3<f32>(at.s / 2.0, at.n / 2.0, p.pos.z / 2.5) + feature.seed) + 0.08 * noise3(p.pos / 0.7 + feature.seed + 4.0) * bandLimit(0.7, p.cell));
+}
+fn fallsBand(at: FallsAt) -> f32 { return at.hw + at.gorge / ${RIVER_FIELD.gorgeSlope.toFixed(2)} + 3.0; }
+fn fallsWalls(p: FeaturePoint, at: FallsAt) -> f32 {
+    let deep = fallsDeep(at);
+    if (deep <= 0.0) { return 1.0e3; }
+    let s = at.s;
     let n = at.n;
     let side = select(-1.0, 1.0, n >= 0.0);
-    let wall = fallsWallN(at, p.pos.z);
-    // Its top: the land's own surface (the natural ground, before the channel's carve took the bank's slope away),
-    // a little lower where a block has broken down. Only where the gorge is deep enough (3-6 m: a low bank of rock
-    // along a shallow channel read as a dug moat), not in stretches where a side has none, lower to the gorge's ends.
-    let nat = naturalAt(p.pos.xy) - 0.25;
-    let tall = smoothstep(-0.45, 0.2, noise3(vec3<f32>(s / 45.0, side, feature.seed + 8.0)) + 0.15)
-        * smoothstep(-8.0, 6.0, s) * (1.0 - smoothstep(span - 24.0, span - 2.0, s));
-    let deep = smoothstep(3.0, 6.0, nat - at.level);
+    let band = fallsBand(at);
+    // the land beyond the band, at this point's place along the gorge (here and there a block broken down a little)
+    let beyond = originalGround(p.pos.xy + at.across * side * (band + 1.0 - abs(n)));
     let bs = s / (4.0 + 3.0 * (0.5 + 0.5 * noise3(vec3<f32>(0.5, side, feature.seed + 11.0))));
-    let broken = 2.5 * pow(hash3(vec3<i32>(i32(floor(bs)), i32(side) + 7, i32(feature.seed))), 2.0);
-    let rim = mix(at.level + 0.3, nat - broken * deep, tall * deep * clamp(feature.prominence, 0.3, 1.5))
-        + 0.3 * noise3(vec3<f32>(s / 4.0, n / 4.0, feature.seed + 10.0));
-    var d = max(wall - abs(n), p.pos.z - rim);
+    let broken = 0.5 * pow(hash3(vec3<i32>(i32(floor(bs)), i32(side) + 7, i32(feature.seed))), 3.0);
+    let top = beyond - 0.08 - broken * (1.0 - smoothstep(band - 2.0, band, abs(n)))
+        + 0.12 * noise3(vec3<f32>(s / 3.0, n / 3.0, feature.seed + 10.0));
+    var d = max(fallsFace(p, at), p.pos.z - top);
+    d = max(d, abs(n) - band - 1.5);
     d = max(d, at.level - 4.0 - p.pos.z);
-    // only on dry ground: rock never covers water
-    d = max(d, 1.5 * (at.level + 0.4 - p.ground));
-    let w = feature.weathering;
-    return d + w * (0.25 * noise3(vec3<f32>(s / 2.0, n / 2.0, p.pos.z / 2.5) + feature.seed) + 0.08 * noise3(p.pos / 0.7 + feature.seed + 4.0) * bandLimit(0.7, p.cell));
+    // (No dry-ground cut: the faces stand back from the water's edge, the pools' widening included; cut along the
+    // ground's contour at the water, the walls ended in teeth and thin plates, 2026-12-21.)
+    return max(d, 3.0 * (0.35 - deep));
+}
+
+// The gorge's air, below zero inside: between its walls, over a shelf of rock a little over the water, the field's
+// ramp taken away (its 68-degree slope is what tiles can draw; the walls rise from the water, undercut where they are).
+// Not in the channel itself, never over the land as it was.
+fn fallsAir(p: FeaturePoint, at: FallsAt) -> f32 {
+    let deep = fallsDeep(at);
+    if (deep <= 0.0) { return 1.0e3; }
+    let shelf = at.level + 0.15 + 0.5 * smoothstep(at.hw + 0.5, at.hw + 2.5, abs(at.n)) + 0.15 * noise3(vec3<f32>(at.s / 3.0, at.n / 3.0, feature.seed + 21.0));
+    var a = max(-fallsFace(p, at), shelf - p.pos.z);
+    a = max(a, at.hw + 0.2 - abs(at.n));
+    a = max(a, p.pos.z - naturalAt(p.pos.xy) - 0.5);
+    return max(a, 4.0 * (0.6 - deep));
 }
 
 // The alcoves: air under each lip's cap behind its falling water, below zero inside.
@@ -263,11 +306,12 @@ fn fallsAlcoves(p: FeaturePoint, at: FallsAt) -> f32 {
         if (st.drop < 2.0) { continue; }
         let rel = at.s - st.s;
         if (rel < -14.0 || rel > 6.0) { continue; }
-        let deep = feature.prominence * min(7.0, 0.6 + 0.3 * st.drop) * (0.6 + 0.8 * hash3(vec3<i32>(i32(k), 5, i32(feature.seed))));
+        let deep = feature.prominence * min(4.0, 0.6 + 0.2 * st.drop) * (0.6 + 0.8 * hash3(vec3<i32>(i32(k), 5, i32(feature.seed))));
         let pool = st.lip - st.drop;
         let cap = max(1.0, 0.15 * st.drop);
         let roof = st.lip - 0.8 - cap;
-        let half = vec3<f32>(0.5 * deep + 0.6, at.hw + 0.8 + 0.3 * deep, max(0.5 * (roof - pool), 0.4));
+        // (within the gorge's own width: wider, it hollowed the walls beside the fall into thin plates, 2026-12-21)
+        let half = vec3<f32>(0.5 * deep + 0.6, at.hw + 0.4, max(0.5 * (roof - pool), 0.4));
         let q = (vec3<f32>(rel + 0.5 * deep - 0.4, at.n, p.pos.z - 0.5 * (pool + roof))) / half;
         let r = pow(pow(abs(q.x), 2.5) + pow(abs(q.y), 2.5) + pow(abs(q.z), 3.0), 1.0 / 2.6);
         best = min(best, (r - 1.0) * min(half.x, min(half.y, half.z)) + feature.weathering * 0.35 * noise3(p.pos / 2.0 + feature.seed + f32(k)));
@@ -278,22 +322,22 @@ fn fallsAlcoves(p: FeaturePoint, at: FallsAt) -> f32 {
 fn featureSolid(p: FeaturePoint) -> f32 {
     let at = fallsFrame(p);
     var solid = min(p.above, fallsWalls(p, at));
+    solid = smax(solid, -fallsAir(p, at), 0.25);
     solid = smax(solid, -fallsAlcoves(p, at), 0.6);
     return solid;
 }
 
 fn featureMaterial(p: FeaturePoint, up: f32) -> vec4<f32> {
     let at = fallsFrame(p);
-    // Rock where the surface is this feature's (moved off the ground: raised into a wall, cut into an alcove); the
-    // ground's own look elsewhere, steep or not. Turf over the rims' tops back from their edges, in ragged patches.
-    // Wet and dark low on the walls and round the falls.
+    // Rock where the surface is this feature's (moved off the ground: a wall's face, the gorge's air, an alcove); the
+    // ground's own look elsewhere, steep or not. Wet and dark low on the walls and round the falls.
     let walls = fallsWalls(p, at);
-    let alcove = -fallsAlcoves(p, at);
+    let alcove = min(-fallsAlcoves(p, at), -fallsAir(p, at));
     let edge = abs(at.n) - fallsWallN(at, p.pos.z);
-    let turf = smoothstep(0.82, 0.92, up) * smoothstep(0.5, 2.5, edge + 1.2 * noise3(p.pos / 2.0 + feature.seed + 8.0));
     let moved = smoothstep(0.15, 0.6, abs(p.above)) * (1.0 - smoothstep(0.5, 2.0, min(walls, alcove)));
-    // (back from the face the walls' top is the land's own surface again: its own look)
-    let rock = moved * (1.0 - turf) * (1.0 - smoothstep(1.5, 3.5, edge + 0.8 * noise3(p.pos / 3.0 + feature.seed + 12.0)));
+    // Rock on the faces and along their top edge only: the band filled back is the land's own surface, whatever its
+    // slope (by the surface's tilt, a valley side's restored top read as slabs of grey rock on the grass, 2026-12-21).
+    let rock = moved * (1.0 - smoothstep(0.4, 1.4, edge + 0.5 * noise3(p.pos / 1.5 + feature.seed + 12.0)));
     var spray = 0.0;
     for (var k = 0u; k < u32(feature.stepCount); k++) {
         let st = stepAt(k);

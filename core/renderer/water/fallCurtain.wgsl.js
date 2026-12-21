@@ -71,9 +71,9 @@ fn main(@builtin(vertex_index) vi: u32, @builtin(instance_index) ii: u32) -> Fal
     let t = v * sqrt(2.0 * (drop + 0.4) / g);
     let fallen = 0.5 * g * t * t;
     // it spreads a little as it falls (its ragged edges are the fragment's: per row of vertices they drew a sawtooth)
-    // (a little narrower than the river at its lip: the gorge's walls hug it there, and their faceted rock cut its edges
-    // into a sawtooth)
-    let hw = f.b.w * (0.8 + 0.012 * fallen);
+    // (the river's whole width at its lip: the gorge's walls stand back from it now, falls.js; narrower, the water's
+    // own surface showed beside it as blue slivers, 2026-12-21)
+    let hw = f.b.w * (1.02 + 0.012 * fallen);
     let across = (u * 2.0 - 1.0) * hw;
     // the sheet's middle hangs a little further out than its edges (it is thickest there)
     let out = v0 * t * (1.0 + 0.1 * (1.0 - abs(u * 2.0 - 1.0)));

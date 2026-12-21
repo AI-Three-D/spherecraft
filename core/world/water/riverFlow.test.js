@@ -206,7 +206,7 @@ describe('rocks', () => {
         const q = (f) => radii[Math.floor(f * (radii.length - 1))];
         expect(q(0.5)).toBeLessThan(1);
         expect(q(0.9) / q(0.1)).toBeGreaterThan(3.5);
-        expect(q(1)).toBeGreaterThan(3);
+        expect(q(1)).toBeGreaterThan(2.5);
         for (const r of rocks) expect(r.top - (r.base + 1.2 * 0.08 * r.r)).toBeLessThanOrEqual(Math.max(RIVER_FLOW.rockTallest * r.r, 0.25) + 1e-6);
     });
 
@@ -219,7 +219,7 @@ describe('rocks', () => {
         const plane = density(0.04), cascade = density(0.2);
         expect(plane).toBeGreaterThan(0.004);
         expect(plane).toBeLessThan(0.0105);
-        expect(cascade).toBeGreaterThan(0.06);
+        expect(cascade).toBeGreaterThan(0.045);
     });
 
     it('steps closer together the steeper the bed (step height / spacing ~ 1.5 x the fall)', () => {

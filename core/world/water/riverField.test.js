@@ -598,3 +598,40 @@ describe('river width', () => {
         expect(riverWidthFactor(3, 0, 4000)).toBeCloseTo(riverWidthFactor(3, 4000, 4000), 6);
     });
 });
+
+it('cuts a cascade\'s gorge narrow: the valley\'s bank stays on the old level, walls rise from the pool', async () => {
+    // A cascade reach (10 %) down a valley rising 25 % either way; at x = 0 a 12 m step, its pool level below it until
+    // the old level comes down to it (riverFeatures.js); point field 8 keeps the old level, as the bake leaves it.
+    const L = riverFieldLayout(R);
+    const ground = (x, y) => 100.5 - 0.1 * x + 0.25 * Math.abs(y);
+    const xs = [...Array.from({ length: 15 }, (_, k) => -300 + 20 * k), -1, 1, ...Array.from({ length: 15 }, (_, k) => 20 + 20 * k)];
+    const st = 20, n = xs.length, points = new Float32Array(n * st);
+    const old = x => 100 - 0.1 * x, pool = x => x <= -1 ? old(x) : Math.min(old(x), old(0) - 12);
+    xs.forEach((x, k) => {
+        const d = at(x, 0), wl = pool(x);
+        points.set([d[0], d[1], d[2], wl, 4, 1.2, 1, 1, old(x), 0, 0, 0, 0, wl, -1e4, -1e4, wl, 1.2, -1e20, 0], k * st);
+    });
+    const arc = Float64Array.from(xs, x => x + 300);
+    const levels = Float64Array.from({ length: n }, (_, k) => points[k * st + 16]);
+    const sampleNatural = async (dirs4) => {
+        const out = new Float32Array(dirs4.length / 4);
+        for (let i = 0; i < out.length; i++) { const [x, y] = planeXY([dirs4[i * 4], dirs4[i * 4 + 1], dirs4[i * 4 + 2]]); out[i] = ground(x, y); }
+        return out;
+    };
+    const bake = (gorges) => bakeRiverField({ rivers: [{ rec: { points, stride: st, mouths: [], gorges }, arc, rid: 5, levels }], L, sampleNatural, lakeAt: () => null, debug: true,
+        o: { ...RIVER_FIELD, meanderAmp: 0, shoreAmp: 0, widenRiver: 1, widenReach: 1 } });
+    const valueAt = (r, x, y, arr) => {
+        const q = fieldCoords(at(x, y), L), key = pageKey(q.face, Math.floor(q.x / L.P), Math.floor(q.y / L.P), L);
+        return arr[r.keys.indexOf(key) * L.P * L.P + (Math.floor(q.y) % L.P) * L.P + (Math.floor(q.x) % L.P)];
+    };
+    const gorge = await bake(true), trough = await bake(false);
+    // Banked on the pool's level the valley is dug out metres deep 30 m from the river (the straight cliff across the
+    // valley at the step); banked on the old level it is not.
+    expect(valueAt(trough, 20, 20, trough.delta)).toBeLessThan(-3);
+    for (const y of [12, 20, -20, 30]) expect(Math.abs(valueAt(gorge, 20, y, gorge.delta))).toBeLessThan(0.4);
+    // Beside the pool the gorge is deep, and its wall is up within a few metres (falls.js fills that band back).
+    expect(valueAt(gorge, 20, 4, gorge.ground)).toBeLessThan(pool(20) + 6);
+    expect(valueAt(gorge, 20, 4 + 20 / RIVER_FIELD.gorgeSlope + 3, gorge.ground)).toBeGreaterThan(old(20) - 0.5);
+    // Upstream of the step nothing changes.
+    expect(Math.abs(valueAt(gorge, -60, 20, gorge.ground) - valueAt(trough, -60, 20, trough.ground))).toBeLessThan(0.05);
+});

@@ -172,7 +172,8 @@ fn main(in: FieldWaterVOut) -> @location(0) vec4<f32> {
     let dir = normalize(in.wp - U.origin);
     // A fall's face (near upright): the falling water is its curtain's (fallCurtain.wgsl.js); drawn here too, the
     // field's triangles on it showed through the curtain as a white panel with a sawtooth edge.
-    if (1.0 - abs(dot(in.plane, dir)) > 0.5) { return vec4<f32>(0.0); }
+    // (from ~46 degrees, as the near surface: whitewaterSurface.wgsl.js)
+    if (1.0 - abs(dot(in.plane, dir)) > 0.3) { return vec4<f32>(0.0); }
     // The signed distance comes from the vertices: no field lookup per fragment.
     if (in.sdf < -keep) { return vec4<f32>(0.0); }
     if (waterParams.debugMode == 6u) { return vec4<f32>(0.0, WATER_OWNER_ON, 0.0, 0.0); }

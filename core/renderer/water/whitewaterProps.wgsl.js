@@ -8,6 +8,7 @@
 //   wider and fainter mist where it is thickest. Whitewater's are hard white
 //   dots; these are soft and take the sky and the sun.
 
+import { GROUND_LIGHT_WGSL } from '../terrain/shaders/webgpu/terrainPass.wgsl.js';
 import { getAerialPerspectiveWGSL } from '../atmosphere/shaders/aerialPerspectiveCommon.js';
 import { NEAR_WATER_U_WGSL, NEAR_WATER_RASTER_WGSL } from './nearWaterSurface.wgsl.js';
 import { WHITE_UNIFORMS_WGSL } from './whitewaterLook.wgsl.js';
@@ -156,6 +157,9 @@ fn main(@builtin(vertex_index) vi: u32, @builtin(instance_index) ii: u32) -> Roc
 
 export function buildRockFragmentShader() {
     return HEAD + getAerialPerspectiveWGSL() + ATMOSPHERE + ROCK_VOUT + NOISE + /* wgsl */`
+fn step3(a: f32, b: f32, x: f32) -> f32 { let t = saturate((x - a) / (b - a)); return t * t * (3.0 - 2.0 * t); }
+alias h = f32; alias h2 = vec2<f32>; alias h3 = vec3<f32>;
+${GROUND_LIGHT_WGSL}
 @fragment
 fn main(in: RockVOut) -> @location(0) vec4<f32> {
     // Smooth dome, roughened by the gradient of the stone's own noise: mesh
@@ -175,6 +179,12 @@ fn main(in: RockVOut) -> @location(0) vec4<f32> {
     let L = normalize(U.sunDir);
     let sun = U.sunColor * U.sunIntensity;
     let sky = U.ambientColor * U.ambientIntensity;
+    // The ground's own daylight (terrainPass.wgsl.js lightAt: sky and bounce besides the ambient): lit by the
+    // ambient alone, a stone's side away from the sun was black beside the hill's grey shade (owner 2026-12-21, the
+    // black crescents; one small stone seen from its shaded side read as a black speck drawn over the water).
+    // Its foot, in the water between other stones, sees less of the sky.
+    let open = mix(0.75, 1.0, smoothstep(0.0, 0.8, in.above));
+    let light = lightAt(N, in.dome.x * W.e1 + in.dome.y * up + in.dome.z * W.e2, up, L, sun, sky, open, 0.0, vec2<f32>(1.0, 1.0));
     let p = in.local * 1.3 + in.seed * 19.0;
     let grain = 0.5 * pNoise(p) + 0.3 * pNoise(p * 3.1) + 0.2 * pNoise(p * 9.0);
     // Grey stream stones (dry albedo about 0.1-0.22); at 0.05-0.15 and wet at under half that they
@@ -183,8 +193,11 @@ fn main(in: RockVOut) -> @location(0) vec4<f32> {
     // Wet up to a little over the water, with a dark tide line.
     let wetness = 1.0 - smoothstep(0.05, 0.55, in.above);
     albedo *= mix(1.0, 0.6, wetness);
-    let skyLight = 1.5 + 0.3 * dot(N, up);
-    let col = albedo * (sky * skyLight + sun * max(dot(N, L), 0.0));
+    // Under the water a stone has its light through moving, aerated water and a film of algae: darker and olive with
+    // depth (lit as in air, a stone just under the surface read as a pale flat disc in the water, 2026-12-21).
+    let under = smoothstep(0.0, 0.6, -in.above);
+    albedo *= mix(vec3<f32>(1.0), vec3<f32>(0.55, 0.6, 0.5), under);
+    let col = albedo * light * mix(1.0, 0.7, under);
     return vec4<f32>(propAerial(col, in.wp), 1.0);
 }
 `;

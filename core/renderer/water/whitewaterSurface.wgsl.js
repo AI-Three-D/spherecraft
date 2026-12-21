@@ -185,12 +185,30 @@ fn whiteCellAt(i: i32, j: i32) -> u32 {
 // vertex, one a cell (0.5 m), and linear over each triangle: blurred, its edges stepped in diamonds (owner 2026-12-18:
 // "pixellated"). (Catmull-Rom here, as the solver carries it, cost 0.8 ms over 475k pixels; bilinear a quarter of
 // the reads.)
+// Catmull-Rom over 4 x 4 cells, held within its middle four (no ringing round a plume). Bilinear, the foam's
+// contours (the look thresholds them steeply) were the 0.5 m cells' diamonds and steps: the owner's "blurred
+// pixellated" foam (2026-12-21).
+fn whiteCatmull(f: f32) -> vec4<f32> {
+    let f2 = f * f; let f3 = f2 * f;
+    return vec4<f32>(-0.5 * f3 + f2 - 0.5 * f, 1.5 * f3 - 2.5 * f2 + 1.0, -1.5 * f3 + 2.0 * f2 + 0.5 * f, 0.5 * f3 - 0.5 * f2);
+}
 fn whiteFoamAt(xy: vec2<f32>) -> f32 {
     let g = xy / W.dx - 0.5;
     let x0 = floor(g.x); let y0 = floor(g.y); let f = g - vec2<f32>(x0, y0);
     let i0 = i32(x0); let j0 = i32(y0);
-    return mix(mix(S[whiteCellAt(i0, j0)].w, S[whiteCellAt(i0 + 1, j0)].w, f.x),
-               mix(S[whiteCellAt(i0, j0 + 1)].w, S[whiteCellAt(i0 + 1, j0 + 1)].w, f.x), f.y);
+    let wx = whiteCatmull(f.x); let wy = whiteCatmull(f.y);
+    var sum = 0.0;
+    var lo = 1.0e9; var hi = -1.0e9;
+    for (var j = 0; j < 4; j++) {
+        var row = 0.0;
+        for (var i = 0; i < 4; i++) {
+            let v = S[whiteCellAt(i0 - 1 + i, j0 - 1 + j)].w;
+            row += v * wx[i];
+            if ((i == 1 || i == 2) && (j == 1 || j == 2)) { lo = min(lo, v); hi = max(hi, v); }
+        }
+        sum += row * wy[j];
+    }
+    return clamp(sum, lo, hi);
 }
 @fragment
 fn main(in: WhiteVOut) -> @location(0) vec4<f32> {
@@ -203,8 +221,11 @@ fn main(in: WhiteVOut) -> @location(0) vec4<f32> {
     }
     let dir = normalize(in.wp - U.origin);
     let N = normalize(in.normal);
-    // A fall's face (near upright): the falling water is its curtain's (fallCurtain.wgsl.js), not this surface's.
-    if (1.0 - abs(dot(N, dir)) > 0.5) { return vec4<f32>(0.0); }
+    // A fall's face: the falling water is its curtain's (fallCurtain.wgsl.js), not this surface's. From ~46 degrees:
+    // the solver smooths a step over a few cells into a 45-60 degree face, which drew the reach's foam pattern over
+    // the whole fall as a blotched sheet, and blue slivers beside the curtain (owner 2026-12-21). No river runs that
+    // steep; water that does is falling.
+    if (1.0 - abs(dot(N, dir)) > 0.3) { return vec4<f32>(0.0); }
     // The solver's foam at the pixel where it draws, the middle tier's toward its edge; shallow water at the edges
     // carries little foam.
     let draw = saturate(in.wet.z);

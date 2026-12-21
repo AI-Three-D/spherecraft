@@ -1691,7 +1691,8 @@ export class WaterService {
             };
             const point = (s) => { const d = [pick(s, 0), pick(s, 1), pick(s, 2)], l = Math.hypot(...d); return d.map(x => x / l); };
             const from = Math.max(0, c.a - 12), to = Math.min(arc[n - 1], c.b + 30), count = Math.min(96, Math.floor((to - from) / 4) + 1);
-            const course = Array.from({ length: count }, (_, j) => { const sj = from + 4 * j; return { s: sj - c.a, dir: point(sj), halfWidth: pick(sj, 4), level: pick(sj, 16) }; });
+            // (old: the level before the cascade's bake, point field 8: the gorge is what the pools are cut under it)
+            const course = Array.from({ length: count }, (_, j) => { const sj = from + 4 * j; return { s: sj - c.a, dir: point(sj), halfWidth: pick(sj, 4), level: pick(sj, 16), old: pick(sj, 8) }; });
             return { key: `${r.id}/${i}`, dir: point(0.5 * (c.a + c.b)), length: c.b - c.a, course,
                 steps: c.steps.map(stp => {
                     const lip = point(stp.start), on = point(stp.start + 2), down = on.map((x, j) => x - lip[j]);

@@ -96,13 +96,15 @@ export const RIVER_FLOW = Object.freeze({
     // 0.65 m, one in ten over 2.4 m. A share of them above the water, tops up to
     // emergentM over it or submergedM under, but at most rockTallest radii over
     // the bed: small stones in deep water stay under it, not pillars reaching up.
-    rockDensity: 0.01, rockSlope: [0.012, 0.07], rockRadiusM: [0.4, 3.8], rockRadiusTail: 2.2, rockEmergent: 0.5, rockTallest: 1.8,
+    // (Owner 2026-12-21: a rapid read as a boulder field in a land with no rocks round it: fewer and smaller; was
+    // 0.1 m-2 cascade boulders, radius to 3.8 m. More of them under the water read as pale discs: half, as before.)
+    rockDensity: 0.01, rockSlope: [0.012, 0.07], rockRadiusM: [0.4, 3.0], rockRadiusTail: 2.2, rockEmergent: 0.5, rockTallest: 1.8,
     rockEmergentM: [0.25, 0.95], rockSubmergedM: [0.1, 0.5], rockAcross: 0.8, rockMaxHw: 0.45, rockBankM: 0.3, rockLeastM: 0.35,
     // Beds by their fall (Montgomery & Buffington's sequence): a plane bed of scattered stones
     // (rockDensity) from rockSlope[0]; from cascadeSlope[0] to [1] the cascade's boulders,
     // cascadeDensity per m2 more. A smooth inclined bed gave the near simulation nothing to
     // break the water on: a 20 % fall ran as a glassy tilted canal (owner 2026-12-16).
-    cascadeDensity: 0.1, cascadeSlope: [0.06, 0.15],
+    cascadeDensity: 0.04, cascadeSlope: [0.06, 0.15],
     // Ledges: a broken lip of low rocks across the channel where it falls faster
     // than ledgeSlope, steps of a step-pool bed: a step stands about the channel's
     // depth over the bed downstream (at least ledgeHeightM), and steps are spaced so that

@@ -165,6 +165,7 @@ export class CarveSystem {
         // The mesher reads tiles' heights from production's pool (the lab's 'ground': no feature lowers tiles yet).
         this.pool = {
             layerOf: key => { const [d, x, y] = key.split('/').map(Number); return streamer.carveLayerOf(this._face, d, x, y); },
+            contentOf: key => { const [d, x, y] = key.split('/').map(Number); return streamer.carveContentOf?.(this._face, d, x, y) ?? 0; },
             views: new Map([['ground', streamer.arrayPool.textures.get('height').createView({ dimension: '2d-array' })]]),
         };
         this.mesher = new InsertMesher(device, { pool: this.pool, segmentPool: this.segmentPool, segments: this.segments });
@@ -415,6 +416,7 @@ export class CarveSystem {
         // The hole is cut while its nearest point wants the carve depth or finer (the lab's rule).
         const carve = f.cut.carveDepth;
         const active = carve === tree.rootDepth || tree.wantsSplit(carve - 1, f.distanceM * (f.cut.drawn ? 0.92 : 1), lod);
+        this._dropStale(f);
         const step = f.cut.update({
             wants: (n, split) => tree.wantsSplit(n.depth, distance(n.box) * (split ? 0.88 : 1), lod),
             distance, active, resident: key => this.pool.layerOf(key) >= 0, pieces: f.pieces, budget: 24,
@@ -432,13 +434,52 @@ export class CarveSystem {
             this._face = tree.face;
             const ready = step.missing.filter(p => p.grids.every(g => g.tiles.every(t => this.pool.layerOf(t.key) >= 0))).slice(0, PIECES_PER_BUILD);
             if (ready.length) {
+                // the tiles' content each piece is meshed against: when one is made again (the river carve arriving,
+                // a reshaping), the piece is meshed again. Kept from older ground, two pieces met in a fin of the
+                // ground's change along their shared face (2026-12-21: white lines and dashes across falls).
+                const content = new Map(ready.map(p => [p.key, this._contentOf(p)]));
                 this.mesher.build(f, ready).then(built => {
-                    for (const [key, segment] of built ?? []) f.pieces.set(key, { segment, used: performance.now() });
+                    for (const [key, segment] of built ?? []) f.pieces.set(key, { segment, used: performance.now(), content: content.get(key) });
                     this.stats.built += built?.size ?? 0;
                 }).catch(error => { f.error = error; this._fail(error); });
             }
         }
         return step;
+    }
+
+    /** The tiles' content a piece reads (its grids' tiles), as one string. */
+    _contentOf(piece) { return piece.grids.map(g => g.tiles.map(t => this.pool.contentOf(t.key)).join()).join(';'); }
+
+    /** Pieces meshed against tiles that have been made again since: dropped, to be meshed again (not while drawn: a
+     * cut is drawn whole; it is replaced when its new pieces are there). About twice a second. */
+    _dropStale(f) {
+        const now = performance.now();
+        if (now - (f.staleCheck ?? 0) < 500 || this.mesher.busy) return;
+        f.staleCheck = now;
+        const drawn = new Set(f.cut.drawn ? f.cut.drawnPieces.map(p => p.key) : []);
+        const byKey = new Map([...(f.cut.drawn ? f.cut.drawnPieces : []), ...(f.cut.batch?.pieces ?? [])].map(p => [p.key, p]));
+        const redo = [];
+        for (const [key, entry] of f.pieces) {
+            const piece = byKey.get(key);
+            if (!piece || entry.content === undefined || this._contentOf(piece) === entry.content) continue;
+            this.stats.stale = (this.stats.stale ?? 0) + 1;
+            if (drawn.has(key)) { redo.push(piece); continue; }
+            if (entry.segment) this.segmentPool.remove(entry.segment);
+            f.pieces.delete(key);
+        }
+        // Drawn ones are meshed again and swapped in when ready (their tiles resident), the old segments freed.
+        const ready = redo.filter(p => p.grids.every(g => g.tiles.every(t => this.pool.layerOf(t.key) >= 0))).slice(0, PIECES_PER_BUILD);
+        if (!ready.length) return;
+        const content = new Map(ready.map(p => [p.key, this._contentOf(p)]));
+        this.mesher.build(f, ready).then(built => {
+            for (const [key, segment] of built ?? []) {
+                const old = f.pieces.get(key);
+                if (old?.segment) this.segmentPool.remove(old.segment);
+                f.pieces.set(key, { segment, used: performance.now(), content: content.get(key) });
+            }
+            if (f.cut.drawn) f.drawnSegments = f.cut.drawnPieces.map(q => f.pieces.get(q.key)?.segment).filter(Boolean);
+            this.stats.built += built?.size ?? 0;
+        }).catch(error => { f.error = error; this._fail(error); });
     }
 
     _forget(f) {
@@ -554,7 +595,8 @@ export class CarveSystem {
 
     /** In the terrain pass, after its tiles (TerrainPass.draw): the drawn features' segments. */
     draw(pass, groups) {
-        if (!this._drawn.length) return;
+        // (debugHideInserts: the holes cut, the inserts not drawn: what the terrain draws in them; tools)
+        if (!this._drawn.length || this.debugHideInserts) return;
         const pipeline = this._pipeline(groups.layouts);
         if (!pipeline) return;
         pass.setPipeline(pipeline);

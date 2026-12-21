@@ -1575,6 +1575,8 @@ this._freshnessSkipCount = 0;
             if (slot < 0) continue;
             const flags = this.hashTable.getFlags(slot);
             const version = (((flags >>> TILE_FLAG_VERSION_SHIFT) & TILE_FLAG_VERSION_MASK) + 1) & TILE_FLAG_VERSION_MASK;
+            // (kept on the CPU as well: the carve's inserts are meshed against a tile's heights, carveContentOf)
+            info.contentVersion = version;
             this.hashTable.setFlags(slot, (flags & TILE_FLAG_MATERIAL_COMPLETE) | (version << TILE_FLAG_VERSION_SHIFT));
             this._dirtySlots.add(slot);
         }
@@ -2878,6 +2880,13 @@ _commitRefinement(tileAddr, textures, telemetry = null) {
     carveLayerOf(face, depth, x, y) {
         const info = this._tileInfo.get(this._makeKey(face, depth, x, y));
         return info?.geometryInLayer ? info.layer : -1;
+    }
+
+    /** A tile's content: its layer and how many times it has been copied into it (a tile made again in place, by the
+     * river carve or a feature's shaping, keeps its layer); -1 when it has none. */
+    carveContentOf(face, depth, x, y) {
+        const info = this._tileInfo.get(this._makeKey(face, depth, x, y));
+        return info?.geometryInLayer ? info.layer * 2 ** 20 + (info.contentVersion ?? 0) : -1;
     }
 
     _selectEvictionCandidate() {
