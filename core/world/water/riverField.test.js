@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { bakeRiverField, prepareRiverFieldBake, finishRiverFieldBake, extendRiverEnds, clipCarriedEnds, riverWidthFactor, fieldCoords, fieldDir, pageKey, pageOf, riverFieldLayout, riverFieldPageDirections, riverFieldTexelSdf, sampleRiverField, toHalf, RIVER_FIELD } from './riverField.js';
+import { bakeRiverField, prepareRiverFieldBake, finishRiverFieldBake, extendRiverEnds, clipCarriedEnds, riverWidthFactor, fieldCoords, fieldDir, pageKey, pageOf, riverFieldLayout, riverFieldPageDirections, riverFieldTexelSdf, sampleRiverField, toHalf, riverGorgeSlope, RIVER_FIELD } from './riverField.js';
 import { buildRiverFieldTable, riverFieldHash } from './riverField.wgsl.js';
 
 const R = 131000;
@@ -628,10 +628,10 @@ it('cuts a cascade\'s gorge narrow: the valley\'s bank stays on the old level, w
     // Banked on the pool's level the valley is dug out metres deep 30 m from the river (the straight cliff across the
     // valley at the step); banked on the old level it is not.
     expect(valueAt(trough, 20, 20, trough.delta)).toBeLessThan(-3);
-    for (const y of [12, 20, -20, 30]) expect(Math.abs(valueAt(gorge, 20, y, gorge.delta))).toBeLessThan(0.4);
+    for (const y of [16, 20, -20, 30]) expect(Math.abs(valueAt(gorge, 20, y, gorge.delta))).toBeLessThan(0.4);
     // Beside the pool the gorge is deep, and its wall is up within a few metres (falls.js fills that band back).
     expect(valueAt(gorge, 20, 4, gorge.ground)).toBeLessThan(pool(20) + 6);
-    expect(valueAt(gorge, 20, 4 + 20 / RIVER_FIELD.gorgeSlope + 3, gorge.ground)).toBeGreaterThan(old(20) - 0.5);
+    expect(valueAt(gorge, 20, 4 + (old(20) - pool(20)) / riverGorgeSlope(old(20) - pool(20)) + 3, gorge.ground)).toBeGreaterThan(old(20) - 0.5);
     // Upstream of the step nothing changes.
     expect(Math.abs(valueAt(gorge, -60, 20, gorge.ground) - valueAt(trough, -60, 20, trough.ground))).toBeLessThan(0.05);
 });

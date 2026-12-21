@@ -296,7 +296,9 @@ fn fallsWallN(at: FallsAt, z: f32) -> f32 {
 // water: in a V valley that is metres everywhere, and walls stood along plain reaches as a moat.
 fn fallsDeep(at: FallsAt) -> f32 {
     let span = featureTable(u32(feature.courseCount - 1.0) * ${COURSE_FLOATS}u + 3u);
-    return smoothstep(1.0, 3.0, at.gorge) * smoothstep(-8.0, 2.0, at.s) * (1.0 - smoothstep(span - 12.0, span - 1.0, at.s));
+    // (walls only in a gorge clearly deeper than a man: a shallower cut is a dip in the valley floor, turfed; walls
+    // from 1-3 m lined every small cascade as a ditch, 2026-12-21)
+    return smoothstep(3.0, 6.0, at.gorge) * smoothstep(-8.0, 2.0, at.s) * (1.0 - smoothstep(span - 12.0, span - 1.0, at.s));
 }
 
 // The gorge's walls, below zero inside. The river field cuts the gorge as a slot under the old level (riverField.js
@@ -322,7 +324,7 @@ fn fallsFace(p: FeaturePoint, at: FallsAt) -> f32 {
 // (and at least 3 m past the face: a pool's bay set the face back past the band, and the walls thinned to plates)
 fn fallsBand(at: FallsAt) -> f32 {
     // (the field's gorge side slope at this depth: riverField.js riverGorgeSlope)
-    let slope = min(${RIVER_FIELD.gorgeSlope.toFixed(2)}, max(0.35, 0.1 + 0.2 * at.gorge));
+    let slope = min(${RIVER_FIELD.gorgeSlope.toFixed(2)}, max(0.35, 0.05 + 0.12 * at.gorge));
     return max(at.hw + at.gorge / slope + 4.5, fallsWallN(at, at.level + at.gorge + 0.5) + 3.0);
 }
 fn fallsWalls(p: FeaturePoint, at: FallsAt) -> f32 {
@@ -333,7 +335,12 @@ fn fallsWalls(p: FeaturePoint, at: FallsAt) -> f32 {
     let side = select(-1.0, 1.0, n >= 0.0);
     let band = fallsBand(at);
     // the land beyond the band, at this point's place along the gorge (here and there a block broken down a little)
-    let beyond = originalGround(p.pos.xy + at.across * side * (band + 1.0 - abs(n)));
+    // following the hillside's own slope inward to here (held level from the band's edge, a valley side's rim was a
+    // horizontal shelf: walls of one height, a box, 2026-12-21)
+    let g1 = originalGround(p.pos.xy + at.across * side * (band + 1.0 - abs(n)));
+    let g2 = originalGround(p.pos.xy + at.across * side * (band + 4.0 - abs(n)));
+    let lat = clamp((g2 - g1) / 3.0, 0.0, 1.2);
+    let beyond = g1 - lat * max(band + 1.0 - abs(n), 0.0);
     let bs = s / (4.0 + 3.0 * (0.5 + 0.5 * noise3(vec3<f32>(0.5, side, feature.seed + 11.0))));
     let broken = 0.5 * pow(hash3(vec3<i32>(i32(floor(bs)), i32(side) + 7, i32(feature.seed))), 3.0);
     // (the rim notched and rounded: a straight sharp edge from turf to the upright face read as a box, 2026-12-21)
@@ -435,6 +442,8 @@ fn featureMaterial(p: FeaturePoint, up: f32) -> vec4<f32> {
     // cliff faces as scraps with sharp edges, 2026-12-21)
     let inGorge = (1.0 - smoothstep(fallsBand(at), fallsBand(at) + 2.0, abs(at.n))) * smoothstep(0.2, 0.6, fallsDeep(at));
     rock = max(rock, inGorge * (1.0 - min(fallsLean(at), 1.0)) * (1.0 - smoothstep(0.55, 0.7, up)));
+    // anything near upright is rock: the land's look on it is the terrain's top-down texture, stretched into planks
+    rock = max(rock, 1.0 - smoothstep(0.3, 0.5, up));
     // the step's face behind the falling water: the lip's hard bed, rock (the field's ground there drew earth)
     var behind = 0.0;
     for (var k = 0u; k < u32(feature.stepCount); k++) {
