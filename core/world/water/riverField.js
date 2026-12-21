@@ -875,7 +875,7 @@ function riverGround(S, index, cellM, px, py, nat, o) {
     const sk = clamp(lerp(S.skew), -0.35, 0.35), u = n / hw;
     const de = u < sk ? (u - sk) / (1 + sk) : (u - sk) / (1 - sk);
     const power = 2 + (o.widenFlat - 2) * smoothstep(1, 3, lerp(S.wide));
-    let target;
+    let target, gorge = Infinity;
     if (edge < 0) target = W - D * (1 - Math.abs(de) ** power);
     else {
         // Toe: the channel's edge slope; then the C2 ramp to natural ground.
@@ -890,10 +890,13 @@ function riverGround(S, index, cellM, px, py, nat, o) {
         // a cascade's gorge: its walls up from the pools' water to the valley's own bank
         // (its sides as steep as it is deep: a shallow gorge's sides are banks, its slot fading into the land; at
         // gorgeSlope everywhere a metre-deep cut ran on as a straight walled slot, owner 2026-12-21)
-        if (G > 0) target = Math.min(target, W + e * edge + riverGorgeSlope(G, o) * edge);
+        // (returned apart as `gorge`: applied after the blur, so its cut does not spread upstream of a brink and
+        // lower the banks there under the pool above: flat water drawn out to the brink beside the falling sheet,
+        // owner 2026-12-21)
+        if (G > 0) gorge = smin(nat, W + e * edge + riverGorgeSlope(G, o) * edge, o.sminK);
     }
     const cut = smin(nat, target, o.sminK), hold = lerp(S.hold);
-    return { h: hold > 0 ? cut + (nat - cut) * hold * smoothstep(0, o.mouthHoldRiseM, nat - S.holdLevel[i + (S.hold[i] > 0 ? 0 : 1)]) : cut, W, edge, st: i + tc, target, side, fade, hw };
+    return { h: hold > 0 ? cut + (nat - cut) * hold * smoothstep(0, o.mouthHoldRiseM, nat - S.holdLevel[i + (S.hold[i] > 0 ? 0 : 1)]) : cut, W, edge, st: i + tc, target, side, fade, hw, gorge };
 }
 
 // Gaussian blur weights (sigma in texels), radius ceil(2.5 sigma).
@@ -1257,6 +1260,7 @@ export function finishRiverFieldBake({ rivers, L, keys, pageRivers: pageRiverLis
     }) : pageRiverList;
     // Per texel: ground, W, owner over the rivers listed for its page.
     const ground = new Float32Array(N * PP), W = new Float32Array(N * PP).fill(NaN), owner = new Int16Array(N * PP).fill(-1);
+    const gorgeCap = new Float32Array(N * PP).fill(Infinity);
     const edgeOf = new Float32Array(N * PP).fill(Infinity), ownerSt = new Float32Array(N * PP), hwOf = new Float32Array(N * PP);
     for (let p = 0; p < N; p++) {
         const list = pageCandidates[p];
@@ -1276,6 +1280,7 @@ export function finishRiverFieldBake({ rivers, L, keys, pageRivers: pageRiverLis
                 if (!r) continue;
                 if (r.edge < edgeOf[g]) { edgeOf[g] = r.edge; W[g] = r.W; owner[g] = ri; ownerSt[g] = r.st; hwOf[g] = r.hw; }
                 h = Math.min(h, r.h);
+                if (r.gorge < gorgeCap[g]) gorgeCap[g] = r.gorge;
                 if (r.edge < 0) channelCount++;
                 const preview = o.bankPreview;
                 if (!preview || nat[g] < lakeCand[g]) continue;
@@ -1387,6 +1392,7 @@ export function finishRiverFieldBake({ rivers, L, keys, pageRivers: pageRiverLis
         if (o.bankPreview && nat[g] < lakeCand[g]) delta[g] = ground[g] - nat[g];
         if (protectedWet?.[g] || protectedGround?.[g]) delta[g] = 0;
         ground[g] = nat[g] + delta[g];
+        if (gorgeCap[g] < ground[g] && !(protectedWet?.[g] || protectedGround?.[g])) { ground[g] = gorgeCap[g]; delta[g] = ground[g] - nat[g]; }
     }
     const t5 = performance.now();
     onProgress?.('lakes', { ms: t5 - t4 });

@@ -150,10 +150,10 @@ fn main(in: FallVOut) -> @location(0) vec4<f32> {
         + 0.5 * fallNoise(vec2<f32>(across * 1.3 + seed * 5.7, fallen * 0.1))) / 1.5;
     // whole across the brink, splitting into strands as it falls (strands from the lip let the rock behind show)
     // (both scaled to its drop: a small step's sheet stayed glassy and whole over most of its height, a glass box)
-    let joined = 1.0 - smoothstep(min(0.6, 0.12 * in.info.y), min(2.5 + 0.08 * in.info.y, 0.3 * in.info.y + 0.3), fallen);
+    let joined = 1.0 - smoothstep(min(0.6, 0.12 * in.info.y), min(1.2 + 0.04 * in.info.y, 0.3 * in.info.y + 0.3), fallen);
     let strand = max(smoothstep(0.22 - 0.015 * fallen, 0.36 - 0.015 * fallen, tongues), joined);
     // glassy for the first half metre or so, aerated below
-    let aerated = smoothstep(min(0.25, 0.06 * in.info.y), min(1.4, 0.25 * in.info.y + 0.2), fallen);
+    let aerated = smoothstep(min(0.2, 0.06 * in.info.y), min(1.0, 0.25 * in.info.y + 0.2), fallen);
     // thinner towards its edges (ragged), its foot into spray
     let e = abs(u * 2.0 - 1.0);
     let edge = 1.0 - smoothstep(mix(0.94, 0.62 + 0.25 * fallNoise(vec2<f32>(fallen * 0.6, seed)), 1.0 - joined), 1.0, e);
@@ -185,7 +185,7 @@ fn main(in: FallVOut) -> @location(0) vec4<f32> {
     // glassy water over the lip: the sky in it, dark beneath
     let fres = 0.08 + 0.6 * pow(1.0 - max(dot(n, toCam), 0.0), 4.0);
     // the river's own water going over (its teal body, the sky in it): a grey-blue glass drew a seam against the river
-    let glass = vec3<f32>(0.08, 0.17, 0.17) * (sky * 1.2 + 0.45 * sun) + sky * 0.55 * fres + sun * 0.04;
+    let glass = vec3<f32>(0.05, 0.12, 0.13) * (sky + 0.3 * sun) + sky * 0.4 * fres + sun * 0.02;
     let col = mix(glass, white, clamp(aerated * (0.4 + 0.6 * whiteness), 0.0, 1.0));
     // the glassy top seen from above is the river's own surface going over (drawn by the river): only its edge shows
     // (from upstream a small step's sheet stood as a glassy plate, 2026-12-21)
