@@ -1717,7 +1717,8 @@ export class WaterService {
      * (NearWaterRenderer.setFalls): the lip's direction and level, the course's direction there, the half width, the
      * drop, the speed over the lip, a seed.
      */
-    fallsNear(dir, reachM, minDropM = 1.5) {
+    // (steps under 2.5 m are chutes of the river's own water: a sheet on each read as stacked glass boxes, 2026-12-21)
+    fallsNear(dir, reachM, minDropM = 2.5) {
         const out = [];
         for (const c of this.cascadesNear(dir, reachM)) {
             c.steps.forEach((st, k) => {

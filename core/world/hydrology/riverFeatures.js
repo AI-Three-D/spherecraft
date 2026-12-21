@@ -35,6 +35,8 @@ export const RIVER_FALL_DEFAULTS = Object.freeze({
     poolDepthShare: 0.25,
     // the pools above tall steps: their inlet's slope (a rapid running in, under the water's 46-degree face cut)
     upSlope: 0.25,
+    // steps under this drop (m) are chutes (about 42 degrees), not free falls
+    chuteM: 2.5,
     // ids for old callers: a fall is a step
 });
 
@@ -104,7 +106,9 @@ export function riverCascades(points, stride, arc, overrides = {}) {
                 const parts = r(50 + k) < P.staircase && d > 4 ? 2 + Math.floor(2 * r(51 + k)) : 1;
                 let at = lip, done = 0;
                 for (let q = 0; q < parts; q++) {
-                    const dq = d / parts, len = Math.max(P.minStepM, P.stepLength * dq);
+                    // (a step under chuteM is a chute the river's own surface draws, under its 46-degree cut; a sheet
+                    // on each small step read as stacked glass boxes, WaterService.fallsNear)
+                    const dq = d / parts, len = dq < P.chuteM ? Math.max(P.minStepM, dq / 0.9) : Math.max(P.minStepM, P.stepLength * dq);
                     steps.push({ start: at, end: at + len, drop: dq, lipLevel: origAt(lip) - done, nextLip: next, pool: q === parts - 1 ? 1 : 0.3 });
                     done += dq;
                     at += len + (q === parts - 1 ? 0 : 2.5 + 3 * r(52 + k + q));
@@ -211,7 +215,9 @@ export function bakeRiverWaterfalls(points, stride, arc, overrides = {}) {
                 if (back < 0 || back > st.upLen) continue;
                 const flat = 0.6 * st.upLen;
                 lvl = Math.min(lvl, st.lipLevel + Math.max(0, back - flat) * P.upSlope);
-                const bowl = Math.sin(Math.PI * Math.min(1, back / st.upLen)) ** 0.8;
+                // narrowing to the lip over its last quarter (wide to the brink, the pool's water ended in the air
+                // beside the falling sheet, a plate, 2026-12-21)
+                const bowl = Math.sin(Math.PI * Math.min(1, Math.max(0, (back - 0.25 * st.upLen) / (0.75 * st.upLen)))) ** 0.8;
                 hw += st.upWiden * bowl;
                 deeper = Math.max(deeper, Math.min(3, 0.5 + 0.1 * st.drop) * bowl);
             }

@@ -149,10 +149,11 @@ fn main(in: FallVOut) -> @location(0) vec4<f32> {
     let tongues = (fallNoise(vec2<f32>(across * 0.55 + seed * 3.1, fallen * 0.05 + fallFlow(0.05)))
         + 0.5 * fallNoise(vec2<f32>(across * 1.3 + seed * 5.7, fallen * 0.1))) / 1.5;
     // whole across the brink, splitting into strands as it falls (strands from the lip let the rock behind show)
-    let joined = 1.0 - smoothstep(0.6, 2.5 + 0.08 * in.info.y, fallen);
+    // (both scaled to its drop: a small step's sheet stayed glassy and whole over most of its height, a glass box)
+    let joined = 1.0 - smoothstep(min(0.6, 0.12 * in.info.y), min(2.5 + 0.08 * in.info.y, 0.3 * in.info.y + 0.3), fallen);
     let strand = max(smoothstep(0.22 - 0.015 * fallen, 0.36 - 0.015 * fallen, tongues), joined);
     // glassy for the first half metre or so, aerated below
-    let aerated = smoothstep(0.25, 1.4, fallen);
+    let aerated = smoothstep(min(0.25, 0.06 * in.info.y), min(1.4, 0.25 * in.info.y + 0.2), fallen);
     // thinner towards its edges (ragged), its foot into spray
     let e = abs(u * 2.0 - 1.0);
     let edge = 1.0 - smoothstep(mix(0.94, 0.62 + 0.25 * fallNoise(vec2<f32>(fallen * 0.6, seed)), 1.0 - joined), 1.0, e);
@@ -170,6 +171,10 @@ fn main(in: FallVOut) -> @location(0) vec4<f32> {
     let L = normalize(U.sunDir);
     let toCam = normalize(U.cameraPos - in.wp);
     var n = normalize(in.normal);
+    // (its normal points upstream: seen from behind, over the brink, the glassy part is the river's own surface
+    // running off the edge, drawn by the river; only the white water falling away shows: from behind the sheet's
+    // glassy top stood as a plate, 2026-12-21)
+    let behind = smoothstep(0.0, 0.35, dot(n, toCam));
     if (dot(n, toCam) < 0.0) { n = -n; }
     let sun = U.sunColor * U.sunIntensity;
     let sky = U.ambientColor * U.ambientIntensity;
@@ -185,7 +190,7 @@ fn main(in: FallVOut) -> @location(0) vec4<f32> {
     // the glassy top seen from above is the river's own surface going over (drawn by the river): only its edge shows
     // (from upstream a small step's sheet stood as a glassy plate, 2026-12-21)
     let fromAbove = smoothstep(0.35, 0.8, dot(toCam, normalize(in.wp - U.origin)));
-    let a2 = alpha * (1.0 - (1.0 - aerated) * fromAbove * 0.85);
+    let a2 = alpha * (1.0 - (1.0 - aerated) * max(fromAbove * 0.85, behind));
     return vec4<f32>(col * a2, a2);
 }
 `;

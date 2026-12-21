@@ -298,7 +298,7 @@ fn fallsDeep(at: FallsAt) -> f32 {
     let span = featureTable(u32(feature.courseCount - 1.0) * ${COURSE_FLOATS}u + 3u);
     // (walls only in a gorge clearly deeper than a man: a shallower cut is a dip in the valley floor, turfed; walls
     // from 1-3 m lined every small cascade as a ditch, 2026-12-21)
-    return smoothstep(3.0, 6.0, at.gorge) * smoothstep(-8.0, 2.0, at.s) * (1.0 - smoothstep(span - 12.0, span - 1.0, at.s));
+    return smoothstep(5.0, 9.0, at.gorge) * smoothstep(-8.0, 2.0, at.s) * (1.0 - smoothstep(span - 12.0, span - 1.0, at.s));
 }
 
 // The gorge's walls, below zero inside. The river field cuts the gorge as a slot under the old level (riverField.js
