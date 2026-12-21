@@ -25,15 +25,31 @@ ${WHITE_UNIFORMS_WGSL}
 @group(1) @binding(0) var<uniform> W: WhiteU;
 struct Fall { a: vec4<f32>, b: vec4<f32>, c: vec4<f32> };
 @group(1) @binding(1) var<storage, read> FALLS: array<Fall>;
-fn fallHash(p: vec2<f32>) -> f32 { return fract(sin(dot(p, vec2<f32>(127.1, 311.7))) * 43758.5453); }
+// Integer hash and value noise periodic along the fall (y, FALL_PERIOD cells): the flow's offset wraps seamlessly
+// and every coordinate stays small. (A sin hash fed time x speed lost precision as the game ran: blotches, not
+// streaks, owner 2026-12-21.)
+const FALL_PERIOD: i32 = 64;
+fn fallHashI(i: vec2<i32>) -> f32 {
+    var h = (u32(i.x) * 0x8da6b343u) ^ (u32(i.y) * 0xd8163841u);
+    h = (h ^ (h >> 15u)) * 0x2c1b3c6du;
+    h = (h ^ (h >> 12u)) * 0x297a2d39u;
+    h = h ^ (h >> 15u);
+    return f32(h) * (1.0 / 4294967295.0);
+}
+fn fallHash(p: vec2<f32>) -> f32 { return fallHashI(vec2<i32>(floor(p))); }
 // A ridge: bright along the noise's middle (thin lines where the plain noise has soft blobs).
 fn fallenRidge(p: vec2<f32>) -> f32 { return pow(1.0 - abs(2.0 * fallNoise(p) - 1.0), 3.0); }
 fn fallNoise(p: vec2<f32>) -> f32 {
-    let i = floor(p);
+    let i = vec2<i32>(floor(p));
     let f = fract(p);
     let u = f * f * (3.0 - 2.0 * f);
-    return mix(mix(fallHash(i), fallHash(i + vec2<f32>(1.0, 0.0)), u.x), mix(fallHash(i + vec2<f32>(0.0, 1.0)), fallHash(i + vec2<f32>(1.0, 1.0)), u.x), u.y);
+    let y0 = ((i.y % FALL_PERIOD) + FALL_PERIOD) % FALL_PERIOD;
+    let y1 = (y0 + 1) % FALL_PERIOD;
+    return mix(mix(fallHashI(vec2<i32>(i.x, y0)), fallHashI(vec2<i32>(i.x + 1, y0)), u.x),
+               mix(fallHashI(vec2<i32>(i.x, y1)), fallHashI(vec2<i32>(i.x + 1, y1)), u.x), u.y);
 }
+// The flow's offset along the fall in noise cells, wrapped to the noise's period (k: cells per metre fallen per second).
+fn fallFlow(k: f32) -> f32 { return fract(W.time * k / f32(FALL_PERIOD)) * f32(FALL_PERIOD); }
 // The fall's frame: up at the lip, downstream along the course (level), across.
 struct FallFrame { lip: vec3<f32>, up: vec3<f32>, down: vec3<f32>, across: vec3<f32> }
 fn fallFrame(f: Fall) -> FallFrame {
@@ -106,16 +122,18 @@ fn main(in: FallVOut) -> @location(0) vec4<f32> {
     let o2 = 1.0 - smoothstep(0.04, 0.12, px);
     let o3 = 1.0 - smoothstep(0.015, 0.045, px);
     let speed = sqrt(2.0 * 9.81 * max(fallen, 0.2));
-    let flow = W.time * speed * 0.3;
+    // The pattern rides down with the water: each octave by the time since the lip (a parcel's age), less the clock
+    // (wrapped to the noise's period). By fallen x speed x clock the streaks were squeezed more the longer the game ran.
+    let age = sqrt(2.0 * max(fallen, 0.0) / 9.81);
     let across = in.sheet.z;
     // streaks: plain noise stretched far down the fall (ridged, it drew crackled ice), changing slowly as they pour
-    let n1 = fallNoise(vec2<f32>(across * 2.2 + seed, fallen * 0.025 - flow * 0.06));
-    let n2 = fallNoise(vec2<f32>(across * 6.5 + seed * 1.7, fallen * 0.07 - flow * 0.18));
-    let n3 = fallNoise(vec2<f32>(across * 17.0 + seed * 2.3, fallen * 0.18 - flow * 0.45));
+    let n1 = fallNoise(vec2<f32>(across * 2.2 + seed, age * 0.35 - fallFlow(0.35)));
+    let n2 = fallNoise(vec2<f32>(across * 6.5 + seed * 1.7, age * 1.0 - fallFlow(1.0)));
+    let n3 = fallNoise(vec2<f32>(across * 17.0 + seed * 2.3, age * 2.6 - fallFlow(2.6)));
     let ridge = smoothstep(0.35, 0.75, (n1 + 0.6 * o2 * n2 + 0.35 * o3 * n3) / (1.0 + 0.6 * o2 + 0.35 * o3));
-    let body = fallNoise(vec2<f32>(across * 0.9 + seed * 4.1, fallen * 0.08 - flow * 0.08));
+    let body = fallNoise(vec2<f32>(across * 0.9 + seed * 4.1, age * 1.1 - fallFlow(1.1)));
     // Tongues: the lip is uneven, so the water leaves it in a few strands that spread and join as they fall.
-    let tongues = (fallNoise(vec2<f32>(across * 0.55 + seed * 3.1, fallen * 0.05 + W.time * 0.05))
+    let tongues = (fallNoise(vec2<f32>(across * 0.55 + seed * 3.1, fallen * 0.05 + fallFlow(0.05)))
         + 0.5 * fallNoise(vec2<f32>(across * 1.3 + seed * 5.7, fallen * 0.1))) / 1.5;
     let strand = smoothstep(0.3 - 0.02 * fallen, 0.48 - 0.02 * fallen, tongues);
     // glassy for the first half metre or so, aerated below

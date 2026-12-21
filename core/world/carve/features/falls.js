@@ -260,10 +260,16 @@ fn fallsDeep(at: FallsAt) -> f32 {
 // and air both use it, so their boundaries are one surface.
 fn fallsFace(p: FeaturePoint, at: FallsAt) -> f32 {
     let w = feature.weathering;
+    // (and bulges and hollows a few metres across, in proportion to the wall: without them a 15 m face was a slab)
+    let relief = 1.0 + clamp(at.gorge / 6.0, 0.0, 2.0);
     return fallsWallN(at, p.pos.z) - abs(at.n)
-        + w * (0.25 * noise3(vec3<f32>(at.s / 2.0, at.n / 2.0, p.pos.z / 2.5) + feature.seed) + 0.08 * noise3(p.pos / 0.7 + feature.seed + 4.0) * bandLimit(0.7, p.cell));
+        + w * (0.35 * relief * noise3(p.pos / 4.5 + feature.seed + 30.0) * bandLimit(4.5, p.cell)
+        + 0.25 * noise3(vec3<f32>(at.s / 2.0, at.n / 2.0, p.pos.z / 2.5) + feature.seed) + 0.08 * noise3(p.pos / 0.7 + feature.seed + 4.0) * bandLimit(0.7, p.cell));
 }
-fn fallsBand(at: FallsAt) -> f32 { return at.hw + at.gorge / ${RIVER_FIELD.gorgeSlope.toFixed(2)} + 3.0; }
+// (and at least 3 m past the face: a pool's bay set the face back past the band, and the walls thinned to plates)
+fn fallsBand(at: FallsAt) -> f32 {
+    return max(at.hw + at.gorge / ${RIVER_FIELD.gorgeSlope.toFixed(2)} + 4.5, fallsWallN(at, at.level + 0.4 * at.gorge) + 3.0);
+}
 fn fallsWalls(p: FeaturePoint, at: FallsAt) -> f32 {
     let deep = fallsDeep(at);
     if (deep <= 0.0) { return 1.0e3; }

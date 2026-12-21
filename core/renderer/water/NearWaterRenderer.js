@@ -163,6 +163,8 @@ export class NearWaterRenderer {
         this._mistGeometry.setIndex(new Uint32Array([0, 1, 2, 2, 1, 3]));
         this._falls = null;
         this._fallCount = 0;
+        // tools: parts not drawn ('field', 'white', 'falls')
+        this.debugHide = new Set();
     }
 
     /**
@@ -277,14 +279,14 @@ export class NearWaterRenderer {
             this._lakeGeometry.instanceCount = this._lakes.length;
             this.backend.draw(this._lakeGeometry, this._lakeMaterial);
         }
-        if (this._fieldCount) {
+        if (this._fieldCount && !this.debugHide.has('field')) {
             this._fieldMaterial.storageBuffers.fieldWaterPages = this._fieldPages;
             this._fieldMaterial.uniforms.whiteU = { value: white?.uniforms ?? this._whiteUniforms };
             this._fieldMaterial.storageBuffers.whiteCover = white?.coverBuf ?? this._whiteCoverNone;
             this._fieldGeometry.instanceCount = this._fieldCount;
             this.backend.draw(this._fieldGeometry, this._fieldMaterial);
         }
-        if (white?.drawCount) {
+        if (white?.drawCount && !this.debugHide.has('white')) {
             const m = this._whiteMaterial;
             m.uniforms.whiteU = { value: white.uniforms };
             Object.assign(m.storageBuffers, { whiteBlocks: white.blocksBuf, whiteGrid: white.gridBuf, whiteStatic: white.staticBuf, whiteState: white.stateBufs[0], whiteK: white.kBufs[0] });
@@ -298,7 +300,7 @@ export class NearWaterRenderer {
             this._sprayGeometry.instanceCount = white.sprayToDraw;
             this.backend.draw(this._sprayGeometry, m);
         }
-        if (this._fallCount && this._falls) {
+        if (this._fallCount && this._falls && !this.debugHide.has('falls')) {
             for (const [geometry, m, count] of [[this._fallGeometry, this._fallMaterial, this._fallCount], [this._mistGeometry, this._mistMaterial, this._fallCount * FALL_MIST]]) {
                 m.uniforms.whiteU = { value: white?.uniforms ?? this._whiteUniforms };
                 m.storageBuffers.fallData = this._falls;
