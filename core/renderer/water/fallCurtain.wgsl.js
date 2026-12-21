@@ -100,7 +100,11 @@ fn main(@builtin(vertex_index) vi: u32, @builtin(instance_index) ii: u32) -> Fal
     // the lip is uneven: along it the sheet leaves a little lower or higher, bulging out where more water goes over
     // (a straight glassy bar along the top read as a box's edge, 2026-12-21)
     let lipN = fallNoise(vec2<f32>(u * 3.1 + seed, 7.3)) - 0.5 + 0.5 * (fallNoise(vec2<f32>(u * 9.0 + seed * 2.0, 3.1)) - 0.5);
-    let wp = fr.lip + fr.down * (out * (1.0 + 0.5 * lipN) + 0.05 - 1.5 * roll + 1.2 * lipN) + fr.across * across - fr.up * (fallen - 0.04 * roll + 0.35 * lipN * roll);
+    // Churning: the sheet bulges and hollows as lumps of water carried down with it (its age), more as it falls (a
+    // plane of streaks read as a flat curtain, 2026-12-21)
+    let churn = (fallNoise(vec2<f32>(u * 3.7 + seed * 1.3, t * 2.2 - fallFlow(2.2))) - 0.5) * (0.12 + 0.06 * fallen)
+        + (fallNoise(vec2<f32>(u * 9.0 + seed * 2.9, t * 5.0 - fallFlow(5.0))) - 0.5) * (0.05 + 0.02 * fallen);
+    let wp = fr.lip + fr.down * (out * (1.0 + 0.5 * lipN) + 0.05 - 1.5 * roll + 1.2 * lipN + churn) + fr.across * across - fr.up * (fallen - 0.04 * roll + 0.35 * lipN * roll);
     var o: FallVOut;
     o.pos = U.projectionMatrix * (U.viewMatrix * vec4<f32>(wp, 1.0));
     o.wp = wp;

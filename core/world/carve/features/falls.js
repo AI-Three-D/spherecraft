@@ -429,7 +429,10 @@ fn featureMaterial(p: FeaturePoint, up: f32) -> vec4<f32> {
     // (wherever the surface was cut: by |above| over a few decimetres, not the moved threshold, which left snow and
     // turf in patches with rock showing through as holes, 2026-12-21)
     let cut = smoothstep(0.05, 0.3, abs(p.above));
-    let scree = cut * (1.0 - rock) * min(fallsLean(at), 1.0) * (1.0 - smoothstep(1.5, 4.0, edge + 1.5 * noise3(p.pos / 4.0 + feature.seed + 16.0)));
+    // scree only as the talus at the foot (the draw's loose ground over a whole leaning side read as concrete): above
+    // it the land's own cover (turf, snow) lies on the slope
+    let apron = 1.0 - smoothstep(at.level + 1.5, at.level + 4.0 + 1.5 * noise3(p.pos / 5.0 + feature.seed + 17.0), p.pos.z);
+    let scree = cut * (1.0 - rock) * min(fallsLean(at), 1.0) * apron;
     return vec4<f32>(scree, mix(0.7, 0.2, wet), (1.0 - rock) * (1.0 - 0.85 * scree), 1.0);
 }
 `,

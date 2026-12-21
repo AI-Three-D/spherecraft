@@ -323,7 +323,9 @@ export function riverRocks(S, rid, o = RIVER_FLOW) {
             owed -= 1;
             const a = rnd(), b = rnd(), hw = 0.5 * width;
             const r = Math.min(o.rockRadiusM[0] * (o.rockRadiusM[1] / o.rockRadiusM[0]) ** (a ** o.rockRadiusTail), o.rockMaxHw * hw);
-            const out = rnd() < o.rockEmergent;
+            // (in a cascade's gorge only stones that stand out of the water: submerged ones in its clear pools read as
+            // pale lumps, owner 2026-12-21)
+            const out = rnd() < o.rockEmergent || (S.casc?.[i] ?? 0) > 0.5;
             const top = out ? o.rockEmergentM[0] + (o.rockEmergentM[1] - o.rockEmergentM[0]) * b : -(o.rockSubmergedM[0] + (o.rockSubmergedM[1] - o.rockSubmergedM[0]) * b);
             place(i, (rnd() * 2 - 1) * o.rockAcross, r, top, 0);
         }
