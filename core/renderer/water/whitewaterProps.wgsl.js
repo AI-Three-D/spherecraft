@@ -78,15 +78,22 @@ export function buildRockVertexShader() {
 // stone is the intersection of ROCK_FACES planes at random (its fracture faces), its edges rounded by
 // how worn it is (seed), with lumps. Lumpy domes alone read as smooth grey balls in a cascade
 // (owner 2026-12-16). Returns the radius along d (xyz: unit) and the face normal there (w unused).
-const ROCK_FACES = 7u;
+const ROCK_FACES = 8u;
 fn rockFace(seed: f32, k: u32) -> vec4<f32> {
     let s = vec3<f32>(seed * 91.7 + f32(k) * 13.1, seed * 47.3 + f32(k) * 7.7, seed * 29.9 + f32(k) * 3.3);
-    let z = 2.0 * pHash(s) - 1.0;
-    let a = 6.2831853 * pHash(s + 17.0);
-    let r = sqrt(max(1.0 - z * z, 0.0));
-    // Faces lean toward the sides and the top: the base is in the bed.
-    let n = normalize(vec3<f32>(r * cos(a), 0.35 + 0.65 * abs(z), r * sin(a)));
-    return vec4<f32>(n, 0.78 + 0.2 * pHash(s + 5.0));
+    // The first a top, broken along a joint (near level: blocks, not domes); the rest sides, near upright, at
+    // uneven distances (an elongated, blocky stone: owner's references, jointed boulders, 2026-12-21).
+    if (k == 0u) {
+        let t = 0.25 * (pHash(s) - 0.5);
+        return vec4<f32>(normalize(vec3<f32>(t, 1.0, 0.25 * (pHash(s + 3.0) - 0.5))), 0.72 + 0.22 * pHash(s + 5.0));
+    }
+    let a = 6.2831853 * (f32(k) + 0.6 * pHash(s + 17.0)) / f32(ROCK_FACES - 1u);
+    let tilt = 0.15 + 0.45 * pHash(s);
+    let n = normalize(vec3<f32>(cos(a), tilt, sin(a)));
+    // stretched along its own axis: some stones slabs, some blocks
+    let stretch = 1.0 + 0.6 * pHash(vec3<f32>(seed * 13.3, 1.0, 2.0));
+    let along = abs(cos(a - 6.2831853 * pHash(vec3<f32>(seed * 7.1, 3.0, 4.0))));
+    return vec4<f32>(n, (0.62 + 0.3 * pHash(s + 5.0)) * mix(1.0, stretch, along));
 }
 struct RockShape { r: f32, n: vec3<f32> };
 fn rockShape(d: vec3<f32>, seed: f32) -> RockShape {
@@ -98,7 +105,7 @@ fn rockShape(d: vec3<f32>, seed: f32) -> RockShape {
     // log-sum-exp held to its largest term, the same shape): summed from a fixed 0.6, a direction only grazing faces
     // reach (radius 13 at a wear of 0.03) had every weight under 1e-38, the summed normal's length 0, and its
     // normalize a NaN: whole triangles of a stone drawn black (owner 2026-12-18, "black outline of a rock").
-    let wear = 0.03 + 0.12 * pHash(vec3<f32>(seed * 11.0, 3.0, 7.0));
+    let wear = 0.012 + 0.035 * pHash(vec3<f32>(seed * 11.0, 3.0, 7.0));
     for (var k = 0u; k < ROCK_FACES; k++) {
         let f = rockFace(seed, k);
         let c = dot(d, f.xyz);
