@@ -424,6 +424,15 @@ half the gorge records carry less) and has water only in its fine windows (355 r
   (lighting later); diversity wanted in width, height and steps; a rare slot-under-an-arch variant; the cave view
   (site 4 low and flat, site 0's camera outside); the terrain's steep banks beside gorges striped.
 
+- Round 4 (8ce59fa and after): pools above tall falls (bake), plunge pools wider with the drop; amphitheatre bays
+  per side; gorge side slope by depth (riverGorgeSlope: banks when shallow); walls lean back past the plunge basin
+  (fallsLean, 0.8 drop + 6 m upright) and collapse into scree stretches; rims notched and rounded; jointed massive
+  rock (rock.js in fallsFace, theme 1); material edge from the drawn face (no snow holes); uneven lip in plan; no
+  stones within 8 m above a brink or in water over 1.6 m. Owner's bar: 5/5, report only when production-grade.
+  Next, by the latest sheet: a smooth grey "concrete" ramp on site 4's downstream right bank (find: insert lean face
+  or the field's gorge bank outside the insert: debugHideInserts); stones in cascades as emergent only (pool lumps);
+  the sheet's volume (tongues separating, thickness, spray thrown out); moss/lichen on rock tops (references).
+
 ## Ideas
 
 - An amphitheatre with a waterfall: a deep shelter under a caprock where a stream goes over the lip (the reference

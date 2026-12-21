@@ -213,10 +213,11 @@ fn fallsLean(at: FallsAt) -> f32 {
         let st = stepAt(k);
         if (at.s < st.s) { continue; }
         let span = clamp(st.poolEnd - st.s - st.len, 6.0, 2.5 * st.drop + 12.0);
-        let away = at.s - st.s - st.len - 0.6 * span;
+        // upright round the plunge basin only (its own size, not the whole pool's run to the next lip)
+        let away = at.s - st.s - st.len - min(0.6 * span, 0.8 * st.drop + 6.0);
         lean = smoothstep(0.0, 8.0 + 0.4 * st.drop, away);
     }
-    let rate = 0.9 + 0.8 * (0.5 + 0.5 * noise3(vec3<f32>(at.s / 30.0, side * 4.0, feature.seed + 61.0)));
+    let rate = 1.0 + 1.0 * (0.5 + 0.5 * noise3(vec3<f32>(at.s / 30.0, side * 4.0, feature.seed + 61.0)));
     // and here and there round the pools a stretch where the wall has come down into a slope of its own debris
     // (a ring of upright rock all round read as a quarry pit, 2026-12-21)
     let fallen = smoothstep(0.15, 0.55, noise3(vec3<f32>(at.s / 22.0, side * 7.0, feature.seed + 62.0))) * 0.9;

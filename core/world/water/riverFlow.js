@@ -117,7 +117,7 @@ export const RIVER_FLOW = Object.freeze({
     // A fall (riverField.js fallSlope: the level falling faster than this between stations): the water leaves its
     // bed at the lip and falls free, so no rocks stand in it (its boulders lie in the pool below).
     fallSlope: 0.5,
-    brinkM: 8,
+    brinkM: 8, rockDeepM: 1.6,
 });
 
 const clamp = (x, a, b) => Math.min(b, Math.max(a, x));
@@ -312,7 +312,9 @@ export function riverRocks(S, rid, o = RIVER_FLOW) {
     const brink = new Uint8Array(m);
     for (let i = 0; i < m; i++) if (falling(i)) for (let j = i; j >= 0 && S.s[i] - S.s[j] <= o.brinkM; j--) brink[j] = 1;
     for (let i = 0; i < m; i++) {
-        if (S.fade[i] > 0.02 || S.mouth[i] > 0.5 || brink[i]) continue;
+        // (nor in deep water: a plunge pool is clear and deep, its boulders round its edges; stones under 1.6 m of
+        // water stood in it as pale lumps, 2026-12-21)
+        if (S.fade[i] > 0.02 || S.mouth[i] > 0.5 || brink[i] || S.D[i] > o.rockDeepM) continue;
         const steep = smoothstep(o.rockSlope[0], o.rockSlope[1], S.slope[i]);
         const width = S.hwL[i] + S.hwR[i];
         const cascade = smoothstep(o.cascadeSlope[0], o.cascadeSlope[1], S.slope[i]);
