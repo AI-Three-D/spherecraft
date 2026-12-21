@@ -805,7 +805,8 @@ function riverStations(river, plane, groundAt, lakeWaterAt, o) {
 }
 
 /** A cascade gorge's side slope (rise over run) at its depth G (m): banks where shallow, gorgeSlope from ~8 m. */
-export function riverGorgeSlope(G, o = RIVER_FIELD) { return Math.min(o.gorgeSlope, Math.max(0.6, 0.4 + 0.45 * G)); }
+// (shallow ones a dip in the valley floor: 30-68 degrees for 1-5 m drew every small cascade as a ditch, 2026-12-21)
+export function riverGorgeSlope(G, o = RIVER_FIELD) { return Math.min(o.gorgeSlope, Math.max(0.35, 0.1 + 0.2 * G)); }
 
 // Spatial index of station segments in the river's plane: cell -> station indices.
 // Groups of GROUP stations with their bounding boxes, and a spatial index

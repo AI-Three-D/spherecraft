@@ -433,6 +433,17 @@ half the gorge records carry less) and has water only in its fine windows (355 r
   or the field's gorge bank outside the insert: debugHideInserts); stones in cascades as emergent only (pool lumps);
   the sheet's volume (tongues separating, thickness, spray thrown out); moss/lichen on rock tops (references).
 
+- Round 5 (0e0e9f5 and after): rim holds its water (no sheet in the air), lip rock after all offsets, sheet from the
+  brink in the river's colour, opaque aerated body; shallow gorges gentle (riverGorgeSlope 0.1 + 0.2 G), fill capped
+  at the gorge's depth (no fins), glassy top fades from above. Survey of 6 more cascades (cascades2 1,2,3,5,6,7):
+  tall ones read as gorges with amphitheatres (1 still a wide quarry-like box with flat-topped walls); small ones
+  (drops 4-9 m) read as rock-lined ditches the length of the cascade. Cause (design): every pool runs under the old
+  level to the next lip, so a cut drop/slope long (50-150 m) follows each step. Options: (a) the valley floor itself
+  stepped, banked on the new level with a lateral blend of 3-5 G and the headwall curved by the amphitheatre (not
+  the old valley-wide trough: limited width, curved, broken); (b) steps placed where the old profile is steepest,
+  drops capped by local slope x 30-40 m; (c) small steps (< 4 m) as ledges with no cut at all. Also open: a sheet
+  seen from straight behind/above (fall 5) still a plate; moss/lichen; variety in width.
+
 ## Ideas
 
 - An amphitheatre with a waterfall: a deep shelter under a caprock where a stream goes over the lip (the reference

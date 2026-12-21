@@ -322,7 +322,7 @@ fn fallsFace(p: FeaturePoint, at: FallsAt) -> f32 {
 // (and at least 3 m past the face: a pool's bay set the face back past the band, and the walls thinned to plates)
 fn fallsBand(at: FallsAt) -> f32 {
     // (the field's gorge side slope at this depth: riverField.js riverGorgeSlope)
-    let slope = min(${RIVER_FIELD.gorgeSlope.toFixed(2)}, max(0.6, 0.4 + 0.45 * at.gorge));
+    let slope = min(${RIVER_FIELD.gorgeSlope.toFixed(2)}, max(0.35, 0.1 + 0.2 * at.gorge));
     return max(at.hw + at.gorge / slope + 4.5, fallsWallN(at, at.level + at.gorge + 0.5) + 3.0);
 }
 fn fallsWalls(p: FeaturePoint, at: FallsAt) -> f32 {
@@ -349,7 +349,8 @@ fn fallsWalls(p: FeaturePoint, at: FallsAt) -> f32 {
         let st = stepAt(k);
         hold = max(hold, (st.lip + 0.8) * step(abs(at.s - st.s - 0.5 * st.len), 5.0 + 0.5 * st.len) - 1.0e4 * (1.0 - step(abs(at.s - st.s - 0.5 * st.len), 5.0 + 0.5 * st.len)));
     }
-    let topHeld = max(top, min(hold, beyond));
+    // never more than the gorge took away here (the ground beyond the band, up a hillside, raised the fill into a fin)
+    let topHeld = min(max(top, min(hold, beyond)), max(p.ground + at.gorge + 0.5, at.level + 0.8));
     var d = smax(fallsFace(p, at), p.pos.z - topHeld, 1.4);
     d = max(d, abs(n) - band - 1.5);
     d = max(d, at.level - 4.0 - p.pos.z);

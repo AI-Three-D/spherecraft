@@ -182,7 +182,11 @@ fn main(in: FallVOut) -> @location(0) vec4<f32> {
     // the river's own water going over (its teal body, the sky in it): a grey-blue glass drew a seam against the river
     let glass = vec3<f32>(0.08, 0.17, 0.17) * (sky * 1.2 + 0.45 * sun) + sky * 0.55 * fres + sun * 0.04;
     let col = mix(glass, white, clamp(aerated * (0.4 + 0.6 * whiteness), 0.0, 1.0));
-    return vec4<f32>(col * alpha, alpha);
+    // the glassy top seen from above is the river's own surface going over (drawn by the river): only its edge shows
+    // (from upstream a small step's sheet stood as a glassy plate, 2026-12-21)
+    let fromAbove = smoothstep(0.35, 0.8, dot(toCam, normalize(in.wp - U.origin)));
+    let a2 = alpha * (1.0 - (1.0 - aerated) * fromAbove * 0.85);
+    return vec4<f32>(col * a2, a2);
 }
 `;
 }
