@@ -451,6 +451,14 @@ half the gorge records carry less) and has water only in its fine windows (355 r
   (stone shape: domes, not jointed blocks; moss); rock texture's dark streaks; sheet close up; cave view (site 0),
   slot-under-arch variant; variety in width; owner's bar 5/5 before reporting.
 
+- Round 7 (to cdfbd4d and after): gorge cut after the field's blur (no flat water out to the brink beside a sheet);
+  stones as jointed blocks; glassy top darker/shorter. Caves: carved (mouths seen from the front with the sheet
+  hidden, rounder now), but the view from inside draws only the roof: floor and walls missing, the sea seen through
+  the terrain's hole. Not the near plane (0.5 m), not culling (insert cullMode none, no segment frustum cull in the
+  game). Suspect: the mesher's cubes under the river bed not built (segmentCut heightRange / empty-cube estimate from
+  extent: the cave lies under the ground the extent is measured from), or rim/pins with the camera under the
+  heightfield. fallProbe VIEW=cave with PRE='globalThis.__fallsCaveShare=1' reproduces (cascades2 0).
+
 ## Ideas
 
 - An amphitheatre with a waterfall: a deep shelter under a caprock where a stream goes over the lip (the reference

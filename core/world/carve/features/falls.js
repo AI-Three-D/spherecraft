@@ -132,15 +132,19 @@ export const falls = {
 
     views(v) {
         // below the tallest step, looking up at it; and along the gorge from aside and above
+        // (along the course by its arc, interpolated: rounded to its 4 m points a view could stand outside a cave)
         const tall = v.steps.reduce((a, b) => (b[2] > a[2] ? b : a)), q = (s) => {
-            const i = Math.max(0, Math.min(v.course.length - 1, Math.round((s + 12) / 4))), p = v.course[i], r = v.course[Math.min(v.course.length - 1, i + 1)];
-            return { x: p[0], y: p[1], dx: r[0] - p[0], dy: r[1] - p[1], level: p[4] - (v.lab ? 0 : v.anchorM ?? 0) };
+            let i = 0;
+            while (i + 2 < v.course.length && v.course[i + 1][3] < s) i++;
+            const p = v.course[i], r = v.course[i + 1] ?? p, t = Math.max(0, Math.min(1, (s - p[3]) / Math.max(r[3] - p[3], 1e-6)));
+            return { x: p[0] + (r[0] - p[0]) * t, y: p[1] + (r[1] - p[1]) * t, dx: r[0] - p[0], dy: r[1] - p[1], level: p[4] + (r[4] - p[4]) * t - (v.lab ? 0 : v.anchorM ?? 0) };
         };
         const lip = q(tall[0]), below = q(tall[0] + 12 + 1.5 * tall[2]), l = Math.hypot(lip.dx, lip.dy) || 1;
         // in the cave behind the tallest step (where it has one), looking out through the falling water
         // (levels from the step itself: the course's nearest point may be past the brink, in the pool)
-        const lipZ = tall[3] - (v.lab ? 0 : v.anchorM ?? 0), pool = lipZ - tall[2], inCave = q(tall[0] - 1.2), out = q(tall[0] + 15);
-        return { cave: { eye: [inCave.x, inCave.y, pool + 2.1], target: [out.x, out.y, pool + 1.5] },
+        const lipZ = tall[3] - (v.lab ? 0 : v.anchorM ?? 0), pool = lipZ - tall[2], depth = Math.min(7, 2 + 0.3 * tall[2]) * (v.prominence ?? 1);
+        const inCave = q(tall[0] + 0.6 - 0.4 * depth), out = q(tall[0] + 15);
+        return { cave: { eye: [inCave.x, inCave.y, pool + 0.5 + 1.7], target: [out.x, out.y, pool + 1.8] },
             floor: { eye: [below.x, below.y, below.level + 2.5], target: [lip.x, lip.y, lip.level - 0.4 * tall[2]] },
             bridge: { eye: [lip.x - lip.dy / l * 30 + lip.dx / l * 10, lip.y + lip.dx / l * 30 + lip.dy / l * 10, lip.level + 10], target: [lip.x, lip.y, lip.level - 0.5 * tall[2]] } };
     },
@@ -405,8 +409,9 @@ fn fallsAlcoves(p: FeaturePoint, at: FallsAt) -> f32 {
         let q = (vec3<f32>(rel, at.n, p.pos.z) - c) / half;
         // domed (rounder over, flatter under), its outline broken by the rock's joints
         let qz = select(q.z * 1.6, q.z, q.z > 0.0);
-        let r = pow(pow(abs(q.x), 2.2) + pow(abs(q.y), 2.4) + pow(abs(qz), 2.0), 1.0 / 2.2);
-        let rough = feature.weathering * (0.45 * noise3(p.pos / 1.8 + feature.seed + f32(k)) + 0.2 * noise3(p.pos / 0.7 + feature.seed + 9.0) * bandLimit(0.7, p.cell));
+        // round, its outline broken by blocks fallen from it (boxy outlines read as cut, 2026-12-21)
+        let r = length(vec3<f32>(q.x, q.y, qz));
+        let rough = feature.weathering * (0.9 * noise3(p.pos / 2.6 + feature.seed + f32(k)) + 0.35 * noise3(p.pos / 1.1 + feature.seed + 9.0) * bandLimit(1.1, p.cell));
         var cave = (r - 1.0) * min(half.x, min(half.y, half.z)) + rough;
         // its floor a ledge, not below it
         cave = max(cave, floorZ - p.pos.z + 0.15 * noise3(p.pos / 1.2 + feature.seed + 31.0));
