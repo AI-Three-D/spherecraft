@@ -104,7 +104,9 @@ fn main(@builtin(vertex_index) vi: u32, @builtin(instance_index) ii: u32) -> Fal
     // plane of streaks read as a flat curtain, 2026-12-21)
     let churn = (fallNoise(vec2<f32>(u * 3.7 + seed * 1.3, t * 2.2 - fallFlow(2.2))) - 0.5) * (0.12 + 0.06 * fallen)
         + (fallNoise(vec2<f32>(u * 9.0 + seed * 2.9, t * 5.0 - fallFlow(5.0))) - 0.5) * (0.05 + 0.02 * fallen);
-    let wp = fr.lip + fr.down * (out * (1.0 + 0.5 * lipN) + 0.05 - 1.5 * roll + 1.2 * lipN + churn) + fr.across * across - fr.up * (fallen - 0.04 * roll + 0.35 * lipN * roll);
+    // (0.35 m back over the brink only: from 1.5 m it was a flat glassy plate at the river's level, seen from below
+    // as water starting in the air, owner 2026-12-21)
+    let wp = fr.lip + fr.down * (out * (1.0 + 0.5 * lipN) + 0.05 - 0.35 * roll + 0.6 * lipN * (1.0 - roll) + churn) + fr.across * across - fr.up * (fallen - 0.04 * roll + 0.35 * lipN * roll);
     var o: FallVOut;
     o.pos = U.projectionMatrix * (U.viewMatrix * vec4<f32>(wp, 1.0));
     o.wp = wp;
@@ -148,7 +150,7 @@ fn main(in: FallVOut) -> @location(0) vec4<f32> {
         + 0.5 * fallNoise(vec2<f32>(across * 1.3 + seed * 5.7, fallen * 0.1))) / 1.5;
     // whole across the brink, splitting into strands as it falls (strands from the lip let the rock behind show)
     let joined = 1.0 - smoothstep(0.6, 2.5 + 0.08 * in.info.y, fallen);
-    let strand = max(smoothstep(0.3 - 0.02 * fallen, 0.48 - 0.02 * fallen, tongues), joined);
+    let strand = max(smoothstep(0.22 - 0.015 * fallen, 0.36 - 0.015 * fallen, tongues), joined);
     // glassy for the first half metre or so, aerated below
     let aerated = smoothstep(0.25, 1.4, fallen);
     // thinner towards its edges (ragged), its foot into spray
@@ -159,7 +161,11 @@ fn main(in: FallVOut) -> @location(0) vec4<f32> {
     // white where aerated, brighter along the ridges; between strands and at the edges the rock shows through
     let whiteness = aerated * clamp(0.2 + 1.1 * ridge + 0.25 * body, 0.0, 1.0);
     // the glassy sheet over the brink is water a decimetre or more thick: opaque, the sky in it
-    let alpha = clamp(thick * in.info.z * mix(0.92, mix(0.3, 0.97, whiteness), aerated), 0.0, 1.0);
+    // aerated water is opaque white; translucent only at its edges and in thin streaks (ribbons of 30-60 % read as
+    // glass, not a fall: owner's references, 2026-12-21). A fine grain of foam feathers it, carried down fast.
+    let grainO = 1.0 - smoothstep(0.01, 0.03, px);
+    let grain = (fallNoise(vec2<f32>(across * 14.0 + seed * 3.3, age * 7.0 - fallFlow(7.0))) - 0.5) * grainO;
+    let alpha = clamp(thick * in.info.z * mix(0.92, mix(0.78, 0.99, whiteness) + 0.3 * grain, aerated), 0.0, 1.0);
     if (alpha <= 0.002) { return vec4<f32>(0.0); }
     let L = normalize(U.sunDir);
     let toCam = normalize(U.cameraPos - in.wp);
@@ -170,10 +176,11 @@ fn main(in: FallVOut) -> @location(0) vec4<f32> {
     // white water scatters the light it gets, lit from either side (it lets light through); the ridges catch the sun
     let lit = sky * 0.95 + sun * (0.3 + 0.5 * abs(dot(n, L)));
     let sparkle = pow(max(dot(reflect(-L, n), toCam), 0.0), 16.0) * ridge;
-    let white = vec3<f32>(0.93, 0.96, 0.99) * (lit * mix(0.28, 0.55, whiteness) + sun * 0.3 * sparkle);
+    let white = vec3<f32>(0.93, 0.96, 0.99) * (lit * (mix(0.34, 0.6, whiteness) + 0.12 * grain) + sun * 0.3 * sparkle);
     // glassy water over the lip: the sky in it, dark beneath
     let fres = 0.08 + 0.6 * pow(1.0 - max(dot(n, toCam), 0.0), 4.0);
-    let glass = mix(vec3<f32>(0.10, 0.16, 0.16) * (sky + 0.35 * sun), sky * 0.85, max(fres, 0.3)) + sun * 0.05;
+    // the river's own water going over (its teal body, the sky in it): a grey-blue glass drew a seam against the river
+    let glass = vec3<f32>(0.08, 0.17, 0.17) * (sky * 1.2 + 0.45 * sun) + sky * 0.55 * fres + sun * 0.04;
     let col = mix(glass, white, clamp(aerated * (0.4 + 0.6 * whiteness), 0.0, 1.0));
     return vec4<f32>(col * alpha, alpha);
 }

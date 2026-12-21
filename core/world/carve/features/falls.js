@@ -279,6 +279,15 @@ fn fallsWallN(at: FallsAt, z: f32) -> f32 {
     clear += w * 0.9 * relief * (mix(out0, out1, f) - 0.5);
     // joint grooves, upright, here and there
     clear += w * 0.6 * max(0.0, noise3(vec3<f32>(at.s / 3.5, side, seed + 7.0)) - 0.2);
+    // At each lip the hard bed stands close beside the falling water, whatever the blocks, bays and leaning add (set
+    // back there, the sheet's top stood in the air beside the rock, 2026-12-21)
+    var lipW = 0.0;
+    for (var k = 0u; k < u32(feature.stepCount); k++) {
+        let st = stepAt(k);
+        let r = (at.s - st.s + 1.0) / (2.5 + 0.1 * st.drop);
+        lipW = max(lipW, exp(-r * r));
+    }
+    clear = mix(clear, 0.5 + 0.12 * at.hw + 0.4 * (0.5 + 0.5 * noise3(vec3<f32>(at.s, side * 3.0, seed + 2.0))), lipW);
     return at.hw + clear;
 }
 
@@ -328,10 +337,20 @@ fn fallsWalls(p: FeaturePoint, at: FallsAt) -> f32 {
     let bs = s / (4.0 + 3.0 * (0.5 + 0.5 * noise3(vec3<f32>(0.5, side, feature.seed + 11.0))));
     let broken = 0.5 * pow(hash3(vec3<i32>(i32(floor(bs)), i32(side) + 7, i32(feature.seed))), 3.0);
     // (the rim notched and rounded: a straight sharp edge from turf to the upright face read as a box, 2026-12-21)
-    let top = beyond - 0.08 - broken * (1.0 - smoothstep(band - 2.0, band, abs(n)))
+    let top0 = beyond - 0.5;
+    let top = beyond - 0.08 - broken * (1.0 - smoothstep(0.0, 3.0, abs(n) - fallsWallN(at, top0)))
         - (0.6 * max(noise3(vec3<f32>(s / 5.0, n / 5.0, feature.seed + 10.0)), 0.0) + 1.8 * max(noise3(vec3<f32>(s / 17.0, n / 9.0, feature.seed + 14.0)), 0.0))
-          * (1.0 - smoothstep(band - 2.0, band, abs(n)));
-    var d = smax(fallsFace(p, at), p.pos.z - top, 1.4);
+          // (at the rim only: over the band's whole width the notches dug a trench along the gorge, 2026-12-21)
+          * (1.0 - smoothstep(0.0, 3.0, abs(n) - fallsWallN(at, top0)));
+    // The rock holds its water: the rim never under the water's level here, nor under a lip's level beside it (notched
+    // under the river at the brink, the falling sheet stood in the air over the rock, owner 2026-12-21)
+    var hold = at.level + 0.8;
+    for (var k = 0u; k < u32(feature.stepCount); k++) {
+        let st = stepAt(k);
+        hold = max(hold, (st.lip + 0.8) * step(abs(at.s - st.s - 0.5 * st.len), 5.0 + 0.5 * st.len) - 1.0e4 * (1.0 - step(abs(at.s - st.s - 0.5 * st.len), 5.0 + 0.5 * st.len)));
+    }
+    let topHeld = max(top, min(hold, beyond));
+    var d = smax(fallsFace(p, at), p.pos.z - topHeld, 1.4);
     d = max(d, abs(n) - band - 1.5);
     d = max(d, at.level - 4.0 - p.pos.z);
     // (No dry-ground cut: the faces stand back from the water's edge, the pools' widening included; cut along the

@@ -315,6 +315,12 @@ export function riverRocks(S, rid, o = RIVER_FLOW) {
         // (nor in deep water: a plunge pool is clear and deep, its boulders round its edges; stones under 1.6 m of
         // water stood in it as pale lumps, 2026-12-21)
         if (S.fade[i] > 0.02 || S.mouth[i] > 0.5 || brink[i] || S.D[i] > o.rockDeepM) continue;
+        // a cascade's level pools are bedrock basins: their stones lie in the rapids between them (the reach's averaged
+        // slope put boulders in the pools, under a skin of water)
+        if ((S.casc?.[i] ?? 0) > 0.5) {
+            const a = Math.max(0, i - 4), b = Math.min(m - 1, i + 4);
+            if (S.W[a] - S.W[b] < 0.03 * (S.s[b] - S.s[a])) continue;
+        }
         const steep = smoothstep(o.rockSlope[0], o.rockSlope[1], S.slope[i]);
         const width = S.hwL[i] + S.hwR[i];
         const cascade = smoothstep(o.cascadeSlope[0], o.cascadeSlope[1], S.slope[i]);
