@@ -444,6 +444,13 @@ half the gorge records carry less) and has water only in its fine windows (355 r
   drops capped by local slope x 30-40 m; (c) small steps (< 4 m) as ledges with no cut at all. Also open: a sheet
   seen from straight behind/above (fall 5) still a plate; moss/lichen; variety in width.
 
+- Round 6 (to 7aca29d): survey of all 8 (cascades2) now coherent: tall falls in gorges with amphitheatres, small
+  falls in pools in gentle dips (walls only from 5-9 m of gorge depth, shallow sides under 30 deg), steps under 2.5 m
+  chutes (no sheet), upper pools narrowing to the lip, rims follow the hillside, near-upright faces rock. Open:
+  fall 1 a wide dark box (tall amphitheatre in a V valley); stones in pools below falls read as smooth teal blobs
+  (stone shape: domes, not jointed blocks; moss); rock texture's dark streaks; sheet close up; cave view (site 0),
+  slot-under-arch variant; variety in width; owner's bar 5/5 before reporting.
+
 ## Ideas
 
 - An amphitheatre with a waterfall: a deep shelter under a caprock where a stream goes over the lip (the reference
