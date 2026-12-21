@@ -385,6 +385,20 @@ half the gorge records carry less) and has water only in its fine windows (355 r
 - Open: the alcove behind the sheet is small now (it hollowed the walls into plates); submerged stones still read as
   smooth teal discs (no refraction of what lies under the water); the curtain up close is a flat sheet.
 
+### L25. Butte (prototype, 2026-12-21, owner's Monument Valley reference): not yet good
+
+- `features/butte.js` (?carve=butte&carveAt=F,U,V&lattice=2; never placed on its own): an upright fluted sandstone
+  block with a shoulder, soft beds worn into recesses, a jutting cap, an optional spire, on a gullied talus pedestal
+  with fallen blocks; its own red rock in bands. First look in the game (beside river 211, a V valley): a small
+  round cylinder on a huge flat apron cut off by the footprint's circle, pale uniform sand; wrong place.
+- Fixed since (not looked at again): the talus falls to the land within 2 L (concave, ~35 degrees at its top); its
+  foot over the median ground under the plan.
+- Needed before it is shown: placement in flat dry plateau country only (the oracle's plateaus and aridity: a
+  butte on a hillside or in a green or snowy valley is out of place); desert ground cover round it (owner's call on
+  the terrain's look); plan proportions (long block, not a drum: check halfL/halfW reach the screen); talus colour
+  in streaks below the cliff, darker shale bands, varnish streaks on the faces; views from 0.3-2 km where buttes are
+  seen, not only close.
+
 ## Ideas
 
 - An amphitheatre with a waterfall: a deep shelter under a caprock where a stream goes over the lip (the reference
