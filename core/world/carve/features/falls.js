@@ -13,6 +13,7 @@
 // feature reads the channel the water carves). `prominence` scales the walls' height, undercuts and alcoves.
 
 import { RIVER_FIELD } from '../../water/riverField.js';
+import { ROCK_SECTION, ROCK_UNIFORMS, ROCK_WGSL, packRock } from './rock.js';
 
 // x, y (m from the patch centre), half width, arc from the start, level and the level before the cascade's bake (over
 // the anchor): the gorge is what the pools are cut under the old level
@@ -75,6 +76,7 @@ export const falls = {
             { key: 'caveShare', label: 'Falls with a cave behind (share)', value: 0.12, min: 0, max: 1 },
             { key: 'seed', label: 'Seed', value: 7, min: 1, max: 99, step: 1, digits: 0 },
         ] },
+        ROCK_SECTION,
     ],
 
     resolve(raw, { latticeMeters }) {
@@ -85,6 +87,8 @@ export const falls = {
         v.headingRad = (raw.heading ?? 0) * Math.PI / 180;
         if (!v.course) Object.assign(v, labCascade(v), { lab: true });
         v.maxDrop = Math.max(2, ...v.steps.map(st => st[2]));
+        // massive rock in the draw shader too (insertDraw: the layered style's beds as even stripes)
+        v.theme = 1;
         return { values: v, notes: [], disabled: new Set() };
     },
 
@@ -111,7 +115,7 @@ export const falls = {
 
     extent(v) { return { below: v.maxDrop + 10, above: v.maxDrop + 14 }; },
 
-    uniforms: ['seed', 'courseCount', 'stepCount', 'weathering', 'prominence', 'natural', 'caveShare'],
+    uniforms: ['seed', 'courseCount', 'stepCount', 'weathering', 'prominence', 'natural', 'caveShare', ...ROCK_UNIFORMS],
 
     pack(v) {
         const nat = v.natural, table = new Float32Array(NATURAL_AT + (nat ? 5 + nat.data.length : 0)), a = v.lab ? 0 : (v.anchorM ?? 0);
@@ -120,7 +124,9 @@ export const falls = {
         course.forEach((q, i) => table.set([q[0], q[1], q[2], q[3], q[4] - a, (q[5] ?? q[4]) - a], i * COURSE_FLOATS));
         steps.forEach((st, i) => table.set([st[0], st[1], st[2], st[3] - a, st[4], st[5]], STEPS_AT + i * STEP_FLOATS));
         return { table, uniforms: { seed: v.seed * 7.3, courseCount: course.length, stepCount: steps.length, weathering: v.weathering, prominence: v.prominence ?? 1, natural: nat ? 1 : 0,
-            caveShare: v.caveShare ?? 0.12 } };
+            caveShare: v.caveShare ?? 0.12,
+            // massive rock, jointed into big blocks (the layered style's even beds read as stripes, owner 2026-12-21)
+            ...packRock({ ...v, theme: 1, layer: v.layer ?? 3.2, strata: v.strata ?? 1.5, joints: v.joints ?? 0.6 }, v.seed * 7.3) } };
     },
 
     views(v) {
@@ -139,6 +145,7 @@ export const falls = {
     },
 
     wgsl: /* wgsl */`
+${ROCK_WGSL}
 // The natural ground (before the channel's carve) at a point, metres over the anchor; the lab has none: the ground.
 fn naturalAt(xy: vec2<f32>) -> f32 {
     if (feature.natural < 0.5) { return originalGround(xy); }
@@ -196,6 +203,26 @@ fn fallsFrame(p: FeaturePoint) -> FallsAt {
     return best;
 }
 
+// How far the walls lean back (run over rise) here: upright round the plunge pools, leaning back past each pool's
+// widest part until the gorge's sides are slopes that blend into the land (owner 2026-12-21: a short slot at most,
+// ending unevenly soon after the wider area below the fall; not a straight walled box). Each side its own rate.
+fn fallsLean(at: FallsAt) -> f32 {
+    let side = select(-1.0, 1.0, at.n >= 0.0);
+    var lean = 0.0;
+    for (var k = 0u; k < u32(feature.stepCount); k++) {
+        let st = stepAt(k);
+        if (at.s < st.s) { continue; }
+        let span = clamp(st.poolEnd - st.s - st.len, 6.0, 2.5 * st.drop + 12.0);
+        let away = at.s - st.s - st.len - 0.6 * span;
+        lean = smoothstep(0.0, 8.0 + 0.4 * st.drop, away);
+    }
+    let rate = 0.9 + 0.8 * (0.5 + 0.5 * noise3(vec3<f32>(at.s / 30.0, side * 4.0, feature.seed + 61.0)));
+    // and here and there round the pools a stretch where the wall has come down into a slope of its own debris
+    // (a ring of upright rock all round read as a quarry pit, 2026-12-21)
+    let fallen = smoothstep(0.15, 0.55, noise3(vec3<f32>(at.s / 22.0, side * 7.0, feature.seed + 62.0))) * 0.9;
+    return max(lean * rate, fallen);
+}
+
 // How far a wall stands from the river's line, at a height z (m): the water's half width and a clearance that
 // wanders along the course at two scales (each side its own), notched at each lip, bayed round each pool, undercut
 // at the water line where the pools scour, and stepping in and out with the beds up the face.
@@ -215,10 +242,14 @@ fn fallsWallN(at: FallsAt, z: f32) -> f32 {
         let into = at.s - st.s - st.len;
         let span = max(st.poolEnd - st.s - st.len, 6.0);
         let bowl = sin(3.14159 * clamp((into + 1.5) / (span + 1.5), 0.0, 1.0)) * exp(-max(into, 0.0) / (8.0 + 3.0 * st.drop));
-        clear += (0.25 + 0.35 * st.widen) * st.drop * bowl * (0.6 + 0.4 * noise3(vec3<f32>(into / 6.0, side, seed + 3.0)));
+        // (an amphitheatre: the bay as wide as the fall is tall or more, each side its own)
+        let sideK = 0.55 + 0.9 * hash3(vec3<i32>(i32(k), i32(side) + 5, i32(feature.seed) + 51));
+        clear += (0.55 + 0.6 * st.widen) * st.drop * bowl * sideK * (0.6 + 0.4 * noise3(vec3<f32>(into / 6.0, side, seed + 3.0)));
         undercut = max(undercut, bowl * (1.0 + 0.12 * st.drop));
     }
     clear = max(clear, 0.3);
+    // leaning back with height past the pools
+    clear += fallsLean(at) * max(z - at.level - 0.5, 0.0);
     // jointed blocks along the wall, each standing at its own distance from the water (the face not one sweep)
     let blockS = at.s / (4.0 + 3.0 * (0.5 + 0.5 * noise3(vec3<f32>(0.5, side, feature.seed + 11.0)))) + 0.35 * noise3(vec3<f32>(z / 6.0, side, seed + 12.0));
     let blk = floor(blockS);
@@ -269,13 +300,19 @@ fn fallsFace(p: FeaturePoint, at: FallsAt) -> f32 {
     let w = feature.weathering;
     // (and bulges and hollows a few metres across, in proportion to the wall: without them a 15 m face was a slab)
     let relief = 1.0 + clamp(at.gorge / 6.0, 0.0, 2.0);
-    return fallsWallN(at, p.pos.z) - abs(at.n)
+    // the rock's own jointing (rock.js, massive): blocks standing out and set back, in proportion to the wall
+    var q = p;
+    q.bed = -p.pos.z;
+    let blocks = (rockAt(q, at.s * sign(at.n + 1.0e-4)).x - 0.5) * feature.strata * relief;
+    return fallsWallN(at, p.pos.z) - abs(at.n) + blocks
         + w * (0.35 * relief * noise3(p.pos / 4.5 + feature.seed + 30.0) * bandLimit(4.5, p.cell)
         + 0.25 * noise3(vec3<f32>(at.s / 2.0, at.n / 2.0, p.pos.z / 2.5) + feature.seed) + 0.08 * noise3(p.pos / 0.7 + feature.seed + 4.0) * bandLimit(0.7, p.cell));
 }
 // (and at least 3 m past the face: a pool's bay set the face back past the band, and the walls thinned to plates)
 fn fallsBand(at: FallsAt) -> f32 {
-    return max(at.hw + at.gorge / ${RIVER_FIELD.gorgeSlope.toFixed(2)} + 4.5, fallsWallN(at, at.level + 0.4 * at.gorge) + 3.0);
+    // (the field's gorge side slope at this depth: riverField.js riverGorgeSlope)
+    let slope = min(${RIVER_FIELD.gorgeSlope.toFixed(2)}, max(0.6, 0.4 + 0.45 * at.gorge));
+    return max(at.hw + at.gorge / slope + 4.5, fallsWallN(at, at.level + at.gorge + 0.5) + 3.0);
 }
 fn fallsWalls(p: FeaturePoint, at: FallsAt) -> f32 {
     let deep = fallsDeep(at);
@@ -288,9 +325,11 @@ fn fallsWalls(p: FeaturePoint, at: FallsAt) -> f32 {
     let beyond = originalGround(p.pos.xy + at.across * side * (band + 1.0 - abs(n)));
     let bs = s / (4.0 + 3.0 * (0.5 + 0.5 * noise3(vec3<f32>(0.5, side, feature.seed + 11.0))));
     let broken = 0.5 * pow(hash3(vec3<i32>(i32(floor(bs)), i32(side) + 7, i32(feature.seed))), 3.0);
+    // (the rim notched and rounded: a straight sharp edge from turf to the upright face read as a box, 2026-12-21)
     let top = beyond - 0.08 - broken * (1.0 - smoothstep(band - 2.0, band, abs(n)))
-        + 0.12 * noise3(vec3<f32>(s / 3.0, n / 3.0, feature.seed + 10.0));
-    var d = max(fallsFace(p, at), p.pos.z - top);
+        - (0.6 * max(noise3(vec3<f32>(s / 5.0, n / 5.0, feature.seed + 10.0)), 0.0) + 1.8 * max(noise3(vec3<f32>(s / 17.0, n / 9.0, feature.seed + 14.0)), 0.0))
+          * (1.0 - smoothstep(band - 2.0, band, abs(n)));
+    var d = smax(fallsFace(p, at), p.pos.z - top, 1.4);
     d = max(d, abs(n) - band - 1.5);
     d = max(d, at.level - 4.0 - p.pos.z);
     // (No dry-ground cut: the faces stand back from the water's edge, the pools' widening included; cut along the
@@ -361,11 +400,15 @@ fn featureMaterial(p: FeaturePoint, up: f32) -> vec4<f32> {
     // ground's own look elsewhere, steep or not. Wet and dark low on the walls and round the falls.
     let walls = fallsWalls(p, at);
     let alcove = min(-fallsAlcoves(p, at), -fallsAir(p, at));
-    let edge = abs(at.n) - fallsWallN(at, p.pos.z);
+    // (from the face as drawn, its jointed blocks and weathering included: measured from the plain wall line the
+    // block-shifted faces fell outside it and drew as snow with rock showing through, 2026-12-21)
+    let edge = -fallsFace(p, at);
     let moved = smoothstep(0.15, 0.6, abs(p.above)) * (1.0 - smoothstep(0.5, 2.0, min(walls, alcove)));
     // Rock on the faces and along their top edge only: the band filled back is the land's own surface, whatever its
     // slope (by the surface's tilt, a valley side's restored top read as slabs of grey rock on the grass, 2026-12-21).
     var rock = moved * (1.0 - smoothstep(0.4, 1.4, edge + 0.5 * noise3(p.pos / 1.5 + feature.seed + 12.0)));
+    // the leaning sides the land's own where they lie back (scree and turf), rock where they stay steep
+    rock *= 1.0 - min(fallsLean(at), 1.0) * smoothstep(0.42, 0.62, up + 0.1 * noise3(p.pos / 3.0 + feature.seed + 13.0));
     // the step's face behind the falling water: the lip's hard bed, rock (the field's ground there drew earth)
     var behind = 0.0;
     for (var k = 0u; k < u32(feature.stepCount); k++) {
@@ -381,7 +424,12 @@ fn featureMaterial(p: FeaturePoint, up: f32) -> vec4<f32> {
         spray = max(spray, 1.0 - smoothstep(2.0, 6.0 + 1.5 * st.drop, abs(at.s - st.s - st.len - 1.0)));
     }
     let wet = max(1.0 - smoothstep(at.level + 0.5, at.level + 2.5, p.pos.z), spray);
-    return vec4<f32>(0.0, mix(0.7, 0.2, wet), 1.0 - rock, 1.0);
+    // the leaning and fallen sides, where cut, are scree (broken rock), turfing over toward the land's own slopes
+    // (wherever the surface was cut: by |above| over a few decimetres, not the moved threshold, which left snow and
+    // turf in patches with rock showing through as holes, 2026-12-21)
+    let cut = smoothstep(0.05, 0.3, abs(p.above));
+    let scree = cut * (1.0 - rock) * min(fallsLean(at), 1.0) * (1.0 - smoothstep(1.5, 4.0, edge + 1.5 * noise3(p.pos / 4.0 + feature.seed + 16.0)));
+    return vec4<f32>(scree, mix(0.7, 0.2, wet), (1.0 - rock) * (1.0 - 0.85 * scree), 1.0);
 }
 `,
 };

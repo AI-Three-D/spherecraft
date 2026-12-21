@@ -245,8 +245,8 @@ export function extendRiverEnds(river, R, o = RIVER_FIELD) {
     for (let k = 0; k < n; k++) { arc2[k + off] = arc[k] + shift; levels2[k + off] = levels[k]; }
     if (head) { points.set(head.row, 0); levels2[0] = river.srcLevel; }
     if (tail) { points.set(tail.row, (m - 1) * st); arc2[m - 1] = arc2[m - 2] + tail.len; levels2[m - 1] = river.destLevel; }
-    const mouths = (rec.mouths ?? []).map(q => ({ ...q, s: q.s + shift }));
-    return { ...river, rec: { ...rec, points, mouths }, arc: arc2, levels: levels2, carried: [head ? head.len : 0, tail ? tail.len : 0] };
+    const mouths = (rec.mouths ?? []).map(q => ({ ...q, s: q.s + shift })), cascadeSpans = (rec.cascadeSpans ?? []).map(([a, b]) => [a + shift, b + shift]);
+    return { ...river, rec: { ...rec, points, mouths, cascadeSpans }, arc: arc2, levels: levels2, carried: [head ? head.len : 0, tail ? tail.len : 0] };
 }
 
 /**
@@ -286,8 +286,8 @@ export function clipCarriedEnds(river, groundAtDir, lakeWaterAtDir, { step = 1, 
     for (let k = 0; k < m; k++) arc2[k] = k === 0 && !dropHead ? 0 : arc[k + k0] + shift;
     if (head && !dropHead && head.last < head.len) points.set(tipAt(head), 0);
     if (tail && !dropTail && tail.last < tail.len) { points.set(tipAt(tail), (m - 1) * st); arc2[m - 1] = arc2[m - 2] + tail.last; }
-    const mouths = (rec.mouths ?? []).map(q => ({ ...q, s: q.s + shift }));
-    return { ...river, rec: { ...rec, points, mouths }, arc: arc2, levels: levels2, carried: [dropHead ? 0 : head ? head.last : c[0], dropTail ? 0 : tail ? tail.last : c[1]] };
+    const mouths = (rec.mouths ?? []).map(q => ({ ...q, s: q.s + shift })), cascadeSpans = (rec.cascadeSpans ?? []).map(([a, b]) => [a + shift, b + shift]);
+    return { ...river, rec: { ...rec, points, mouths, cascadeSpans }, arc: arc2, levels: levels2, carried: [dropHead ? 0 : head ? head.last : c[0], dropTail ? 0 : tail ? tail.last : c[1]] };
 }
 
 /**
@@ -489,11 +489,22 @@ function riverStations(river, plane, groundAt, lakeWaterAt, o) {
     for (let i = 0; i < m; i++) S.W[i] += fall[i];
     // kept for the level's profile: a fall passes its limit on how fast the water may fall (riverLevelProfile)
     S.fall = fall;
+    // Through a cascade (the record's cascadeSpans, arc metres) the channel is the record's own: no shore wobble,
+    // meander or widening there, so the water, the gorge's walls, the lips and the pools (all placed from the record:
+    // features/falls.js, the curtains) agree. Drawn 1.5x wider and 2 m off the record's line, the river came to the
+    // brink beside the walls' notch and the sheet hung over rock (owner 2026-12-21).
+    S.casc = new Float64Array(m);
+    for (const [ca, cb] of rec.cascadeSpans ?? []) {
+        for (let i = 0; i < m; i++) {
+            const d = Math.max(ca - 15 - S.s[i], S.s[i] - cb - 15, 0);
+            S.casc[i] = Math.max(S.casc[i], 1 - smoothstep(0, 10, d));
+        }
+    }
     // Each bank's own line.
     {
         const seed = ((rid | 0) * 104729 + 0x2f6b) >>> 0, [w0, w1] = o.shoreWaveM;
         for (let i = 0; i < m; i++) {
-            const s = S.s[i], side = (sd) => 1 + o.shoreAmp * (0.6 * vn(s / w0, sd) + 0.4 * vn(s / w1, sd + 3));
+            const s = S.s[i], side = (sd) => 1 + (1 - S.casc[i]) * o.shoreAmp * (0.6 * vn(s / w0, sd) + 0.4 * vn(s / w1, sd + 3));
             S.hwL[i] = S.hw[i] * side(seed); S.hwR[i] = S.hw[i] * side(seed + 11);
         }
     }
@@ -511,7 +522,7 @@ function riverStations(river, plane, groundAt, lakeWaterAt, o) {
             // slope, and meandered there its line tore across the slope
             // (o29c-accordion).
             const a = Math.max(0, i - 8), b = Math.min(m - 1, i + 8), fall = Math.abs(S.W[a] - S.W[b]) / Math.max(S.s[b] - S.s[a], S.ds);
-            flat[i] = (1 - smoothstep(o.meanderFlat[0], o.meanderFlat[1], cross)) * (1 - smoothstep(o.meanderFlat[0], o.meanderFlat[1], fall));
+            flat[i] = (1 - smoothstep(o.meanderFlat[0], o.meanderFlat[1], cross)) * (1 - smoothstep(o.meanderFlat[0], o.meanderFlat[1], fall)) * (1 - S.casc[i]);
         }
         // Smooth the flatness over a quarter wavelength (no sudden swings).
         const h = Math.min(m, Math.max(1, Math.round(lambda / 4 / S.ds))), flatS = new Float64Array(m);
@@ -547,7 +558,7 @@ function riverStations(river, plane, groundAt, lakeWaterAt, o) {
         const total = S.s[m - 1], keep = [new Float64Array(m), new Float64Array(m)], step = 4;
         for (let i = 0; i < m; i++) {
             const a = Math.max(0, i - 8), b = Math.min(m - 1, i + 8), fall = Math.abs(S.W[a] - S.W[b]) / Math.max(S.s[b] - S.s[a], S.ds);
-            const want = (riverWidthFactor(rid, S.s[i], total, o) - 1) * (1 - smoothstep(o.widenFall[0], o.widenFall[1], fall)) * S.hw[i];
+            const want = (riverWidthFactor(rid, S.s[i], total, o) - 1) * (1 - smoothstep(o.widenFall[0], o.widenFall[1], fall)) * (1 - S.casc[i]) * S.hw[i];
             const nx = -S.ty[i], ny = S.tx[i];
             [1, -1].forEach((side, k2) => {
                 const edge = side > 0 ? S.hwL[i] : S.hwR[i], last = Math.max(...o.containProbeM);
@@ -753,7 +764,7 @@ function riverStations(river, plane, groundAt, lakeWaterAt, o) {
             const vary = Math.exp(o.bankVary[0] * bankNoise(S.s[i] / o.bankVaryM[0], rid * 2 + k2) + o.bankVary[1] * bankNoise(S.s[i] / o.bankVaryM[1], rid * 2 + k2 + 101));
             const height = Number.isFinite(atEdge) ? Math.max(0, atEdge - Wo) : 0;
             // (and room for the gorge's walls)
-            const width = Math.max((bankLerp(o.bankB0, tau) + need) * clamp(vary, o.bankVaryRange[0], o.bankVaryRange[1]), height / o.bankSteepMax, G / o.gorgeSlope + 2);
+            const width = Math.max((bankLerp(o.bankB0, tau) + need) * clamp(vary, o.bankVaryRange[0], o.bankVaryRange[1]), height / o.bankSteepMax, G / riverGorgeSlope(G, o) + 2);
             raw2[k2][i] = Math.min(o.reachM, Math.max(width, open));
         }
     }
@@ -792,6 +803,9 @@ function riverStations(river, plane, groundAt, lakeWaterAt, o) {
     smoothAlong(S.EL, hb); smoothAlong(S.ER, hb);
     return S;
 }
+
+/** A cascade gorge's side slope (rise over run) at its depth G (m): banks where shallow, gorgeSlope from ~8 m. */
+export function riverGorgeSlope(G, o = RIVER_FIELD) { return Math.min(o.gorgeSlope, Math.max(0.6, 0.4 + 0.45 * G)); }
 
 // Spatial index of station segments in the river's plane: cell -> station indices.
 // Groups of GROUP stations with their bounding boxes, and a spatial index
@@ -873,7 +887,9 @@ function riverGround(S, index, cellM, px, py, nat, o) {
         const foot = lerp(n >= 0 ? S.EL : S.ER), G = S.G ? lerp(S.G) : 0, Wo = W + G;
         target = Math.max((Wo + e * edge) * (1 - r) + nat * r, nat + (Wo + e * edge - foot) * (1 - r));
         // a cascade's gorge: its walls up from the pools' water to the valley's own bank
-        if (G > 0) target = Math.min(target, W + e * edge + o.gorgeSlope * edge);
+        // (its sides as steep as it is deep: a shallow gorge's sides are banks, its slot fading into the land; at
+        // gorgeSlope everywhere a metre-deep cut ran on as a straight walled slot, owner 2026-12-21)
+        if (G > 0) target = Math.min(target, W + e * edge + riverGorgeSlope(G, o) * edge);
     }
     const cut = smin(nat, target, o.sminK), hold = lerp(S.hold);
     return { h: hold > 0 ? cut + (nat - cut) * hold * smoothstep(0, o.mouthHoldRiseM, nat - S.holdLevel[i + (S.hold[i] > 0 ? 0 : 1)]) : cut, W, edge, st: i + tc, target, side, fade, hw };

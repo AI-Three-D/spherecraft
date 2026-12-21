@@ -97,7 +97,10 @@ fn main(@builtin(vertex_index) vi: u32, @builtin(instance_index) ii: u32) -> Fal
     // itself, a band of the step's rock showed between the river and the sheet: "the water starts from solid rock",
     // owner 2026-12-21).
     let roll = exp(-t * 9.0);
-    let wp = fr.lip + fr.down * (out + 0.05 - 1.5 * roll) + fr.across * across - fr.up * (fallen - 0.04 * roll);
+    // the lip is uneven: along it the sheet leaves a little lower or higher, bulging out where more water goes over
+    // (a straight glassy bar along the top read as a box's edge, 2026-12-21)
+    let lipN = fallNoise(vec2<f32>(u * 3.1 + seed, 7.3)) - 0.5 + 0.5 * (fallNoise(vec2<f32>(u * 9.0 + seed * 2.0, 3.1)) - 0.5);
+    let wp = fr.lip + fr.down * (out * (1.0 + 0.5 * lipN) + 0.05 - 1.5 * roll + 1.2 * lipN) + fr.across * across - fr.up * (fallen - 0.04 * roll + 0.35 * lipN * roll);
     var o: FallVOut;
     o.pos = U.projectionMatrix * (U.viewMatrix * vec4<f32>(wp, 1.0));
     o.wp = wp;

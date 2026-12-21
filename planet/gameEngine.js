@@ -1584,6 +1584,25 @@ this.renderer.leafNormalTextureManager = this.leafNormalTextureManager;
             const falls = sample && field?.pages?.size ? this.waterService.fallsNear(d.map(x => x / l), 1500).flatMap(f => {
                 const a = sample(field.pages, field.layout, f.above), b = sample(field.pages, field.layout, f.foot);
                 if (!a.found || !b.found || !(a.W - b.W > 0.5)) return [];
+                // Across the river just above the brink: where the drawn water is (tools: globalThis.__fallsFit, the
+                // wet run nearest the record's line; the sheet stands on the record, as the gorge's walls do).
+                const R = this.planetConfig.radius, up = f.dir, dn = f.down;
+                const ac = [up[1] * dn[2] - up[2] * dn[1], up[2] * dn[0] - up[0] * dn[2], up[0] * dn[1] - up[1] * dn[0]], al = Math.hypot(...ac) || 1;
+                const at = (base, m) => { const q = base.map((x, k) => x + ac[k] / al * m / R), ql = Math.hypot(...q); return q.map(x => x / ql); };
+                const reach = 3 * f.halfWidth + 6, wet = [];
+                for (let m = -reach; m <= reach + 1e-6; m += 0.5) { const r = sample(field.pages, field.layout, at(f.above, m)); wet.push(r.found && r.sdf > 0 && Math.abs(r.W - a.W) < 1.0 ? m : null); }
+                // the wet run nearest the record's line
+                let best = null;
+                for (let i = 0; i < wet.length;) {
+                    if (wet[i] === null) { i++; continue; }
+                    let j = i; while (j + 1 < wet.length && wet[j + 1] !== null) j++;
+                    const lo = wet[i], hi = wet[j], d = lo > 0 ? lo : hi < 0 ? -hi : 0;
+                    if (!best || d < best.d) best = { lo, hi, d };
+                    i = j + 1;
+                }
+                if (!best) return [{ ...f, level: a.W, drop: a.W - b.W }];
+                                (globalThis.__fallsFit ??= []).push({ record: f.halfWidth, lo: best.lo, hi: best.hi, runs: wet.map(x => (x === null ? '.' : '#')).join('') });
+                // (measured only, for tools: the field draws a cascade's channel as its record, riverField.js casc)
                 return [{ ...f, level: a.W, drop: a.W - b.W }];
             }) : [];
             nearWater.setFalls(falls);

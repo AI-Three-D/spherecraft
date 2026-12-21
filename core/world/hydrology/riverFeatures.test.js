@@ -36,8 +36,8 @@ describe('baked river waterfalls', () => {
         }
         expect(steep).toBe(true); expect(pool).toBe(true);
         // (this river is steep for 3 km: cascades all along it, a pool's widening drawn every few metres; on the
-        // oracle's rivers the bake adds 3 % of points, t18kcu9s)
-        expect(out.points.length).toBeLessThan(r.points.length * 6);
+        // oracle's rivers the bake adds 3 % of points, t18kcu9s; the pools above tall steps a little more)
+        expect(out.points.length).toBeLessThan(r.points.length * 6.5);
     });
 
     it('does not put a waterfall through lake water', () => {

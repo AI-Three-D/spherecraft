@@ -33,6 +33,8 @@ export const RIVER_FALL_DEFAULTS = Object.freeze({
     poolWiden: [0.3, 1.4],
     poolLength: 2.5,
     poolDepthShare: 0.25,
+    // the pools above tall steps: their inlet's slope (a rapid running in, under the water's 46-degree face cut)
+    upSlope: 0.25,
     // ids for old callers: a fall is a step
 });
 
@@ -113,7 +115,15 @@ export function riverCascades(points, stride, arc, overrides = {}) {
         // the pools' widening: more where the pool is long (a pond between steps)
         steps.forEach((st, k) => {
             const next = steps[k + 1]?.start ?? B, long = Math.min(1, Math.max(0, (next - st.end - 15) / 40));
-            st.widen = st.pool * (P.poolWiden[0] + (P.poolWiden[1] - P.poolWiden[0]) * Math.max(long, r(70 + k) * 0.6));
+            // (wider for taller falls: a plunge pool is wider than its fall, an amphitheatre round it, owner 2026-12-21)
+            st.widen = st.pool * (P.poolWiden[0] + (P.poolWiden[1] - P.poolWiden[0]) * Math.max(long, r(70 + k) * 0.6)) * Math.min(2.2, 1 + 0.06 * st.drop);
+            // A pool above each tall step that has room (not inside a staircase): a rock basin the river fills before
+            // the brink, about as long as the pool below, its own width; level at the lip in its middle, its inlet a
+            // rapid rising at upSlope.
+            const prevEnd = k > 0 ? steps[k - 1].end : A - 10;
+            const room = st.start - prevEnd - 2;
+            st.upLen = st.drop >= 3 && room > 8 ? Math.min(room * 0.8, (0.7 + 0.6 * r(90 + k)) * (P.poolLength * st.drop * 0.5 + 10)) : 0;
+            st.upWiden = st.upLen ? (0.6 + 0.8 * r(91 + k)) * Math.max(st.widen, 0.5) : 0;
             st.poolEnd = next;
         });
         const kept = steps.filter(st => st.end < B - 2);
@@ -143,6 +153,7 @@ export function bakeRiverWaterfalls(points, stride, arc, overrides = {}) {
             samples.add(st.start - 1.5); samples.add(st.start - 4);
             // the pool's widening drawn in, every few metres
             for (let x = st.end + 1; x < Math.min(st.poolEnd, st.end + P.poolLength * st.drop + 8); x += 5) samples.add(x);
+            for (let x = st.start - 2; x > st.start - (st.upLen ?? 0); x -= 5) samples.add(x);
         }
     }
     const s = Float64Array.from([...samples].sort((a, b) => a - b));
@@ -192,6 +203,17 @@ export function bakeRiverWaterfalls(points, stride, arc, overrides = {}) {
                     lvl = Math.min(foot + (Math.min(target, foot) - foot) * (x - st.end) / Math.max(until - st.end, 1e-6), c.origAt(x));
                     break;
                 }
+            }
+            // the pools above the brinks: level at the lip, rising at upSlope toward their inlet; wider, deeper middle
+            for (const st of c.steps) {
+                if (!st.upLen) continue;
+                const back = st.start - x;
+                if (back < 0 || back > st.upLen) continue;
+                const flat = 0.6 * st.upLen;
+                lvl = Math.min(lvl, st.lipLevel + Math.max(0, back - flat) * P.upSlope);
+                const bowl = Math.sin(Math.PI * Math.min(1, back / st.upLen)) ** 0.8;
+                hw += st.upWiden * bowl;
+                deeper = Math.max(deeper, Math.min(3, 0.5 + 0.1 * st.drop) * bowl);
             }
             out[o + 3] = lvl; out[o + 16] = lvl;
             out[o + 4] *= Math.max(0.5, hw);

@@ -213,7 +213,8 @@ export class RiverFieldService {
             const preview = RIVER_BANK_PREVIEWS[bankPreview];
             const o = preview ? { ...RIVER_FIELD, reachM: preview.reachM, bankPreview: preview } : RIVER_FIELD;
             // (gorges: its points' field 8 is the level before a cascade's bake: riverField.js gorgeSlope)
-            const plain = rivers.map(r => ({ rec: { points: r.rec.points, stride: r.rec.stride, mouths: r.rec.mouths ?? [], gorges: !!r.rec.cascades?.length },
+            const plain = rivers.map(r => ({ rec: { points: r.rec.points, stride: r.rec.stride, mouths: r.rec.mouths ?? [], gorges: !!r.rec.cascades?.length,
+                cascadeSpans: r.rec.cascadeSpans ?? (r.rec.cascades ?? []).map(c => [c.a, c.b]) },
                 arc: r.arc, rid: r.rid, levels: r.levels, srcLevel: r.srcLevel, destLevel: r.destLevel, carried: r.carried }));
             this.stage = 'prepare';
             const prep = await this._prepare(plain, o);

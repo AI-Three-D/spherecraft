@@ -121,6 +121,7 @@ for (const i of idx.split(',').map(Number)) {
     })));
     const carve = await p.evaluate(() => { const c = window.gameEngine.renderer?.terrainModule?.carve; return c ? { ...c.stats, error: c.lastError ? String(c.lastError.message ?? c.lastError).slice(0, 200) : null, falls: c.features.filter(e => e.fall).length } : null; });
     const white = await p.evaluate(() => window.gameEngine.whitewater?.summary?.() ?? null);
+    if (process.env.FIT === '1') console.log('FIT', JSON.stringify(await p.evaluate(() => (globalThis.__fallsFit ?? []).slice(-8))));
     console.log(JSON.stringify({ fall: i, drop: f.drop, q: f.q, hw: f.hw, carve, white }));
 }
 await Promise.race([b.close(), new Promise(r => setTimeout(r, 8000))]);

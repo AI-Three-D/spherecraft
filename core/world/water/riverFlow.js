@@ -117,6 +117,7 @@ export const RIVER_FLOW = Object.freeze({
     // A fall (riverField.js fallSlope: the level falling faster than this between stations): the water leaves its
     // bed at the lip and falls free, so no rocks stand in it (its boulders lie in the pool below).
     fallSlope: 0.5,
+    brinkM: 8,
 });
 
 const clamp = (x, a, b) => Math.min(b, Math.max(a, x));
@@ -307,8 +308,11 @@ export function riverRocks(S, rid, o = RIVER_FLOW) {
     let owed = rnd(), ledgeAt = o.ledgeGapM[0] * rnd();
     // on a fall: the level's own drop here (S.slope is averaged along the river)
     const falling = (i) => (S.W[Math.max(0, i - 1)] - S.W[Math.min(m - 1, i + 1)]) > o.fallSlope * (S.s[Math.min(m - 1, i + 1)] - S.s[Math.max(0, i - 1)]);
+    // no stones on a fall's brink either: within brinkM upstream of a fall (one sat on the lip like a block, 2026-12-21)
+    const brink = new Uint8Array(m);
+    for (let i = 0; i < m; i++) if (falling(i)) for (let j = i; j >= 0 && S.s[i] - S.s[j] <= o.brinkM; j--) brink[j] = 1;
     for (let i = 0; i < m; i++) {
-        if (S.fade[i] > 0.02 || S.mouth[i] > 0.5 || falling(i)) continue;
+        if (S.fade[i] > 0.02 || S.mouth[i] > 0.5 || brink[i]) continue;
         const steep = smoothstep(o.rockSlope[0], o.rockSlope[1], S.slope[i]);
         const width = S.hwL[i] + S.hwR[i];
         const cascade = smoothstep(o.cascadeSlope[0], o.cascadeSlope[1], S.slope[i]);
