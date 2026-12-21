@@ -57,8 +57,9 @@ function labCascade(v) {
 
 export const falls = {
     id: 'falls',
-    // its land share is decided (turf on rock): drawn with a sharp edge (insertDraw.wgsl.js)
-    crispLand: true,
+    // (a soft land edge: on the gorge's leaning sides turf and rock grade into each other; a sharp one cut the turf
+    // into jagged decals, 2026-12-21)
+    crispLand: false,
     label: 'Cascade gorge (falls)',
     // Reads the river's carved ground (the channel), not the natural ground (carveSystem.js _prepare).
     carvedGround: true,
@@ -409,7 +410,11 @@ fn featureMaterial(p: FeaturePoint, up: f32) -> vec4<f32> {
     // slope (by the surface's tilt, a valley side's restored top read as slabs of grey rock on the grass, 2026-12-21).
     var rock = moved * (1.0 - smoothstep(0.4, 1.4, edge + 0.5 * noise3(p.pos / 1.5 + feature.seed + 12.0)));
     // the leaning sides the land's own where they lie back (scree and turf), rock where they stay steep
-    rock *= 1.0 - min(fallsLean(at), 1.0) * smoothstep(0.42, 0.62, up + 0.1 * noise3(p.pos / 3.0 + feature.seed + 13.0));
+    rock *= 1.0 - min(fallsLean(at), 1.0) * smoothstep(0.3, 0.5, up + 0.1 * noise3(p.pos / 3.0 + feature.seed + 13.0));
+    // in the gorge, faces steeper than ~50 degrees are rock whatever lay there (the slope's snow and turf taken onto
+    // cliff faces as scraps with sharp edges, 2026-12-21)
+    let inGorge = (1.0 - smoothstep(fallsBand(at), fallsBand(at) + 2.0, abs(at.n))) * smoothstep(0.2, 0.6, fallsDeep(at));
+    rock = max(rock, inGorge * (1.0 - min(fallsLean(at), 1.0)) * (1.0 - smoothstep(0.55, 0.7, up)));
     // the step's face behind the falling water: the lip's hard bed, rock (the field's ground there drew earth)
     var behind = 0.0;
     for (var k = 0u; k < u32(feature.stepCount); k++) {
@@ -431,7 +436,7 @@ fn featureMaterial(p: FeaturePoint, up: f32) -> vec4<f32> {
     let cut = smoothstep(0.05, 0.3, abs(p.above));
     // scree only as the talus at the foot (the draw's loose ground over a whole leaning side read as concrete): above
     // it the land's own cover (turf, snow) lies on the slope
-    let apron = 1.0 - smoothstep(at.level + 1.5, at.level + 4.0 + 1.5 * noise3(p.pos / 5.0 + feature.seed + 17.0), p.pos.z);
+    let apron = 1.0 - smoothstep(at.level + 0.4, at.level + 1.5 + 0.5 * noise3(p.pos / 5.0 + feature.seed + 17.0), p.pos.z);
     let scree = cut * (1.0 - rock) * min(fallsLean(at), 1.0) * apron;
     return vec4<f32>(scree, mix(0.7, 0.2, wet), (1.0 - rock) * (1.0 - 0.85 * scree), 1.0);
 }

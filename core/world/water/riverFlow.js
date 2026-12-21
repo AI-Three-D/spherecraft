@@ -318,7 +318,9 @@ export function riverRocks(S, rid, o = RIVER_FLOW) {
         const steep = smoothstep(o.rockSlope[0], o.rockSlope[1], S.slope[i]);
         const width = S.hwL[i] + S.hwR[i];
         const cascade = smoothstep(o.cascadeSlope[0], o.cascadeSlope[1], S.slope[i]);
-        owed += (o.rockDensity * steep + o.cascadeDensity * cascade) * width * S.ds;
+        // (a third in a cascade's gorge: its pools are the reach's steep slope averaged, not boulder chutes; crowded
+        // with stones they read as a pit of lumps, 2026-12-21)
+        owed += (o.rockDensity * steep + o.cascadeDensity * cascade) * width * S.ds * (1 - 0.67 * (S.casc?.[i] ?? 0));
         while (owed >= 1) {
             owed -= 1;
             const a = rnd(), b = rnd(), hw = 0.5 * width;
