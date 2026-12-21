@@ -21,6 +21,8 @@ await p.waitForFunction(() => window.gameEngine?.getLoadingStatus?.()?.complete 
 await p.addStyleTag({ content: '#loading-screen, #debug-panel, #game-ui, .settings-panel, #settings { display: none !important; }' });
 // PRE: code run in the page once it has loaded, before any camera is placed (e.g. to keep one cascade only)
 if (process.env.PRE) await p.evaluate(c => { (0, eval)(c); }, process.env.PRE);
+// FIT=1 / LEVELS=1 read the game's falls measurements, which it keeps only when asked
+if (process.env.FIT === '1' || process.env.LEVELS === '1') await p.evaluate(() => { globalThis.__fallsDebug = true; });
 const cams = (process.env.CAM ?? '').split('|').filter(Boolean);
 for (const i of idx.split(',').map(Number)) {
   const f = falls[i];
@@ -122,6 +124,7 @@ for (const i of idx.split(',').map(Number)) {
     const carve = await p.evaluate(() => { const c = window.gameEngine.renderer?.terrainModule?.carve; return c ? { ...c.stats, error: c.lastError ? String(c.lastError.message ?? c.lastError).slice(0, 200) : null, falls: c.features.filter(e => e.fall).length } : null; });
     const white = await p.evaluate(() => window.gameEngine.whitewater?.summary?.() ?? null);
     if (process.env.FIT === '1') console.log('FIT', JSON.stringify(await p.evaluate(() => (globalThis.__fallsFit ?? []).slice(-8))));
+    if (process.env.LEVELS === '1') console.log('LEVELS', JSON.stringify(await p.evaluate(() => [...new Map((globalThis.__fallsLevels ?? []).map(x => [x.recLip.toFixed(2), x])).values()].slice(-12))));
     console.log(JSON.stringify({ fall: i, drop: f.drop, q: f.q, hw: f.hw, carve, white }));
 }
 await Promise.race([b.close(), new Promise(r => setTimeout(r, 8000))]);

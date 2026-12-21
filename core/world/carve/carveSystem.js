@@ -147,7 +147,9 @@ export class CarveSystem {
         }
         for (const cascade of near) {
             if (this._fallsState.has(cascade.key)) continue;
-            const spec = cascadeSpec({ cascade, world });
+            // (not before the river field can say where the water is: the rock is placed on the water as drawn)
+            if (!this.fieldLevelAt) continue;
+            const spec = cascadeSpec({ cascade, world, levelAt: this.fieldLevelAt });
             if (!spec) { this._fallsState.set(cascade.key, 'none'); continue; }
             const entry = this._place({ ...spec, fallDir: cascade.dir });
             entry.fall = cascade.key;

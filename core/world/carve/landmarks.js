@@ -345,7 +345,17 @@ export function formationSpec({ dir, record, world, latticeM = 2, prominence = 1
  * whole course, the course and the steps in the patch's metres (levels as they are: made relative to the anchor when
  * measured).
  */
-export function cascadeSpec({ cascade, world, latticeM = 1, prominence = 1 }) {
+export function cascadeSpec({ cascade, world, latticeM = 1, prominence = 1, levelAt = null }) {
+    // Levels from the water as drawn (the river field: it may hold a reach metres off its record, its banks'
+    // containment), where it has them: the rock then holds the water it is drawn with (a sheet started inside the rock
+    // where the field held the river 6 m under its record, 2026-12-21). The old level keeps its gorge depth.
+    if (levelAt) {
+        const at = (d, fallback) => { const w = levelAt(d); return Number.isFinite(w) ? w : fallback; };
+        cascade = { ...cascade,
+            course: cascade.course.map(q => { const w = at(q.dir, q.level); return { ...q, level: w, old: w + Math.max(0, (q.old ?? q.level) - q.level) }; }),
+            steps: cascade.steps.map(st => { const lip = at(st.above ?? st.dir, st.lipLevel), foot = at(st.foot ?? st.dir, st.lipLevel - st.drop);
+                return { ...st, lipLevel: lip, drop: Math.max(0.5, lip - foot) }; }) };
+    }
     const generator = featureById('falls');
     const c = norm(cascade.dir), { face } = dirToFaceUV(c);
     const fm = 2 * world.radius / world.fineGrid, lattF = latticeM / fm;
