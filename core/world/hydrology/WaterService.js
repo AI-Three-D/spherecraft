@@ -1694,10 +1694,15 @@ export class WaterService {
             // (old: the level before the cascade's bake, point field 8: the gorge is what the pools are cut under it)
             const course = Array.from({ length: count }, (_, j) => { const sj = from + 4 * j; return { s: sj - c.a, dir: point(sj), halfWidth: pick(sj, 4), level: pick(sj, 16), old: pick(sj, 8) }; });
             return { key: `${r.id}/${i}`, dir: point(0.5 * (c.a + c.b)), length: c.b - c.a, course,
-                steps: c.steps.map(stp => {
+                steps: c.steps.map((stp, k) => {
                     const lip = point(stp.start), on = point(stp.start + 2), down = on.map((x, j) => x - lip[j]);
                     return { s: stp.start - c.a, length: stp.end - stp.start, drop: stp.drop, lipLevel: pick(stp.start, 16), widen: stp.widen, poolEnd: stp.poolEnd - c.a,
-                        dir: lip, down, halfWidth: pick(stp.start, 4), speed: pick(stp.start - 3, 6), above: point(stp.start - 0.5), foot: point(stp.end + 1.5) };
+                        // the level above the lip read where the field is clear of the step: its 2 m raster, read with
+                        // a spline, smears a 15 m step over metres (0.5 m above the lip it read 3 m low: the sheet
+                        // began under the river, a band of the step's face between, owner 2026-12-21); never past
+                        // a staircase's step before
+                        dir: lip, down, halfWidth: pick(stp.start, 4), speed: pick(stp.start - 3, 6),
+                        above: point(stp.start - Math.min(4, 0.8 * (k > 0 ? stp.start - c.steps[k - 1].end : 4))), foot: point(stp.end + 1.5) };
                 }) };
         }));
         for (const c of this._cascades) {

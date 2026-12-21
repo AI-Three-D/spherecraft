@@ -213,12 +213,22 @@ fn fsInsert(v: InsertIn) -> @location(0) vec4<f32> {
     let eg = dpdy(v.ground);
     let qg = vec3<f32>(v.ground.xy + v.face, v.ground.z);
     let facing = abs(vec3<f32>(dot(n, normalize(v.ud)), dot(n, normalize(v.vd)), 0.8 * dot(n, up)));
-    var side = Side(v.ground.xy, qg.xy, dg.xy, eg.xy, h3(v.ud), h3(v.vd), 91.0);
-    if (facing.x > max(facing.y, facing.z)) { side = Side(v.ground.yz, qg.yz, dg.yz, eg.yz, h3(v.vd), h3(up), 0.0); }
-    else if (facing.y > facing.z) { side = Side(v.ground.xz, qg.xz, dg.xz, eg.xz, h3(v.ud), h3(up), 517.0); }
-    let cliff = cliffAt(side, distance);
-    n = normalize(n - 0.6 * vec3<f32>(cliff.gradient));
-    let rock = grain * (0.66 + 0.76 * f32(cliff.tint)) * (0.75 + 0.5 * v.material.z) * (1.0 + 0.15 * mottle);
+    // All three projections, blended by how squarely the face looks along each (one chosen by the largest stretched
+    // the texture on faces between two axes and drew seams where the choice switched: "smeared textures", 2026-12-21).
+    // A projection's weight under 3 % is skipped.
+    var wts = facing * facing;
+    wts = wts * wts;
+    wts = wts / max(wts.x + wts.y + wts.z, 1.0e-6);
+    var tint = 0.0;
+    var grad = vec3<f32>(0.0);
+    if (wts.z > 0.03) { let c = cliffAt(Side(v.ground.xy, qg.xy, dg.xy, eg.xy, h3(v.ud), h3(v.vd), 91.0), distance); tint += wts.z * f32(c.tint); grad += wts.z * vec3<f32>(c.gradient); }
+    if (wts.x > 0.03) { let c = cliffAt(Side(v.ground.yz, qg.yz, dg.yz, eg.yz, h3(v.vd), h3(up), 0.0), distance); tint += wts.x * f32(c.tint); grad += wts.x * vec3<f32>(c.gradient); }
+    if (wts.y > 0.03) { let c = cliffAt(Side(v.ground.xz, qg.xz, dg.xz, eg.xz, h3(v.ud), h3(up), 517.0), distance); tint += wts.y * f32(c.tint); grad += wts.y * vec3<f32>(c.gradient); }
+    let kept = select(0.0, wts.z, wts.z > 0.03) + select(0.0, wts.x, wts.x > 0.03) + select(0.0, wts.y, wts.y > 0.03);
+    tint /= max(kept, 1.0e-6);
+    grad /= max(kept, 1.0e-6);
+    n = normalize(n - 0.6 * grad);
+    let rock = grain * (0.66 + 0.76 * tint) * (0.75 + 0.5 * v.material.z) * (1.0 + 0.15 * mottle);
     let scree = grain * 1.15 * (1.0 + 0.35 * mottle);
     let albedo = mix(rock, scree, v.material.y);
     // Lit as the terrain is (lightAt: sun, sky, bounce and the night's floor; and the moon), under its shadows here.

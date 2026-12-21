@@ -356,7 +356,8 @@ export function cascadeSpec({ cascade, world, latticeM = 1, prominence = 1 }) {
     const patchLength = Math.ceil((2 * reach + 8) / latticeM) * latticeM;
     const n0 = Math.round(patchLength / latticeM), centre = centre0.map(x => (Math.round(x / lattF - n0 / 2) + n0 / 2) * lattF);
     const seed = 1 + (Math.abs([...cascade.key].reduce((h, ch) => (h * 31 + ch.charCodeAt(0)) | 0, 7)) % 97);
-    const raw = { ...defaultParams(generator, () => undefined), patchLength, seed, prominence, length: cascade.length,
+    // (globalThis.__fallsCaveShare: tools, a share of falls with a cave to look at)
+    const raw = { ...defaultParams(generator, () => undefined), patchLength, seed, prominence, length: cascade.length, ...(globalThis.__fallsCaveShare !== undefined ? { caveShare: globalThis.__fallsCaveShare } : {}),
         course: cascade.course.map((q, i) => [(fine[i][0] - centre[0]) * fm, (fine[i][1] - centre[1]) * fm, q.halfWidth, q.s, q.level, q.old ?? q.level]),
         steps: cascade.steps.map(st => [st.s, st.length, st.drop, st.lipLevel, st.widen ?? 0.5, st.poolEnd]) };
     const { values } = generator.resolve(raw, { latticeMeters: latticeM });

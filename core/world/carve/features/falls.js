@@ -72,6 +72,7 @@ export const falls = {
             { key: 'halfWidth', label: 'River half width (m)', value: 3, min: 0.5, max: 30, step: 0.5, digits: 1 },
             { key: 'weathering', label: 'Weathering', value: 0.8, min: 0, max: 1 },
             { key: 'prominence', label: 'Prominence (conservative 0.5, realistic 1, surreal 2)', value: 1, min: 0.3, max: 2.5 },
+            { key: 'caveShare', label: 'Falls with a cave behind (share)', value: 0.12, min: 0, max: 1 },
             { key: 'seed', label: 'Seed', value: 7, min: 1, max: 99, step: 1, digits: 0 },
         ] },
     ],
@@ -110,7 +111,7 @@ export const falls = {
 
     extent(v) { return { below: v.maxDrop + 10, above: v.maxDrop + 14 }; },
 
-    uniforms: ['seed', 'courseCount', 'stepCount', 'weathering', 'prominence', 'natural'],
+    uniforms: ['seed', 'courseCount', 'stepCount', 'weathering', 'prominence', 'natural', 'caveShare'],
 
     pack(v) {
         const nat = v.natural, table = new Float32Array(NATURAL_AT + (nat ? 5 + nat.data.length : 0)), a = v.lab ? 0 : (v.anchorM ?? 0);
@@ -118,7 +119,8 @@ export const falls = {
         const course = v.course.slice(0, COURSE_MAX), steps = v.steps.slice(0, STEP_MAX);
         course.forEach((q, i) => table.set([q[0], q[1], q[2], q[3], q[4] - a, (q[5] ?? q[4]) - a], i * COURSE_FLOATS));
         steps.forEach((st, i) => table.set([st[0], st[1], st[2], st[3] - a, st[4], st[5]], STEPS_AT + i * STEP_FLOATS));
-        return { table, uniforms: { seed: v.seed * 7.3, courseCount: course.length, stepCount: steps.length, weathering: v.weathering, prominence: v.prominence ?? 1, natural: nat ? 1 : 0 } };
+        return { table, uniforms: { seed: v.seed * 7.3, courseCount: course.length, stepCount: steps.length, weathering: v.weathering, prominence: v.prominence ?? 1, natural: nat ? 1 : 0,
+            caveShare: v.caveShare ?? 0.12 } };
     },
 
     views(v) {
@@ -128,7 +130,11 @@ export const falls = {
             return { x: p[0], y: p[1], dx: r[0] - p[0], dy: r[1] - p[1], level: p[4] - (v.lab ? 0 : v.anchorM ?? 0) };
         };
         const lip = q(tall[0]), below = q(tall[0] + 12 + 1.5 * tall[2]), l = Math.hypot(lip.dx, lip.dy) || 1;
-        return { floor: { eye: [below.x, below.y, below.level + 2.5], target: [lip.x, lip.y, lip.level - 0.4 * tall[2]] },
+        // in the cave behind the tallest step (where it has one), looking out through the falling water
+        // (levels from the step itself: the course's nearest point may be past the brink, in the pool)
+        const lipZ = tall[3] - (v.lab ? 0 : v.anchorM ?? 0), pool = lipZ - tall[2], inCave = q(tall[0] - 1.2), out = q(tall[0] + 15);
+        return { cave: { eye: [inCave.x, inCave.y, pool + 2.1], target: [out.x, out.y, pool + 1.5] },
+            floor: { eye: [below.x, below.y, below.level + 2.5], target: [lip.x, lip.y, lip.level - 0.4 * tall[2]] },
             bridge: { eye: [lip.x - lip.dy / l * 30 + lip.dx / l * 10, lip.y + lip.dx / l * 30 + lip.dy / l * 10, lip.level + 10], target: [lip.x, lip.y, lip.level - 0.5 * tall[2]] } };
     },
 
@@ -298,30 +304,45 @@ fn fallsWalls(p: FeaturePoint, at: FallsAt) -> f32 {
 fn fallsAir(p: FeaturePoint, at: FallsAt) -> f32 {
     let deep = fallsDeep(at);
     if (deep <= 0.0) { return 1.0e3; }
-    let shelf = at.level + 0.15 + 0.5 * smoothstep(at.hw + 0.5, at.hw + 2.5, abs(at.n)) + 0.15 * noise3(vec3<f32>(at.s / 3.0, at.n / 3.0, feature.seed + 21.0));
+    // the shelf broken rock, not a flat strip: lumps of a metre or two, up to half a metre high
+    let shelf = at.level + 0.15 + 0.5 * smoothstep(at.hw + 0.5, at.hw + 2.5, abs(at.n))
+        + 0.25 * noise3(vec3<f32>(at.s / 3.0, at.n / 3.0, feature.seed + 21.0)) + 0.3 * max(noise3(p.pos / 1.4 + feature.seed + 22.0), 0.0);
     var a = max(-fallsFace(p, at), shelf - p.pos.z);
-    a = max(a, at.hw + 0.2 - abs(at.n));
+    // its edge at the water wandering (at a fixed offset from the river's line it drew a straight cut, 2026-12-21)
+    a = max(a, at.hw + 0.2 + 0.8 * (0.5 + 0.5 * noise3(vec3<f32>(at.s / 4.0, sign(at.n) * 3.0, feature.seed + 23.0))) - abs(at.n));
     a = max(a, p.pos.z - naturalAt(p.pos.xy) - 0.5);
     return max(a, 4.0 * (0.6 - deep));
 }
 
-// The alcoves: air under each lip's cap behind its falling water, below zero inside.
+// Caves behind the falling water, below zero inside: a few falls only (caveShare of them, by each step's seed): the
+// softer rock under the lip's hard bed worn back by spray and the pool's eddies into a hollow you can stand in behind
+// the sheet. Domed, irregular, 3-7 m deep, its floor a dry ledge over the pool, its roof well under the river's bed
+// (owner 2026-12-21: a cave behind the water as a rare extra; most falls go over the top, no hollow).
+fn fallsCaveHere(k: u32) -> bool { return hash3(vec3<i32>(i32(k), 41, i32(feature.seed))) < feature.caveShare; }
 fn fallsAlcoves(p: FeaturePoint, at: FallsAt) -> f32 {
     var best = 1.0e3;
     for (var k = 0u; k < u32(feature.stepCount); k++) {
         let st = stepAt(k);
-        if (st.drop < 2.0) { continue; }
+        if (st.drop < 3.0 || !fallsCaveHere(k)) { continue; }
         let rel = at.s - st.s;
-        if (rel < -14.0 || rel > 6.0) { continue; }
-        let deep = feature.prominence * min(4.0, 0.6 + 0.2 * st.drop) * (0.6 + 0.8 * hash3(vec3<i32>(i32(k), 5, i32(feature.seed))));
+        if (rel < -14.0 || rel > 4.0) { continue; }
+        let deep = feature.prominence * min(7.0, 2.0 + 0.3 * st.drop) * (0.7 + 0.5 * hash3(vec3<i32>(i32(k), 5, i32(feature.seed))));
         let pool = st.lip - st.drop;
-        let cap = max(1.0, 0.15 * st.drop);
-        let roof = st.lip - 0.8 - cap;
-        // (within the gorge's own width: wider, it hollowed the walls beside the fall into thin plates, 2026-12-21)
-        let half = vec3<f32>(0.5 * deep + 0.6, at.hw + 0.4, max(0.5 * (roof - pool), 0.4));
-        let q = (vec3<f32>(rel + 0.5 * deep - 0.4, at.n, p.pos.z - 0.5 * (pool + roof))) / half;
-        let r = pow(pow(abs(q.x), 2.5) + pow(abs(q.y), 2.5) + pow(abs(q.z), 3.0), 1.0 / 2.6);
-        best = min(best, (r - 1.0) * min(half.x, min(half.y, half.z)) + feature.weathering * 0.35 * noise3(p.pos / 2.0 + feature.seed + f32(k)));
+        let floorZ = pool + 0.5;
+        let roof = st.lip - 1.4 - max(1.2, 0.08 * st.drop);
+        let height = max(roof - floorZ, 1.5);
+        // its mouth at the face under the lip, reaching back under the river (upstream: rel < 0)
+        let half = vec3<f32>(0.5 * deep + 0.5, at.hw + 1.2, 0.5 * height);
+        let c = vec3<f32>(0.6 - 0.5 * deep, 0.0, floorZ + 0.5 * height);
+        let q = (vec3<f32>(rel, at.n, p.pos.z) - c) / half;
+        // domed (rounder over, flatter under), its outline broken by the rock's joints
+        let qz = select(q.z * 1.6, q.z, q.z > 0.0);
+        let r = pow(pow(abs(q.x), 2.2) + pow(abs(q.y), 2.4) + pow(abs(qz), 2.0), 1.0 / 2.2);
+        let rough = feature.weathering * (0.45 * noise3(p.pos / 1.8 + feature.seed + f32(k)) + 0.2 * noise3(p.pos / 0.7 + feature.seed + 9.0) * bandLimit(0.7, p.cell));
+        var cave = (r - 1.0) * min(half.x, min(half.y, half.z)) + rough;
+        // its floor a ledge, not below it
+        cave = max(cave, floorZ - p.pos.z + 0.15 * noise3(p.pos / 1.2 + feature.seed + 31.0));
+        best = min(best, cave);
     }
     return best;
 }
@@ -344,7 +365,16 @@ fn featureMaterial(p: FeaturePoint, up: f32) -> vec4<f32> {
     let moved = smoothstep(0.15, 0.6, abs(p.above)) * (1.0 - smoothstep(0.5, 2.0, min(walls, alcove)));
     // Rock on the faces and along their top edge only: the band filled back is the land's own surface, whatever its
     // slope (by the surface's tilt, a valley side's restored top read as slabs of grey rock on the grass, 2026-12-21).
-    let rock = moved * (1.0 - smoothstep(0.4, 1.4, edge + 0.5 * noise3(p.pos / 1.5 + feature.seed + 12.0)));
+    var rock = moved * (1.0 - smoothstep(0.4, 1.4, edge + 0.5 * noise3(p.pos / 1.5 + feature.seed + 12.0)));
+    // the step's face behind the falling water: the lip's hard bed, rock (the field's ground there drew earth)
+    var behind = 0.0;
+    for (var k = 0u; k < u32(feature.stepCount); k++) {
+        let st = stepAt(k);
+        let rel = at.s - st.s;
+        behind = max(behind, (1.0 - smoothstep(0.45, 0.7, up)) * (1.0 - smoothstep(st.len + 1.0, st.len + 3.0, rel)) * smoothstep(-3.0, -1.0, rel)
+            * (1.0 - smoothstep(at.hw + 1.0, at.hw + 2.5, abs(at.n))) * smoothstep(1.0, 2.0, st.drop));
+    }
+    rock = max(rock, behind);
     var spray = 0.0;
     for (var k = 0u; k < u32(feature.stepCount); k++) {
         let st = stepAt(k);

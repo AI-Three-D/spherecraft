@@ -406,6 +406,24 @@ half the gorge records carry less) and has water only in its fine windows (355 r
   in streaks below the cliff, darker shale bands, varnish streaks on the faces; views from 0.3-2 km where buttes are
   seen, not only close.
 
+### L26. Falls round 3 (2026-12-21 evening, owner: "nowhere near presentable"; water starts from solid rock)
+
+- Done: the curtain's level was read 0.5 m above the lip from the river field, whose 2 m raster smears a 15 m step
+  over metres (3 m low: a band of the step's face between the river and the sheet); now 4 m upstream (never past a
+  staircase's previous step), the sheet whole and opaque at the brink, rolling over from 1.5 m upstream. Curtain
+  streaks: integer hash, periodic noise advected by the water's age. Insert rock texture blended over three
+  projections (smearing). Shelf at the water broken rubble, its edge wandering (straight cut). Caves behind the
+  water a rare extra (caveShare 0.12, `globalThis.__fallsCaveShare` for tools; fallProbe VIEW=cave); the rest no
+  hollow. Butte: incomplete, disabled (URL only).
+- Owner's critique list, open: gorge reads dropped in (rim a sharp grass-to-rock edge with no rounding, soil lip or
+  scree; the river upstream not incised); wrong shape (no amphitheatre: the plunge pool should be wider than the
+  fall, the headwall undercut, a hard cap over softer beds in horizontal ledges; ours has parallel planar walls and a
+  flat floor); the sheet a flat curtain (straight lip, even thickness, straight down, vertical streaks; real water
+  shoots out from an uneven lip, breaks into tongues, throws spray); boulders like loose spheres (one floating at a
+  lip, pool ones as lumps under the water); bedding not aligned between slabs; the gorge as bright as the meadow
+  (lighting later); diversity wanted in width, height and steps; a rare slot-under-an-arch variant; the cave view
+  (site 4 low and flat, site 0's camera outside); the terrain's steep banks beside gorges striped.
+
 ## Ideas
 
 - An amphitheatre with a waterfall: a deep shelter under a caprock where a stream goes over the lip (the reference

@@ -58,6 +58,20 @@ for (const i of idx.split(',').map(Number)) {
             window.qtDiag.regional.useCamera({ position: at(e), target: at(t), up: { x: dir[0], y: dir[1], z: dir[2] }, fov: Number(fov) });
         }
     }, f.dir, f.down, Number(process.env.DIST_M ?? 45), Number(process.env.UP_M ?? 6), process.env.SIDE === '1', cams[ci] ?? null, process.env.FOV ?? 60);
+    // VIEW=cave|floor|bridge: then the nearest drawn falls feature's own view (features/falls.js views)
+    if (process.env.VIEW) {
+        await new Promise(r => setTimeout(r, Number(process.env.WAIT_MS ?? 25000)));
+        await p.evaluate(async (name, lipDir) => {
+            const { framePosition } = await import('/core/world/carve/patchFrame.js');
+            const ge = window.gameEngine, carve = ge.renderer.terrainModule.carve, o = ge.planetConfig.origin ?? { x: 0, y: 0, z: 0 };
+            const fs = carve.features.filter(e => e.feature?.generator?.id === 'falls' && e.feature.frame);
+            const dist = e => { const a = e.feature.frame.dir0; return -(a[0] * lipDir[0] + a[1] * lipDir[1] + a[2] * lipDir[2]); };
+            const f = fs.sort((a, b) => dist(a) - dist(b))[0].feature, v = f.generator.views(f.values)[name], fr = f.frame, m = f.tree.fineMeters;
+            const at = q => { const d = framePosition(fr, q[0] / m, q[1] / m, q[2]); return { x: o.x + fr.anchor[0] + d[0], y: o.y + fr.anchor[1] + d[1], z: o.z + fr.anchor[2] + d[2] }; };
+            window.qtDiag.regional.useCamera({ position: at(v.eye), target: at(v.target), up: { x: fr.dir0[0], y: fr.dir0[1], z: fr.dir0[2] }, fov: 70 });
+            return { eye: v.eye, target: v.target, measured: !!f.values.measured, anchorM: f.values.anchorM, heightM: fr.heightM, course0: f.values.course?.[0], steps: f.values.steps?.map(st => st.slice(0, 4)) };
+        }, process.env.VIEW, f.dir).then(r => console.log('VIEW', JSON.stringify(r)));
+    }
     await new Promise(r => setTimeout(r, ci ? Number(process.env.CAM_WAIT_MS ?? 12000) : Number(process.env.WAIT_MS ?? 25000)));
     await (await p.$('#gameCanvas')).screenshot({ path: shot, type: 'jpeg', quality: 88 });
   }
