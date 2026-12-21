@@ -228,7 +228,8 @@ fn fallsWallN(at: FallsAt, z: f32) -> f32 {
     clear += w * 0.9 * relief * smoothstep(0.38, 0.5, jf);
     // undercut at its foot: the softer rock worn back under harder beds (most round the pools)
     let foot = 1.0 - smoothstep(at.level - 0.5, at.level + 2.0 + 0.2 * undercut, z);
-    clear += feature.prominence * (0.4 + 1.6 * undercut) * foot * (0.5 + 0.5 * noise3(vec3<f32>(at.s / 7.0, side, seed + 4.0)));
+    // (at most a couple of metres: 5 m deep under 2 m of rock read as a slot of teeth over a dark floor, 2026-12-21)
+    clear += feature.prominence * min(0.4 + 0.8 * undercut, 2.0) * foot * (0.5 + 0.5 * noise3(vec3<f32>(at.s / 7.0, side, seed + 4.0)));
     // beds stepping in and out up the face (each bed its own, its edge rounded)
     let bedH = 1.6 + 1.4 * (0.5 + 0.5 * noise3(vec3<f32>(0.5, side, feature.seed + 5.0)));
     let zb = (z - at.level) / bedH + 0.3 * noise3(vec3<f32>(at.s / 20.0, side, seed + 6.0));

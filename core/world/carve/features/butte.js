@@ -41,16 +41,16 @@ const reachOf = (v, s = butteShape(v)) => Math.max(s.halfL + (s.spire ? Math.abs
 export const butte = {
     id: 'butte',
     label: 'Butte',
-    // its land share is decided (sand on rock): drawn with a sharp edge (insertDraw.wgsl.js)
-    crispLand: true,
+    // (no crisp land edge: its talus fades into the plain, a sharp edge drew it pasted on, 2026-12-21)
+    crispLand: false,
     sections: [
         { title: 'Butte', open: true, params: [
-            { key: 'patchLength', label: 'Side (m)', value: 560, min: 160, max: 1200, step: 8, digits: 0 },
+            { key: 'patchLength', label: 'Side (m)', value: 760, min: 160, max: 1200, step: 8, digits: 0 },
             { key: 'heading', label: 'Long axis (degrees)', value: 20, min: -180, max: 180, step: 1, digits: 0 },
             { key: 'height', label: 'Cliff height (m)', value: 70, min: 15, max: 200, step: 1, digits: 0 },
-            { key: 'pedestal', label: 'Pedestal (x cliff height)', value: 0.55, min: 0.1, max: 1.2 },
-            { key: 'length', label: 'Length (m)', value: 120, min: 20, max: 400, step: 1, digits: 0 },
-            { key: 'width', label: 'Width (m)', value: 55, min: 10, max: 200, step: 1, digits: 0 },
+            { key: 'pedestal', label: 'Pedestal (x cliff height)', value: 0.5, min: 0.1, max: 1.2 },
+            { key: 'length', label: 'Length (m)', value: 220, min: 20, max: 400, step: 1, digits: 0 },
+            { key: 'width', label: 'Width (m)', value: 110, min: 10, max: 200, step: 1, digits: 0 },
             { key: 'spire', label: 'Spire', type: 'toggle', value: true },
             { key: 'blocks', label: 'Fallen blocks', value: 0.7, min: 0, max: 1 },
             { key: 'weathering', label: 'Weathering', value: 0.7, min: 0, max: 1 },
@@ -68,6 +68,8 @@ export const butte = {
         v.headingRad = (raw.heading ?? 0) * Math.PI / 180;
         // red sandstone wherever it stands (its own rock, not the province's)
         if (!v.rockColor) v.rockColor = [0.50, 0.21, 0.10];
+        // massive sandstone: the layered style's beds and joints in a grid read as brickwork on a butte's walls
+        v.theme = 1;
         const room = v.patchLength / 2 - v.margin - 2 * latticeMeters;
         for (let i = 0; i < 24 && reachOf(v) > room; i++) { v.length *= 0.92; v.width *= 0.92; v.height *= 0.94; }
         if (v.length !== raw.length) notes.push(`Scaled to ${v.length.toFixed(0)} x ${v.width.toFixed(0)} m, ${v.height.toFixed(0)} m high to fit the patch.`);
@@ -248,8 +250,14 @@ fn featureMaterial(p: FeaturePoint, up: f32) -> vec4<f32> {
     let foot = butteFoot();
     let summit = smoothstep(0.85, 0.95, up) * smoothstep(foot + 0.9 * feature.cliffH, foot + 0.97 * feature.cliffH, p.pos.z);
     let patchy = smoothstep(-0.1, 0.4, noise3(p.pos / 6.0 + feature.seed + 14.0));
-    let land = max((1.0 - onRock) * (1.0 - smoothstep(0.2, 1.0, max(p.above - 0.3, 0.0))), summit * patchy * 0.6);
-    let loose = (1.0 - onRock) * smoothstep(0.35, 0.7, up) * raised * (1.0 - summit);
+    // The talus is the cliff's own rubble (red, in streaks down the fall line, paler sand between), fading into the
+    // plain over its lowest metres, unevenly (pale uniform sand with a hard edge read as pasted on, 2026-12-21).
+    let ragged = 0.8 * noise3(p.pos / 7.0 + feature.seed + 15.0);
+    let fade = smoothstep(0.3, 3.5 + ragged, max(p.above, 0.0));
+    let land = max((1.0 - onRock) * (1.0 - fade), summit * patchy * 0.6);
+    let q2 = butteFrame(p.pos.xy);
+    let streak = smoothstep(-0.3, 0.5, noise3(vec3<f32>(atan2(q2.y / feature.halfW, q2.x / feature.halfL) * 30.0, length(q2) / 40.0, feature.seed + 16.0)));
+    let loose = (1.0 - onRock) * smoothstep(0.35, 0.7, up) * raised * (1.0 - summit) * mix(0.25, 0.6, 1.0 - streak);
     var q = p;
     q.bed = -p.pos.z;
     return vec4<f32>(loose, rockAt(q, p.pos.x + p.pos.y).y, land, 1.0);

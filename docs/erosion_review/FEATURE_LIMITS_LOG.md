@@ -393,6 +393,13 @@ half the gorge records carry less) and has water only in its fine windows (355 r
   round cylinder on a huge flat apron cut off by the footprint's circle, pale uniform sand; wrong place.
 - Fixed since (not looked at again): the talus falls to the land within 2 L (concave, ~35 degrees at its top); its
   foot over the median ground under the plan.
+- Later the same day: a site where it belongs, found from the oracle (tools/perf/flatScan.mjs for relief; L1 hum <
+  0.35, strata or plateau province, |dir.y| < 0.3, no lake within 3 cells): face 5 (0.058594, 0.300781), dry
+  country with cacti (the game's dry biome). Plan 220 x 110 m, massive rock style (the layered style's grid read as
+  brickwork). From 330 m it reads as a butte: upright fluted red walls, a jutting cap, a pedestal with blocks. Still
+  wrong: the talus a pale peach skirt with a hard edge (the material change to red streaked rubble fading into the
+  plain did not show: find which of loose/land/rock decides it there); far views backlit dark; the land around is
+  grassy steppe, not red sand (owner's call).
 - Needed before it is shown: placement in flat dry plateau country only (the oracle's plateaus and aridity: a
   butte on a hillside or in a green or snowy valley is out of place); desert ground cover round it (owner's call on
   the terrain's look); plan proportions (long block, not a drum: check halfL/halfW reach the screen); talus colour
