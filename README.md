@@ -1,5 +1,7 @@
 # spherecraft
 
+> **This repository is no longer developed here.** Spherecraft has been split into separate repositories: the core engine continues at [AI-Three-D/spherecraft-engine](https://github.com/AI-Three-D/spherecraft-engine) (published as `@spherecraft/engine`), with its asset pack, example game and labs in their own repositories. This repository is kept as a read-only record of the project up to the split.
+
 A procedural planet engine on raw WebGPU: GPU-generated cube-sphere terrain streamed through a GPU quadtree, with physically based atmosphere, volumetric clouds, water, and streamed vegetation. There are no runtime dependencies. It doesn't use Three.js, Babylon.js or any other 3D framework.
 
 > **Requires a WebGPU-capable browser** (Chrome or Edge 113+ on desktop).
